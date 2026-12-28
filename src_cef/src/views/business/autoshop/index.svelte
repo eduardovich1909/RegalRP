@@ -1,5 +1,6 @@
 
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { executeClient } from 'api/rage'
     import { translateText } from 'lang'
     import { format } from 'api/formatter'
@@ -17,6 +18,7 @@
         "#0000e6",
         "#be3ca5",
     ];
+    const colorNames = ["Чёрный", "Белый", "Красный", "Оранжевый", "Жёлтый", "Зелёный", "Голубой", "Синий", "Фиолетовый"];
     let list = [];
     let select = 0;
     let selectTime = -1;
@@ -96,7 +98,7 @@
     }
 </script>
 
-<svelte:window on:keyup={HandleKeyDown} />
+<svelte:window onkeyup={HandleKeyDown} />
 <div id="autoshop">
     <div class="box-KeyInfo relative">
         <div class="KeyInfo"><span class="autoshop-mouse"></span></div>
@@ -104,34 +106,34 @@
     </div>
 
     <div class="box-content">
-        <div class="box-auto-list" on:mouseenter={() => executeClient ("client.camera.toggled", false)} on:mouseleave={() => executeClient ("client.camera.toggled", true)}>
+        <div class="box-auto-list" onmouseenter={() => executeClient ("client.camera.toggled", false)} onmouseleave={() => executeClient ("client.camera.toggled", true)}>
             <span class="autoshop-racing logo"></span>
             <div class="title">{translateText('business', 'Автосалон')}</div>
             <div class="box-sort">
-                <button class="btn-sort" class:active={sordId === "price"}>
-                    <span class="autoshop-money" on:click={() => sort ("price")}></span>
+                <button type="button" class="btn-sort" class:active={sordId === "price"} aria-label="Сортировать по цене" aria-pressed={sordId === "price"} data-keyboard-control onclick={() => sort ("price")}>
+                    <span class="autoshop-money" aria-hidden="true"></span>
                 </button>
-                <button class="btn-sort" class:active={sordId === "speed"}>
-                    <span class="autoshop-speed" on:click={() => sort ("speed")}></span>
+                <button type="button" class="btn-sort" class:active={sordId === "speed"} aria-label="Сортировать по скорости" aria-pressed={sordId === "speed"} data-keyboard-control onclick={() => sort ("speed")}>
+                    <span class="autoshop-speed" aria-hidden="true"></span>
                 </button>
-                <button class="btn-sort" class:active={sordId === "seat"}>
-                    <span class="autoshop-seat" on:click={() => sort ("seat")}></span>
+                <button type="button" class="btn-sort" class:active={sordId === "seat"} aria-label="Сортировать по количеству мест" aria-pressed={sordId === "seat"} data-keyboard-control onclick={() => sort ("seat")}>
+                    <span class="autoshop-seat" aria-hidden="true"></span>
                 </button>
-                <button class="btn-sort" class:active={sordId === "boost"}>
-                    <span class="autoshop-boost" on:click={() => sort ("boost")}></span>
+                <button type="button" class="btn-sort" class:active={sordId === "boost"} aria-label="Сортировать по ускорению" aria-pressed={sordId === "boost"} data-keyboard-control onclick={() => sort ("boost")}>
+                    <span class="autoshop-boost" aria-hidden="true"></span>
                 </button>
             </div>
             <div class="box-list">
             {#each list as value, index}
-                <div class="box-item" class:active={select === index} on:click={() => setItem (index)}>
-                    {@html value.modelName}
+                <div class="box-item" class:active={select === index} role="button" tabindex="0" aria-pressed={select === index} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => setItem (index)}>
+                    {value.modelName}
                     <span>{format("money", value.price)}{isDonateAutoroom === true ? 'RB' : '$'}</span>
                 </div>
             {/each}
             </div>
         </div>
         {#if (select !== -1 && list [select])}
-        <div class="box-auto-info" on:mouseenter={() => executeClient ("client.camera.toggled", false)} on:mouseleave={() => executeClient ("client.camera.toggled", true)}>
+        <div class="box-auto-info" onmouseenter={() => executeClient ("client.camera.toggled", false)} onmouseleave={() => executeClient ("client.camera.toggled", true)}>
             <div class="box-title">
                 <div class="title">{list [select].modelName}</div>
                 <span class="autoshop-racing logo"></span>
@@ -182,19 +184,19 @@
             <div class="info">{translateText('business', 'Цвет')}:</div>
             <div class="box-colors">
             {#each authColors as value, index}
-                <i key={index} class={`color ${colorId !== index || "active"}`} on:click={() => setColor (index)} style="background: {value}"></i>
+                <i key={index} class={`color ${colorId !== index || "active"}`} role="button" tabindex="0" aria-label={colorNames[index]} aria-pressed={colorId === index} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => setColor (index)} style="background: {value}"></i>
             {/each}
             </div>
-            <button class="btn-test-drive" on:click={() => startTestDrive (1)}>{translateText('business', 'Тест-драйв')} (100$)</button>
-            <button class="btn-test-drive" on:click={() => startTestDrive (2)}>{translateText('business', 'Тест-драйв FT')} (300$)</button>
+            <button type="button" class="btn-test-drive" data-keyboard-control onclick={() => startTestDrive (1)}>{translateText('business', 'Тест-драйв')} (100$)</button>
+            <button type="button" class="btn-test-drive" data-keyboard-control onclick={() => startTestDrive (2)}>{translateText('business', 'Тест-драйв FT')} (300$)</button>
         </div>
         {/if}
     </div>
-    <div class="box-KeyInfo relative" on:mouseenter={() => executeClient ("client.camera.toggled", false)} on:mouseleave={() => executeClient ("client.camera.toggled", true)}>
+    <div class="box-KeyInfo relative" onmouseenter={() => executeClient ("client.camera.toggled", false)} onmouseleave={() => executeClient ("client.camera.toggled", true)}>
         {#if (select !== -1 && list [select])}
-            <button class="btn-footer" on:click={() => executeClient ('buyAuto', 1)}>{translateText('business', 'Купить за')} {isDonateAutoroom === true ? `${format("money", list [select].price)}RB` : `$${format("money", list [select].price)}`}</button>
-            <button class="btn-footer" on:click={() => executeClient ('buyAuto', 2)}>{translateText('business', 'Купить для семьи за')} {isDonateAutoroom === true ? `${format("money", list [select].price)}RB` : `$${format("money", list [select].gosPrice)}`}</button>
+            <button type="button" class="btn-footer" data-keyboard-control onclick={() => executeClient ('buyAuto', 1)}>{translateText('business', 'Купить за')} {isDonateAutoroom === true ? `${format("money", list [select].price)}RB` : `$${format("money", list [select].price)}`}</button>
+            <button type="button" class="btn-footer" data-keyboard-control onclick={() => executeClient ('buyAuto', 2)}>{translateText('business', 'Купить для семьи за')} {isDonateAutoroom === true ? `${format("money", list [select].price)}RB` : `$${format("money", list [select].gosPrice)}`}</button>
         {/if}
-        <button class="btn-footer" on:click={() => executeClient ('closeAuto')}>{translateText('business', 'Выйти')}</button>
+        <button type="button" class="btn-footer" data-keyboard-control onclick={() => executeClient ('closeAuto')}>{translateText('business', 'Выйти')}</button>
     </div>
 </div>

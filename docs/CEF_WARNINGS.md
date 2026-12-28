@@ -109,3 +109,20 @@ Phone recent-call cards now have separate call and info controls, preserving the
 | **Total** | **4,031** | **3,936** | **95** |
 
 Final production webpack: **0 errors**, 3,936 warnings. 19 isolated Chromium flows passed with no page exceptions, including 4 additional real keyboard scenarios: character card selection/gender/delete prompt/locked selection, independent recent-call info and contact popup callbacks with a controlled loopback RPC response, dialer add-contact close retaining the number, and rate-limited native switch activation/rollback. The mock never accesses GTA, a live game server or outside network. Remaining 756 static, 731 click/key interaction warnings; 1,191 deprecated event directives. Next prioritize actual inventory and shop controls, then remaining UI components and Svelte/Sass migration.
+
+## Stage 27 — inventory context, trade and autoshop
+
+- Occupied, enabled inventory slots with a real context-menu operation now expose an actual labeled and keyboard-activatable button; empty, read-only and nearby-only slots do not acquire a fake button/tab stop. No pretend keyboard drag/drop. Existing mouse down/up/enter/leave are passed as explicit Slot callbacks; right-click and pointer drag paths remain in place. The keyboard context menu opens at the slot, focuses an actionable item, and Escape closes/restores focus. Existing use/split/drop/transfer/buy/cancel and trade actions are keyboard accessible. A selected item preview is closed on identity/quantity/data/price or relevant inventory replacement rather than dispatching a stale action; split quantities leave one item, while drop, transfer and purchase can use the full available count. The transfer capacity limit no longer increases the user's chosen amount. Unconfirmed trade readiness/confirmation uses a scoped pending guard and finite retry window; cancel and server receipt checks remain in place.
+- Autoshop sort icons are part of actual native sort buttons, with explicit accessible name and pressed state. Model and color choices use real keyboard controls; catalog model names display as text, not untrusted HTML. Original preview and purchase event names preserved, and no purchase is triggered by keyboard preview. No warning suppression.
+
+| Category | Stage 26 | Stage 27 | Removed |
+|---|---:|---:|---:|
+| HTML syntax | 0 | 0 | 0 |
+| Accessibility | 1,542 | 1,496 | 46 |
+| Svelte legacy/deprecation | 1,903 | 1,737 | 166 |
+| Sass | 476 | 476 | 0 |
+| Unused | 12 | 12 | 0 |
+| Performance | 3 | 3 | 0 |
+| **Total** | **3,936** | **3,724** | **212** |
+
+Final production webpack: 3,724 warnings, zero errors. Exact count of old event directives reduced from 1,191 to 1,024; class directive count increased by one because the actual accessible slot and noninteractive display branches are distinct. Remaining pointer-only drag target warnings are not hidden. **23 isolated Chromium flows** passed with no page exceptions: added real keyboard trade select/confirm/cancel and duplicate guard, occupied slot context/full stack/stale replacement, original mouse context and focus restoration with Escape, and autoshop sorting/model/color preview. No actual GTA gameplay or live server test. Next alternate with remaining high-risk server logic rather than focusing only on warning count.

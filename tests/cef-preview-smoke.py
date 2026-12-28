@@ -165,13 +165,59 @@ with sync_playwright() as p:
  assert money.input_value()=='125','stale trade money ignored'
  assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.gamemenu.inventory.tradeMoney')"),'server echo must not trigger remote again'
  page.evaluate('window.events.callEvent("cef.inventory.TradeUpdate",1,"cccccccccccccccccccccccccccccccc")')
- trade.locator('.btn-box-trade .btn-trade').first.click()
- assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.gamemenu.inventory.trade'&&x[1]===1&&x[2]==='cccccccccccccccccccccccccccccccc')"),'cash-only selection scoped'
+ ready=trade.locator('.btn-box-trade .btn-trade').first
+ assert ready.get_attribute('role')=='button','trade readiness is mouse-only'
+ ready.focus(); page.keyboard.down('Enter')
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.gamemenu.inventory.trade')")
+ page.keyboard.up('Enter'); page.keyboard.press('Enter')
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.gamemenu.inventory.trade'&&x[1]===1&&x[2]==='cccccccccccccccccccccccccccccccc').length")==1,'cash-only readiness dispatched twice or without scoped receipt'
  page.evaluate('window.events.callEvent("cef.inventory.TradeUpdate",-1,"cccccccccccccccccccccccccccccccc")')
  page.evaluate('window.events.callEvent("cef.inventory.TradeUpdate",0,"dddddddddddddddddddddddddddddddd")')
- trade.locator('.btn-box-trade .btn-trade').first.click()
- assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.gamemenu.inventory.trade'&&x[1]===2&&x[2]==='cccccccccccccccccccccccccccccccc')"),'confirmation scoped, stale status ignored'
+ confirm=trade.locator('.btn-box-trade .btn-trade').first
+ confirm.focus(); page.keyboard.press('Space'); page.keyboard.press('Space')
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.gamemenu.inventory.trade'&&x[1]===2&&x[2]==='cccccccccccccccccccccccccccccccc').length")==1,'confirmation repeated or stale status not ignored'
+ cancel=trade.locator('.btn-box-trade .btn-trade.red')
+ cancel.focus(); page.keyboard.press('Enter')
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.gamemenu.inventory.trade'&&x[1]===0&&x[2]==='cccccccccccccccccccccccccccccccc').length")==1
+ print('PASS keyboard trade readiness, confirmation and cancellation are singly scoped')
  print('PASS cash-only trade uses the correct receipt, ignores stale events and avoids echo loop')
+ # Real keyboard context action on an actual occupied inventory slot, not empty slots.
+ page.evaluate('''window.events.callEvent("cef.inventory.Close");
+ window.events.callEvent("cef.inventory.InitData",JSON.stringify({inventory:[{Index:0,ItemId:5,Count:3,SqlId:123,Data:""}]})); window.__regalCalls=[];''')
+ slot=page.locator('.box-player .box-item').first
+ assert slot.get_attribute('role')=='button'
+ assert page.locator('.box-player .box-item').nth(1).get_attribute('role') is None
+ slot.focus(); page.keyboard.press('Enter')
+ context=page.locator('.box-use')
+ context.wait_for(timeout=10000)
+ assert context.locator('[role=button]').first.evaluate('e=>document.activeElement===e')
+ drop=context.get_by_role('button',name='выбросить',exact=True)
+ drop.focus(); page.keyboard.press('Enter')
+ stack=page.locator('.box-stack')
+ stack.wait_for(timeout=10000)
+ amount=stack.locator('input[type=number]')
+ amount.fill('3')
+ apply=stack.locator('.btn-slap')
+ apply.focus(); page.keyboard.press('Space')
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.gamemenu.inventory.stack'&&x[1]==='inventory'&&x[2]===0&&x[3]===1&&x[4]===3).length")==1,'drop full stack has incorrect quantity'
+ slot.focus(); page.keyboard.press('Enter')
+ context.wait_for(timeout=10000)
+ page.evaluate('''window.events.callEvent("cef.inventory.UpdateSlot","inventory",0,JSON.stringify({ItemId:7,Count:1,SqlId:124,Data:""}),false)''')
+ context.wait_for(state='detached',timeout=10000)
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.gamemenu.inventory.stack').length")==1
+ print('PASS occupied slot opens keyboard context, full quantity preserved, replacement cancels stale context')
+ # Existing mouse context interaction must survive explicit Slot callback migration.
+ slot.click(button='right')
+ context.wait_for(timeout=10000)
+ assert context.get_by_role('button',name='выбросить',exact=True).is_visible()
+ page.mouse.click(10,10)
+ context.wait_for(state='detached',timeout=10000)
+ slot.focus(); page.keyboard.press('Enter')
+ context.wait_for(timeout=10000)
+ page.keyboard.press('Escape')
+ context.wait_for(state='detached',timeout=10000)
+ assert slot.evaluate('e=>document.activeElement===e')
+ print('PASS mouse context opens and closes, keyboard Escape returns focus')
  page.evaluate("window.router.setHud()")
  page.wait_for_timeout(200)
  # Menu and clothing controls must be reachable and act once on key release.
@@ -188,6 +234,22 @@ with sync_playwright() as p:
  inv.focus(); page.keyboard.press('Space')
  assert inv.get_attribute('aria-pressed')=='true'
  print('PASS menu navigation selects tabs by keyboard release')
+ page.evaluate("window.router.setView('BusinessAutoShop')")
+ shop=page.locator('#autoshop')
+ shop.wait_for(timeout=10000)
+ page.evaluate('''window.authShop.data(JSON.stringify([{modelName:"Preview A",index:11,price:100,gosPrice:100,speed:30,boost:2,seat:2},{modelName:"Preview B",index:22,price:200,gosPrice:200,speed:50,boost:3,seat:4}])); window.__regalCalls=[];''')
+ sort=shop.get_by_role('button',name='Сортировать по цене',exact=True)
+ sort.focus(); page.keyboard.press('Space')
+ assert shop.locator('.box-list .box-item').first.inner_text().startswith('Preview B')
+ assert sort.get_attribute('aria-pressed')=='true'
+ car=shop.locator('.box-list .box-item').first
+ car.focus(); page.keyboard.press('Enter')
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='auto'&&x[1]==='model'&&x[2]===22).length")==1
+ color=shop.get_by_role('button',name='Красный',exact=True)
+ color.focus(); page.keyboard.press('Space')
+ assert color.get_attribute('aria-pressed')=='true'
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='auto'&&x[1]==='color'&&x[2]===2).length")==1
+ print('PASS autoshop keyboard sorting, selection and paint preview without purchase')
  page.evaluate("window.router.setView('PlayerClothesEditor')")
  arrow=page.get_by_role('button',name='Следующий компонент одежды',exact=True)
  arrow.wait_for(timeout=10000)

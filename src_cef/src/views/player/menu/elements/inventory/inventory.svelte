@@ -1,4 +1,6 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
+    import { tick } from 'svelte';
     import { translateText } from 'lang'
     export let visible;
     import { charGender, charMoney } from 'store/chars'
@@ -79,6 +81,30 @@
         isArmyCar = false,
         isInVehicle = false;
     
+    let keyboardMenuOrigin = null;
+    let pendingTradeAction = null;
+    let pendingTradeTimer = null;
+
+    const clearTradePending = () => {
+        if (pendingTradeTimer !== null) clearTimeout(pendingTradeTimer);
+        pendingTradeTimer = null;
+        pendingTradeAction = null;
+    };
+
+    const beginTradeAction = (action) => {
+        if (pendingTradeAction !== null) return false;
+        const id = tradeInfo.Id;
+        pendingTradeAction = action;
+        // A denied or lost response must not permanently disable retry.
+        pendingTradeTimer = setTimeout(() => {
+            if (tradeInfo.Id === id) clearTradePending();
+        }, 3000);
+        return true;
+    };
+
+    $: tradeSelectDisabled = pendingTradeAction !== null ||
+        (tradeInfo.YourStatus && (!tradeInfo.WithStatus || tradeInfo.YourStatusChange));
+
     /* Functions */
     let coords = spring({ x: 0, y: 0 }, {
         stiffness: 1.0,
@@ -86,6 +112,7 @@
     });
     
     const Close = () => {
+        clearTradePending();
         tradeInfo = {
             Active: false,
             Id: "",
@@ -155,6 +182,7 @@
     const InitData = (json, use = true) => {
         let itemsArray = JSON.parse(json);
         for (let arrayName in itemsArray) {
+            if (selectItem.use === stageItem.useItem && selectItem.arrayName === arrayName) itemNoUse(34);
             ItemsData[arrayName] = LoadData (maxSlots [arrayName], itemsArray [arrayName], use);
         }
     }
@@ -206,6 +234,7 @@
     }
     
     const InitOtherData = (otherId, otherName, json, maxSlot = 20, selectItemId = 0, isArmyCar_info = false, _isMyTent = false, _SlotToPrice = "[]") => {
+        if (selectItem.use === stageItem.useItem && selectItem.arrayName === "other") itemNoUse(34);
         if (otherId == otherType.None) {
             if (OtherInfo.Id == otherType.None) return;
             closeOther ();
@@ -262,6 +291,8 @@
 
     const InitTradeData = (Name, id) => {
         if (typeof id !== "string" || !/^[a-f0-9]{32}$/.test(id)) return;
+        clearTradePending();
+        if (selectItem.use === stageItem.useItem && ["trade", "with_trade", "other"].includes(selectItem.arrayName)) itemNoUse(34);
         tradeInfo.Id = id;
         tradeInfo.Active = true;
 
@@ -287,6 +318,12 @@
         window.events.callEvent ("cef.events.UpdateSlot", json);
         
         const oldItem = ItemsData[inventoryType][inventoryIndex];
+
+        // Never execute an action from a stale item/quantity/price preview.
+        if (selectItem.use === stageItem.useItem && selectItem.arrayName === inventoryType &&
+            selectItem.index === inventoryIndex &&
+            ["ItemId", "SqlId", "Count", "Data", "Price", "use"].some(k =>
+                Object.prototype.hasOwnProperty.call(item, k) && item[k] !== oldItem[k])) itemNoUse(34);
 
         ItemsData[inventoryType][inventoryIndex] = {
             ...oldItem,
@@ -372,6 +409,7 @@
 
     import { onDestroy } from 'svelte'
     onDestroy(() => {
+        clearTradePending();
         // Инициализация инвентаря игрока
         window.events.removeEvent("cef.inventory.InitData", InitData);
         
@@ -560,6 +598,44 @@
         executeClient (event, componentId, drawableId, textureId);
     }
 
+    const focusInventoryPopup = async () => {
+        await tick();
+        if (keyboardMenuOrigin && boxPopup) boxPopup.querySelector('[role="button"],input:not([type="range"])')?.focus();
+    };
+
+    const closeKeyboardMenu = (event) => {
+        if (!keyboardMenuOrigin || !visible || selectItem.use !== stageItem.useItem || event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.type === "keyup") itemNoUse(35);
+    };
+
+    const openInventoryMenu = (target, index, arrayName, keyboard = false, clientX, clientY) => {
+        const item = ItemsData[arrayName]?.[index];
+        if (!visible || !item?.ItemId || !item.use || invOpacity === 0 ||
+            arrayName === "with_trade" || (arrayName === "other" && OtherInfo.Id === otherType.Nearby)) return;
+        const tent = arrayName === "other" && OtherInfo.Id === otherType.Tent;
+        if (tent && !keyboard) return; // the existing mouse tent flow remains unchanged
+        const selected = {...item, use: stageItem.useItem, index, arrayName,
+            ...(tent ? {tent:true, info:window.getItem(item.ItemId)} : {})};
+        if (!tent && getItemsUse(selected) === false && OtherInfo.Id <= otherType.None &&
+            item.Count <= 0 && getDropItem(arrayName, item.ItemId) === false) return;
+        if (keyboardMenuOrigin) itemNoUse(35);
+        unHoverAll();
+        updateItem(index, arrayName, "hover", true);
+        infoItem = defaulHoverItem;
+        const rect = target.getBoundingClientRect();
+        coords.set({x: clientX ?? rect.right, y: clientY ?? rect.bottom});
+        ItemStack = -1;
+        StackValue = 1;
+        selectItem = selected;
+        if (tent && item.Count > 1 && !OtherInfo.IsMyTent) rangeslidercreate(item.Count);
+        if (keyboard) {
+            keyboardMenuOrigin = target;
+            focusInventoryPopup();
+        }
+    };
+
     const handleMouseDown = (event, index, arrayName) => {
         if (event.which == 1) {
             executeClient ("sounds.playInterface", "inventory/keys", 0.005);
@@ -632,26 +708,11 @@
                 mouseLeaveSelectedItem = false;
 
             }
-        } else if (event.which == 3 && (arrayName !== "other" || (arrayName === "other" && OtherInfo.Id !== otherType.Nearby && OtherInfo.Id !== otherType.Tent)) && ItemsData[arrayName][index].ItemId != 0 && getItemToIndex(index, arrayName).use) {
-            const item = getItemToIndex(index, arrayName);
-
-            const _selectItem = {
-                ...item,
-                use: stageItem.useItem,
-                index: index,
-                arrayName: arrayName
-            }
-            if (getItemsUse (selectItem) === false && OtherInfo.Id <= otherType.None && item.Count <= 0 && getDropItem (arrayName, item.ItemId) === false) return;
-
-            unHoverAll ();
-            updateItem(index, arrayName, "hover", true);
-            infoItem = defaulHoverItem;
-            
-            coords.set({ x: event.clientX, y: event.clientY });
-
-            selectItem = _selectItem;
+        } else if (event.which == 3) {
+            openInventoryMenu(event.currentTarget || event.target, index, arrayName, false, event.clientX, event.clientY);
         }
     }
+
 
     const handleInputChange = (name, value, id = tradeInfo.Id) => {
         if (!tradeInfo.Active || id !== tradeInfo.Id || !["YourMoney","WithMoney"].includes(name)) return;
@@ -753,6 +814,7 @@
             if (selectItem.Count > 1) {
                 ItemStack = 1;
                 rangeslidercreate (selectItem.Count);
+                focusInventoryPopup();
             } else {
                 itemNoUse (11);
                 executeClient ("client.gamemenu.inventory.drop", selectArrayName, selectIndex);
@@ -768,6 +830,7 @@
             if (selectItem.Count > 1) {
                 ItemStack = 2;
                 rangeslidercreate (selectItem.Count);
+                focusInventoryPopup();
             } else {            
                 const _sItem = getItemToIndex (selectIndex, selectArrayName);
                 const _sInfoItem = window.getItem (_sItem.ItemId);
@@ -784,21 +847,21 @@
         }
     }
 
-    const handleInputStackChange = (value) => {
-        value = Math.round(value.replace(/\D+/g, ""));
-        if (value < 0) value = 0;
-        else if (ItemStack === 0 && value > selectItem.Count - 1) value = selectItem.Count - 1;
-        else if (ItemStack !== 0 && value > selectItem.Count) value = selectItem.Count;
-        StackValue = value;
-    }
-    
-    const onBlurStack = () => {
-        if (StackValue < 1) StackValue = 1;
-        else if (StackValue > selectItem.Count - 1) StackValue = selectItem.Count - 1;
-    }
+    const maxStackQuantity = () => {
+        const count = Number(selectItem.Count);
+        return Number.isSafeInteger(count) ? Math.max(0, count - (ItemStack === 0 ? 1 : 0)) : 0;
+    };
+    const clampStackQuantity = value => {
+        const max = maxStackQuantity();
+        return max === 0 ? 0 : Math.min(max, Math.max(1, Math.trunc(Number(value) || 1)));
+    };
+    const handleInputStackChange = value => { StackValue = clampStackQuantity(value); };
+    const onBlurStack = () => { StackValue = clampStackQuantity(StackValue); };
 
     const onStack = () => {
-        if (selectItem.use === stageItem.useItem) {
+        if (selectItem.use === stageItem.useItem && [0,1,2].includes(ItemStack)) {
+            StackValue = clampStackQuantity(StackValue);
+            if (StackValue < 1) return;
             const selectIndex = selectItem.index;
             const selectArrayName = selectItem.arrayName;
             if (ItemStack == 2) {
@@ -813,7 +876,7 @@
                     itemNoUse (16);
                     return;
                 }
-                if (MaxStakcItems > 0) StackValue = MaxStakcItems;
+                if (MaxStakcItems > 0) StackValue = Math.min(StackValue, MaxStakcItems);
             }
             executeClient ("client.gamemenu.inventory.stack", selectArrayName, selectIndex, ItemStack, StackValue);
             itemNoUse (17);
@@ -821,7 +884,9 @@
     }
 
     const onBuy = () => {
-        if (selectItem.use === stageItem.useItem) {
+        if (selectItem.use === stageItem.useItem && selectItem.tent && !OtherInfo.IsMyTent) {
+            StackValue = clampStackQuantity(StackValue);
+            if (StackValue < 1) return;
             const selectIndex = selectItem.index;
             const selectArrayName = selectItem.arrayName;
             executeClient ("client.gamemenu.inventory.buy", selectArrayName, selectIndex, StackValue);
@@ -1317,7 +1382,7 @@
     }
 
     const updateItem = (index, arrayName, name, value = null) => {
-        if (!arrayName && !index) return;
+        if (!ItemsData[arrayName]?.[index]) return -9;
         if (ItemsData[arrayName][index].ItemId != 0) {
             value = (value === null) ? !ItemsData[arrayName][index][name] : value;
             ItemsData[arrayName][index][name] = value;
@@ -1338,6 +1403,9 @@
     }
 
     const itemNoUse = (hash, toggled = false) => {
+        const origin = keyboardMenuOrigin;
+        keyboardMenuOrigin = null;
+        if (origin && visible) tick().then(() => { if (!keyboardMenuOrigin && origin.isConnected && origin.getAttribute("role") === "button") origin.focus(); });
         let hoverIndex = -1,
             hoverArrayName = -1;
         if (selectItem !== defaulSelectItem) updateItem(selectItem.index, selectItem.arrayName, "hover", false);
@@ -1419,7 +1487,8 @@
 
     /* Трейд */
     const TradeCancel = () => {
-        if (tradeInfo.YourStatus) {
+        if (visible && tradeInfo.Active && tradeInfo.Id && tradeInfo.YourStatus) {
+            clearTradePending();
             tradeInfo.YourStatus = false;
             tradeInfo.YourStatusChange = false;
             ItemsData.trade.forEach((item, index) => {
@@ -1433,7 +1502,7 @@
     }
 
     const TradeSelect = () => {
-        if (!tradeInfo.Active || !tradeInfo.Id) return;
+        if (!visible || !tradeInfo.Active || !tradeInfo.Id || pendingTradeAction !== null) return;
         if (!tradeInfo.YourStatus) {
             const hasOffer = ItemsData.trade.some(item => item.ItemId !== 0) || ItemsData.with_trade.some(item => item.ItemId !== 0) ||
                 Number(tradeInfo.YourMoney) > 0 || Number(tradeInfo.WithMoney) > 0;
@@ -1441,16 +1510,18 @@
                 window.notificationAdd(4, 9, translateText('player1', 'Для начала выберите предмет!'), 3000);
                 return;
             }
+            if (!beginTradeAction(1)) return;
             onBlur();
             executeClient("client.gamemenu.inventory.trade", 1, tradeInfo.Id);
         } else if (tradeInfo.YourStatus && tradeInfo.WithStatus && !tradeInfo.YourStatusChange) {
-            executeClient("client.gamemenu.inventory.trade", 2, tradeInfo.Id);
+            if (beginTradeAction(2)) executeClient("client.gamemenu.inventory.trade", 2, tradeInfo.Id);
         }
     }
 
     const TradeUpdate = (status, id) => {
         if (!tradeInfo.Active || id !== tradeInfo.Id) return;
         if (status == -1) {
+            if (pendingTradeAction === 1) clearTradePending();
             tradeInfo.YourStatus = true;
             ItemsData.trade.forEach((item, index) => {
                 ItemsData.trade[index] = {
@@ -1461,12 +1532,14 @@
             return;
         }
         if (status == -2) {
+            if (pendingTradeAction === 2) clearTradePending();
             tradeInfo.YourStatusChange = true;
             window.notificationAdd(4, 9, translateText('player1', 'Вы подтвердили свою готовность!'), 3000);
             return;
         }
         let lastWithStatus = tradeInfo.WithStatus;
         if (!status) {
+            if (pendingTradeAction === 2) clearTradePending();
             tradeInfo.WithStatus = false;
             tradeInfo.WithStatusChange = false;
             tradeInfo.YourStatusChange = false;
@@ -1482,7 +1555,7 @@
         });
 
         if (lastWithStatus !== tradeInfo.WithStatus) {            
-            selectItem = defaulSelectItem;
+            itemNoUse(34);
             isMoveBlock = false;
             if (!tradeInfo.YourStatus) {
                 ItemsData.trade.forEach((item, index) => {
@@ -1506,9 +1579,12 @@
 
     const rangeslidercreate = (max) => {
         StackValue = Math.round(max / 2);
+        const snapshot = selectItem, mode = ItemStack;
         setTimeout(() => {
-            rangeslider.create(document.getElementById("stack"), {min: 1, max: max, value: Math.round(max / 2), step: 1, onSlide: (value, percent, position) => {
-                StackValue = Number(value);
+            const slider = document.getElementById("stack");
+            if (!slider || selectItem !== snapshot || ItemStack !== mode) return;
+            rangeslider.create(slider, {min: 1, max: max, value: Math.round(max / 2), step: 1, onSlide: (value, percent, position) => {
+                StackValue = clampStackQuantity(value);
             }});
         }, 0);
 
@@ -1750,7 +1826,7 @@
     }
 </script>
 
-<svelte:window on:mousemove={handleGlobalMouseMove} on:mouseup={handleGlobalMouseUp} on:mousedown={handleGlobalMouseDown} on:keyup={onKeyUp} on:keydown={onKeyDown} />
+<svelte:window onmousemove={handleGlobalMouseMove} onmouseup={handleGlobalMouseUp} onmousedown={handleGlobalMouseDown} onkeyup={onKeyUp} onkeydown={onKeyDown} onkeydowncapture={closeKeyboardMenu} onkeyupcapture={closeKeyboardMenu} />
 
 {#if visible}
 <div class="box-inventory">
@@ -1783,25 +1859,25 @@
     {#if selectItem.use === stageItem.useItem && selectItem.tent && !OtherInfo.IsMyTent}
         <div bind:this={boxPopup} class="box-stack" 
             style="top: {fixOutToY ($coords.y, boxPopup)}px;left: {fixOutToX ($coords.x, boxPopup)}px;"
-            on:mouseenter={e => useInventoryArea = true} on:mouseleave={e => useInventoryArea = false}>
+            onmouseenter={e => useInventoryArea = true} onmouseleave={e => useInventoryArea = false}>
             <div class="box-text">
                 <span class='icon {selectItem.info.Icon}'></span>{@html getName (selectItem, selectItem.arrayName)}
             </div>
             <div class="box-number">
-                {translateText('player1', 'Кол-во')}: <input type="number" bind:value={StackValue} class="box-number-input" on:input={(event) => handleInputStackChange (event.target.value)} on:blur={onBlurStack} />
+                {translateText('player1', 'Кол-во')}: <input type="number" aria-label="Количество предметов" min="1" max={maxStackQuantity()} bind:value={StackValue} class="box-number-input" oninput={(event) => handleInputStackChange (event.target.value)} onblur={onBlurStack} />
             </div>
             {#if selectItem.Count > 1}
             <div class="slider box-slider">
-                <input type="range" id="stack" />
+                <input type="range" aria-label="Количество предметов" id="stack" />
             </div>
             {/if}
-            <div class="btn-slap" on:click={onBuy}>Купить</div>
-            <div class="box-cancel"><span class='icon inv-close' on:click={e => selectItem = defaulSelectItem}></span></div>
+            <div class="btn-slap" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onBuy}>Купить</div>
+            <div class="box-cancel"><span class='icon inv-close' aria-label="Отменить покупку предмета" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => itemNoUse(35)}></span></div>
         </div>
     {:else if selectItem.use === stageItem.useItem && ItemStack === -1}
     <div bind:this={boxPopup} class="box-use" 
         style="top: {fixOutToY ($coords.y, boxPopup)}px;left: {fixOutToX ($coords.x, boxPopup)}px;"
-        on:mouseenter={e => useInventoryArea = true} on:mouseleave={e => useInventoryArea = false}>
+        onmouseenter={e => useInventoryArea = true} onmouseleave={e => useInventoryArea = false}>
         
         <div class="box-item-weapon">
             <div class="bg-info">
@@ -1878,48 +1954,49 @@
             {/if}
         </div>
         {#if OtherInfo.Id == otherType.Tent && OtherInfo.IsMyTent && selectItem.arrayName === "other"}
-            <div class="item" on:click={onTransfer}><span class="inventoryicons-backpack inventoryicon-use"></span>{translateText('player1', 'забрать')}</div>
+            <div class="item" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onTransfer}><span class="inventoryicons-backpack inventoryicon-use"></span>{translateText('player1', 'забрать')}</div>
         {:else}
             {#if getItemsUse (selectItem) !== false}
-                <div class="item" on:click={onUseItem}>{@html getItemsClickInfo (selectItem)}</div>
+                <div class="item" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label={getItemsClickInfo(selectItem).replace(/<[^>]*>/g, "").trim()} onclick={onUseItem}>{@html getItemsClickInfo (selectItem)}</div>
             {/if}
             {#if getToPut (selectItem.ItemId) !== false && getDropItem (selectItem.arrayName, selectItem.ItemId) !== false && selectItem.arrayName === "inventory"}
-                <div class="item" on:click={onToPut}><span class="inventoryicons-near inventoryicon-use"></span>{translateText('player1', 'поставить')}</div>
+                <div class="item" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="поставить" onclick={onToPut}><span class="inventoryicons-near inventoryicon-use"></span>{translateText('player1', 'поставить')}</div>
             {/if}
             {#if OtherInfo.Id != otherType.Tent && (OtherInfo.Id > otherType.None || (maxSlotBackpack > 0 && ItemsData["backpack"].length) || tradeInfo.Active === true) && selectItem.arrayName !== "fastSlots" && selectItem.arrayName !== "accessories"}
-                <div class="item" on:click={onTransfer}><span class="inventoryicons-hand inventoryicon-use"></span>{(selectItem.arrayName === "other" || selectItem.arrayName === "backpack" || selectItem.arrayName === "trade") ? translateText('player1', 'взять') : translateText('player1', 'передать')}</div>
+                <div class="item" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onTransfer}><span class="inventoryicons-hand inventoryicon-use"></span>{(selectItem.arrayName === "other" || selectItem.arrayName === "backpack" || selectItem.arrayName === "trade") ? translateText('player1', 'взять') : translateText('player1', 'передать')}</div>
             {:else if OtherInfo.Id == otherType.Tent && OtherInfo.IsMyTent && (selectItem.arrayName === "inventory" || selectItem.arrayName === "backpack" )}
-                <div class="item" on:click={onTransfer}><span class="inventoryicons-shop-cart inventoryicon-use"></span>{translateText('player1', 'продать')}</div>
+                <div class="item" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onTransfer}><span class="inventoryicons-shop-cart inventoryicon-use"></span>{translateText('player1', 'продать')}</div>
             {/if}
             {#if selectItem.Count > 1 && selectItem.arrayName !== "fastSlots"}
-                <div class="item" on:click={e => {
+                <div class="item" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={e => {
                     ItemStack = 0;
                     rangeslidercreate (selectItem.Count - 1);
+                    focusInventoryPopup();
                 }}><span class="inventoryicons-razdel inventoryicon-use"></span>{translateText('player1', 'разделить')}</div>
             {/if}
             {#if getDropItem (selectItem.arrayName, selectItem.ItemId) !== false}
-                <div class="item" on:click={onDropItem}><span class="inventoryicons-drop inventoryicon-use"></span>{translateText('player1', 'выбросить')}</div>
+                <div class="item" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="выбросить" onclick={onDropItem}><span class="inventoryicons-drop inventoryicon-use"></span>{translateText('player1', 'выбросить')}</div>
             {/if}
         {/if}
     </div>
     {:else if selectItem.use === stageItem.useItem && ItemStack !== -1}
     <div bind:this={boxPopup} class="box-stack" 
         style="top: {fixOutToY ($coords.y, boxPopup)}px;left: {fixOutToX ($coords.x, boxPopup)}px;"
-        on:mouseenter={e => useInventoryArea = true} on:mouseleave={e => useInventoryArea = false}>
+        onmouseenter={e => useInventoryArea = true} onmouseleave={e => useInventoryArea = false}>
         <div class="box-text">
             <span class='icon inv-slap'></span>{translateText('player1', 'Разделение предмета')}
         </div>
         <div class="box-number">
-            {translateText('player1', 'Кол-во')}: <input type="number" bind:value={StackValue} class="box-number-input" on:input={(event) => handleInputStackChange (event.target.value)} on:blur={onBlurStack} />
+            {translateText('player1', 'Кол-во')}: <input type="number" aria-label="Количество предметов" min="1" max={maxStackQuantity()} bind:value={StackValue} class="box-number-input" oninput={(event) => handleInputStackChange (event.target.value)} onblur={onBlurStack} />
         </div>
         {#if selectItem.Count > 2}
         <div class="slider box-slider">
-            <input type="range" id="stack" />
+            <input type="range" aria-label="Количество предметов" id="stack" />
         </div>
         {/if}
         <div class="box-between" style="width: 100%">
-            <div class="btn-slap" on:click={onStack}>{!ItemStack ? translateText('player1', 'Разделить') : ItemStack == 1 ? translateText('player1', 'Выбросить') : translateText('player1', 'Передать')}</div>
-            <div class="box-cancel" on:click={e => ItemStack = -1}>{translateText('player1', 'Отмена')}</div>
+            <div class="btn-slap" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onStack}>{!ItemStack ? translateText('player1', 'Разделить') : ItemStack == 1 ? translateText('player1', 'Выбросить') : translateText('player1', 'Передать')}</div>
+            <div class="box-cancel" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => { ItemStack = -1; focusInventoryPopup(); }}>{translateText('player1', 'Отмена')}</div>
         </div>
     </div>
     {/if}
@@ -1930,8 +2007,8 @@
     </div>
     <div class="box-between">
         <div class="box-width-457 accessories box-column" style="position: {moveBlock["accessories"][0] == null ? "unset" : "unset"}">
-            <div class="battlepaass__box" on:click={onOpenBattlePass}>Нажмите, чтобы открыть зимний пропуск</div>
-            <div class="box-accessories" style="top: {moveBlock["accessories"][0]}px;left: {moveBlock["accessories"][1]}px;" on:mousedown={(event) => handleMouseDownBlock(event, "box-accessories", "accessories")} on:mouseup={setAccessories} on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+            <div class="battlepaass__box" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onOpenBattlePass}>Нажмите, чтобы открыть зимний пропуск</div>
+            <div class="box-accessories" style="top: {moveBlock["accessories"][0]}px;left: {moveBlock["accessories"][1]}px;" onmousedown={(event) => handleMouseDownBlock(event, "box-accessories", "accessories")} onmouseup={setAccessories} onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                 <div class={"skin " + (Bool($charGender) || "women")}></div>
                 <div class="inventory__accessories">
                     <div class="box-column">
@@ -1944,28 +2021,31 @@
                         iconInfo={window.getItem (ItemsData["accessories"][clothes.Masks.slotId].ItemId)}
                         defaultIcon={clothes.Masks.icon}
                         defaultName={translateText('player1', 'маска')}
-                        on:mousedown={(event) => handleMouseDown(event, clothes.Masks.slotId, "accessories")}
-                        on:mouseup={handleSlotMouseUp}
-                        on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Masks.slotId, "accessories")}
-                        on:mouseleave={handleSlotMouseLeave} />
+                        onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Masks.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Masks.slotId, "accessories")}
+                        onSlotMouseUp={handleSlotMouseUp}
+                        onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Masks.slotId, "accessories")}
+                        onSlotMouseLeave={handleSlotMouseLeave} />
                         <Slot
                             item={ItemsData["accessories"][clothes.Armors.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Armors.slotId].ItemId)}
                             defaultIcon={clothes.Armors.icon}
                             defaultName={translateText('player1', 'бронежилет')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Armors.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Armors.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Armors.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Armors.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Armors.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                         <Slot
                             item={ItemsData["accessories"][clothes.Bags.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Bags.slotId].ItemId)}
                             defaultIcon={clothes.Bags.icon}
                             defaultName={translateText('player1', 'рюкзак')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Bags.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Bags.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Bags.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Bags.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Bags.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                     </div>
                     <div class="inventory__accessories_lines"></div>
                     
@@ -1975,102 +2055,113 @@
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Ears.slotId].ItemId)}
                             defaultIcon={clothes.Ears.icon}
                             defaultName={translateText('player1', 'уши')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Ears.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Ears.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />  
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Ears.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Ears.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Ears.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                         <Slot
                             item={ItemsData["accessories"][clothes.Hats.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Hats.slotId].ItemId)}
                             defaultIcon={clothes.Hats.icon}
                             defaultName={translateText('player1', 'шапка')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Hats.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Hats.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Hats.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Hats.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Hats.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
     
                         <Slot
                             item={ItemsData["accessories"][clothes.Glasses.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Glasses.slotId].ItemId)}
                             defaultIcon={clothes.Glasses.icon}
                             defaultName={translateText('player1', 'очки')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Glasses.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Glasses.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Glasses.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Glasses.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Glasses.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                         <Slot
                             item={ItemsData["accessories"][clothes.Accessories.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Accessories.slotId].ItemId)}
                             defaultIcon={clothes.Accessories.icon}
                             defaultName={translateText('player1', 'шея')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Accessories.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Accessories.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Accessories.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Accessories.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Accessories.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                         <Slot
                             item={ItemsData["accessories"][clothes.Undershirts.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Undershirts.slotId].ItemId)}                               
                             defaultIcon={clothes.Undershirts.icon}
                             defaultName={translateText('player1', 'футболка')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Undershirts.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Undershirts.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Undershirts.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Undershirts.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Undershirts.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                         <Slot
                             item={ItemsData["accessories"][clothes.Tops.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Tops.slotId].ItemId)}
                             defaultIcon={clothes.Tops.icon}
                             defaultName={translateText('player1', 'верх')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Tops.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Tops.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Tops.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Tops.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Tops.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                         <Slot
                             item={ItemsData["accessories"][clothes.Watches.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Watches.slotId].ItemId)}
                             defaultIcon={clothes.Watches.icon}
                             defaultName={translateText('player1', 'часы')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Watches.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Watches.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Watches.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Watches.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Watches.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                         <Slot
                             item={ItemsData["accessories"][clothes.Legs.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Legs.slotId].ItemId)}
                             defaultIcon={clothes.Legs.icon}
                             defaultName={translateText('player1', 'штаны')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Legs.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Legs.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Legs.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Legs.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Legs.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                         <Slot
                             item={ItemsData["accessories"][clothes.Bracelets.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Bracelets.slotId].ItemId)}
                             defaultIcon={clothes.Bracelets.icon}
                             defaultName={translateText('player1', 'браслет')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Bracelets.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Bracelets.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Bracelets.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Bracelets.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Bracelets.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
 
                         <Slot
                             item={ItemsData["accessories"][clothes.Torsos.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Torsos.slotId].ItemId)}
                             defaultIcon={"inv-item-hand-right"}
                             defaultName={translateText('player1', 'перчатки')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Torsos.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Torsos.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Torsos.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Torsos.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Torsos.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                         <Slot
                             item={ItemsData["accessories"][clothes.Shoes.slotId]}
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Shoes.slotId].ItemId)}
                             defaultIcon={clothes.Shoes.icon}
                             defaultName={translateText('player1', 'обувь')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Shoes.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Shoes.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Shoes.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Shoes.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Shoes.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                     </div>
                     <div class="inventory__accessories_line"></div>
                     <div class="box-center">  
@@ -2079,30 +2170,32 @@
                             iconInfo={window.getItem (ItemsData["accessories"][clothes.Suit.slotId].ItemId)}
                             defaultIcon={clothes.Suit.icon}
                             defaultName={translateText('player1', 'украшения')}
-                            on:mousedown={(event) => handleMouseDown(event, clothes.Suit.slotId, "accessories")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, clothes.Suit.slotId, "accessories")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Suit.slotId, "accessories", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Suit.slotId, "accessories")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Suit.slotId, "accessories")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                     </div>
                 </div>
             </div>
         </div>
         <div class="e-player">
-            <div class="box-absolute-player" style="position: absolute;top: {moveBlock["inventory"][0]}px;left: {moveBlock["inventory"][1]}px;" on:mousedown={(event) => handleMouseDownBlock(event, "box-absolute-player", "inventory")}>
+            <div class="box-absolute-player" style="position: absolute;top: {moveBlock["inventory"][0]}px;left: {moveBlock["inventory"][1]}px;" onmousedown={(event) => handleMouseDownBlock(event, "box-absolute-player", "inventory")}>
                 <div class="box-column" style="opacity: {invOpacity}">
                     <div class="inventory__title">{translateText('player1', 'Инвентарь')}</div>
                     <div class="inventory__text"><span class="inventoryicons-user inventory__icon"></span>{translateText('player1', 'Предметы, которые находятся у персонажа')}.</div>
                 </div>
-                <div class="box-player" style="opacity: {invOpacity}" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+                <div class="box-player" style="opacity: {invOpacity}" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                     {#each ItemsData["inventory"] as item, index}
                         <Slot
                             key={index}
                             item={item}
                             iconInfo={window.getItem (item.ItemId)}
-                            on:mousedown={(event) => handleMouseDown(event, index, "inventory")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, index, "inventory")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, index, "inventory", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, index, "inventory")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "inventory")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                     {/each}
                 </div>
                 {#if maxSlotBackpack > 0 && ItemsData["backpack"].length && ItemsData["backpack"][0] !== undefined && ItemsData["backpack"][0].use !== undefined} <!--  || (ItemsData["backpack"][0].use === false && OtherInfo.Id === otherType.None) -->
@@ -2111,17 +2204,18 @@
                             <div class="inventory__title">{translateText('player1', 'Рюкзак')}</div>
                             <div class="inventory__text"><span class="inventoryicons-backpack inventory__icon"></span>{translateText('player1', 'Переносное хранилище предметов')}.</div>
                         </div>
-                        <div class="box-other box-between inventory__box_backpack" style="opacity: {!ItemsData["backpack"][0].use ? "0.5": 1}" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+                        <div class="box-other box-between inventory__box_backpack" style="opacity: {!ItemsData["backpack"][0].use ? "0.5": 1}" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                             <div class="box-list backpack">
                             {#each ItemsData["backpack"] as item, index}
                                 <Slot
                                     key={index}
                                     item={item}
                                     iconInfo={window.getItem (item.ItemId)}
-                                    on:mousedown={(event) => handleMouseDown(event, index, "backpack")}
-                                    on:mouseup={handleSlotMouseUp}
-                                    on:mouseenter={(event) => handleSlotMouseEnter(event, index, "backpack")}
-                                    on:mouseleave={handleSlotMouseLeave} />
+                                    onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, index, "backpack", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, index, "backpack")}
+                                    onSlotMouseUp={handleSlotMouseUp}
+                                    onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "backpack")}
+                                    onSlotMouseLeave={handleSlotMouseLeave} />
                             {/each}
                             </div>
                         </div>
@@ -2147,7 +2241,7 @@
                                 </div>
                             </div>
                         </div> -->
-                        <div class="box-other" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+                        <div class="box-other" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                             
                             <div class="box-between height-box">
                                 <div class="box-column height-box">
@@ -2161,10 +2255,11 @@
                                         key={index}
                                         item={item}
                                         iconInfo={window.getItem (item.ItemId)}
-                                        on:mousedown={(event) => handleMouseDown(event, index, "other")}
-                                        on:mouseup={handleSlotMouseUp}
-                                        on:mouseenter={(event) => handleSlotMouseEnter(event, index, "other")}
-                                        on:mouseleave={handleSlotMouseLeave} />
+                                        onOpenMenu={invOpacity === 0 || OtherInfo.Id === otherType.Nearby ? null : (event) => openInventoryMenu(event.currentTarget, index, "other", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, index, "other")}
+                                        onSlotMouseUp={handleSlotMouseUp}
+                                        onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "other")}
+                                        onSlotMouseLeave={handleSlotMouseLeave} />
                                 {/each}
                             </div>
                         </div>
@@ -2174,7 +2269,7 @@
         {:else}
         <div class="box-width-457 box-other-trade">
             <div class="box-width-356 trade">
-                <div class="box-between" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+                <div class="box-between" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                     <div class="box-column">
                         <div class="inventory__title">{translateText('player1', 'Обмен с')} {tradeInfo.WithName}</div>
                         <div class="inventory__text"><span class="trade-square" class:active={tradeInfo.YourStatus}>{@html !tradeInfo.YourStatus ? "&#10006;" : "&#10003;"}</span>{!tradeInfo.YourStatus ? translateText('player1', 'Не готов к обмену') : translateText('player1', 'Готов к обмену')}</div>
@@ -2187,26 +2282,27 @@
                         </div>
                     </div>
                 </div>
-                <div class="box-trade" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+                <div class="box-trade" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                     {#each ItemsData["trade"] as item, index}
                         <Slot
                             key={index}
                             item={item}
                             iconInfo={window.getItem (item.ItemId)}
-                            on:mousedown={(event) => handleMouseDown(event, index, "trade")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, index, "trade")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, index, "trade", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, index, "trade")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "trade")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                     {/each}
                 </div>
-                <div class="box-input margin-top-8" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+                <div class="box-input margin-top-8" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                     
-                    <input type="number" bind:value={tradeInfo.YourMoney} class="input" on:input={(event) => handleInputChange ("YourMoney", event.target.value)} on:blur={onBlur} placeholder="Сумма для перевода" disabled={!(!tradeInfo.YourStatusChange && !tradeInfo.YourStatus)} />
+                    <input type="number" bind:value={tradeInfo.YourMoney} class="input" oninput={(event) => handleInputChange ("YourMoney", event.target.value)} onblur={onBlur} placeholder="Сумма для перевода" disabled={!(!tradeInfo.YourStatusChange && !tradeInfo.YourStatus)} />
                     <div class="box-icon">
                         <span class="icon-dollar"></span>
                     </div>
                 </div>
-                <div class="box-between" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+                <div class="box-between" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                     <div class="box-column">
                         <div class="inventory__title">{translateText('player1', 'Предметы')} {tradeInfo.WithName}</div>
                         <div class="inventory__text"><span class="trade-square" class:active={tradeInfo.WithStatus}>{@html !tradeInfo.WithStatus ? "&#10006;" : "&#10003;"}</span>{!tradeInfo.WithStatus ? translateText('player1', 'Не готов к обмену') : translateText('player1', 'Готов к обмену')}</div>
@@ -2219,30 +2315,30 @@
                         </div>
                     </div>
                 </div>
-                <div class="box-trade margin-top-8" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+                <div class="box-trade margin-top-8" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                     {#each ItemsData["with_trade"] as item, index}
                         <Slot
                             key={index}
                             item={item}
                             iconInfo={window.getItem (item.ItemId)}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, index, "with_trade")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "with_trade")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                     {/each}
                 </div>
-                <div class="box-input margin-top-8" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+                <div class="box-input margin-top-8" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                     <input type="number" value={tradeInfo.WithMoney} class="input" placeholder="0" disabled />
                     <div class="box-icon">
                         <span class="icon-dollar"></span>
                     </div>
                 </div>
                 {#if tradeInfo.Active}
-                    <div class="btn-box-trade" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+                    <div class="btn-box-trade" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                         {#if tradeInfo.YourStatus === true && tradeInfo.WithStatus === true}
-                        <div class="btn-trade" style="opacity: {tradeInfo.YourStatusChange ? "0.5" : 1}" on:click={TradeSelect}>{translateText('player1', 'Подтвердить')}</div>
+                        <div class="btn-trade" style="opacity: {tradeInfo.YourStatusChange ? "0.5" : 1}" aria-disabled={tradeSelectDisabled} role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={TradeSelect}>{translateText('player1', 'Подтвердить')}</div>
                         {:else}
-                        <div class="btn-trade" style="opacity: {tradeInfo.YourStatus ? "0.5" : 1}" on:click={TradeSelect}>{translateText('player1', 'Готов')}</div>
+                        <div class="btn-trade" style="opacity: {tradeInfo.YourStatus ? "0.5" : 1}" aria-disabled={tradeSelectDisabled} role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={TradeSelect}>{translateText('player1', 'Готов')}</div>
                         {/if}
-                        <div class="btn-trade red" style="opacity: {!tradeInfo.YourStatusChange && !tradeInfo.YourStatus ? "0.5" : 1}" on:click={TradeCancel}>{translateText('player1', 'Отменить')}</div>
+                        <div class="btn-trade red" style="opacity: {!tradeInfo.YourStatusChange && !tradeInfo.YourStatus ? "0.5" : 1}" aria-disabled={!tradeInfo.YourStatus} role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={TradeCancel}>{translateText('player1', 'Отменить')}</div>
                     </div>                    
                 {/if}
             </div>
@@ -2251,7 +2347,7 @@
     </div>
     <div class="box-footer">
         <div class="box-width-457"></div>
-        <div class="box-width-617" style="opacity: {invOpacity}" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
+        <div class="box-width-617" style="opacity: {invOpacity}" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
             <div class="box-quickuse">
                 {#each ItemsData["fastSlots"] as item, index}
                     <div class="fastslots">
@@ -2262,10 +2358,11 @@
                             item={item}
                             iconInfo={window.getItem (item.ItemId)}
                             defaultStyle="smoll"
-                            on:mousedown={(event) => handleMouseDown(event, index, "fastSlots")}
-                            on:mouseup={handleSlotMouseUp}
-                            on:mouseenter={(event) => handleSlotMouseEnter(event, index, "fastSlots")}
-                            on:mouseleave={handleSlotMouseLeave} />
+                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, index, "fastSlots", true)}
+                            onSlotMouseDown={(event) => handleMouseDown(event, index, "fastSlots")}
+                            onSlotMouseUp={handleSlotMouseUp}
+                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "fastSlots")}
+                            onSlotMouseLeave={handleSlotMouseLeave} />
                     </div>
                 {/each}
             </div>

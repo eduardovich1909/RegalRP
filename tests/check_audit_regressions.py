@@ -390,6 +390,26 @@ class Regression(unittest.TestCase):
   self.assertEqual(settings.count('type="checkbox" role="switch"'),2)
   self.assertIn('event.currentTarget.checked = isAir;',settings)
   self.assertIn('event.currentTarget.checked = forbesVisible;',settings)
+ def test_inventory_context_and_trade_keyboard_scope(self):
+  base='src_cef/src/views/player/menu/elements/inventory/'
+  text=read(base+'inventory.svelte')
+  self.assertIn('if (!visible || !tradeInfo.Active || !tradeInfo.Id || pendingTradeAction !== null) return;',text)
+  self.assertIn('if (pendingTradeAction === 1) clearTradePending();',text)
+  self.assertIn('if (pendingTradeAction === 2) clearTradePending();',text)
+  self.assertIn('["ItemId", "SqlId", "Count", "Data", "Price", "use"].some',text)
+  self.assertIn('ItemStack === 0 ? 1 : 0',text)
+  self.assertIn('StackValue = Math.min(StackValue, MaxStakcItems)',text)
+  self.assertIn('onOpenMenu={invOpacity === 0',text)
+  slot=read(base+'slot.svelte')
+  self.assertIn('item && item.ItemId != 0 && canOpenMenu',slot)
+  self.assertIn('role="button" tabindex="0"',slot)
+  self.assertIn('event.detail === 0',slot)
+ def test_autoshop_sort_is_real_button_and_name_is_text(self):
+  text=read('src_cef/src/views/business/autoshop/index.svelte')
+  for key in ['price','speed','seat','boost']:
+   self.assertRegex(text,r'<button type="button"[^>]+onclick=\{\(\) => sort \("'+key+r'"\)\}>')
+  self.assertNotIn('{@html value.modelName}',text)
+  self.assertIn('aria-label={colorNames[index]} aria-pressed={colorId === index}',text)
  def test_missing_business_ui_no_longer_opens(self):
   s=read('dotnet/resources/NeptuneEvo/Businesses/Repository.cs')
   self.assertNotIn('client.businessmanage.open',s)

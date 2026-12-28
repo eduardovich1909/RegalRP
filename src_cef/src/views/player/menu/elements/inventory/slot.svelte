@@ -1,4 +1,15 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
+    export let onSlotMouseDown = undefined;
+    export let onSlotMouseUp = undefined;
+    export let onSlotMouseEnter = undefined;
+    export let onSlotMouseLeave = undefined;
+    export let onOpenMenu = null;
+    $: canOpenMenu = Boolean(onOpenMenu && item?.ItemId && item.use);
+    const onSlotClick = (event) => {
+        if (canOpenMenu && event.detail === 0) onOpenMenu(event);
+    };
+
     import { ItemType, itemsInfo, ItemId } from 'json/itemsInfo.js'
     import { getPng } from './getPng.js'
 
@@ -24,8 +35,7 @@
     }
 
 </script>
-{#if item && item.ItemId != 0}
-    <div class="box-item {defaultStyle} {GetClothesClass (iconInfo, item)}" class:active={item.active} class:anim={item.anim} class:noAnim={!item.anim} class:noUse={!item.use} on:mousedown on:mouseup on:mouseenter on:mouseleave>
+{#snippet itemContent()}
         <!-- {#if index != -1}<div class="id">{index}</div>{/if} -->
         <span class="item-png" style="background-image: url({getPng(item, iconInfo)})"></span>
         <!-- {#if iconInfo.Icon !== "-"}<span class={`${iconInfo.Icon} icon`} />{/if} -->
@@ -35,9 +45,22 @@
         {#if defaultIcon === undefined && item.ItemId == -9}<div class="count">x{item.Data}</div>{/if}
         {#if defaultIcon === undefined && item.ItemId == ItemId.SimCard}<div class="count">{item.Data}</div>{/if}
         {#if defaultIcon === undefined && item.ItemId == ItemId.VehicleNumber}<div class="count">{item.Data}</div>{/if}
+{/snippet}
+{#if item && item.ItemId != 0 && canOpenMenu}
+    <div class="box-item {defaultStyle} {GetClothesClass (iconInfo, item)}" class:active={item.active} class:anim={item.anim} class:noAnim={!item.anim} class:noUse={!item.use}
+        role="button" tabindex="0"
+        aria-label={(iconInfo?.Name || "Предмет") + (item.Count > 1 ? ", " + item.Count + " шт." : "")}
+        data-keyboard-control
+        onclick={onSlotClick} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}
+        onmousedown={onSlotMouseDown} onmouseup={onSlotMouseUp} onmouseenter={onSlotMouseEnter} onmouseleave={onSlotMouseLeave}>
+        {@render itemContent()}
+    </div>
+{:else if item && item.ItemId != 0}
+    <div class="box-item {defaultStyle} {GetClothesClass (iconInfo, item)}" class:active={item.active} class:anim={item.anim} class:noAnim={!item.anim} class:noUse={!item.use} onmousedown={onSlotMouseDown} onmouseup={onSlotMouseUp} onmouseenter={onSlotMouseEnter} onmouseleave={onSlotMouseLeave}>
+        {@render itemContent()}
     </div>
 {:else}
-    <div class="box-item gray {defaultStyle}" class:active={item.active} class:anim={item.anim} class:noAnim={!item.anim} class:noUse={!item.use} class:hover={item.hover} on:mousedown on:mouseup on:mouseenter on:mouseleave>
+    <div class="box-item gray {defaultStyle}" class:active={item.active} class:anim={item.anim} class:noAnim={!item.anim} class:noUse={!item.use} class:hover={item.hover} onmousedown={onSlotMouseDown} onmouseup={onSlotMouseUp} onmouseenter={onSlotMouseEnter} onmouseleave={onSlotMouseLeave}>
         <!-- {#if index != -1}<div class="id">{index}</div>{/if} -->
         {#if defaultIcon != undefined}<span class="{defaultIcon} icon"></span>{/if}
         {#if defaultName != undefined}<div class="box-item-name">{defaultName} </div>{/if}
