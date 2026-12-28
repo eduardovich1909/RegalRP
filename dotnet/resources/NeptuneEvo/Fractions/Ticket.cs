@@ -47,6 +47,9 @@ namespace NeptuneEvo.Fractions
         public static List<VehicleTicket> VehicleTickets = new List<VehicleTicket>();
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<int,int> PendingPrivateTickets=new System.Collections.Concurrent.ConcurrentDictionary<int,int>();
         internal static bool HasPendingPrivateTicket(int id)=>PendingPrivateTickets.TryGetValue(id,out int count)&&count>0;
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int,string),int> PendingOrgTickets=new System.Collections.Concurrent.ConcurrentDictionary<(int,string),int>();
+        internal static bool HasPendingOrgTicket(int org,string number)=>
+            PendingOrgTickets.TryGetValue((org,NeptuneEvo.Database.PurchaseStore.CanonicalPlate(number)),out int count)&&count>0;
 
         
         public static async void OnResourceStart()
@@ -765,6 +768,19 @@ namespace NeptuneEvo.Fractions
                     PendingPrivateTickets.AddOrUpdate(vehSqlId,1,(_,n)=>checked(n+1));
                 }
             }
+            bool orgTicket=type==VehicleTicketType.Organization&&uuid>0;
+            var orgKey=(uuid,NeptuneEvo.Database.PurchaseStore.CanonicalPlate(vehNumber));
+            if(orgTicket)
+            {
+                lock(Players.Phone.Auction.Repository.AuctionGate)
+                {
+                    var organization=Organizations.Manager.GetOrganizationData(uuid);
+                    if(orgKey.Item2==null||organization==null||!organization.Vehicles.TryGetValue(vehNumber,out var asset)||
+                        !Organizations.Manager.IsExactGovernmentVehicle(organization,vehNumber,asset)||
+                        NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(uuid,vehNumber)||NeptuneEvo.Core.OrgVehicleGovSale.IsRetiredNumber(vehNumber))return;
+                    PendingOrgTickets.AddOrUpdate(orgKey,1,(_,n)=>checked(n+1));
+                }
+            }
             Trigger.SetTask(async () =>
             {
                 try
@@ -819,6 +835,9 @@ namespace NeptuneEvo.Fractions
                     if(privateTicket&&PendingPrivateTickets.AddOrUpdate(vehSqlId,0,(_,n)=>Math.Max(0,n-1))==0)
                         ((System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<int,int>>)PendingPrivateTickets)
                             .Remove(new System.Collections.Generic.KeyValuePair<int,int>(vehSqlId,0));
+                    if(orgTicket&&PendingOrgTickets.AddOrUpdate(orgKey,0,(_,n)=>Math.Max(0,n-1))==0)
+                        ((System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<(int,string),int>>)PendingOrgTickets)
+                            .Remove(new System.Collections.Generic.KeyValuePair<(int,string),int>(orgKey,0));
                 }
             });
         }

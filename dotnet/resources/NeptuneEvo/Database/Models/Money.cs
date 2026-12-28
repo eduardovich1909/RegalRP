@@ -1102,9 +1102,9 @@ namespace NeptuneEvo.Database.Models
             return true;
         }
 
-        internal static VehicleGovSaleResult CommitGovernmentVehicleRelease(ExtPlayer player,
+        internal static T CommitGovernmentVehicleRelease<T>(ExtPlayer player,
             NeptuneEvo.Accounts.Models.AccountData account,NeptuneEvo.Character.Models.CharacterData character,
-            NeptuneEvo.Players.Models.SessionData session,Func<ServerBD,VehicleGovSaleResult> commit,out bool uncertain)
+            NeptuneEvo.Players.Models.SessionData session,Func<ServerBD,T> commit,out bool uncertain) where T:class
         {
             uncertain=false;
             bool Current()=>account!=null&&character!=null&&session!=null&&session.IsConnect&&session.BalanceWritesOpen&&

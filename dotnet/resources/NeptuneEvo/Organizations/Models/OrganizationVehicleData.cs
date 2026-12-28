@@ -27,7 +27,7 @@ namespace NeptuneEvo.Organizations.Models
             this.customization = customization;
         }
 
-        public void SaveCustomization(string number)
+        public void SaveCustomization(int orgId,string number)
         {
             Trigger.SetTask(async () =>
             {
@@ -36,8 +36,9 @@ namespace NeptuneEvo.Organizations.Models
 	
                     await using var db = new ServerBD("MainDB");//В отдельном потоке
 
+                    if(OrgVehicleGovSale.IsBlocked(orgId,number)||OrgVehicleGovSale.IsRetiredNumber(number))return;
                     await db.Orgvehicles
-                        .Where(o => o.Number == number)
+                        .Where(o => o.Organization==orgId&&o.Number == number)
                         .Set(o => o.Components, JsonConvert.SerializeObject(customization))
                         .UpdateAsync();
                 }

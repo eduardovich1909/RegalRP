@@ -1599,6 +1599,7 @@ namespace NeptuneEvo.Core
                             break;
                         case VehicleAccess.OrganizationGarage:
                         case VehicleAccess.Organization:
+                            if(OrgVehicleGovSale.IsBlocked(vehicleLocalData.Fraction,vehicleLocalData.NumberPlate))return;
                             if(characterData.AdminLVL < 3)
                             {
                                 var memberOrganizationData = player.GetOrganizationMemberData();
@@ -1802,6 +1803,7 @@ namespace NeptuneEvo.Core
                                     break;
                                 case VehicleAccess.Organization:
                                 case VehicleAccess.OrganizationGarage:
+                                    if(OrgVehicleGovSale.IsBlocked(vehicleLocalData.Fraction,vehicleLocalData.NumberPlate))return;
                                     var memberOrganizationData = sender.GetOrganizationMemberData();
                                     if (memberOrganizationData == null) 
                                     {

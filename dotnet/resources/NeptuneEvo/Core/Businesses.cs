@@ -1892,7 +1892,7 @@ public static void Init()
                 }
                 
                 var number = NAPI.Vehicle.GetVehicleNumberPlate(vehicle);
-                if (!organizationData.Vehicles.ContainsKey(number))
+                if (!organizationData.Vehicles.ContainsKey(number)||OrgVehicleGovSale.IsBlocked(organizationData.Id,number)||OrgVehicleGovSale.IsRetiredNumber(number))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoKeysFromVeh), 3000);
                     Trigger.ClientEvent(player, "tunBuySuccess", -2);
@@ -1923,7 +1923,7 @@ public static void Init()
 
                 var customization = organizationVehicle.customization;
                 organizationVehicle.customization = GetCustomization(customization, category, index, otherIndex, r, g, b);
-                organizationVehicle.SaveCustomization(number);
+                organizationVehicle.SaveCustomization(organizationData.Id,number);
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BuyTunNotify, Wallet.Format(price)), 3000);
                 Trigger.ClientEvent(player, "client.custom.updatecomponents", JsonConvert.SerializeObject(customization));
             }

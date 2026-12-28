@@ -486,116 +486,19 @@ namespace NeptuneEvo.Organizations
         }
 
         private static Random Rnd = new Random();
-        public static void DeleteVehicle(ExtPlayer player, string number, bool type)
+        internal static bool IsExactGovernmentVehicle(OrganizationData org,string number,OrganizationVehicleData asset)
         {
-            try
-            {
-                if (!player.IsOrganizationAccess(RankToAccess.OrgSellCar)) return;
-                
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                
-                var organizationData = player.GetOrganizationData();
-                if (organizationData == null) return;
-                if (!organizationData.Vehicles.ContainsKey(number))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Такого транспорта более нет в Вашей семье.", 3000);
-                    return;
-                }
-                if (!type)
-                {
-                    var price = 0;
-                    var model = organizationData.Vehicles[number].model;
-                    if (BusinessManager.BusProductsData.ContainsKey(model))
-                    {
-                        switch (accountData.VipLvl)
-                        {
-                            case 0: // None
-                            case 1: // Bronze
-                            case 2: // Silver
-                                price = Convert.ToInt32(BusinessManager.BusProductsData[model].Price * 0.4);
-                                break;
-                            case 3: // Gold
-                                price = Convert.ToInt32(BusinessManager.BusProductsData[model].Price * 0.5);
-                                break;
-                            case 4: // Platinum
-                            case 5: // Media Platinum
-                                price = Convert.ToInt32(BusinessManager.BusProductsData[model].Price * 0.6);
-                                break;
-                            default:
-                                price = Convert.ToInt32(BusinessManager.BusProductsData[model].Price * 0.4);
-                                break;
-                        }
-                    }
-                    sessionData.CarSellGov = number;
-                    Trigger.ClientEvent(player, "openDialog", "ORGCAR_SELL_TOGOV", $"Вы действительно хотите продать государству {model} ({number}) за ${MoneySystem.Wallet.Format(price)}?");
-                }
-                else
-                {
-                    sessionData.CarSellGov = null;
-                    var organizationVehicle = organizationData.Vehicles[number];
-                    int price = 0;
-                    string model = organizationVehicle.model;
-                    if (BusinessManager.BusProductsData.ContainsKey(model))
-                    {
-                        switch (accountData.VipLvl)
-                        {
-                            case 0: // None
-                            case 1: // Bronze
-                            case 2: // Silver
-                                price = Convert.ToInt32(BusinessManager.BusProductsData[model].Price * 0.4);
-                                break;
-                            case 3: // Gold
-                                price = Convert.ToInt32(BusinessManager.BusProductsData[model].Price * 0.5);
-                                break;
-                            case 4: // Platinum
-                            case 5: // Media Platinum
-                                price = Convert.ToInt32(BusinessManager.BusProductsData[model].Price * 0.6);
-                                break;
-                            default:
-                                price = Convert.ToInt32(BusinessManager.BusProductsData[model].Price * 0.4);
-                                break;
-                        }
-                    }
-                    MoneySystem.Wallet.Change(player, price);
-                    GameLog.Money($"server", $"player({player.GetUUID()})", price, $"orgCarSell({model})");
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы продали {model} ({number}) за {MoneySystem.Wallet.Format(price)}$", 3000);
-                    Table.Logs.Repository.AddLogs(player, OrganizationLogsType.SellCar, $"Продал {model} ({number})");
-                    //Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {player.Name} продал {model} ({number}) за {MoneySystem.Wallet.Format(price)}$", 1, "#FF0000");
-                    organizationData.Used[organizationVehicle.garageId] = false;
-                    var vehicle = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Organization, number);
-                    if (vehicle != null) 
-                        VehicleStreaming.DeleteVehicle(vehicle);
-                    else
-                    {
-                        Log.Write($"Organization {organizationData.Id} error in selling vehicle {model} ({number}) for ${price}", nLog.Type.Error);
-                        Admin.ErrorLog($"[Organizations] {organizationData.Name}: can not find vehicle({number}) (selling for ${price})");
-                    }
-                    organizationData.Vehicles.Remove(number);
-                    Table.Vehicle.Repository.GetVehicles(player);
-                    Trigger.SetTask(async () =>
-                    {
-                        try
-                        {
-                            await using var db = new ServerBD("MainDB");//В отдельном потоке
+            string canonical=NeptuneEvo.Database.PurchaseStore.CanonicalPlate(number);
+            if(org==null||asset==null||canonical==null||!ReferenceEquals(GetOrganizationData(org.Id),org)||
+                !org.Vehicles.TryGetValue(number,out var current)||!ReferenceEquals(current,asset))return false;
+            return Organizations.Values.SelectMany(o=>o.Vehicles.Keys)
+                .Count(n=>NeptuneEvo.Database.PurchaseStore.CanonicalPlate(n)==canonical)==1;
+        }
 
-                            await db.Orgvehicles
-                                .Where(v => v.Number == number)
-                                .DeleteAsync();
-                        }
-                        catch (Exception e)
-                        {
-                            Debugs.Repository.Exception(e);
-                        }
-                    });
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"DeleteVehicle Exception: {e.ToString()}");
-            }
+        public static void DeleteVehicle(ExtPlayer player,string number,bool type)
+        {
+            if(!type)NeptuneEvo.Core.OrgVehicleGovSale.Offer(player,number);
+            // Old bare confirmation no longer has authority to sell anything.
         }
         public static string CreateVehicle(int orgId, string model, Color color)
         {
@@ -840,9 +743,8 @@ namespace NeptuneEvo.Organizations
             var organizationData = GetOrganizationData(orgid);
             if (organizationData == null) return "";
 
-            var vehiclesNumbers = Manager.Organizations.Values
-                .Select(o => o.Vehicles.Keys.ToString())
-                .ToList();
+            var vehiclesNumbers = Manager.Organizations.Values.SelectMany(o=>o.Vehicles.Keys)
+                .Select(n=>NeptuneEvo.Database.PurchaseStore.CanonicalPlate(n)).ToHashSet(StringComparer.Ordinal);
             
             
             string number;
@@ -854,7 +756,8 @@ namespace NeptuneEvo.Organizations
                 for (int i = 0; i < 4; i++) number += (char)Rnd.Next(48, 57); 
                 number += (char)Rnd.Next(65, 90);
 
-            } while (vehiclesNumbers.Contains(number));
+            } while (vehiclesNumbers.Contains(number)||NeptuneEvo.Core.OrgVehicleGovSale.IsRetiredNumber(number)||
+                VehicleManager.Vehicles.Keys.Any(n=>NeptuneEvo.Database.PurchaseStore.CanonicalPlate(n)==number));
             return number;
         }
         public static void SetFracRankOffline(ExtPlayer player, int uuid, int rank)
@@ -1330,8 +1233,9 @@ namespace NeptuneEvo.Organizations
                 if (!organizationData.Status) 
                     return;
 
-                foreach (var number in organizationData.Vehicles.Keys)
+                foreach (var number in organizationData.Vehicles.Keys.ToList())
                 {
+                    if(NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(orgId,number)||NeptuneEvo.Core.OrgVehicleGovSale.IsRetiredNumber(number))continue;
                     var vehicle = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Organization, number);
                     if (vehicle == null) continue;
                     var vehicleLocalData = vehicle.GetVehicleLocalData();
@@ -1340,7 +1244,7 @@ namespace NeptuneEvo.Organizations
                     if (vehicleStateData == null) continue;
 
                     await db.Orgvehicles
-                        .Where(o => o.Number == vehicleLocalData.NumberPlate)
+                        .Where(o => o.Organization==orgId&&o.Number == vehicleLocalData.NumberPlate)
                         .Set(o => o.Dirt, vehicleStateData.Dirt)
                         .Set(o => o.Petrol, vehicleLocalData.Petrol)
                         .UpdateAsync();
@@ -2457,7 +2361,7 @@ namespace NeptuneEvo.Organizations
                 
                 var vehicle = (ExtVehicle) player.Vehicle;
                 var vehicleLocalData = vehicle.GetVehicleLocalData();
-                if (vehicleLocalData == null || vehicleLocalData.Access != VehicleAccess.Organization)
+                if (vehicleLocalData == null || vehicleLocalData.Access != VehicleAccess.Organization||vehicleLocalData.Fraction!=organizationData.Id||!organizationData.Vehicles.ContainsKey(vehicleLocalData.NumberPlate)||NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,vehicleLocalData.NumberPlate))
                     return;
                 
                 Trigger.ClientEvent(player, "garageload");
@@ -2492,7 +2396,8 @@ namespace NeptuneEvo.Organizations
                     return;
 
                 var vehicleLocalData = vehicle.GetVehicleLocalData();
-                if (vehicleLocalData == null)
+                if (vehicleLocalData == null||vehicleLocalData.Fraction!=orgId||!organizationData.Vehicles.ContainsKey(vehicleLocalData.NumberPlate)||
+                    NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(orgId,vehicleLocalData.NumberPlate))
                     return;
                 
                 var characterData = player.GetCharacterData();
@@ -2525,7 +2430,7 @@ namespace NeptuneEvo.Organizations
                 if (organizationData == null) 
                     return;
                 
-                if (!organizationData.Vehicles.ContainsKey(number)) return;
+                if (!organizationData.Vehicles.TryGetValue(number,out var current)||!ReferenceEquals(current,vehicleOrgData)||NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(orgId,number)) return;
                 if (vehicleOrgData.garageId >= 15) return;
                 
                 if (Ticket.IsVehicleTickets(number, VehicleTicketType.Organization))

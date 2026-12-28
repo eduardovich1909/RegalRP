@@ -243,6 +243,7 @@ namespace NeptuneEvo.Organizations.Table.Rank
                 
                 if (!organizationData.Ranks.ContainsKey(id)) 
                     return;
+                if(organizationData.Vehicles.Keys.Any(n=>NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,n)))return;
                 
                 organizationData.Ranks.Remove(id);
                 
@@ -257,10 +258,12 @@ namespace NeptuneEvo.Organizations.Table.Rank
                             .Set(v => v.Ranks, JsonConvert.SerializeObject(organizationData.Ranks))
                             .UpdateAsync();
 
-                        await db.Orgvehicles
-                            .Where(v => v.Organization == organizationData.Id && v.Rank == id)
-                            .Set(v => v.Rank, 0)
-                            .UpdateAsync();
+                        // A queued rank change must not mutate a vehicle whose
+                        // disposal was meanwhile frozen for reconciliation.
+                        var affected=await db.Orgvehicles.Where(v=>v.Organization==organizationData.Id&&v.Rank==id).Select(v=>v.Number).Distinct().ToListAsync();
+                        foreach(string number in affected)
+                            if(!NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,number)&&!NeptuneEvo.Core.OrgVehicleGovSale.IsRetiredNumber(number))
+                                await db.Orgvehicles.Where(v=>v.Organization==organizationData.Id&&v.Number==number&&v.Rank==id).Set(v=>v.Rank,0).UpdateAsync();
 
                         await db.Orgranks
                             .Where(v => v.Id == organizationData.Id && v.Rank == id)

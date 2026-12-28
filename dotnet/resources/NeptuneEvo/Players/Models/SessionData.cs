@@ -85,7 +85,6 @@ namespace NeptuneEvo.Players.Models
         public bool HeadPocket { get; set; } = false;
         public bool HandsUp { get; set; } = false;
         public int SuperSecretData { get; set; } = -1;
-        public string CarSellGov { get; set; } = null;
         public string TempCar { get; set; } = null;
         public bool AdminSkin { get; set; } = false;
         public ItemStruct ActiveWeap { get; set; } = new ItemStruct("", -1, null);

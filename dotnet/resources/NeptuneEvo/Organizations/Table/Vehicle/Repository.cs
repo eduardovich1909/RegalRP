@@ -35,6 +35,7 @@ namespace NeptuneEvo.Organizations.Table.Vehicle
 
             foreach (var v in organizationData.Vehicles)
             {
+                if(NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,v.Key))continue;
                 var model = v.Value.model;
                 var vehicle = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.OrganizationGarage, v.Key);
 
@@ -71,7 +72,7 @@ namespace NeptuneEvo.Organizations.Table.Vehicle
                 if (organizationData == null) 
                     return;
 
-                if (!organizationData.Vehicles.ContainsKey(number)) 
+                if (!organizationData.Vehicles.ContainsKey(number)||NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,number))
                     return;
                 
                 var vData = organizationData.Vehicles[number];
@@ -103,8 +104,9 @@ namespace NeptuneEvo.Organizations.Table.Vehicle
                     {
                         await using var db = new ServerBD("MainDB");//В отдельном потоке
 
+                        if(NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,number)||NeptuneEvo.Core.OrgVehicleGovSale.IsRetiredNumber(number))return;
                         await db.Orgvehicles
-                            .Where(v => v.Number == number)
+                            .Where(v => v.Organization==organizationData.Id&&v.Number == number)
                             .Set(v => v.Rank, rank)
                             .UpdateAsync();
                     }
@@ -133,6 +135,7 @@ namespace NeptuneEvo.Organizations.Table.Vehicle
                 if (organizationData == null) 
                     return;
                 
+                if(NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,number)||!organizationData.Vehicles.ContainsKey(number))return;
                 var vehicle = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Organization, number);
                 var vehicleLocalData = vehicle.GetVehicleLocalData();
                 if (vehicleLocalData == null) return;
@@ -223,6 +226,7 @@ namespace NeptuneEvo.Organizations.Table.Vehicle
                     return;
                 
                 var organizationVehicles = organizationData.Vehicles;
+                if(organizationVehicles.Keys.Any(n=>NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,n)))return;
                 
                 Trigger.SetTask(async () =>
                 {
@@ -230,6 +234,7 @@ namespace NeptuneEvo.Organizations.Table.Vehicle
                     {
                         await using var db = new ServerBD("MainDB");//В отдельном потоке
 
+                        if(organizationVehicles.Keys.Any(n=>NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,n)))return;
                         await db.Orgvehicles
                             .Where(v => v.Organization == organizationData.Id)
                             .Set(v => v.Rank, 0)

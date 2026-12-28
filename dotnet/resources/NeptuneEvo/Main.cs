@@ -2302,6 +2302,13 @@ namespace NeptuneEvo
                     Core.BusinessSale.Confirm(player,businessDealToken,yes&&!IHaveDemorgan(player,true));
                     return;
                 }
+                if(callback!=null&&callback.StartsWith("OrgVehicleGov:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=46||!Guid.TryParseExact(callback.Substring(14),"N",out var orgVehicleToken))return;
+                    Core.OrgVehicleGovSale.Confirm(player,orgVehicleToken,yes&&!IHaveDemorgan(player,true));
+                    return;
+                }
+                if(callback=="ORGCAR_SELL_TOGOV")return; // Old organization confirmation has no authority.
                 if(callback!=null&&callback.StartsWith("VehicleGov:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=43||!Guid.TryParseExact(callback.Substring(11),"N",out var vehicleGovToken))return;
@@ -2591,15 +2598,6 @@ namespace NeptuneEvo
                         case "FUEL_CAR":
                             Jobs.AutoMechanic.mechanicPayFuel(player);
                             return;
-                        case "ORGCAR_SELL_TOGOV":
-                            organizationData = player.GetOrganizationData();
-                            if (organizationData == null)
-                            {
-                                sessionData.CarSellGov = null;
-                                return;
-                            }
-                            Organizations.Manager.DeleteVehicle(player, sessionData.CarSellGov, true);
-                            return;
                         case "GUN_LIC":
                             FractionCommands.acceptGunLic(player);
                             return;
@@ -2727,9 +2725,6 @@ namespace NeptuneEvo
                     var sellerSessionData = seller.GetSessionData();
                     switch (callback)
                     {
-                        case "ORGCAR_SELL_TOGOV":
-                            sessionData.CarSellGov = null;
-                            break;
                         case "GUN_LIC":
                         case "PM_LIC":
                             Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SucCancelBuyLic), 3000);
