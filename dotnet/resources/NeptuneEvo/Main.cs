@@ -2373,6 +2373,12 @@ namespace NeptuneEvo
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
 
+                if(callback!=null&&callback.StartsWith("BizGov:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=39||!Guid.TryParseExact(callback.Substring(7),"N",out var businessToken))return;
+                    Players.Phone.Property.Businesses.Repository.OnSellConfirm(player,businessToken,yes&&!IHaveDemorgan(player,true));
+                    return;
+                }
                 if(callback!=null&&callback.StartsWith("HouseGov:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=41||!Guid.TryParseExact(callback.Substring(9),"N",out var token))return;
@@ -2696,9 +2702,6 @@ namespace NeptuneEvo
                             return;
                         case "HOUSE_SELL":
                             Houses.HouseManager.acceptHouseSell(player);
-                            return;
-                        case "BIZ_SELL_TOGOV":
-                            Players.Phone.Property.Businesses.Repository.OnSellConfirm(player);
                             return;
                         case "ORGCAR_SELL_TOGOV":
                             organizationData = player.GetOrganizationData();

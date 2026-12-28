@@ -1839,6 +1839,72 @@ try {
             Check(BusinessReleaseStore.Release(db,id,uuid,owner,0,10000,bank,"",100,list,Guid.Parse(result.Payout.Source.Split(':').Last()),null)==null&&db.Businesses.Single(b=>b.Id==id).Owner==owner,"old receipt cannot release reacquired business");
             var second=Release(Guid.NewGuid());
             Check(second!=null&&second.CollectedTax==0&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==2,"later reacquisition receives distinct admin compensation");
+            string tradeLogin=tag+"_bizsale",products="[\"preserved-stock\"]",orders="[\"preserved-order\"]";
+            var saleAccount=NewAccount(tradeLogin,tradeLogin+"@example.invalid");saleAccount.Character1=uuid;saleAccount.Viplvl=3;db.Insert(saleAccount);
+            var wrongAccount=NewAccount(tradeLogin+"_other",tradeLogin+"_other@example.invalid");wrongAccount.Character1=other;wrongAccount.Viplvl=3;db.Insert(wrongAccount);
+            try
+            {
+                db.Businesses.Where(b=>b.Id==id).Set(b=>b.Owner,owner).Set(b=>b.Products,products).Set(b=>b.Orders,orders).Update();
+                db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Biz,list).Update();
+                db.Money.Where(m=>m.Id==bank).Set(m=>m.Balance,1000).Update();
+                var saleToken=Guid.NewGuid();
+                BusinessReleaseResult Sell(Guid op,string account=null,int vip=3,int quote=5000,bool online=true,int price=10000,string ownerList=null,string stock=null,string order=null)
+                    =>BusinessReleaseStore.SellToGovernment(db,id,uuid,owner,0,price,bank,"",1000,ownerList??list,op,account??tradeLogin,vip,quote,online,stock??products,order??orders);
+                bool SaleUnchanged()=>db.Businesses.Single(b=>b.Id==id).Owner==owner&&db.Businesses.Single(b=>b.Id==id).Products==products&&
+                    db.Businesses.Single(b=>b.Id==id).Orders==orders&&db.Characters.Single(c=>c.Uuid==uuid).Biz==list&&
+                    db.Money.Single(m=>m.Id==bank).Balance==1000&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==2;
+                Check(Enumerable.Range(0,6).Select(v=>BusinessReleaseStore.SaleCompensation(10000,v)).SequenceEqual(new[]{4000,4000,4000,5000,6000,6000})&&
+                    BusinessReleaseStore.SaleCompensation(10000,6)==0,"government business sale uses exact six VIP tiers and rejects invalid tier");
+                var businessQuotes=new PropertySaleIntentStore();var houseQuotes=new PropertySaleIntentStore();
+                Check(businessQuotes.Issue(uuid,owner,id,0,10000,6,1,now)==null,"invalid VIP cannot issue business quote");
+                var oldQuote=businessQuotes.Issue(uuid,owner,id,0,10000,3,1,now);
+                var latestQuote=businessQuotes.Issue(uuid,owner,id+1,0,10000,3,1,now);
+                var homeQuote=houseQuotes.Issue(uuid,owner,id+1,0,10000,3,1,now);
+                Check(businessQuotes.Take(uuid,oldQuote.Token,now)==null&&businessQuotes.Take(uuid,homeQuote.Token,now)==null&&businessQuotes.Take(other,latestQuote.Token,now)==null,
+                    "business callback cannot consume an older, house, or foreign intent");
+                var accepted=businessQuotes.Take(uuid,latestQuote.Token,now);
+                Check(accepted==latestQuote&&businessQuotes.Take(uuid,latestQuote.Token,now)==null&&accepted.Matches(uuid,owner,id+1,0,10000,3,1,now)&&
+                    !accepted.Matches(uuid,owner,id,0,10000,3,1,now)&&!accepted.Matches(uuid,owner,id+1,0,10000,3,2,now)&&
+                    !accepted.Matches(uuid,owner,id+1,0,9999,3,1,now)&&!accepted.Matches(uuid,owner,id+1,0,10000,4,1,now),
+                    "business confirmation is one-time and bound to the exact selected asset, epoch, price and VIP");
+                var late=businessQuotes.Issue(uuid,owner,id,0,10000,3,2,now);
+                Check(businessQuotes.Take(uuid,late.Token,now.AddMinutes(3))==null,"expired business intent denied");
+                Check(Sell(saleToken,account:tradeLogin+"_other")==null&&Sell(saleToken,online:false)==null&&SaleUnchanged(),"business sale requires online exact owning account");
+                Check(Sell(saleToken,vip:4,quote:6000)==null&&Sell(saleToken,vip:6,quote:10000)==null&&Sell(saleToken,quote:5001)==null&&SaleUnchanged(),"business sale rejects stale or invalid VIP and wrong compensation");
+                Check(Sell(saleToken,price:20000,quote:10000)==null&&Sell(saleToken,ownerList:"[]")==null&&SaleUnchanged(),"business sale rejects stale asset price and owner list");
+                Check(Sell(saleToken,stock:"[]")==null&&Sell(saleToken,order:"[]")==null&&SaleUnchanged(),"business sale rejects stale product and order snapshots");
+                var saleLot=db.InsertWithInt32Identity(new Auctions{Type=1,ElementId=id,CreateUUID=uuid,Title="voluntary conflict",Text="",Image="",Time=now.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="Государство",IsEnd=false});
+                try{Check(Sell(saleToken)==null&&SaleUnchanged(),"active auction blocks voluntary business sale");}
+                finally{db.Auctions.Where(x=>x.AutoId==saleLot).Delete();}
+
+                db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON system_payouts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced business sale receipt failure'");
+                try
+                {
+                    bool saleFailed=false;try{Sell(saleToken);}catch(Exception){saleFailed=true;}
+                    Check(saleFailed&&SaleUnchanged(),"business sale receipt failure restores ownership, list, stock and reserve");
+                }
+                finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+                var sales=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                    using var conn=new ServerBD("MainDB");
+                    try{return BusinessReleaseStore.SellToGovernment(conn,id,uuid,owner,0,10000,bank,"",1000,list,saleToken,tradeLogin,3,5000,true,products,orders);}
+                    catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+                })));
+                var voluntary=sales.Single(s=>s!=null);
+                Check(voluntary.Payout.Amount==5000&&voluntary.Payout.Detail=="government business sale"&&voluntary.CollectedTax==0&&
+                    db.Businesses.Single(b=>b.Id==id).Owner=="Государство"&&db.Businesses.Single(b=>b.Id==id).Products==products&&db.Businesses.Single(b=>b.Id==id).Orders==orders&&
+                    db.Characters.Single(c=>c.Uuid==uuid).Biz=="[]"&&db.Money.Single(m=>m.Id==bank).Balance==0&&
+                    db.Characters.Single(c=>c.Uuid==uuid).Money==8500&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==3,
+                    "concurrent business sale of fully funded reserve commits once without changing stock or cash prematurely");
+                Check(PayoutStore.SettleWallet(db,voluntary.Payout.Source,uuid,8500).Applied&&!PayoutStore.SettleWallet(db,voluntary.Payout.Source,uuid,13500).Applied,"business sale payout settles once");
+                db.Businesses.Where(b=>b.Id==id).Set(b=>b.Owner,owner).Update();db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Biz,list).Update();
+                db.Money.Where(m=>m.Id==bank).Set(m=>m.Balance,1000).Update();
+                Check(Sell(saleToken)==null&&db.Businesses.Single(b=>b.Id==id).Owner==owner&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==3,
+                    "old business sale receipt cannot release a later reacquisition");
+                Check(Sell(Guid.NewGuid())?.Payout.Amount==5000&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==4,
+                    "later legitimate business sale gets a distinct payout");
+            }
+            finally{db.Accounts.Where(a=>a.Login==tradeLogin||a.Login==tradeLogin+"_other").Delete();}
+
         }
         finally
         {
@@ -1915,7 +1981,7 @@ try {
                 db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==3,"home without garage forecloses with zero collected tax");
             Check(Enumerable.Range(0,6).Select(v=>HouseReleaseStore.SaleCompensation(10000,v)).SequenceEqual(new[]{4000,4000,4000,5000,6000,6000})&&
                 HouseReleaseStore.SaleCompensation(10000,6)==0,"government sale preserves all six VIP tariffs");
-            var quotes=new HouseSaleIntentStore();
+            var quotes=new PropertySaleIntentStore();
             var issued=quotes.Issue(uuid,owner,id,2,10000,3,7,now);
             var fresh=quotes.Issue(uuid,owner,id,2,10000,3,8,now);
             Check(issued!=null&&fresh!=null&&issued.Token!=fresh.Token&&quotes.Take(uuid,issued.Token,now)==null&&

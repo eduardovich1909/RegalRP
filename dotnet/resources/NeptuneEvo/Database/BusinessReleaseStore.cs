@@ -20,10 +20,24 @@ namespace NeptuneEvo.Database
         // The tax argument is present only for foreclosure, never admin seizure.
         public static BusinessReleaseResult Release(ServerBD db,int id,int uuid,string owner,int type,int price,int bankId,
             string bankHolder,int balance,string expectedList,Guid operation,int? tax)
+            =>ReleaseCore(db,id,uuid,owner,type,price,bankId,bankHolder,balance,expectedList,operation,tax,null,0,0,false,null,null);
+        public static int SaleCompensation(int price,int vip)=>PropertySaleRules.Compensation(price,vip);
+        public static BusinessReleaseResult SellToGovernment(ServerBD db,int id,int uuid,string owner,int type,int price,int bankId,
+            string bankHolder,int balance,string expectedList,Guid operation,string login,int vip,int quotedAmount,bool online,
+            string expectedProducts,string expectedOrders)
+        {
+            if(string.IsNullOrWhiteSpace(login)||!online||quotedAmount<=0||quotedAmount!=SaleCompensation(price,vip)||
+                expectedProducts==null||expectedOrders==null)return null;
+            return ReleaseCore(db,id,uuid,owner,type,price,bankId,bankHolder,balance,expectedList,operation,null,login,vip,quotedAmount,online,expectedProducts,expectedOrders);
+        }
+        private static BusinessReleaseResult ReleaseCore(ServerBD db,int id,int uuid,string owner,int type,int price,int bankId,
+            string bankHolder,int balance,string expectedList,Guid operation,int? tax,string saleLogin,int vip,int quotedAmount,bool online,
+            string expectedProducts,string expectedOrders)
         {
             if(id<0||uuid<=0||string.IsNullOrWhiteSpace(owner)||owner==Government||price<=0||bankId<=0||
                 bankHolder==null||operation==Guid.Empty||expectedList==null||balance<0||tax.HasValue&&tax.Value<=balance)return null;
-            int amount=Convert.ToInt32(price*0.8);
+            bool sale=saleLogin!=null;
+            int amount=sale?quotedAmount:Convert.ToInt32(price*0.8);
             if(amount<=0)return null;
             List<int> ids;
             try{ids=JsonSerializer.Deserialize<List<int>>(expectedList);}
@@ -31,6 +45,12 @@ namespace NeptuneEvo.Database
             if(ids==null||ids.Count(x=>x==id)!=1||ids.Count!=ids.Distinct().Count())return null;
             string source=$"business-release:{id}:{operation:D}";
             using var tx=db.BeginTransaction();
+            if(sale)
+            {
+                var account=db.Accounts.Where(a=>a.Login==saleLogin&&a.Viplvl==vip);
+                if(!online||account.Set(a=>a.Viplvl,a=>a.Viplvl).Update()!=1||
+                    !PropertySaleRules.AccountOwns(account.Single(),uuid))return null;
+            }
             var character=db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete);
             if(character.Set(c=>c.Biz,c=>c.Biz).Update()!=1)return null;
             var row=character.Single();
@@ -38,7 +58,7 @@ namespace NeptuneEvo.Database
             var asset=db.Businesses.Where(b=>b.Id==id&&b.Type==type&&b.Sellprice==price&&b.Money==bankId&&b.Owner==owner);
             if(asset.Set(b=>b.Owner,b=>b.Owner).Update()!=1)return null;
             var business=asset.Single();
-            if(business.Owner!=owner||db.Auctions.Any(a=>a.Type==1&&a.ElementId==id&&!a.IsEnd))return null;
+            if(business.Owner!=owner||sale&&(business.Products!=expectedProducts||business.Orders!=expectedOrders)||db.Auctions.Any(a=>a.Type==1&&a.ElementId==id&&!a.IsEnd))return null;
             if(tax.HasValue)
             {
                 double rate=business.Tax??0.026;
@@ -57,7 +77,7 @@ namespace NeptuneEvo.Database
             if(character.Set(c=>c.Biz,JsonSerializer.Serialize(ids)).Update()!=1||
                 asset.Set(b=>b.Owner,Government).Update()!=1||bank.Set(m=>m.Balance,0).Update()!=1)
                 throw new InvalidOperationException("Business release update failed.");
-            var payout=PayoutStore.Enqueue(db,source,uuid,amount,false,tax.HasValue?"business tax foreclosure":"admin business release");
+            var payout=PayoutStore.Enqueue(db,source,uuid,amount,false,sale?"government business sale":tax.HasValue?"business tax foreclosure":"admin business release");
             if(payout==null||payout.Settled)throw new InvalidOperationException("Business compensation receipt failed.");
             tx.Commit();
             return new BusinessReleaseResult{Payout=payout,Businesses=ids,CollectedTax=tax.HasValue?balance:0};

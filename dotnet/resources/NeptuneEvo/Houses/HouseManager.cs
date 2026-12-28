@@ -31,8 +31,8 @@ using NeptuneEvo.Table.Models;
 using NeptuneEvo.VehicleData.LocalData;
 using NeptuneEvo.VehicleData.LocalData.Models;
 using HouseReleaseMode = NeptuneEvo.Database.HouseReleaseMode;
-using HouseSaleIntent = NeptuneEvo.Database.HouseSaleIntent;
-using HouseSaleIntentStore = NeptuneEvo.Database.HouseSaleIntentStore;
+using PropertySaleIntent = NeptuneEvo.Database.PropertySaleIntent;
+using PropertySaleIntentStore = NeptuneEvo.Database.PropertySaleIntentStore;
 
 namespace NeptuneEvo.Houses
 {
@@ -822,7 +822,7 @@ namespace NeptuneEvo.Houses
 
         public static double HouseTax = 0.026;
 
-        private static readonly HouseSaleIntentStore SaleIntents=new HouseSaleIntentStore();
+        private static readonly PropertySaleIntentStore SaleIntents=new PropertySaleIntentStore();
 
         private static void OfferGovernmentSale(ExtPlayer player,House house)
         {
@@ -883,7 +883,7 @@ namespace NeptuneEvo.Houses
         }
         // Caller holds rename, auction and house locks. Preserve account->char
         // ->garage->bank writer ordering, and never write a stale ownership snapshot.
-        private static NeptuneEvo.Database.HouseReleaseResult ReleaseProperty(House house,string owner,HouseReleaseMode mode,double rate,int tax,Guid operation,HouseSaleIntent quote=null,ExtPlayer expectedPlayer=null)
+        private static NeptuneEvo.Database.HouseReleaseResult ReleaseProperty(House house,string owner,HouseReleaseMode mode,double rate,int tax,Guid operation,PropertySaleIntent quote=null,ExtPlayer expectedPlayer=null)
         {
             if(string.IsNullOrWhiteSpace(owner)||house.Owner!=owner||house.IsAuction||
                 Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,house.ID)||Players.Phone.Auction.Repository.IsElement(AuctionType.House,house.ID)||
@@ -1799,7 +1799,7 @@ namespace NeptuneEvo.Houses
                 if(character==null)return;
                 var quote=SaleIntents.Take(character.UUID,token,DateTime.UtcNow);
                 if(quote==null||!yes||Core.Admin.IsServerStoping)return;
-                var house=Houses.FirstOrDefault(h=>h.ID==quote.HouseId);
+                var house=Houses.FirstOrDefault(h=>h.ID==quote.AssetId);
                 if(house==null)return;
                 NeptuneEvo.Database.HouseReleaseResult result;
                 lock(Character.Change.Repository.Gate)

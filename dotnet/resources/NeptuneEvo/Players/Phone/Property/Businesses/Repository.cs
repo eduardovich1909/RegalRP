@@ -10,6 +10,8 @@ using NeptuneEvo.MoneySystem;
 using NeptuneEvo.Players.Phone.Messages.Models;
 using Newtonsoft.Json;
 using Redage.SDK;
+using NeptuneEvo.Database;
+using NeptuneEvo.Players.Phone.Auction.Models;
 
 namespace NeptuneEvo.Players.Phone.Property.Businesses
 {
@@ -95,7 +97,7 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
             stats.Add(whCount);//whCount
             stats.Add(whMaxCount);//whMaxCount
             stats.Add(whPriceMaxCount);//whPriceMaxCount
-            stats.Add(Wallet.GetPriceToVip(player, biz.SellPrice));//sellPrice
+            stats.Add(PropertySaleRules.Compensation(biz.SellPrice,player.GetAccountData()?.VipLvl??-1));//sellPrice
             
             //GetHistory(player);
             
@@ -497,67 +499,47 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
             }
         }
 
+        private static readonly PropertySaleIntentStore SaleIntents=new PropertySaleIntentStore();
+
         public static void OnSell(ExtPlayer player)
         {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) 
-                return;
-            
-            var bizId = sessionData.SelectData.SelectedBiz;
-            
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-
-            if (!characterData.BizIDs.Contains(bizId))
+            var session=player.GetSessionData();var character=player.GetCharacterData();var account=player.GetAccountData();
+            if(session==null||character==null||account==null||!session.IsConnect||!session.BalanceWritesOpen||Admin.IsServerStoping||
+                !BusinessManager.BizList.TryGetValue(session.SelectData.SelectedBiz,out var biz))return;
+            lock(Character.Change.Repository.Gate)
+            lock(Players.Phone.Auction.Repository.AuctionGate)
+            lock(biz)
+            lock(account)
+            lock(character)
             {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouHaveNoBusiness), 3000);
-                return;
+                if(session.SelectData.SelectedBiz!=biz.ID||biz.Owner!=player.Name||!character.BizIDs.Contains(biz.ID)||biz.IsAuction||
+                    BusinessManager.IsReleaseOwnershipBlocked(character.UUID)||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,biz.ID)||
+                    Players.Phone.Auction.Repository.IsElement(AuctionType.Biz,biz.ID)||account.ReferralVipUncertain||
+                    account.PurchaseStateUncertain||character.DemorganTime>0)return;
+                var intent=SaleIntents.Issue(character.UUID,player.Name,biz.ID,biz.Type,biz.SellPrice,account.VipLvl,biz.OwnershipEpoch,DateTime.UtcNow);
+                if(intent==null)return;
+                Trigger.ClientEvent(player,"openDialog","BizGov:"+intent.Token.ToString("N"),
+                    $"Вы действительно хотите продать бизнес №{biz.ID} государству за ${Wallet.Format(intent.Amount)}?");
             }
-            
-            var biz = BusinessManager.BizList[bizId];
-
-            var price = Wallet.GetPriceToVip(player, biz.SellPrice);
-            
-            Trigger.ClientEvent(player, "openDialog", "BIZ_SELL_TOGOV", $"Вы действительно хотите продать недвижимость за ${MoneySystem.Wallet.Format(price)}?");   
         }
 
-        public static void OnSellConfirm(ExtPlayer player)
+        internal static void OnSellConfirm(ExtPlayer player,Guid token,bool yes)
         {
-            var accountData = player.GetAccountData();
-            if (accountData == null) return;
-            
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) 
-                return;
-            
-            var bizId = sessionData.SelectData.SelectedBiz;
-            
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-
-            if (!characterData.BizIDs.Contains(bizId))
+            var character=player.GetCharacterData();
+            if(character==null)return;
+            var quote=SaleIntents.Take(character.UUID,token,DateTime.UtcNow);
+            if(quote==null||!yes||Admin.IsServerStoping)return;
+            if(!BusinessManager.BizList.TryGetValue(quote.AssetId,out var biz))return;
+            var result=BusinessManager.ReleaseBusiness(biz,quote:quote,expectedPlayer:player);
+            if(result?.Payout==null)
             {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouHaveNoBusiness), 3000);
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Продажа бизнеса не выполнена. Проверьте владельца и запросите новую цену.",3000);
                 return;
             }
-            
-            var biz = BusinessManager.BizList[bizId];
-            
-            int price = Wallet.GetPriceToVip(player, biz.SellPrice);
-
-            MoneySystem.Wallet.Change(player, price);
-            GameLog.Money($"server", $"player({characterData.UUID})", price, $"sellBiz({biz.ID})");
-            characterData.BizIDs.Remove(bizId);
-            biz.ClearOwner();
-            
-            Houses.Rieltagency.Repository.OnPayDay(new List<Houses.House>(), new List<Business>()
-            {
-                biz
-            });
-            //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы продали бизнес государству за {MoneySystem.Wallet.Format(price)}$", 3000);
-            Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.SellBizGos, MoneySystem.Wallet.Format(price)), DateTime.Now);
+            if(!Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,biz.ID))
+                Houses.Rieltagency.Repository.OnPayDay(new List<Houses.House>(),new List<Business>{biz});
+            Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.Bank,
+                $"Продажа бизнеса №{biz.ID} подтверждена. Выплата {Wallet.Format(result.Payout.Amount)}$ зарегистрирована.",DateTime.Now);
         }
 
     }

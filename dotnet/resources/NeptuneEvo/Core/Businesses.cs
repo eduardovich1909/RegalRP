@@ -49,10 +49,10 @@ namespace NeptuneEvo.Core
         private static readonly ConcurrentDictionary<int,byte> ReleaseOwnershipBlocked=new ConcurrentDictionary<int,byte>();
         internal static bool IsReleaseOwnershipBlocked(int uuid)=>ReleaseOwnershipBlocked.ContainsKey(uuid);
 
-        // Both administrative seizure and the tax timer use one durable source operation.
-        internal static NeptuneEvo.Database.BusinessReleaseResult ReleaseBusiness(Business biz,int? tax=null)
+        // Administrative seizure, the tax timer and voluntary sale share one durable source operation.
+        internal static NeptuneEvo.Database.BusinessReleaseResult ReleaseBusiness(Business biz,int? tax=null,NeptuneEvo.Database.PropertySaleIntent quote=null,ExtPlayer expectedPlayer=null)
         {
-            if(biz==null)return null;
+            if(biz==null||quote!=null&&(tax.HasValue||Admin.IsServerStoping))return null;
             lock(Character.Change.Repository.Gate)
             lock(Players.Phone.Auction.Repository.AuctionGate)
             lock(biz)
@@ -69,29 +69,38 @@ namespace NeptuneEvo.Core
                     if(string.IsNullOrEmpty(login)||Players.Disconnect.Repository.SavingAccounts.IsActive(login))return null;
                     var online=Main.GetPlayerByUUID(uuid);
                     var character=online.GetCharacterData();
-                    if(online!=null&&(character==null||character.UUID!=uuid||online.Name!=owner))return null;
+                    var account=online.GetAccountData();
+                    if(online!=null&&(character==null||account==null||character.UUID!=uuid||online.Name!=owner||
+                        !string.Equals(account.Login,login,StringComparison.OrdinalIgnoreCase)))return null;
+                    lock(account??(object)new object())
                     lock(character??(object)new object())
                     lock(Bank.BalanceLock)
                     {
                         if(!Bank.CanResetAuctionBank(biz.BankID,3)||!Bank.Accounts.TryGetValue(biz.BankID,out var reserve)||
                             reserve.IsSaveHolder||reserve.Balance<0||reserve.Balance>int.MaxValue||tax.HasValue&&reserve.Balance>=tax.Value)return null;
-                        bool started=false;
+                        if(quote!=null&&(account==null||character==null||online!=expectedPlayer||account.PurchaseStateUncertain||account.ReferralVipUncertain||
+                            !account.Chars.Contains(uuid)||online.GetSessionData()?.IsConnect!=true||online.GetSessionData()?.BalanceWritesOpen!=true||
+                            character.DemorganTime>0||!quote.Matches(uuid,owner,biz.ID,biz.Type,biz.SellPrice,account.VipLvl,biz.OwnershipEpoch,DateTime.UtcNow)))return null;
+                        bool started=false;NeptuneEvo.Database.BusinessReleaseResult result=null;
                         try
                         {
                             using var db=new ServerBD("MainDB");
                             var row=db.Characters.SingleOrDefault(c=>c.Uuid==uuid&&!c.IsDelete);
                             if(row==null||row.Firstname+"_"+row.Lastname!=owner||
-                                !db.Accounts.Any(a=>a.Login==login&&(a.Character1==uuid||a.Character2==uuid||a.Character3==uuid)))return null;
+                                !NeptuneEvo.Database.PropertySaleRules.AccountOwns(db.Accounts.SingleOrDefault(a=>a.Login==login),uuid))return null;
                             var list=JsonConvert.DeserializeObject<List<int>>(row.Biz);
                             // A pending legacy purchase/list save must finish first. Never overwrite it.
                             if(list==null||character!=null&&(character.BizIDs==null||!character.BizIDs.OrderBy(x=>x).SequenceEqual(list.OrderBy(x=>x))))return null;
                             var property=db.Businesses.SingleOrDefault(b=>b.Id==biz.ID);
-                            if(property==null||property.Owner!=owner||property.Type!=biz.Type||property.Sellprice!=biz.SellPrice||property.Money!=biz.BankID||
+                            if(property==null||property.Owner!=owner||property.Type!=biz.Type||property.Sellprice!=biz.SellPrice||property.Money!=biz.BankID||quote!=null&&property.Products!=biz.LastSavedProducts||
                                 !db.Money.Any(m=>m.Id==biz.BankID&&m.Type==3&&m.Holder==reserve.Holder))return null;
                             if(reserve.IsSave){Bank.Save(db,biz.BankID).GetAwaiter().GetResult();if(reserve.IsSave)return null;}
                             started=true;
-                            var result=NeptuneEvo.Database.BusinessReleaseStore.Release(db,biz.ID,uuid,owner,biz.Type,biz.SellPrice,
-                                biz.BankID,reserve.Holder,(int)reserve.Balance,row.Biz,Guid.NewGuid(),tax);
+                            result=quote==null
+                                ?NeptuneEvo.Database.BusinessReleaseStore.Release(db,biz.ID,uuid,owner,biz.Type,biz.SellPrice,
+                                    biz.BankID,reserve.Holder,(int)reserve.Balance,row.Biz,Guid.NewGuid(),tax)
+                                :NeptuneEvo.Database.BusinessReleaseStore.SellToGovernment(db,biz.ID,uuid,owner,biz.Type,biz.SellPrice,
+                                    biz.BankID,reserve.Holder,(int)reserve.Balance,row.Biz,quote.Token,login,account.VipLvl,quote.Amount,true,property.Products,property.Orders);
                             if(result==null)return null;
                             // Cache publication occurs only after the confirmed source transaction.
                             biz.Owner=NeptuneEvo.Database.BusinessReleaseStore.Government;
@@ -109,7 +118,7 @@ namespace NeptuneEvo.Core
                                 Bank.FreezeRenameBanks(new[]{biz.BankID});
                                 Log.Write($"Business {biz.ID} release requires reconciliation.",nLog.Type.Error);
                             }
-                            Debugs.Repository.Exception(e);return null;
+                            Debugs.Repository.Exception(e);return result;
                         }
                     }
                 }
@@ -4049,7 +4058,19 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
     public class Business
     {
         public int ID { get; set; }
-        public string Owner { get; set; }
+        private string owner;
+        [JsonIgnore] internal long OwnershipEpoch {get;private set;}
+        public string Owner
+        {
+            get=>owner;
+            set
+            {
+                lock(this)
+                {
+                    if(owner!=value){owner=value;OwnershipEpoch++;}
+                }
+            }
+        }
         public int SellPrice { get; set; }
         public int Type { get; set; }
         public string Address { get; set; }

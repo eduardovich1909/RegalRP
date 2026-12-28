@@ -48,4 +48,5 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/WeddingStore.cs" Link="WeddingStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/BusinessReleaseStore.cs" Link="BusinessReleaseStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/HouseReleaseStore.cs" Link="HouseReleaseStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/PropertySaleIntent.cs" Link="PropertySaleIntent.cs" /></ItemGroup>
 </Project>
