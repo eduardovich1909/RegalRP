@@ -617,7 +617,7 @@ namespace NeptuneEvo
                 };
 
                 var fractionPlayers = new List<List<object>>();
-                var isFractionTable = true;
+
                 
                 using DataTable resultCharacters = MySQL.QueryRead(cmdCharacters);
                 if (resultCharacters != null)
@@ -644,19 +644,18 @@ namespace NeptuneEvo
                             lvl = Convert.ToInt32(Row["lvl"]);
                             exp = Convert.ToInt32(Row["exp"]);
 
-                            if (isFractionTable)
                             {
                                 try
                                 {
-                                    var fraction = Convert.ToInt32(Row["fraction"]);
-                                    var fractionlvl = Convert.ToInt32(Row["fractionlvl"]);
+                                    var fraction = Row.IsNull("fraction")?0:Convert.ToInt32(Row["fraction"]);
+                                    var fractionlvl = Row.IsNull("fractionlvl")?0:Convert.ToInt32(Row["fractionlvl"]);
                                     
                                     if (fraction > 0)
                                     {
                                         fractionPlayers.Add(new List<object>
                                         {
                                             uuid,
-                                            name,
+                                            $"{name}_{lastname}",
                                             fraction,
                                             fractionlvl
                                         });
@@ -664,7 +663,7 @@ namespace NeptuneEvo
                                 }
                                 catch
                                 {
-                                    isFractionTable = false;
+                                    Log.Write($"Malformed legacy faction data for #{uuid}.",nLog.Type.Warn);
                                 }
                             }
                             
@@ -727,40 +726,26 @@ namespace NeptuneEvo
                 }
                 else Log.Write("DB `characters` return null result", nLog.Type.Warn);
 
-                if (isFractionTable && fractionPlayers.Count > 0)
+                if(fractionPlayers.Count>0)
                 {
-                    using var db = new ServerBD("MainDB");//В отдельном потоке
-                    db.Characters
-                        .Set(c => c.Fraction, 0)
-                        .Set(c => c.Fractionlvl, 0)
-                        .Update();
-                    
-                    foreach (var fractionData in fractionPlayers)
+                    using var db=new ServerBD("MainDB");
+                    foreach(var fractionData in fractionPlayers)
                     {
-                        var uuid = Convert.ToInt32(fractionData[0]);
-                        var name = fractionData[1].ToString();
-                        var fraction = Convert.ToInt32(fractionData[2]);
-                        var fractionlvl = Convert.ToInt32(fractionData[3]);
-                        
-                        db.Insert(new Fracranks
+                        int uuid=Convert.ToInt32(fractionData[0]);
+                        try
                         {
-                            Uuid = uuid,
-                            Name = name,
-                            Id = fraction,
-                            Rank = (sbyte) fractionlvl,
-                            Avatar = "",
-                            Access = "[]",
-                            @lock = "[]",
-                            Date = DateTime.Now,
-                            LastLoginDate = DateTime.Now,
-                            Time = "{}",
-                            Tasks = "[]"
-                        });
+                            if(!NeptuneEvo.Database.FractionMembershipStore.MigrateLegacy(db,uuid,fractionData[1].ToString(),
+                                Convert.ToInt32(fractionData[2]),Convert.ToInt32(fractionData[3]),DateTime.Now))
+                            {
+                                Fractions.Manager.BlockMembership(uuid);
+                                Log.Write($"Legacy membership #{uuid} requires reconciliation.",nLog.Type.Warn);
+                            }
+                        }
+                        catch(Exception e){Fractions.Manager.BlockMembership(uuid);Log.Write($"Legacy membership #{uuid}: {e.GetType().Name}",nLog.Type.Error);}
                     }
-                    Log.Write($"Add Frasction.", nLog.Type.Success);
                 }
-                
-                
+
+
                 // Pending case SIM numbers remain reserved across a process restart.
                 using(var caseDb=new ServerBD("MainDB"))
                     foreach(var number in caseDb.GetTable<CaseRewardRow>().Where(r=>!r.Claimed&&r.Sim.HasValue).Select(r=>r.Sim.Value).ToList())
@@ -2644,8 +2629,13 @@ namespace NeptuneEvo
                                         var target = sessionData.InviteData.Sender;
                                         fractionId = sessionData.InviteData.Fraction;
                                         sessionData.InviteData = new InviteData();
-                                        if (!target.IsFractionMemberData()) return;
-                                        player.AddFractionMemberData(fractionId, 1);
+                                        if(target==null||!target.IsFractionMemberData()||target.GetFractionId()!=fractionId||
+                                            !target.IsFractionAccess(RankToAccess.Invite))return;
+                                        if(!player.AddFractionMemberData(fractionId,1))
+                                        {
+                                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Вступление не выполнено, требуется сверка фракции.",3000);
+                                            return;
+                                        }
                                        // Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.JoinFrac, Fractions.Manager.FractionNames[fractionId]), 3000);
                                         EventSys.SendCoolMsg(player,"Фракция", "Добро пожаловать!", LangFunc.GetText(LangType.Ru, DataName.JoinFrac, Fractions.Manager.FractionNames[fractionId]), "", 8000); 
                                         

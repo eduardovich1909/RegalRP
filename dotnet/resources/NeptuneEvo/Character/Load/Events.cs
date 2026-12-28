@@ -21,7 +21,7 @@ namespace NeptuneEvo.Character.Load
             if (session == null || !session.IsConnect || account == null || player.IsCharacterData() ||
                 !SecurityRules.ValidCharacterSelection(uuid, spawnid) || !account.Chars.Contains(uuid))
                 return;
-            if(Core.OfflineAdminClear.IsBlocked(uuid))return;
+            if(Core.OfflineAdminClear.IsBlocked(uuid)||Fractions.Manager.IsMembershipBlocked(uuid))return;
             if (!session.CharacterLoadRequests.TryEnter(0)) return;
             if (!CharacterRequests.TryEnter(uuid))
             {

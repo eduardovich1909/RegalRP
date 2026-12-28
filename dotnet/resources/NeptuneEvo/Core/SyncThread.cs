@@ -22,6 +22,7 @@ using LinqToDB;
 using System.Threading.Tasks;
 using NeptuneEvo.Fractions.Models;
 using NeptuneEvo.Fractions.Player;
+using NeptuneEvo.Functions;
 
 namespace NeptuneEvo.Core
 {
@@ -138,56 +139,51 @@ namespace NeptuneEvo.Core
             }
         }
 
-        public static void FClearBackground(ExtPlayer player, int fracId)
+        public static void FClearBackground(ExtPlayer player,int fracId)
         {
-            try
+            lock(Manager.MembershipGate)
             {
-                
-                foreach (var foreachPlayer in Character.Repository.GetPlayers())
+                var admin=player.GetCharacterData();
+                if(admin==null||!CommandsAccess.CanUseCmd(player,AdminCommands.Fclear)||
+                    !Manager.AllMembers.TryGetValue(fracId,out var roster))return;
+                var members=roster.ToArray();bool started=false;
+                try
                 {
-                    var foreachMemberFractionData = foreachPlayer.GetFractionMemberData();
-                    if (foreachMemberFractionData == null) 
-                        continue;
-                    
-                    if (foreachMemberFractionData.Id != fracId) 
-                        continue;
-
-                    foreachPlayer.RemoveFractionMemberData();
-                    foreachPlayer.ClearAccessories();
-                    Customization.ApplyCharacter(foreachPlayer);
-                    
-                    Notify.Send(foreachPlayer, NotifyType.Warning, NotifyPosition.BottomCenter, $"Администратор {player.Name} очистил фракцию, в которой Вы находились.", 3000);
+                    using var db=new ServerBD("MainDB");
+                    var rows=new List<Fracranks>();
+                    foreach(var member in members)
+                    {
+                        if(!Manager.TryMembershipSnapshot(db,member.UUID,member.Name,out var cache,out var row)||!ReferenceEquals(cache,member))
+                        {
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Состав фракции требует сверки.",3000);return;
+                        }
+                        rows.Add(row);
+                    }
+                    started=true;
+                    if(!NeptuneEvo.Database.FractionMembershipStore.ClearFaction(db,fracId,rows.ToArray()))
+                    {
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Очистка фракции не выполнена.",3000);return;
+                    }
+                    foreach(var member in members)
+                    {
+                        if(!Fractions.Player.Repository.PublishRemoved(member))
+                            throw new InvalidOperationException("Committed faction roster changed.");
+                        var active=Main.GetPlayerByUUID(member.UUID);
+                        if(active!=null)
+                        {
+                            active.ClearAccessories();Customization.ApplyCharacter(active);
+                            Notify.Send(active,NotifyType.Warning,NotifyPosition.BottomCenter,$"Администратор {player.Name} очистил фракцию, в которой Вы находились.",3000);
+                        }
+                    }
+                    GameLog.FracLog(fracId,-1,-1,player.Name,"-1","fClear");
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы успешно очистили {Manager.FractionNames[fracId]}",3000);
+                    Admin.AdminLog(admin.AdminLVL,$"{player.Name} ({player.Value}) очистил фракцию {Manager.FractionNames[fracId]}");
                 }
-                
-                Trigger.SetTask(async () =>
+                catch(Exception e)
                 {
-                    try
-                    {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        await db.Fracranks
-                            .Where(r => r.Id == fracId)
-                            .DeleteAsync();
-                    }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
-                });
-                    
-                Manager.AllMembers[fracId].Clear();
-                
-                var characterData = player.GetCharacterData();
-                if (characterData == null) 
-                    return;
-
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы успешно очистили {Manager.FractionNames[fracId]}", 3000);
-
-                Admin.AdminLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) очистил фракцию {Manager.FractionNames[fracId]}");
-            }
-            catch (Exception e)
-            {
-                Log.Write($"FClearBackground Exception: {e.ToString()}");
+                    if(started)foreach(var member in members)Manager.BlockMembership(member.UUID);
+                    Log.Write($"FClearBackground Exception: {e.GetType().Name}");
+                }
             }
         }
     }

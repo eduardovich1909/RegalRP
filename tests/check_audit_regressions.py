@@ -647,4 +647,18 @@ class Regression(unittest.TestCase):
   garage=read('dotnet/resources/NeptuneEvo/Houses/GarageManager.cs').split('public void DelCarSlotMarker',1)[1].split('public int UpdateCarSlot',1)[0]
   self.assertNotIn('FirstOrDefault()',garage)
   self.assertIn('CarSlots.Where(cs=>cs.Value==autoId)',garage)
+ def test_bulk_clear_extends_exact_transaction_to_fraction_membership(self):
+  store=read('dotnet/resources/NeptuneEvo/Database/AdminClearCoreStore.cs')
+  membership=read('dotnet/resources/NeptuneEvo/Database/FractionMembershipStore.cs')
+  core=read('dotnet/resources/NeptuneEvo/Core/OfflineAdminClear.cs')
+  player=read('dotnet/resources/NeptuneEvo/Fractions/Player/Repository.cs')
+  save=read('dotnet/resources/NeptuneEvo/Fractions/Models/FractionMemberData.cs')
+  self.assertIn('FractionMembershipStore.LockExact(db,s.Uuid,s.Owner,s.Membership,true)',store)
+  self.assertIn('FractionMembershipStore.DeleteLocked(db,s.Membership)',store)
+  self.assertIn('r.Uuid==uuid||r.Name==name',membership)
+  self.assertIn('PublishRemovedMembership(member)',core)
+  self.assertIn('lock(Manager.MembershipGate)',player)
+  self.assertIn('lock(Manager.MembershipGate)',save)
+  self.assertNotIn('InsertAsync(new Fracranks',player)
+  self.assertNotIn('.DeleteAsync()',player)
 if __name__=='__main__':unittest.main()

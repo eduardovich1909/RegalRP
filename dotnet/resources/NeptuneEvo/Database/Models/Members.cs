@@ -12,7 +12,15 @@ namespace NeptuneEvo.Database.Models
         private static readonly nLog Log = new nLog("Database.Members");
                 
         private static volatile bool IsFlushing;
-        public static bool HasPending => IsFlushing || Fractions.Manager.AllMembers.Values.Any(m => m.Any(x => x.IsSave)) || Organizations.Manager.AllMembers.Values.Any(m => m.Any(x => x.IsSave));
+        public static bool HasPending
+        {
+            get
+            {
+                lock(Fractions.Manager.MembershipGate)
+                    return IsFlushing||Fractions.Manager.AllMembers.Values.Any(m=>m.Any(x=>x.IsSave&&!Fractions.Manager.IsMembershipBlocked(x.UUID)))||
+                        Organizations.Manager.AllMembers.Values.Any(m=>m.Any(x=>x.IsSave));
+            }
+        }
         public static void Start()
         {
             var thread = new Thread(() => Worker().GetAwaiter().GetResult());
@@ -29,16 +37,11 @@ namespace NeptuneEvo.Database.Models
                 {
                     await using var db = new ServerBD("MainDB");
                     
-                    foreach (var fractionId in Fractions.Manager.AllMembers.Keys.ToList())
-                    {
-                        foreach (var fractionData in Fractions.Manager.AllMembers[fractionId].ToList())
-                        {
-                            if (!fractionData.IsSave)
-                                continue;
-
-                            await fractionData.Save(db);
-                        }
-                    }
+                    Fractions.Models.FractionMemberData[] members;
+                    lock(Fractions.Manager.MembershipGate)
+                        members=Fractions.Manager.AllMembers.Values.SelectMany(m=>m).ToArray();
+                    foreach(var fractionData in members)
+                        if(fractionData.IsSave)await fractionData.Save(db);
 
                     foreach (var orgId in Organizations.Manager.AllMembers.Keys.ToList())
                     {

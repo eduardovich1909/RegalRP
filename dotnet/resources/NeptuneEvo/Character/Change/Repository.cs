@@ -152,7 +152,7 @@ namespace NeptuneEvo.Character.Change
         }
         private static bool WithAssets(int uuid,string oldName,string newName,Func<RenameScope,RenameResult> run)
         {
-            if(string.Equals(oldName,newName,StringComparison.OrdinalIgnoreCase)||Main.PlayerNames.Values.Any(n=>string.Equals(n,newName,StringComparison.OrdinalIgnoreCase)))return false;
+            if(Fractions.Manager.IsMembershipBlocked(uuid)||string.Equals(oldName,newName,StringComparison.OrdinalIgnoreCase)||Main.PlayerNames.Values.Any(n=>string.Equals(n,newName,StringComparison.OrdinalIgnoreCase)))return false;
             lock(Auction.AuctionGate)
             {
                 List<House> houses;

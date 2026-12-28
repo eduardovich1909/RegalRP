@@ -863,9 +863,12 @@ namespace NeptuneEvo.Core
                         if (SetLeaderQueue.ContainsKey(target))
                             SetLeaderQueue.Remove(target);
                         
-                        target.RemoveFractionMemberData();
+                        if(target.IsFractionMemberData()&&!target.RemoveFractionMemberData())return;
+                        if(!target.AddFractionMemberData(fractionId,fractionData.LeaderRank()))
+                        {
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Лидерство не выдано: требуется сверка фракции.",3000);return;
+                        }
                         target.ClearAccessories();
-                        target.AddFractionMemberData(fractionId, fractionData.LeaderRank());
                         Customization.ApplyCharacter(target);
                         
                         EventSys.SendCoolMsg(target,"Администрация", "Лидерка", $"Вы стали лидером фракции {Manager.GetName(fractionId)}", "", 7000);
@@ -903,9 +906,12 @@ namespace NeptuneEvo.Core
                         if (SetLeaderQueue.ContainsKey(target)) 
                             SetLeaderQueue.Remove(target);
 
-                        target.RemoveFractionMemberData();
+                        if(target.IsFractionMemberData()&&!target.RemoveFractionMemberData())return;
+                        if(!target.AddFractionMemberData(fractionId,fractionData.LeaderRank()))
+                        {
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Лидерство не выдано: требуется сверка фракции.",3000);return;
+                        }
                         target.ClearAccessories();
-                        target.AddFractionMemberData(fractionId, fractionData.LeaderRank());
                         Customization.ApplyCharacter(target);
 
                         EventSys.SendCoolMsg(target,"Администрация", "Лидерка", $"Вы стали лидером фракции {Manager.GetName(fractionId)}", "", 7000);
@@ -964,7 +970,10 @@ namespace NeptuneEvo.Core
                     return;
                 }
                 
-                target.RemoveFractionMemberData();
+                if(!target.RemoveFractionMemberData())
+                {
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Увольнение не выполнено.",3000);return;
+                }
                 target.ClearAccessories();
                 Customization.ApplyCharacter(target);
                 
@@ -1046,7 +1055,10 @@ namespace NeptuneEvo.Core
                     return;
                 }
 
-                target.RemoveFractionMemberData();
+                if(!target.RemoveFractionMemberData())
+                {
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Увольнение не выполнено.",3000);return;
+                }
                 target.ClearAccessories();
                 Customization.ApplyCharacter(target);
 

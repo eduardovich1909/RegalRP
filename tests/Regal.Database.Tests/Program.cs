@@ -2293,6 +2293,11 @@ try {
         try
         {
             db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Bank,personal).Set(c=>c.Biz,scope.OwnerBusinesses).Update();
+            var member=new Fracranks{Uuid=uuid,Name=owner,Id=1,Rank=1,Date=now.Date,LastLoginDate=now.Date,Avatar="",Access="[]",@lock="[]",Time="{}",Tasks="[]"};
+            var foreignMember=new Fracranks{Uuid=actor,Name="Clear_PropertyActor",Id=1,Rank=2,Date=now.Date,LastLoginDate=now.Date,Avatar="",Access="[]",@lock="[]",Time="{}",Tasks="[]"};
+            db.Insert(member);db.Insert(foreignMember);
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Onduty,"police").Update();
+            scope.Membership=member;scope.ExpectedOnDuty="police";
             db.Insert(new Businesses{Id=mixedBiz,Owner=owner,Type=0,Sellprice=1000,Money=mixedReserve,Products="[]",Orders="[]",Enterpoint="{}",Unloadpoint="{}"});
             db.Insert(new Garages{Id=garage,Type=1,Position="{}",Rotation="{}",Upgraded=2,CarSlots=asset.GarageSlots});
             db.Insert(new Garages{Id=garage2,Type=1,Position="{}",Rotation="{}",Upgraded=-1,CarSlots="{}"});
@@ -2336,9 +2341,29 @@ try {
                 db.Houses.Single(h=>h.Id==h1).Roommates==roommates&&db.Furniture.Single(f=>f.Uuid==id).Furniture==furniture&&
                 db.Garages.Single(g=>g.Id==garage).Upgraded==2&&db.Money.Single(m=>m.Id==reserve1).Balance==250&&
                 db.Characters.Single(c=>c.Uuid==uuid).Money==500&&db.ItemsData.Count(i=>createdItems.Contains(i.AutoId))==createdItems.Count&&
-                db.Notes.Any(n=>n.ItemId==storageItem)&&db.Vehicles.Count(v=>v.AutoId==vehicle1||v.AutoId==vehicle2)==2&&db.Garages.Single(g=>g.Id==foreignGarage).CarSlots==slots&&db.Accounts.Single(a=>a.Login==login).Redbucks==100&&
+                db.Notes.Any(n=>n.ItemId==storageItem)&&db.Fracranks.Count(r=>r.Uuid==uuid)==1&&db.Characters.Single(c=>c.Uuid==uuid).Onduty=="police"&&db.Vehicles.Count(v=>v.AutoId==vehicle1||v.AutoId==vehicle2)==2&&db.Garages.Single(g=>g.Id==foreignGarage).CarSlots==slots&&db.Accounts.Single(a=>a.Login==login).Redbucks==100&&
                 db.Businesses.Single(x=>x.Id==mixedBiz).Owner==owner&&db.Money.Single(m=>m.Id==mixedReserve).Balance==75&&db.Characters.Single(c=>c.Uuid==uuid).Biz==scope.OwnerBusinesses;
             Check(inventory.Rows.Length==9&&inventory.Locations.Contains("backpack_"+trunkBag)&&!inventory.Locations.Contains("vehicle_"+foreignVehicle)&&inventory.Locations.Contains("backpack_"+bag)&&!inventory.Locations.Contains(otherStorage),"bulk reset scopes exact personal, nested backpack and owned furniture storage only");
+            scope.Membership=null;Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects omitted faction member");scope.Membership=member;
+            member.Name="Wrong_Name";Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects mismatched member name");member.Name=owner;
+            member.Rank=2;Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects stale member rank");member.Rank=1;
+            member.Access="[42]";Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects stale membership permissions");member.Access="[]";
+            scope.ExpectedOnDuty="stale";Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects stale on-duty state");scope.ExpectedOnDuty="police";
+            scope.Membership=foreignMember;Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects foreign membership");scope.Membership=member;
+            db.Characters.Where(r=>r.Uuid==uuid).Set(r=>r.Fraction,2).Set(r=>r.Fractionlvl,1).Update();
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects conflicting legacy faction flags");
+            db.Characters.Where(r=>r.Uuid==uuid).Set(r=>r.Fraction,0).Set(r=>r.Fractionlvl,0).Update();
+            db.Insert(member);
+            try{Check(AdminClearCoreStore.Clear(db,scope)==null&&db.Fracranks.Count(r=>r.Uuid==uuid)==2,"bulk reset rejects duplicate exact faction rows");}
+            finally{db.Fracranks.Where(r=>r.Uuid==uuid).Delete();db.Insert(member);}
+            db.Fracranks.Where(r=>r.Uuid==actor).Set(r=>r.Name,owner.ToLowerInvariant()).Update();
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects foreign UUID claiming same name");
+            db.Fracranks.Where(r=>r.Uuid==actor).Set(r=>r.Name,foreignMember.Name).Update();
+            int leader=db.Fractionranks.Where(r=>r.Fraction==1).Max(r=>r.Rank).Value;
+            db.Fracranks.Where(r=>r.Uuid==uuid).Set(r=>r.Rank,leader).Update();member.Rank=leader;
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset refuses unresolved faction leadership");
+            db.Fracranks.Where(r=>r.Uuid==uuid).Set(r=>r.Rank,1).Update();member.Rank=1;
+
             scope.Vehicles=new[]{v1};Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects omitted owned vehicle");scope.Vehicles=new[]{v1,v2};
             v2.KeyNum=6;Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects stale vehicle key generation");v2.KeyNum=7;
             v2.Number="CLRV43C";Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects wrong plate identity");v2.Number="CLRV43B";
@@ -2416,7 +2441,7 @@ try {
                 catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
             })));
             var done=race.Single(x=>x!=null);
-            Check(done.ReleasedBusinesses.SequenceEqual(new[]{mixedBiz})&&db.Businesses.Single(x=>x.Id==mixedBiz).Owner=="Государство"&&db.Money.Single(m=>m.Id==mixedReserve).Balance==0&&
+            Check(done.RemovedFraction==1&&!db.Fracranks.Any(r=>r.Uuid==uuid)&&db.Fracranks.Single(r=>r.Uuid==actor).Rank==2&&db.Characters.Single(c=>c.Uuid==uuid).Onduty==""&&done.ReleasedBusinesses.SequenceEqual(new[]{mixedBiz})&&db.Businesses.Single(x=>x.Id==mixedBiz).Owner=="Государство"&&db.Money.Single(m=>m.Id==mixedReserve).Balance==0&&
                 db.Characters.Single(c=>c.Uuid==uuid).Biz=="[]"&&done.ReleasedHouses.SequenceEqual(new[]{id,id2})&&done.DeletedItems.Length==9&&done.DeletedVehicles.SequenceEqual(new[]{vehicle1,vehicle2}.OrderBy(x=>x))&&db.Vehicles.Count(v=>v.AutoId==vehicle1||v.AutoId==vehicle2)==0&&db.Vehicles.Any(v=>v.AutoId==foreignVehicle)&&db.Garages.Single(g=>g.Id==foreignGarage).CarSlots=="{\"1\":"+foreignVehicle+"}"&&db.Garages.Single(g=>g.Id==foreignGarage).Upgraded==2&&db.ItemsData.Any(i=>i.AutoId==foreignTrunk)&&done.ReleasedItemSims.SequenceEqual(new[]{sim})&&done.ReleasedPlates.SequenceEqual(new[]{"CLR42X","CLRV43A","CLRV43B"})&&
                 db.Houses.Single(h=>h.Id==h1).Owner==""&&db.Houses.Single(h=>h.Id==h2).Owner==""&&db.Houses.Single(h=>h.Id==h1).Roommates=="{}"&&
                 db.Houses.Single(h=>h.Id==h1).Alarm==0&&db.Houses.Single(h=>h.Id==h1).Healkit==0&&db.Furniture.Single(f=>f.Uuid==id).Furniture=="{}"&&
@@ -2433,7 +2458,70 @@ try {
             db.Notes.Where(n=>createdItems.Contains(n.ItemId)).Delete();db.ItemsData.Where(r=>createdItems.Contains(r.AutoId)).Delete();
             db.Furniture.Where(f=>f.Uuid==id||f.Uuid==otherId).Delete();db.Houses.Where(h=>h.Id==h1||h.Id==h2||h.Id==h3).Delete();
             db.Garages.Where(g=>g.Id==garage||g.Id==garage2||g.Id==foreignGarage).Delete();db.Vehicles.Where(v=>v.AutoId==vehicle1||v.AutoId==vehicle2||v.AutoId==foreignVehicle).Delete();db.Businesses.Where(x=>x.Id==mixedBiz).Delete();db.Money.Where(m=>m.Id==personal||m.Id==reserve1||m.Id==reserve2||m.Id==otherReserve||m.Id==mixedReserve).Delete();
-            db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==actor).Delete();db.Accounts.Where(a=>a.Login==login).Delete();
+            db.Fracranks.Where(c=>c.Uuid==uuid||c.Uuid==actor).Delete();db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==actor).Delete();db.Accounts.Where(a=>a.Login==login).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
+        const int faction=994001,otherFaction=994002;
+        const string firstName="Faction_First",secondName="Faction_Second",thirdName="Faction_Third";
+        db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,adminlvl,onduty) VALUES ('Faction','First',10,'','[]',0,'duty')");
+        int first=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,adminlvl,onduty) VALUES ('Faction','Second',20,'','[]',0,'duty')");
+        int second=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,adminlvl,onduty) VALUES ('Faction','Third',30,'','[]',0,'duty')");
+        int third=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        Fracranks Member(int uuid,string name,int id,int rank=1)=>new Fracranks{Uuid=uuid,Name=name,Id=id,Rank=rank,Date=now.Date,LastLoginDate=now.Date,
+            Avatar="",Access="[]",@lock="[]",Time="{}",Tasks="[]"};
+        var firstMember=Member(first,firstName,faction);
+        var secondMember=Member(second,secondName,faction);
+        var thirdMember=Member(third,thirdName,otherFaction);
+        string fail=tag+"_frac_fail";
+        try
+        {
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return FractionMembershipStore.Add(conn,firstMember);}catch(MySqlConnector.MySqlException){return false;}catch(MySql.Data.MySqlClient.MySqlException){return false;}
+            })));
+            Check(race.Count(x=>x)==1&&db.Fracranks.Count(r=>r.Uuid==first)==1&&db.Characters.Single(r=>r.Uuid==first).Onduty=="","faction admission serializes competing inserts and clears duty");
+            Check(!FractionMembershipStore.Add(db,Member(first,firstName,otherFaction)),"faction admission rejects second membership");
+            Check(!FractionMembershipStore.Add(db,Member(second,firstName,faction)),"faction admission rejects foreign character name");
+            Check(FractionMembershipStore.Add(db,secondMember)&&FractionMembershipStore.Add(db,thirdMember),"independent legitimate faction members inserted");
+            var newer=Member(first,firstName,faction,2);newer.Score=19;newer.Access="[5]";
+            Check(FractionMembershipStore.Save(db,firstMember,newer)&&db.Fracranks.Single(r=>r.Uuid==first).Score==19,"exact member save persists ranking and permissions");
+            Check(!FractionMembershipStore.Save(db,firstMember,firstMember)&&!FractionMembershipStore.Remove(db,firstMember),"stale member snapshot cannot overwrite or remove newer membership");
+            db.Insert(newer);
+            try{Check(!FractionMembershipStore.Save(db,newer,newer)&&db.Fracranks.Count(r=>r.Uuid==first)==2,"duplicate membership blocks ordinary save");}
+            finally{db.Fracranks.Where(r=>r.Uuid==first).Delete();db.Insert(newer);}
+            Check(!FractionMembershipStore.ClearFaction(db,faction,new[]{newer})&&db.Fracranks.Count(r=>r.Id==faction)==2,"whole faction clear rejects incomplete roster");
+            db.Characters.Where(r=>r.Uuid==second).Set(r=>r.Onduty,"duty").Update();
+            db.Execute($"CREATE TRIGGER {fail} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={second} AND OLD.onduty<>NEW.onduty THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced faction clear failure'; END IF; END");
+            try
+            {
+                bool error=false;try{FractionMembershipStore.ClearFaction(db,faction,new[]{newer,secondMember});}catch(Exception){error=true;}
+                Check(error&&db.Fracranks.Count(r=>r.Id==faction)==2&&db.Characters.Single(r=>r.Uuid==second).Onduty=="duty","whole faction clear rolls every member back on late failure");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fail}");}
+            Check(FractionMembershipStore.ClearFaction(db,faction,new[]{newer,secondMember})&&!db.Fracranks.Any(r=>r.Id==faction)&&FractionMembershipStore.Same(db.Fracranks.Single(r=>r.Uuid==third),thirdMember),"whole faction clear preserves unrelated faction");
+            Check(!FractionMembershipStore.Save(db,newer,newer)&&!FractionMembershipStore.Remove(db,newer),"retired member cannot be saved or removed again");
+            db.Characters.Where(r=>r.Uuid==first).Set(r=>r.Fraction,faction).Set(r=>r.Fractionlvl,1).Update();
+            db.Execute($"CREATE TRIGGER {fail} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={first} AND OLD.fraction<>NEW.fraction THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced migration failure'; END IF; END");
+            try
+            {
+                bool error=false;try{FractionMembershipStore.MigrateLegacy(db,first,firstName,faction,1,now.Date);}catch(Exception){error=true;}
+                Check(error&&!db.Fracranks.Any(r=>r.Uuid==first)&&db.Characters.Single(r=>r.Uuid==first).Fraction==faction,"legacy migration rolls back insert and retains old flags on failure");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fail}");}
+            Check(FractionMembershipStore.MigrateLegacy(db,first,firstName,faction,1,now.Date)&&db.Fracranks.Single(r=>r.Uuid==first).Name==firstName&&db.Characters.Single(r=>r.Uuid==first).Fraction==0,"legacy migration persists full name and clears exact flags atomically");
+            Check(!FractionMembershipStore.MigrateLegacy(db,first,firstName,faction,1,now.Date)&&db.Fracranks.Count(r=>r.Uuid==first)==1,"legacy migration cannot duplicate on replay");
+            db.Characters.Where(r=>r.Uuid==third).Set(r=>r.Fraction,faction).Set(r=>r.Fractionlvl,1).Update();
+            Check(!FractionMembershipStore.MigrateLegacy(db,third,thirdName,faction,1,now.Date)&&FractionMembershipStore.Same(db.Fracranks.Single(r=>r.Uuid==third),thirdMember)&&db.Characters.Single(r=>r.Uuid==third).Fraction==faction,"legacy migration refuses conflicting current membership");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fail}");
+            db.Fracranks.Where(r=>r.Uuid==first||r.Uuid==second||r.Uuid==third).Delete();
+            db.Characters.Where(r=>r.Uuid==first||r.Uuid==second||r.Uuid==third).Delete();
         }
     }
     Console.WriteLine($"{count} database integration checks passed.");

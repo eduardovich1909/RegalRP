@@ -51,9 +51,8 @@ namespace NeptuneEvo.Core
                     entered=true;
                     if(Active(uuid,login)||Players.Disconnect.Repository.SavingAccounts.IsActive(login))return false;
                     string inventory="char_"+uuid;
-                    // Authoritative fraction membership is still fail-closed.
                     if(VehicleManager.Vehicles.Values.Any(v=>v.Holder==owner+"_Auction")||
-                        Chars.InventoryAccess.IsBlocked(inventory)||Fractions.Manager.GetFractionMemberData(uuid)!=null)return false;
+                        Chars.InventoryAccess.IsBlocked(inventory)||Fractions.Manager.IsMembershipBlocked(uuid))return false;
                     var cars=VehicleManager.Vehicles.Values.Where(v=>v.Holder==owner).OrderBy(v=>v.SqlId).ToList();
                     if(cars.Any(v=>v.SqlId<=0)||cars.Select(v=>v.SqlId).Distinct().Count()!=cars.Count)return false;
                     var carIds=cars.Select(v=>v.SqlId).ToHashSet();
@@ -93,7 +92,13 @@ namespace NeptuneEvo.Core
                                 !Main.PlayerBankAccs.TryGetValue(owner,out int bankId)||bankId!=row.Bank||
                                 !Bank.CanResetAuctionBank(bankId,1)||!Bank.Accounts.TryGetValue(bankId,out var bank)||bank.Holder!=owner||
                                 bank.IsSaveHolder||bank.Balance<0||bank.Balance>int.MaxValue||!db.Money.Any(m=>m.Id==bankId&&m.Type==1&&m.Holder==owner))return false;
-                            var scope=new NeptuneEvo.Database.AdminClearCoreSnapshot{Uuid=uuid,Owner=owner,Login=login,
+                            if(!Fractions.Manager.TryMembershipSnapshot(db,uuid,owner,out var member,out var membership,true))return false;
+                            if(member!=null)
+                            {
+                                var fraction=Fractions.Manager.GetFractionData(member.Id);
+                                if(fraction==null||!fraction.Ranks.ContainsKey(member.Rank)||member.Rank>=fraction.LeaderRank())return false;
+                            }
+                            var scope=new NeptuneEvo.Database.AdminClearCoreSnapshot{Uuid=uuid,Owner=owner,Login=login,Membership=membership,ExpectedOnDuty=row.Onduty,
                                 ActorUuid=admin.UUID,ActorRank=admin.AdminLVL,TargetRank=row.Adminlvl.Value,ExpectedCash=row.Money.Value,
                                 ExpectedRedbucks=persistedAccount.Redbucks,PersonalBank=bankId,PersonalBalance=(int)bank.Balance,ExpectedSim=row.Sim,OwnerBusinesses=row.Biz};
                             var list=new List<NeptuneEvo.Database.AdminClearBusinessSnapshot>();
@@ -181,6 +186,7 @@ namespace NeptuneEvo.Core
                             void Freeze()
                             {
                                 Blocked.TryAdd(uuid,0);
+                                Fractions.Manager.BlockMembership(uuid);
                                 foreach(string location in itemScope.Locations)Chars.InventoryAccess.Block(location);
                                 foreach(var h in houses)Players.Phone.Auction.Repository.BlockAsset(AuctionType.House,h.ID,h);
                                 foreach(var g in garages)g.ReleaseBlocked=true;
@@ -241,6 +247,8 @@ namespace NeptuneEvo.Core
                                             throw new InvalidOperationException("Committed garage slots changed.");
                                     g.IsSave=false;
                                 }
+                                if(member!=null&&!Fractions.Manager.PublishRemovedMembership(member))
+                                    throw new InvalidOperationException("Committed faction membership cache changed.");
                                 Bank.PublishAuctionBank(bankId,0);
                                 foreach(var b in businesses)
                                 {

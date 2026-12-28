@@ -838,33 +838,51 @@ namespace NeptuneEvo.Fractions
                 {
                     foreach (DataRow row in resultSelect.Rows)
                     {
-                        var fracId = Convert.ToInt32(row["id"]);
-                    
-                        if (!Manager.AllMembers.ContainsKey(fracId))
-                            Manager.AllMembers.TryAdd(fracId, new List<FractionMemberData>());
-
-                        var memberFractionData = new FractionMemberData
+                        int memberUuid=0;
+                        try
                         {
-                            UUID = Convert.ToInt32(row["uuid"]),
-                            Name = row["name"].ToString(),
-                            Id = fracId,
-                            Rank = Convert.ToByte(row["rank"]),
-                            Date = Convert.ToDateTime(row["date"]),
-                            LastLoginDate = Convert.ToDateTime(row["lastLoginDate"]),
-                            Avatar = row["avatar"].ToString(),
-                            DepartmentId = Convert.ToInt32(row["departmentId"]),
-                            DepartmentRank = Convert.ToInt32(row["departmentRank"]),
-                            Score = Convert.ToInt32(row["score"]),
-                            Access = JsonConvert.DeserializeObject<List<RankToAccess>>(row["access"].ToString()),
-                            Lock = JsonConvert.DeserializeObject<List<RankToAccess>>(row["lock"].ToString()),
-                        };
+                            memberUuid=Convert.ToInt32(row["uuid"]);
+                            var fracId = Convert.ToInt32(row["id"]);
                     
-                        Manager.AllMembers[fracId].Add(memberFractionData);
+                            if (!Manager.AllMembers.ContainsKey(fracId))
+                                Manager.AllMembers.TryAdd(fracId, new List<FractionMemberData>());
+
+                            var memberFractionData = new FractionMemberData
+                            {
+                                UUID = memberUuid,
+                                Name = row["name"].ToString(),
+                                Id = fracId,
+                                Rank = Convert.ToByte(row["rank"]),
+                                Date = Convert.ToDateTime(row["date"]),
+                                LastLoginDate = Convert.ToDateTime(row["lastLoginDate"]),
+                                Avatar = row["avatar"].ToString(),
+                                DepartmentId = Convert.ToInt32(row["departmentId"]),
+                                DepartmentRank = Convert.ToInt32(row["departmentRank"]),
+                                Score = Convert.ToInt32(row["score"]),
+                                Access = JsonConvert.DeserializeObject<List<RankToAccess>>(row["access"].ToString()),
+                                Lock = JsonConvert.DeserializeObject<List<RankToAccess>>(row["lock"].ToString()),
+                                Time = JsonConvert.DeserializeObject<NeptuneEvo.Character.Models.TimeInfo>(row["time"].ToString())??new NeptuneEvo.Character.Models.TimeInfo(),
+                                TasksData = row["tasks"].ToString()=="{}"?Array.Empty<TableTaskPlayerData>():JsonConvert.DeserializeObject<TableTaskPlayerData[]>(row["tasks"].ToString()),
+                            };
+                    
+                            Manager.AllMembers[fracId].Add(memberFractionData);
+                        }
+                        catch(Exception e)
+                        {
+                            if(memberUuid>0)Manager.BlockMembership(memberUuid);
+                            Log.Write($"Faction member #{memberUuid} requires reconciliation: {e.GetType().Name}",nLog.Type.Error);
+                        }
                     }
                 }
 
                 //
                 
+                // A duplicate roster identity is not authority to grant rights.
+                var loadedMembers=Manager.AllMembers.Values.SelectMany(m=>m).ToArray();
+                foreach(var member in loadedMembers.GroupBy(m=>m.UUID).Where(g=>g.Count()>1).SelectMany(g=>g)
+                    .Concat(loadedMembers.GroupBy(m=>m.Name,StringComparer.OrdinalIgnoreCase).Where(g=>g.Count()>1).SelectMany(g=>g)))
+                    Manager.BlockMembership(member.UUID);
+
                 // loading fraction vehicle configs and spawn
                 using MySqlCommand cmdFractionVehicles = new MySqlCommand()
                 {

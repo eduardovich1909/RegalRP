@@ -231,7 +231,10 @@ namespace NeptuneEvo.Fractions.Table.Rank
                         return;
                     }
                     
-                    Fractions.Player.Repository.RemoveFractionMemberData(fracId, uuid);
+                    if(!Fractions.Player.Repository.RemoveFractionMemberData(fracId,uuid))
+                    {
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Увольнение не выполнено.",3000);return;
+                    }
                     
                     Logs.Repository.AddLogs(player, FractionLogsType.UnInvite, $"Выгнал {targetMemberFractionData.Name} ({targetMemberFractionData.UUID})");
                     Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TiUvolil, targetMemberFractionData.Name), 3000);
@@ -290,8 +293,8 @@ namespace NeptuneEvo.Fractions.Table.Rank
                 if (targetMemberFractionData == null)
                     return;
 
-                var access = targetMemberFractionData.Access;
-                var locks = targetMemberFractionData.Lock;
+                var access = targetMemberFractionData.Access.ToList();
+                var locks = targetMemberFractionData.Lock.ToList();
                 
                 var newAccess = JsonConvert.DeserializeObject<Dictionary<int, int>>(json);
 

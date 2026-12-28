@@ -399,62 +399,45 @@ namespace NeptuneEvo.Fractions
             return null;
         }
         
-        public static void RemoveFractionMemberData(string name)
+        // Serialize membership source writes with character rename and bulk reset.
+        // No queued add/remove may outlive this gate.
+        internal static object MembershipGate=>NeptuneEvo.Character.Change.Repository.Gate;
+        private static readonly ConcurrentDictionary<int,byte> BlockedMemberships=new ConcurrentDictionary<int,byte>();
+        internal static bool IsMembershipBlocked(int uuid)=>BlockedMemberships.ContainsKey(uuid)||Core.OfflineAdminClear.IsBlocked(uuid);
+        internal static void BlockMembership(int uuid)=>BlockedMemberships.TryAdd(uuid,0);
+        internal static FractionMemberData[] MembershipsFor(int uuid,string name)=>
+            AllMembers.SelectMany(pair=>pair.Value.ToArray()).Where(m=>m.UUID==uuid||
+                string.Equals(m.Name,name,StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        internal static bool TryMembershipSnapshot(ServerBD db,int uuid,string name,out FractionMemberData member,out Fracranks row,bool requireClean=false)
         {
-            try
-            {
-                var memberFractionData = GetFractionMemberData(name);
-                if (memberFractionData != null)
-                    AllMembers[memberFractionData.Id].Remove(memberFractionData);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoveFromAllMembersOffline Exception: {e.ToString()}");
-            }
+            member=null;row=null;
+            if(IsMembershipBlocked(uuid))return false;
+            var cache=MembershipsFor(uuid,name);
+            var persisted=NeptuneEvo.Database.FractionMembershipStore.Read(db,uuid,name);
+            if(cache.Length!=persisted.Length||cache.Length>1)return false;
+            if(cache.Length==0)return true;
+            member=cache[0];row=persisted[0];
+            if(member.UUID!=uuid||member.Name!=name||row.Uuid!=uuid||row.Name!=name||row.Id!=member.Id||
+                member.Date.Ticks/TimeSpan.TicksPerSecond!=row.Date.Ticks/TimeSpan.TicksPerSecond||
+                !AllMembers.TryGetValue(member.Id,out var members)||!members.Contains(member))return false;
+            if(requireClean&&(member.IsSave||member.PlayerId!=-1||member.Rank!=row.Rank||member.Avatar!=row.Avatar||
+                member.DepartmentId!=row.DepartmentId||member.DepartmentRank!=row.DepartmentRank||member.Score!=row.Score||
+                !Newtonsoft.Json.Linq.JToken.DeepEquals(Newtonsoft.Json.Linq.JToken.Parse(row.Access),Newtonsoft.Json.Linq.JToken.FromObject(member.Access))||
+                !Newtonsoft.Json.Linq.JToken.DeepEquals(Newtonsoft.Json.Linq.JToken.Parse(row.@lock),Newtonsoft.Json.Linq.JToken.FromObject(member.Lock))||
+                member.LastLoginDate.Ticks/TimeSpan.TicksPerSecond!=row.LastLoginDate.Ticks/TimeSpan.TicksPerSecond||
+                JsonConvert.SerializeObject(JsonConvert.DeserializeObject<TimeInfo>(row.Time)??new TimeInfo())!=JsonConvert.SerializeObject(member.Time)||
+                JsonConvert.SerializeObject(row.Tasks=="{}"?Array.Empty<TableTaskPlayerData>():JsonConvert.DeserializeObject<TableTaskPlayerData[]>(row.Tasks))!=JsonConvert.SerializeObject(member.TasksData)))return false;
+            return true;
         }
-        
-        public static void RemoveFractionMemberData(int uuid)
+
+        internal static bool PublishRemovedMembership(FractionMemberData member)
         {
-            try
-            {
-                var memberFractionData = GetFractionMemberData(uuid);
-                if (memberFractionData != null)
-                    AllMembers[memberFractionData.Id].Remove(memberFractionData);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoveFromAllMembersOffline Exception: {e.ToString()}");
-            }
+            if(member==null||!AllMembers.TryGetValue(member.Id,out var members)||!members.Remove(member))return false;
+            member.IsSave=false;
+            return true;
         }
-        
-        public static void RemoveFractionMemberData(string name, int fracId)
-        {
-            try
-            {
-                var memberFractionData = GetFractionMemberData(name, fracId);
-                if (memberFractionData != null)
-                    AllMembers[fracId].Remove(memberFractionData);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoveFromAllMembersOffline Exception: {e.ToString()}");
-            }
-        }
-        
-        public static void RemoveFractionMemberData(int uuid, int fracId)
-        {
-            try
-            {
-                var memberFractionData = GetFractionMemberData(uuid, fracId);
-                if (memberFractionData != null)
-                    AllMembers[fracId].Remove(memberFractionData);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoveFromAllMembersOffline Exception: {e.ToString()}");
-            }
-        }
-        
+
         public static IReadOnlyDictionary<int, Vector3> FractionSpawns = new Dictionary<int, Vector3>()
         {
             {(int) Models.Fractions.FAMILY, new Vector3(-199.28838, -1584.5262, 35)},    // The Families

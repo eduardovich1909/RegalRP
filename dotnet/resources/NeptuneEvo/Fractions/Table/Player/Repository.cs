@@ -244,7 +244,12 @@ namespace NeptuneEvo.Fractions.Table.Player
                 if (targetMemberFractionData == null)
                     return;
 
-                targetMemberFractionData.Score += value;
+                lock(Manager.MembershipGate)
+                {
+                    if(Manager.IsMembershipBlocked(uuid)||!ReferenceEquals(Manager.GetFractionMemberData(uuid,fracId),targetMemberFractionData))return;
+                    targetMemberFractionData.Score=checked(targetMemberFractionData.Score+value);
+                    targetMemberFractionData.IsSave=true;
+                }
                 
                 UpdateMember(player, fracId, uuid);
             }
@@ -321,10 +326,13 @@ namespace NeptuneEvo.Fractions.Table.Player
                     Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.LeaderCantUval), 5000);
                     return;
                 }
+                if(!player.RemoveFractionMemberData())
+                {
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Увольнение не выполнено.",3000);return;
+                }
                 Manager.sendFractionMessage(memberFractionData.Id, "!{#FF8C00}[F] " + $"{player.Name} ({player.Value}) уволился по собственному желанию.", true);
-                Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.UnInvite, LangFunc.GetText(LangType.Ru, DataName.SelfUval));
+                Fractions.Table.Logs.Repository.AddOffLogs(memberFractionData.Id,memberFractionData.Name,memberFractionData.UUID,FractionLogsType.UnInvite,LangFunc.GetText(LangType.Ru,DataName.SelfUval));
                     
-                player.RemoveFractionMemberData();
                 player.ClearAccessories();
                 Customization.ApplyCharacter(player);
                     

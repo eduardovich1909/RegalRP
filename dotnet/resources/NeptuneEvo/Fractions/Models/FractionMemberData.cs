@@ -12,33 +12,30 @@ namespace NeptuneEvo.Fractions.Models
     {
         public DateTime PatrollingTime = DateTime.MinValue;
         
-        public async Task Save(ServerBD db)
+        public Task Save(ServerBD db)
         {
+            lock(Manager.MembershipGate)
             try
             {
-                IsSave = false;
-                
-                int affected = await db.Fracranks
-                    .Where(f => f.Uuid == this.UUID)
-                    .Set(f => f.Rank, this.Rank)
-                    .Set(f => f.Avatar, this.Avatar)
-                    .Set(f => f.DepartmentId, this.DepartmentId)
-                    .Set(f => f.DepartmentRank, this.DepartmentRank)
-                    .Set(f => f.Access, JsonConvert.SerializeObject(this.Access))
-                    .Set(f => f.@lock, JsonConvert.SerializeObject(this.Lock))
-                    .Set(f => f.Score, this.Score)
-                    .Set(f => f.LastLoginDate, DateTime.Now)
-                    .Set(f => f.Time, JsonConvert.SerializeObject(this.Time))
-                    .Set(f => f.Tasks, JsonConvert.SerializeObject(this.TasksData))
-                    .UpdateAsync();
-                if (affected != 1) IsSave = true;
-                
+                if(!IsSave||Manager.IsMembershipBlocked(UUID))return Task.CompletedTask;
+                if(!Manager.TryMembershipSnapshot(db,UUID,Name,out var current,out var persisted)||!ReferenceEquals(current,this))
+                    return Task.CompletedTask;
+                var next=new Fracranks{Uuid=UUID,Name=Name,Id=Id,Date=persisted.Date,Rank=Rank,Avatar=Avatar,
+                    DepartmentId=DepartmentId,DepartmentRank=DepartmentRank,Access=JsonConvert.SerializeObject(Access),
+                    @lock=JsonConvert.SerializeObject(Lock),Score=Score,LastLoginDate=DateTime.Now,
+                    Time=JsonConvert.SerializeObject(Time),Tasks=JsonConvert.SerializeObject(TasksData)};
+                // Clear dirty flag before the write so a later mutation sets it
+                // again; failed writes keep it dirty.
+                IsSave=false;
+                if(!NeptuneEvo.Database.FractionMembershipStore.Save(db,persisted,next))IsSave=true;
+                else LastLoginDate=next.LastLoginDate;
             }
-            catch (Exception e)
+            catch(Exception e)
             {
-                IsSave = true;
+                IsSave=true;
                 Debugs.Repository.Exception(e);
             }
+            return Task.CompletedTask;
         }
     }
 }

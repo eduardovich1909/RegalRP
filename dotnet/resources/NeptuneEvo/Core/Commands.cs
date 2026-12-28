@@ -675,8 +675,13 @@ namespace NeptuneEvo.Core
                     return;
                 }
                 int targetUuid = Main.PlayerUUIDs[name];
+                var member=Manager.GetFractionMemberData(targetUuid);
+                if(member==null||member.Name!=name||!Fractions.Player.Repository.RemoveFractionMemberData(member.Id,targetUuid))
+                {
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Увольнение не выполнено, требуется сверка фракции.",3000);
+                    return;
+                }
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы уволили игрока {name} из фракции", 3000);
-                Manager.RemoveFractionMemberData(name);
                 GameLog.Admin($"{player.Name}", $"delfrac", $"{name}");
                 Admin.AdminsLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) уволил из фракции {name}");
                 Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы сняли фракцию с {name}", 3000);
@@ -3654,9 +3659,7 @@ namespace NeptuneEvo.Core
                 if (!Admin.CheckMe(player, 5)) return;
                 int tuuid = Main.PlayerUUIDs[targetName];
                 
-                // The verified core supports business/financial reset. Until
-                // the remaining ownership and inventory scopes are durably
-                // integrated, unsupported data is rejected before mutation.
+                // Exact reset rejects inconsistent source scopes and unresolved leadership before mutation.
                 if(!OfflineAdminClear.TryClear(player,tuuid,targetName,out bool committed))
                 {
                     Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,committed?
@@ -3681,8 +3684,7 @@ namespace NeptuneEvo.Core
             {
                 if (!CommandsAccess.CanUseCmd(player, AdminCommands.Fclear)) return;
                 if (fraction <= (int)Fractions.Models.Fractions.None || fraction > Fractions.Configs.FractionCount) return;
-                GameLog.FracLog(fraction, -1, -1, player.Name, "-1", "fClear");
-                Notify.Send(player, NotifyType.Success, NotifyPosition.Center, $"Вы начали очищение фракции {Manager.FractionNames[fraction]}!", 3000);
+                Notify.Send(player, NotifyType.Info, NotifyPosition.Center, $"Вы начали очищение фракции {Manager.FractionNames[fraction]}!", 3000);
 
                 SyncThread.FClearBackground(player, fraction);
             }
@@ -4736,8 +4738,6 @@ namespace NeptuneEvo.Core
                         
                         Trigger.SetMainTask(() =>
                         {
-                            Manager.RemoveFractionMemberData(targetName);
-
                             Trigger.SendPunishment($"{CommandsAccess.AdminPrefix}{sessionData.Name} выдал предупреждение игроку {targetName} в оффлайне | {warns}/3. Причина: {reason}");
                             GameLog.Admin($"{sessionData.Name}", $"offwarnPlayer({reason})", $"{targetName}");
                         });

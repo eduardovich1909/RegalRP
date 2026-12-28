@@ -691,7 +691,10 @@ namespace NeptuneEvo.Fractions
                     return;
                 }
                 
-                NeptuneEvo.Fractions.Player.Repository.RemoveFractionMemberData(memberFractionData.Id, target.GetUUID());
+                if(!NeptuneEvo.Fractions.Player.Repository.RemoveFractionMemberData(memberFractionData.Id,target.GetUUID()))
+                {
+                    Notify.Send(sender,NotifyType.Error,NotifyPosition.BottomCenter,"Увольнение не выполнено.",3000);return;
+                }
 
                 Notify.Send(target, NotifyType.Warning, NotifyPosition.BottomCenter, $"Вас выгнали из семьи {fractionData.Name}", 3000);
                 Notify.Send(sender, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы выгнали из семьи {target.Name}", 3000);

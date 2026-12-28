@@ -21,6 +21,7 @@ namespace NeptuneEvo.Fractions.Player
     {
         public static void Init(ExtPlayer player)
         {
+            lock(Manager.MembershipGate)
             try
             {
                 var sessionData = player.GetSessionData();
@@ -31,6 +32,7 @@ namespace NeptuneEvo.Fractions.Player
                 if (characterData == null) 
                     return;
                 
+                if(Manager.IsMembershipBlocked(player.GetUUID()))return;
                 var memberFractionData = Manager.GetFractionMemberData(player.GetUUID());
                 if (memberFractionData == null)
                     return;
@@ -44,7 +46,10 @@ namespace NeptuneEvo.Fractions.Player
                 var ranksData = fractionData.Ranks;
 
                 if (memberFractionData.Rank > fractionData.LeaderRank())
+                {
                     memberFractionData.Rank = 1;
+                    memberFractionData.IsSave=true;
+                }
                 
                 player.SetFractionData(memberFractionData);
                 
@@ -91,147 +96,109 @@ namespace NeptuneEvo.Fractions.Player
 
         public static void DisconnectFraction(this ExtPlayer player)
         {
-            var memberFractionData = Manager.GetFractionMemberData(player.GetUUID());
-            if (memberFractionData == null)
-                return;
-                
-            memberFractionData.SetPlayerId();
-            memberFractionData.IsSave = true;
-        }
-        
-        public static void AddFractionMemberData(this ExtPlayer player, int fracId, int rank = 0)
-        {
-            try
+            lock(Manager.MembershipGate)
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null)
-                    return;
-                    
-                var characterData = player.GetCharacterData();
-                if (characterData == null) 
-                    return;
-
-                var name = player.GetName();
-                var date = DateTime.Now;
-                
-                Trigger.SetTask(async () =>
-                {
-                    try
-                    {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        await db.InsertAsync(new Fracranks
-                        {
-                            Uuid = characterData.UUID,
-                            Name = name,
-                            Id = fracId,
-                            Rank = (sbyte) rank,
-                            Avatar = "",
-                            Access = "[]",
-                            @lock = "[]",
-                            Date = date,
-                            LastLoginDate = date,
-                            Time = "{}",
-                            Tasks = "[]"
-                        });
-                    }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
-                });
-                        
-                var memberFractionData = new FractionMemberData
-                {
-                    UUID = characterData.UUID,
-                    Name = name,
-                    Id = fracId,
-                    Rank = (byte) rank,
-                    Date = date,
-                    LastLoginDate = date,
-                    TasksData = sessionData.TasksData
-                };
-                
-                Manager.AllMembers[fracId].Add(memberFractionData);
-                characterData.OnDutyName = String.Empty;
-                UpdateData.Work (player, 0);
-                
-                Init(player);
-            }
-            catch (Exception e)
-            {
-                Debugs.Repository.Exception(e);
-            }
-        }
-
-        public static void RemoveFractionMemberData(this ExtPlayer player, bool isBdDell = true)
-        {
-            var memberFractionData = Manager.GetFractionMemberData(player.GetUUID());
-            if (memberFractionData == null)
-                return;
-
-            RemoveFractionMemberData(memberFractionData.Id, memberFractionData.UUID, isBdDell);
-        }
-        public static void RemoveFractionMemberData(int fracId, int uuid, bool isBdDell = true)
-        {
-            try
-            {
-                var memberFractionData = Manager.GetFractionMemberData(uuid, fracId);
+                var memberFractionData = Manager.GetFractionMemberData(player.GetUUID());
                 if (memberFractionData == null)
                     return;
                 
-                Manager.RemoveFractionMemberData(uuid, fracId);
-                
-                var player = Main.GetPlayerByUUID(uuid);
-                if (player != null)
-                {
-                    var sessionData = player.GetSessionData();
-                    if (sessionData != null)
-                    {
-                        player.SetSharedData("fraction", 0);
-                        player.SetSharedData("leader", false);
-
-                        player.SetFractionData();
-                        
-                        sessionData.WorkData.OnDuty = false;
-                        sessionData.WorkData.OnDutyName = String.Empty;  
-                        sessionData.TasksData = memberFractionData.TasksData;
-
-                        Trigger.ClientEvent(player, "LeaveRadio");
-                        Chars.Repository.isRadio(player);
-                    }
-                }
-                
-                
-                if (isBdDell)
-                {
-                    Trigger.SetTask(async () =>
-                    {
-                        try
-                        {
-                            await using var db = new ServerBD("MainDB"); //В отдельном потоке
-
-                            await db.Fracranks
-                                .Where(v => v.Uuid == memberFractionData.UUID && v.Id == fracId)
-                                .DeleteAsync();
-                        }
-                        catch (Exception e)
-                        {
-                            Debugs.Repository.Exception(e);
-                        }
-                    });
-                }
-
-            }
-            catch (Exception e)
-            {
-                Debugs.Repository.Exception(e);
+                memberFractionData.SetPlayerId();
+                memberFractionData.IsSave = true;
             }
         }
         
+        public static bool AddFractionMemberData(this ExtPlayer player,int fracId,int rank=0)
+        {
+            lock(Manager.MembershipGate)
+            {
+                var sessionData=player.GetSessionData();var characterData=player.GetCharacterData();
+                if(sessionData==null||characterData==null||Manager.IsMembershipBlocked(characterData.UUID)||
+                    !Manager.AllMembers.TryGetValue(fracId,out var members)||rank<0||rank>byte.MaxValue||
+                    Manager.GetFractionData(fracId)?.Ranks.ContainsKey(rank)!=true)return false;
+                string name=player.GetName();int uuid=characterData.UUID;
+                bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!Manager.TryMembershipSnapshot(db,uuid,name,out var current,out _)||current!=null)return false;
+                    var date=DateTime.Now;date=date.AddTicks(-(date.Ticks%TimeSpan.TicksPerSecond));
+                    var member=new FractionMemberData{UUID=uuid,Name=name,Id=fracId,Rank=(byte)rank,Date=date,
+                        LastLoginDate=date,TasksData=sessionData.TasksData};
+                    var row=new Fracranks{Uuid=uuid,Name=name,Id=fracId,Rank=rank,Avatar="",Access="[]",@lock="[]",
+                        Date=date,LastLoginDate=date,Time="{}",Tasks=JsonConvert.SerializeObject(member.TasksData)};
+                    started=true;
+                    if(!NeptuneEvo.Database.FractionMembershipStore.Add(db,row))return false;
+                    members.Add(member);
+                    characterData.OnDutyName=String.Empty;
+                    UpdateData.Work(player,0);
+                    Init(player);
+                    return true;
+                }
+                catch(Exception e)
+                {
+                    if(started)Manager.BlockMembership(uuid);
+                    Debugs.Repository.Exception(e);return false;
+                }
+            }
+        }
+
+        public static bool RemoveFractionMemberData(this ExtPlayer player,bool isBdDell=true)
+        {
+            lock(Manager.MembershipGate)
+            {
+                var member=Manager.GetFractionMemberData(player.GetUUID());
+                return member!=null&&RemoveFractionMemberData(member.Id,member.UUID,isBdDell);
+            }
+        }
+
+        public static bool RemoveFractionMemberData(int fracId,int uuid,bool isBdDell=true)
+        {
+            lock(Manager.MembershipGate)
+            {
+                if(!isBdDell||Manager.IsMembershipBlocked(uuid))return false;
+                bool started=false;
+                try
+                {
+                    if(!Main.PlayerNames.TryGetValue(uuid,out var name))return false;
+                    using var db=new ServerBD("MainDB");
+                    if(!Manager.TryMembershipSnapshot(db,uuid,name,out var member,out var row)||member==null||member.Id!=fracId)return false;
+                    started=true;
+                    if(!NeptuneEvo.Database.FractionMembershipStore.Remove(db,row))return false;
+                    if(!PublishRemoved(member))throw new InvalidOperationException("Committed membership cache changed.");
+                    return true;
+                }
+                catch(Exception e)
+                {
+                    if(started)Manager.BlockMembership(uuid);
+                    Debugs.Repository.Exception(e);return false;
+                }
+            }
+        }
+
+        internal static bool PublishRemoved(FractionMemberData member)
+        {
+            if(!Manager.PublishRemovedMembership(member))return false;
+            var player=Main.GetPlayerByUUID(member.UUID);
+            if(player!=null)
+            {
+                var sessionData=player.GetSessionData();
+                if(sessionData!=null)
+                {
+                    if(player.FractionData!=null&&!ReferenceEquals(player.FractionData,member))return false;
+                    player.SetSharedData("fraction",0);player.SetSharedData("leader",false);
+                    player.SetFractionData();
+                    sessionData.WorkData.OnDuty=false;sessionData.WorkData.OnDutyName=String.Empty;
+                    var character=player.GetCharacterData();if(character!=null)character.OnDutyName=String.Empty;
+                    sessionData.TasksData=member.TasksData;
+                    Trigger.ClientEvent(player,"LeaveRadio");Chars.Repository.isRadio(player);
+                }
+            }
+            return true;
+        }
+
         public static FractionMemberData GetFractionMemberData(this ExtPlayer player)
         {
-            if (player != null)
+            if (player != null&&player.FractionData!=null&&!Manager.IsMembershipBlocked(player.FractionData.UUID))
                 return player.FractionData;
             
             return null;
@@ -300,10 +267,11 @@ namespace NeptuneEvo.Fractions.Player
         }
         public static void SetName(string oldName, string newName, bool isSave = true)
         {
+            lock(Manager.MembershipGate)
             try
             {
                 var memberFractionData = Manager.GetFractionMemberData(oldName);
-                if (memberFractionData == null)
+                if (memberFractionData == null||Manager.IsMembershipBlocked(memberFractionData.UUID))
                     return;
                 
                 memberFractionData.Name = newName;
@@ -327,82 +295,94 @@ namespace NeptuneEvo.Fractions.Player
         }
         public static bool SetRank(int fracId, int uuid, int newRank, bool isSave = true)
         {
-            
-            var memberFractionData = Manager.GetFractionMemberData(uuid, fracId);
-            if (memberFractionData == null)
-                return false;
-
-            if (memberFractionData.Rank == newRank)
-                return false;
-            
-            memberFractionData.Rank = (byte) newRank;
-            if (isSave)
-                memberFractionData.IsSave = true;
-            
-            var player = Main.GetPlayerByUUID(uuid);
-
-            if (player != null)
+            lock(Manager.MembershipGate)
             {
-                memberFractionData = player.GetFractionMemberData();
-
-                if (memberFractionData != null)
-                    memberFractionData.Rank = (byte) newRank;
-            }
+                if(Manager.IsMembershipBlocked(uuid)||newRank<0||newRank>byte.MaxValue)return false;
             
-            return true;
+                var memberFractionData = Manager.GetFractionMemberData(uuid, fracId);
+                if (memberFractionData == null)
+                    return false;
+
+                if (memberFractionData.Rank == newRank)
+                    return false;
+            
+                memberFractionData.Rank = (byte) newRank;
+                if (isSave)
+                    memberFractionData.IsSave = true;
+            
+                var player = Main.GetPlayerByUUID(uuid);
+
+                if (player != null)
+                {
+                    memberFractionData = player.GetFractionMemberData();
+
+                    if (memberFractionData != null)
+                        memberFractionData.Rank = (byte) newRank;
+                }
+            
+                return true;
+            }
         }
         public static void UpdateAccess(int fracId, int uuid,  List<RankToAccess> access, List<RankToAccess> locks, bool isSave = true)
         {
-            var memberFractionData = Manager.GetFractionMemberData(uuid, fracId);
-            if (memberFractionData == null)
-                return;
-
-            memberFractionData.Access = access;
-            memberFractionData.Lock = locks;
-            if (isSave)
-                memberFractionData.IsSave = true;
-            
-            var player = Main.GetPlayerByUUID(uuid);
-
-            if (player != null)
+            lock(Manager.MembershipGate)
             {
-                memberFractionData = player.GetFractionMemberData();
+                if(Manager.IsMembershipBlocked(uuid))return;
+                var memberFractionData = Manager.GetFractionMemberData(uuid, fracId);
+                if (memberFractionData == null)
+                    return;
 
-                if (memberFractionData != null)
+                memberFractionData.Access = access;
+                memberFractionData.Lock = locks;
+                if (isSave)
+                    memberFractionData.IsSave = true;
+            
+                var player = Main.GetPlayerByUUID(uuid);
+
+                if (player != null)
                 {
-                    memberFractionData.Access = access;
-                    memberFractionData.Lock = locks;
+                    memberFractionData = player.GetFractionMemberData();
+
+                    if (memberFractionData != null)
+                    {
+                        memberFractionData.Access = access;
+                        memberFractionData.Lock = locks;
+                    }
                 }
             }
         }
         public static bool SetDepartment(int fracId, int uuid, int departmentId, int rank, bool isSave = true)
         {
-            var memberFractionData = Manager.GetFractionMemberData(uuid, fracId);
-            if (memberFractionData == null)
-                return false;
-            
-            if (memberFractionData.DepartmentId == departmentId && memberFractionData.DepartmentRank == rank)
-                return false;
-
-            memberFractionData.DepartmentId = departmentId;
-            memberFractionData.DepartmentRank = rank;
-            if (isSave)
-                memberFractionData.IsSave = true;
-
-            var player = Main.GetPlayerByUUID(uuid);
-
-            if (player != null)
+            lock(Manager.MembershipGate)
             {
-                memberFractionData = player.GetFractionMemberData();
+                if(Manager.IsMembershipBlocked(uuid))return false;
+                var memberFractionData = Manager.GetFractionMemberData(uuid, fracId);
+                if (memberFractionData == null)
+                    return false;
+            
+                if (memberFractionData.DepartmentId == departmentId && memberFractionData.DepartmentRank == rank)
+                    return false;
 
-                if (memberFractionData != null)
+                memberFractionData.DepartmentId = departmentId;
+                memberFractionData.DepartmentRank = rank;
+                if (isSave)
+                    memberFractionData.IsSave = true;
+
+                var player = Main.GetPlayerByUUID(uuid);
+
+                if (player != null)
                 {
-                    memberFractionData.DepartmentId = departmentId;
-                    memberFractionData.DepartmentRank = rank;
-                }
-            }
+                    memberFractionData = player.GetFractionMemberData();
 
-            return true;
+                    if (memberFractionData != null)
+                    {
+                        memberFractionData.DepartmentId = departmentId;
+                        memberFractionData.DepartmentRank = rank;
+                    }
+                }
+
+                return true;
+            }
         }
         public static bool IsFractionAccess(this ExtPlayer player, RankToAccess command, bool notify = true)
         {
@@ -510,72 +490,80 @@ namespace NeptuneEvo.Fractions.Player
         
         public static void SetAvatar(int fracId, int uuid, string png)
         {
-            var memberFractionData = Manager.GetFractionMemberData(uuid, fracId);
-            if (memberFractionData == null)
-                return;
-            
-            memberFractionData.Avatar = png;
-            memberFractionData.IsSave = true;
-
-            var player = Main.GetPlayerByUUID(uuid);
-
-            if (player != null)
+            lock(Manager.MembershipGate)
             {
-                memberFractionData = player.GetFractionMemberData();
+                if(Manager.IsMembershipBlocked(uuid))return;
+                var memberFractionData = Manager.GetFractionMemberData(uuid, fracId);
+                if (memberFractionData == null)
+                    return;
+            
+                memberFractionData.Avatar = png;
+                memberFractionData.IsSave = true;
 
-                if (memberFractionData != null)
-                    memberFractionData.Avatar = png;
+                var player = Main.GetPlayerByUUID(uuid);
+
+                if (player != null)
+                {
+                    memberFractionData = player.GetFractionMemberData();
+
+                    if (memberFractionData != null)
+                        memberFractionData.Avatar = png;
+                }
             }
         }
         
         public static void UpdateFractionTime(this ExtPlayer player)
         {
-            var memberFractionData = player.GetFractionMemberData();
-            if (memberFractionData == null)
-                return;
+            lock(Manager.MembershipGate)
+            {
+                var memberFractionData = player.GetFractionMemberData();
+                if (memberFractionData == null)
+                    return;
             
-            DateTime now = DateTime.Now;
-            int thisday = now.Day;
-            int thismonth = now.Month;
-            int thisyear = now.Year;
+                DateTime now = DateTime.Now;
+                int thisday = now.Day;
+                int thismonth = now.Month;
+                int thisyear = now.Year;
 
-            if (memberFractionData.Time.Year != thisyear)
-            {
-                memberFractionData.Time.Year = thisyear;
-                memberFractionData.Time.YearTime = 0;
-            }
+                if (memberFractionData.Time.Year != thisyear)
+                {
+                    memberFractionData.Time.Year = thisyear;
+                    memberFractionData.Time.YearTime = 0;
+                }
             
-            if (memberFractionData.Time.Month != thismonth)
-            {
-                memberFractionData.Time.Month = thismonth;
-                memberFractionData.Time.MonthTime = 0;
-            }
+                if (memberFractionData.Time.Month != thismonth)
+                {
+                    memberFractionData.Time.Month = thismonth;
+                    memberFractionData.Time.MonthTime = 0;
+                }
             
-            if (memberFractionData.Time.Day != thisday)
-            {
-                memberFractionData.Time.Day = thisday;
-                memberFractionData.Time.TodayTime = 0;
-            }
+                if (memberFractionData.Time.Day != thisday)
+                {
+                    memberFractionData.Time.Day = thisday;
+                    memberFractionData.Time.TodayTime = 0;
+                }
             
-            if (memberFractionData.Time.Week != Main.WeekInfo)
-            {
-                memberFractionData.Time.Week = Main.WeekInfo;
-                memberFractionData.Time.WeekTime = 0;
-            }
+                if (memberFractionData.Time.Week != Main.WeekInfo)
+                {
+                    memberFractionData.Time.Week = Main.WeekInfo;
+                    memberFractionData.Time.WeekTime = 0;
+                }
 
-            memberFractionData.Time.TotalTime++;
-            memberFractionData.Time.TodayTime++;
-            memberFractionData.Time.WeekTime++;
-            memberFractionData.Time.MonthTime++;
-            memberFractionData.Time.YearTime++;
+                memberFractionData.Time.TotalTime++;
+                memberFractionData.Time.TodayTime++;
+                memberFractionData.Time.WeekTime++;
+                memberFractionData.Time.MonthTime++;
+                memberFractionData.Time.YearTime++;
 
-            var time = memberFractionData.Time;
+                var time = memberFractionData.Time;
             
-            memberFractionData = Manager.GetFractionMemberData(memberFractionData.UUID, memberFractionData.Id);
-            if (memberFractionData == null)
-                return;
+                memberFractionData = Manager.GetFractionMemberData(memberFractionData.UUID, memberFractionData.Id);
+                if (memberFractionData == null)
+                    return;
             
-            memberFractionData.Time = time;
+                memberFractionData.Time = time;
+                memberFractionData.IsSave=true;
+            }
         }
     }
 }
