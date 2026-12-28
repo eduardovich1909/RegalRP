@@ -42,19 +42,17 @@ namespace NeptuneEvo.Core
         private ExtVehicle CasinoVeh = VehicleStreaming.CreateVehicle(NAPI.Util.GetHashKey("Bugatti"), new Vector3(1099.867, 220.1293, -48.076587), 245.9566f, 121, 13, "ROULETTE", locked: true, petrol: 0);
 
         public static ConcurrentDictionary<string, VehicleData.Models.VehicleData> Vehicles = new ConcurrentDictionary<string, VehicleData.Models.VehicleData>();
-        public static List<string> VehicleNumbers = new List<string>();
+        private static readonly ConcurrentDictionary<string,byte> VehicleNumbers = new ConcurrentDictionary<string,byte>(StringComparer.OrdinalIgnoreCase);
 
 
         public static void AddVehicleNumber(string number)
         {
-            if (!VehicleNumbers.Contains(number))
-                VehicleNumbers.Add(number);
+            if(!string.IsNullOrEmpty(number))VehicleNumbers.TryAdd(number,0);
         }
         
         public static void RemoveVehicleNumber(string number)
         {
-            if (VehicleNumbers.Contains(number))
-                VehicleNumbers.Remove(number);
+            if(!string.IsNullOrEmpty(number))VehicleNumbers.TryRemove(number,out _);
         }
 
         
@@ -758,13 +756,9 @@ namespace NeptuneEvo.Core
                     Dirt = 0.0F,
                     Tag = "null"
                 };
-                string number = GenerateNumber();
-
                 await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                int itemSqlID = await db.InsertWithInt32IdentityAsync(new Vehicles
+                var row=new Vehicles
                 {
-                    Number = number,
                     Holder = playerName,
                     Model = Model,
                     Health = Health,
@@ -775,8 +769,14 @@ namespace NeptuneEvo.Core
                     Keynum = 0,
                     Dirt = 0f,
                     Tag = "null"
-                });
-
+                };
+                int itemSqlID=NeptuneEvo.Database.PlateStore.Create(db,row,GenerateNumber);
+                if(itemSqlID<=0)
+                {
+                    Log.Write($"Vehicle creation for character {uuid} failed to reserve a number; reconcile caller purchase if any.",nLog.Type.Error);
+                    return;
+                }
+                string number=row.Number;
                 vehicleData.SqlId = itemSqlID;
                 vehicleData.Number = number;
                 Vehicles.TryAdd(number, vehicleData);
@@ -1975,20 +1975,13 @@ namespace NeptuneEvo.Core
             }
         }
 
-        public static string GenerateNumber()
-        {
-            string number;
-            do
-            {
-                number = "";
-                number += (char)Rnd.Next(65, 90);
-                for (int i = 0; i < 3; i++) number += (char)Rnd.Next(48, 57);
-                number += (char)Rnd.Next(65, 90);
+        // A candidate only; PlateStore.Create (or the package transaction)
+        // is the authority for durable personal number ownership.
+        public static string GenerateNumber()=>string.Concat(
+            (char)System.Security.Cryptography.RandomNumberGenerator.GetInt32(65,91),
+            System.Security.Cryptography.RandomNumberGenerator.GetInt32(1000).ToString("D3"),
+            (char)System.Security.Cryptography.RandomNumberGenerator.GetInt32(65,91));
 
-            } while (VehicleNumbers.Contains(number));
-            return number;
-        }
-        
         public static string GenerateNumber(VehicleAccess vehicleAccess, string prifix)
         {
             string number;

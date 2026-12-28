@@ -64,15 +64,15 @@ namespace NeptuneEvo.Chars
             if(uuid<=0||id==ItemId.Debug||!Repository.ItemsInfo.ContainsKey(id))return false;
             lock(Gate(uuid))
             {
-                if(id==ItemId.SimCard)
+                if(id==ItemId.SimCard||id==ItemId.VehicleNumber)
                 {
                     if(count!=1)return false;
                     using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
                     if(!PurchaseStore.LockIdentifier(db,(int)id,data))return false;
-                    var simItem=WarehouseStore.Insert(db,uuid,(int)id,count,data,Reserved(uuid));
-                    if(simItem==null)return false;
+                    var uniqueItem=WarehouseStore.Insert(db,uuid,(int)id,count,data,Reserved(uuid));
+                    if(uniqueItem==null)return false;
                     tx.Commit();
-                    return Publish(uuid,simItem);
+                    return Publish(uuid,uniqueItem);
                 }
                 var item=WarehouseStore.Insert(db,uuid,(int)id,count,data,Reserved(uuid));
                 if(item==null)return false;

@@ -30,6 +30,7 @@ namespace NeptuneEvo.Database
                     db.GetTable<CaseRewardRow>().Count(r=>!r.Claimed&&r.Sim==number)!=1||
                     !db.GetTable<CaseRewardRow>().Any(r=>!r.Claimed&&r.Sim==number&&r.Uuid==uuid&&r.RoundId==caseRound&&r.Index==caseIndex))return null;
             }
+            if(itemId==272&&(count!=1||!PurchaseStore.LockIdentifier(db,itemId,data)))return null;
             var name=LocationName(uuid);
             var occupied=new HashSet<int>(reserved??Array.Empty<int>());
             foreach(var slot in db.ItemsData.Where(x=>x.DataId==name && x.Location=="warehouse")

@@ -58,7 +58,7 @@ namespace NeptuneEvo.Database
             if(totals.Values.Any(x=>x!=0))return false;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
             // Grants mint a new identifier; transfers merely conserve existing identities.
-            if(grantItem==271&&(grantCount!=1||!PurchaseStore.LockIdentifier(db,grantItem,grantData)))return false;
+            if((grantItem==271||grantItem==272)&&(grantCount!=1||!PurchaseStore.LockIdentifier(db,grantItem,grantData)))return false;
             foreach(var item in old.OrderBy(x=>x.AutoId))
                 if(db.ItemsData.Where(x=>x.AutoId==item.AutoId).Set(x=>x.ItemCount,x=>x.ItemCount).Update()!=1)return false;
             foreach(var change in changes.OrderBy(x=>x.Slot.DataId,StringComparer.Ordinal).ThenBy(x=>x.Slot.Location,StringComparer.Ordinal).ThenBy(x=>x.Slot.SlotId))

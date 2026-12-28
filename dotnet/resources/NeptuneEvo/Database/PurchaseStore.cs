@@ -60,6 +60,23 @@ namespace NeptuneEvo.Database
         internal static int CountSimItems(ServerBD db,int sim)=>db.Execute<int>(
             "SELECT COUNT(*) FROM items_data WHERE item_id=271 AND TRIM(LEADING '0' FROM TRIM(LEADING '+' FROM TRIM(item_data)))=@v",new DataParameter("v",sim.ToString()));
         internal static bool HasPendingSim(ServerBD db,int sim)=>db.GetTable<CaseRewardRow>().Any(r=>!r.Claimed&&r.Sim==sim);
+        // Preserve existing legacy plate spellings, but serialize case-insensitive
+        // identifiers through one canonical mutex. New minted plates use ValidPlate.
+        internal static string CanonicalPlate(string number)
+        {
+            var key=number?.Trim().ToUpperInvariant();
+            return key!=null&&key.Length>=1&&key.Length<=8&&key.All(c=>(c>='A'&&c<='Z')||(c>='0'&&c<='9'))?key:null;
+        }
+        internal static bool AcquirePlateMutex(ServerBD db,string number)
+        {
+            var key=CanonicalPlate(number);if(key==null)return false;
+            db.Execute("INSERT INTO purchase_identifier_locks(kind,`value`) VALUES ('plate',@v) ON DUPLICATE KEY UPDATE `value`=`value`",new DataParameter("v",key));
+            return true;
+        }
+        internal static int CountPlateVehicles(ServerBD db,string number)=>db.Execute<int>(
+            "SELECT COUNT(*) FROM vehicles WHERE UPPER(TRIM(number))=@v",new DataParameter("v",CanonicalPlate(number)));
+        internal static int CountPlateItems(ServerBD db,string number)=>db.Execute<int>(
+            "SELECT COUNT(*) FROM items_data WHERE item_id=272 AND UPPER(TRIM(item_data))=@v",new DataParameter("v",CanonicalPlate(number)));
         internal static bool LockIdentifier(ServerBD db,int itemId,string data)
         {
             const int simId=271,plateId=272;
@@ -69,10 +86,7 @@ namespace NeptuneEvo.Database
                 if(!int.TryParse(data,out int sim)||data!=sim.ToString()||!AcquireSimMutex(db,sim))return false;
                 return !db.Characters.Any(c=>c.Sim==sim)&&CountSimItems(db,sim)==0&&!HasPendingSim(db,sim);
             }
-            if(!ValidPlate(data))return false;
-            db.Execute("INSERT INTO purchase_identifier_locks(kind,`value`) VALUES ('plate',@v) ON DUPLICATE KEY UPDATE `value`=`value`",new DataParameter("v",data));
-            return !db.Vehicles.Any(v=>v.Number.ToUpper()==data)&&
-                !db.ItemsData.Any(i=>i.ItemId==plateId&&i.ItemData.ToUpper()==data);
+            return ValidPlate(data)&&AcquirePlateMutex(db,data)&&CountPlateVehicles(db,data)==0&&CountPlateItems(db,data)==0;
         }
 
         public static PurchaseResult BuyItem(ServerBD db,string login,int uuid,int cash,int rb,string expectedUnique,string category,int index,

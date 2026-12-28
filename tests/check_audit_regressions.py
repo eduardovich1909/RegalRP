@@ -3,6 +3,19 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 SERVER=ROOT/'dotnet/resources/NeptuneEvo'
 def read(p):return (ROOT/p).read_text(encoding='utf-8-sig')
 class Regression(unittest.TestCase):
+ def test_plate_issuance_uses_database_reservation(self):
+  store=(SERVER/'Database/PlateStore.cs').read_text()
+  self.assertIn('PurchaseStore.LockIdentifier(db,272,number)',store)
+  self.assertLess(store.index('BeginTransaction'),store.index('InsertWithInt32Identity'))
+  self.assertLess(store.index('InsertWithInt32Identity'),store.index('tx.Commit'))
+  core=(SERVER/'Core/Vehicle.cs').read_text()
+  self.assertIn('PlateStore.Create(db,row,GenerateNumber)',core)
+  self.assertNotIn('VehicleNumbers.Contains(number)',core)
+  merger=(SERVER/'Accounts/Merger/Repository.cs').read_text()
+  self.assertIn('PlateStore.Create(saveDB,importedVehicle,()=>null,preferred)',merger)
+  self.assertIn('PlateStore.ImportItem(saveDB,imported,VehicleManager.GenerateNumber)',merger)
+  self.assertIn('id==ItemId.SimCard||id==ItemId.VehicleNumber',(SERVER/'Chars/WarehouseCache.cs').read_text())
+
  def test_editor_guard_and_safe_name(self):
   src=read('dotnet/resources/NeptuneEvo/PedSystem/Repository.cs')
   handler=src.split('public void sesave(',1)[1].split('[Command',1)[0]

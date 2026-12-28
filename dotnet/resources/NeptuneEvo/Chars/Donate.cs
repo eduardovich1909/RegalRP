@@ -1,4 +1,4 @@
-using GTANetworkAPI;
+﻿using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Accounts;
 
@@ -517,11 +517,6 @@ namespace NeptuneEvo.Chars
                 return;
             }
             
-            if (VehicleManager.VehicleNumbers.Contains(number))
-            {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Номер уже существует", 3000);
-                return;
-            }
             var numberData = VehicleNumberData[GetVehicleNumberPrice(number)];
 
             var money = Convert.ToInt32(numberData[0]);

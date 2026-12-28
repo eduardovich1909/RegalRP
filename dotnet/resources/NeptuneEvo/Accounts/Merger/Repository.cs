@@ -530,12 +530,9 @@ namespace NeptuneEvo.Accounts.Merger
                 
                 foreach (var vehicle in charVehicles)
                 {
-                    if (VehicleManager.IsVehicleToNumber($"{serverId}{vehicle.Number}")) 
-                        continue;
-                    
-                    var autoID= await saveDB.InsertWithInt32IdentityAsync(new Vehicles
+                    string preferred=$"{serverId}{vehicle.Number}".ToUpperInvariant();
+                    var importedVehicle=new Vehicles
                     {
-                        Number = $"{serverId}{vehicle.Number}",
                         Holder = $"{character.Firstname}_{character.Lastname}",
                         Model = vehicle.Model,
                         Health = vehicle.Health,
@@ -546,15 +543,17 @@ namespace NeptuneEvo.Accounts.Merger
                         Keynum = vehicle.Keynum,
                         Dirt = vehicle.Dirt,
                         Tag = "null"
-                    });
-
+                    };
+                    int autoID=NeptuneEvo.Database.PlateStore.Create(saveDB,importedVehicle,()=>null,preferred);
+                    if(autoID<=0)throw new InvalidOperationException($"Imported vehicle {vehicle.AutoId} needs reconciliation.");
+                    string number=importedVehicle.Number;
                     ItemsData.Add($"vehicle_{vehicle.Number}", $"vehicle_{autoID}");
                     
-                    VehicleManager.AddVehicleNumber($"{serverId}{vehicle.Number}");
-                    VehicleManager.Vehicles.TryAdd($"{serverId}{vehicle.Number}", new VehicleData.Models.VehicleData
+                    VehicleManager.AddVehicleNumber(number);
+                    VehicleManager.Vehicles.TryAdd(number, new VehicleData.Models.VehicleData
                     {
                         SqlId = autoID,
-                        Number = $"{serverId}{vehicle.Number}",
+                        Number = number,
                         Holder = $"{character.Firstname}_{character.Lastname}",
                         Model = vehicle.Model,
                         Health = vehicle.Health,
@@ -568,14 +567,14 @@ namespace NeptuneEvo.Accounts.Merger
                         Tag = "null"
                     });
                     
-                    VehicleManager.VehiclesSqlIdToNumber[autoID] = $"{serverId}{vehicle.Number}";
+                    VehicleManager.VehiclesSqlIdToNumber[autoID] = number;
                 }
                 return ItemsData;
             }
             catch (Exception e)
             {
                 Log.Write($"MergerToVehicles({character.Uuid}) Exception: {e.ToString()}");
-                return new Dictionary<string, string>();
+                throw;
             }
         }
 
@@ -738,6 +737,13 @@ namespace NeptuneEvo.Accounts.Merger
                                 itemSqlID=NeptuneEvo.Database.SimStore.ImportItem(saveDB,imported,()=>Players.Phone.Sim.Repository.GenerateSimCard());
                                 if(itemSqlID<=0)throw new InvalidOperationException($"Imported SIM {item.AutoId} needs reconciliation.");
                                 if(imported.ItemData!=item.ItemData)Log.Write($"Imported SIM {item.AutoId} for character {charId} assigned replacement number; old {item.ItemData}, new {imported.ItemData}.");
+                                Chars.Repository.OnAddItem(ItemId,imported.ItemData);
+                            }
+                            else if(ItemId==Chars.Models.ItemId.VehicleNumber)
+                            {
+                                itemSqlID=NeptuneEvo.Database.PlateStore.ImportItem(saveDB,imported,VehicleManager.GenerateNumber);
+                                if(itemSqlID<=0)throw new InvalidOperationException($"Imported plate {item.AutoId} needs reconciliation.");
+                                if(imported.ItemData!=item.ItemData)Log.Write($"Imported plate item {item.AutoId} for character {charId}; old {item.ItemData}, new {imported.ItemData}.");
                                 Chars.Repository.OnAddItem(ItemId,imported.ItemData);
                             }
                             else itemSqlID=await saveDB.InsertWithInt32IdentityAsync(imported);

@@ -1295,6 +1295,52 @@ try {
             db.Accounts.Where(a=>a.Login==login||a.Login==foreign).Delete();db.Characters.Where(c=>c.Uuid==uid||c.Uuid==other).Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        string plate="P"+Guid.NewGuid().ToString("N").Substring(0,7).ToUpperInvariant();
+        string owner=tag+"_plate";
+        string name="warehouse_7654321";
+        var plateVehicle=new Vehicles{Number=plate.ToLowerInvariant(),Holder=owner,Model="adder",Health=1000,Fuel=100,Components="{}",Tag="null"};
+        int id=db.InsertWithInt32Identity(plateVehicle);
+        try
+        {
+            using(var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted))
+                Check(WarehouseStore.Insert(db,7654321,272,1,plate,Array.Empty<int>())==null,"warehouse plate grant must reject case-insensitive installed vehicle collision");
+            Check(!InventoryBatchStore.Apply(db,new[]{new InventorySlotChange{After=new ItemsData{DataId=name,Location="warehouse",SlotId=0,ItemId=272,ItemCount=1,ItemData=plate}}},272,plate,1),"legacy plate grant must reject installed vehicle collision");
+            var free="Q"+Guid.NewGuid().ToString("N").Substring(0,7).ToUpperInvariant();
+            Check(!InventoryBatchStore.Apply(db,new[]{new InventorySlotChange{After=new ItemsData{DataId=name,Location="warehouse",SlotId=1,ItemId=272,ItemCount=2,ItemData=free}}},272,free,2),"stacked unique plates must not be minted");
+            Vehicles Candidate()=>new Vehicles{Holder=owner,Model="adder",Health=1000,Fuel=100,Components="{}",Tag="null"};
+            var candidates=new Queue<string>(new[]{plate,free});
+            var created=Candidate();
+            Check(PlateStore.Create(db,created,()=>candidates.Count>0?candidates.Dequeue():null)>0&&created.Number==free,"vehicle creation skips occupied canonical plate and persists candidate under mutex");
+            var reserved="R"+Guid.NewGuid().ToString("N").Substring(0,7).ToUpperInvariant();
+            ItemsData Grant()=>new ItemsData{DataId=name,Location="warehouse",SlotId=2,ItemId=272,ItemCount=1,ItemData=reserved};
+            var racing=await Task.WhenAll(Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return PlateStore.Create(conn,Candidate(),()=>reserved)>0;}
+                catch(MySqlConnector.MySqlException){return false;}catch(MySql.Data.MySqlClient.MySqlException){return false;}
+            }),Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return InventoryBatchStore.Apply(conn,new[]{new InventorySlotChange{After=Grant()}},272,reserved,1);}
+                catch(MySqlConnector.MySqlException){return false;}catch(MySql.Data.MySqlClient.MySqlException){return false;}
+            }));
+            Check(racing.Count(x=>x)==1&&PurchaseStore.CountPlateVehicles(db,reserved)+PurchaseStore.CountPlateItems(db,reserved)==1,"concurrent vehicle and physical plate item share one durable reservation");
+            var replacement="S"+Guid.NewGuid().ToString("N").Substring(0,7).ToUpperInvariant();
+            var imported=Grant();imported.SlotId=3;imported.ItemData=plate.ToLowerInvariant();
+            Check(PlateStore.ImportItem(db,imported,()=>replacement)>0&&imported.ItemData==replacement,"imported colliding plate receives explicit replacement");
+            var fresh="T"+Guid.NewGuid().ToString("N").Substring(0,7).ToUpperInvariant();
+            var bad=Candidate();bad.Model=null;
+            bool plateFailed=false;try{PlateStore.Create(db,bad,()=>fresh);}catch(Exception){plateFailed=true;}
+            Check(plateFailed&&PurchaseStore.CountPlateVehicles(db,fresh)==0&&PurchaseStore.CountPlateItems(db,fresh)==0,"failed vehicle insert rolls back durable allocation");
+            Check(PlateStore.Create(db,Candidate(),()=>fresh)>0,"rolled-back plate remains available");
+
+        }
+        finally
+        {
+            db.ItemsData.Where(i=>i.DataId==name).Delete();
+            db.Vehicles.Where(v=>v.Holder==owner).Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");
