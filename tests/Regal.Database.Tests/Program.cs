@@ -40,6 +40,14 @@ int a=0,b=0,itemId=0;
 string trigger = tag + "_note_fail";
 try {
     using(var db = new ServerBD("MainDB")) {
+        // A fresh schema must not reserve garage slots for old, unseeded vehicles.
+        // Otherwise new auto-increment IDs can accidentally inherit those references.
+        var seededVehicles=db.Vehicles.Select(v=>v.AutoId).ToList().ToHashSet();
+        var seededSlots=db.Garages.ToList().Select(g=>AdminClearVehicleStore.ParseSlots(g.CarSlots)).ToArray();
+        Check(seededSlots.All(slots=>slots!=null)&&seededSlots.SelectMany(slots=>slots.Values).All(seededVehicles.Contains),
+            "fresh schema contains no orphan vehicle garage slots");
+        Check(seededSlots.SelectMany(slots=>slots.Values).Distinct().Count()==seededSlots.Sum(slots=>slots.Count),
+            "fresh schema contains no repeated vehicle garage references");
         a=db.InsertWithInt32Identity(new Moneys{Type=2, Holder=tag, Balance=100});
         b=db.InsertWithInt32Identity(new Moneys{Type=2, Holder=tag, Balance=10});
         db.Insert(new PromocodesNews { Promo=tag, Used=0 });
@@ -2629,8 +2637,14 @@ try {
         db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz) VALUES ('Gov','Car',100,'','[]')");
         int uuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
         var user=NewAccount(login,login+"@example.invalid");user.Character1=uuid;user.Viplvl=3;db.Insert(user);
-        int car=db.InsertWithInt32Identity(new Vehicles{Number="GOVCAR01",Holder=owner,Model="adder",Keynum=4,Health=100,Fuel=50,Components="{}",Tag=""});
-        int other=db.InsertWithInt32Identity(new Vehicles{Number="GOVCAR02",Holder="Other_Car",Model="neon",Health=100,Fuel=50,Components="{}",Tag=""});
+        var priorSlots=db.Garages.ToList().Select(g=>AdminClearVehicleStore.ParseSlots(g.CarSlots)).ToArray();
+        Check(priorSlots.All(slots=>slots!=null),"gov vehicle fixture has valid existing garages");
+        int nextAuto=db.Execute<int>("SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='vehicles'");
+        int car=Math.Max(nextAuto,checked(db.Vehicles.Select(v=>v.AutoId).ToList().Concat(priorSlots.SelectMany(slots=>slots.Values)).DefaultIfEmpty(0).Max()+1));
+        int other=checked(car+1);
+        // Explicit identities cannot collide with dangling saved slot IDs or depend on concurrent test inserts.
+        db.Execute("INSERT INTO vehicles(auto_id,number,holder,model,keynum,health,fuel,components,tag) VALUES (@id,'GOVCAR01','Gov_Car','adder',4,100,50,'{}','')",new DataParameter("id",car));
+        db.Execute("INSERT INTO vehicles(auto_id,number,holder,model,keynum,health,fuel,components,tag) VALUES (@id,'GOVCAR02','Other_Car','neon',0,100,50,'{}','')",new DataParameter("id",other));
         int firstGarage=970000+uuid,secondGarage=firstGarage+1,thirdGarage=firstGarage+2;
         string original="{\"0\":"+car+",\"1\":"+other+"}",otherOnly="{\"1\":"+other+"}";
         db.Insert(new Garages{Id=firstGarage,Type=1,Upgraded=-1,Position="{}",Rotation="{}",CarSlots=original});
