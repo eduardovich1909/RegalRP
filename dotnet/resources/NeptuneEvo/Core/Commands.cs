@@ -593,74 +593,19 @@ namespace NeptuneEvo.Core
             try
             {
                 if (!CommandsAccess.CanUseCmd(admin, AdminCommands.Takeoffbiz)) return;
-                Business biz = BusinessManager.BizList[bizid];
-                string owner = biz.Owner;
-                ExtPlayer player = (ExtPlayer) NAPI.Player.GetPlayerFromName(owner);
-                var characterData = player.GetCharacterData();
-                if (characterData == null)
+                if(!BusinessManager.BizList.TryGetValue(bizid,out var biz))return;
+                string owner=biz.Owner;
+                var result=BusinessManager.ReleaseBusiness(biz);
+                if(result==null)
                 {
-                    if (!Main.PlayerNames.Values.Contains(biz.Owner) || !Main.PlayerUUIDs.ContainsKey(biz.Owner))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Игрок не найден", 3000);
-                        return;
-                    }
-                    int targetUuid = Main.PlayerUUIDs[biz.Owner];
-                    Trigger.SetTask(async () =>
-                    {
-                        try
-                        {
-                            await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                            var character = await db.Characters
-                                .Select(c => new
-                                {
-                                    c.Uuid,
-                                    c.Biz,
-                                    c.Money,
-                                })
-                                .Where(v => v.Uuid == targetUuid)
-                                .FirstOrDefaultAsync();
-
-                            if (character == null)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Человек не найден", 3000);
-                                return;
-                            }
-                            var ownerBizs = JsonConvert.DeserializeObject<List<int>>(character.Biz);
-                            ownerBizs.Remove(biz.ID);
-
-                            await db.Characters
-                                .Where(c => c.Uuid == character.Uuid)
-                                .Set(c => c.Biz, JsonConvert.SerializeObject(ownerBizs))
-                                .Set(c => c.Money, character.Money + Convert.ToInt32(biz.SellPrice * 0.8))
-                                .UpdateAsync();
-                        }
-                        catch (Exception e)
-                        {
-                            Debugs.Repository.Exception(e);
-                        }
-                    });
+                    Notify.Send(admin,NotifyType.Error,NotifyPosition.BottomCenter,"Изъятие не выполнено: проверьте владельца и состояние бизнеса.",3000);
+                    return;
                 }
-                else
-                {
-                    Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AdminRejectBiz), 3000);
-                    Wallet.Change(player, Convert.ToInt32(biz.SellPrice * 0.8));
-                    characterData.BizIDs.Remove(biz.ID);
-                    //Chars.Repository.PlayerStats(player);
-                }
-
-                var bizBalance = Bank.Accounts[biz.BankID];
-                bizBalance.Balance = 0;
-                bizBalance.IsSave = true;
-                
-                biz.ClearOwner();
-                
-                Houses.Rieltagency.Repository.OnPayDay(new List<House>(), new List<Business>()
-                {
-                    biz
-                });
-                GameLog.Money($"server", $"player({Main.PlayerUUIDs[owner]})", Convert.ToInt32(biz.SellPrice * 0.8), $"takeoffBiz({biz.ID})");
-                Notify.Send(admin, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouRejectBiz, owner), 3000);
+                var player=Main.GetPlayerByUUID(result.Payout.Uuid);
+                if(player.GetCharacterData()!=null)
+                    Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.AdminRejectBiz),3000);
+                Houses.Rieltagency.Repository.OnPayDay(new List<House>(),new List<Business>{biz});
+                Notify.Send(admin,NotifyType.Info,NotifyPosition.BottomCenter,$"Бизнес {biz.ID} изъят у {owner}. Выплата {result.Payout.Amount}$ зарегистрирована.",3000);
                 if (!byaclear) 
                     GameLog.Admin($"{admin.Name}", $"takeoffBiz({biz.ID})", $"");
             }

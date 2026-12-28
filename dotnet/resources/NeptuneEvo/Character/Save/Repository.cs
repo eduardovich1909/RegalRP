@@ -91,7 +91,8 @@ namespace NeptuneEvo.Character.Save
                 lock(NeptuneEvo.Character.Change.Repository.Gate)
                 lock(characterData)
                 {
-                    var current=db.Characters.Where(v=>v.Uuid==characterData.UUID).Set(v=>v.Biz,JsonConvert.SerializeObject(characterData.BizIDs));
+                    var current=db.Characters.Where(v=>v.Uuid==characterData.UUID).Set(v=>v.Uuid,v=>v.Uuid);
+                    if(!Core.BusinessManager.IsReleaseOwnershipBlocked(characterData.UUID))current=current.Set(v=>v.Biz,JsonConvert.SerializeObject(characterData.BizIDs));
                     // Reciprocal wedding fields and surname references are
                     // committed by WeddingStore/RenameStore, never periodic snapshots.
                     if(!characterData.CreatorStateUncertain)current=current.Set(v=>v.Gender,Convert.ToSByte(characterData.Gender));
@@ -129,6 +130,7 @@ namespace NeptuneEvo.Character.Save
 
                     lock(characterData)
                     {
+                        if(Core.BusinessManager.IsReleaseOwnershipBlocked(characterData.UUID))return;
                         db.Characters
                         .Where(v => v.Uuid == characterData.UUID)
                         .Set(v => v.Biz, JsonConvert.SerializeObject(characterData.BizIDs))

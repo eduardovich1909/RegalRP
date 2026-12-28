@@ -4259,85 +4259,25 @@ namespace NeptuneEvo
                             continue;
                         }*/
                         if (!ServerSettings.IsBusinessTax) break;
-                        if (!biz.IsOwner()) continue;
+                        if(!BusinessManager.CollectBusinessTax(biz,out int collected,out bool released,out string owner))continue;
                         if (biz.Mafia != -1)
                         {
                             var mafiaFractionData = Fractions.Manager.GetFractionData(biz.Mafia);
                             if (mafiaFractionData != null)
                                 mafiaFractionData.Money += MafiaForBiz;
                         }
-
-                        int tax = Convert.ToInt32(biz.SellPrice / 100f * biz.Tax);
-                        biz.Zatratq += tax;
-                        var bizBalance = MoneySystem.Bank.Accounts[biz.BankID];
-                        bizBalance.Balance -= tax;
-                        
-                        var fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
-                        if (fractionData != null)
-                            fractionData.Money += tax;
-                        
-                        Cityhall.lastHourTax += tax;
-
-                        GameLog.Money($"biz({biz.ID})", "frac(6)", tax, "bizTaxHour");
-
-                        if (bizBalance.Balance >= 0) continue;
-
-                        string owner = biz.Owner;
-                        if (PlayerNames.Values.Contains(owner) && PlayerUUIDs.ContainsKey(owner))
+                        biz.Zatratq=(int)Math.Min(int.MaxValue,(long)biz.Zatratq+collected);
+                        var fractionData=Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
+                        if(fractionData!=null)fractionData.Money+=collected;
+                        Cityhall.lastHourTax+=collected;
+                        if(collected>0)GameLog.Money($"biz({biz.ID})","frac(6)",collected,"bizTaxHour");
+                        if(released)
                         {
-                            ExtPlayer player = (ExtPlayer) NAPI.Player.GetPlayerFromName(owner);
-                            var characterData = player.GetCharacterData();
-                            if (characterData != null)
-                            {
-                                Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizSlet), 3000);
-                                MoneySystem.Wallet.Change(player, Convert.ToInt32(biz.SellPrice * 0.8));
-                                characterData.BizIDs.Remove(biz.ID);
-                                //Chars.Repository.PlayerStats(player);
-                            }
-                            else
-                            {
-                                int targetUuid = PlayerUUIDs[owner];
-
-                                Trigger.SetTask(async () =>
-                                {
-                                    try
-                                    {
-                                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                                        var character = await db.Characters 
-                                            .Select(c => new {c.Uuid, c.Biz, c.Money}) 
-                                            .Where(c => c.Uuid == targetUuid) 
-                                            .FirstOrDefaultAsync(); 
-     
-                                        if (character != null)
-                                        {
-                                            var ownerBizs = JsonConvert.DeserializeObject<List<int>>(character.Biz);
-                                            
-                                            if (ownerBizs != null && ownerBizs.Contains(biz.ID)) 
-                                                ownerBizs.Remove(biz.ID);
-                                            
-                                            await db.Characters 
-                                                .Where(c => c.Uuid == character.Uuid) 
-                                                .Set(c => c.Money, character.Money + Convert.ToInt32(biz.SellPrice * 0.8))
-                                                .Set(c => c.Biz, JsonConvert.SerializeObject(ownerBizs)) 
-                                                .UpdateAsync(); 
-                                        } 
-                                    }
-                                    catch (Exception e)
-                                    {
-                                        Debugs.Repository.Exception(e);
-                                    }
-                                });
-                            }
-                            GameLog.Money($"server", $"player({PlayerUUIDs[biz.Owner]})", Convert.ToInt32(biz.SellPrice * 0.8), $"bizTax({biz.ID})");
+                            var player=(ExtPlayer)NAPI.Player.GetPlayerFromName(owner);
+                            if(player.GetCharacterData()!=null)
+                                Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.BizSlet),3000);
+                            businesses.Add(biz);
                         }
-
-                        bizBalance.Balance = 0;
-                        bizBalance.IsSave = true;
-                        
-                        biz.ClearOwner();
-                        
-                        businesses.Add(biz);
                     }
                     catch (Exception e)
                     {

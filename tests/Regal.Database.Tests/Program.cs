@@ -1782,6 +1782,73 @@ try {
             db.Characters.Where(c=>c.Uuid==payer||c.Uuid==partner||c.Uuid==third||c.Uuid==duplicate).Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        string owner="Release_Owner";
+        int bank=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=100});
+        db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz) VALUES ('Release','Owner',500,'','[]')");
+        int uuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz) VALUES ('Release','Other',500,'','[]')");
+        int other=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        int id=930000+uuid,releaseLot=0;
+        var list="["+id+"]";
+        string releasePrefix="business-release:"+id+":",fault=tag+"_release_fail";
+        var token=Guid.NewGuid();
+        try
+        {
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Biz,list).Update();
+            db.Insert(new Businesses{Id=id,Owner=owner,Sellprice=10000,Type=0,Products="[]",Enterpoint="{}",Unloadpoint="{}",Money=bank,Orders="[]",Tax=1.5});
+            BusinessReleaseResult Release(Guid receipt,int price=10000,int balance=100,int? tax=null,int? target=null,string name=null,string expected=null)
+                =>BusinessReleaseStore.Release(db,id,target??uuid,name??owner,0,price,bank,"",balance,expected??list,receipt,tax);
+            bool Unchanged()=>db.Businesses.Single(b=>b.Id==id).Owner==owner&&db.Characters.Single(c=>c.Uuid==uuid).Biz==list&&
+                db.Money.Single(m=>m.Id==bank).Balance==100&&!db.GetTable<PayoutRow>().Any(r=>r.Source.StartsWith(releasePrefix));
+            Check(Release(token,target:other)==null&&Release(token,name:"Release_Other")==null&&Unchanged(),"release rejects wrong owner identity");
+            Check(Release(token,price:9999)==null&&Release(token,balance:99)==null&&Release(token,expected:"[]")==null&&Unchanged(),"release rejects stale price, bank or list");
+            Check(Release(token,tax:100)==null&&Release(token,tax:151)==null&&Unchanged(),"foreclosure requires exact tax and insufficient balance");
+            db.Money.Where(m=>m.Id==bank).Set(m=>m.Type,(sbyte)1).Update();
+            Check(Release(token)==null&&Unchanged(),"foreign bank type cannot be reset");
+            db.Money.Where(m=>m.Id==bank).Set(m=>m.Type,(sbyte)3).Update();
+            releaseLot=db.InsertWithInt32Identity(new Auctions{Type=1,ElementId=id,CreateUUID=uuid,Title="release conflict",Text="",Image="",Time=DateTime.UtcNow.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="Государство",IsEnd=false});
+            Check(Release(token)==null&&Unchanged(),"active auction blocks business release");
+            db.Auctions.Where(x=>x.AutoId==releaseLot).Delete();
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Biz,"["+id+","+id+"]").Update();
+            Check(Release(token,expected:"["+id+","+id+"]")==null,"release rejects duplicate ownership list");
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Biz,list).Update();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON system_payouts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced release payout failure'");
+            try
+            {
+                bool releaseFailed=false;try{Release(token);}catch(Exception){releaseFailed=true;}
+                Check(releaseFailed&&Unchanged(),"failed receipt rolls back release, ownership list and reserve");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return BusinessReleaseStore.Release(conn,id,uuid,owner,0,10000,bank,"",100,list,Guid.NewGuid(),150);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            var result=race.Single(r=>r!=null);
+            Check(race.Count(r=>r!=null)==1&&result.CollectedTax==100&&result.Payout.Amount==8000&&result.Payout.Uuid==uuid&&
+                db.Businesses.Single(b=>b.Id==id).Owner=="Государство"&&db.Characters.Single(c=>c.Uuid==uuid).Biz=="[]"&&
+                db.Money.Single(m=>m.Id==bank).Balance==0&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==1&&
+                db.Characters.Single(c=>c.Uuid==uuid).Money==500,"concurrent foreclosure releases once and registers compensation without premature cash");
+            Check(PayoutStore.SettleWallet(db,result.Payout.Source,uuid,500).Applied&&!PayoutStore.SettleWallet(db,result.Payout.Source,uuid,8500).Applied&&
+                db.Characters.Single(c=>c.Uuid==uuid).Money==8500,"compensation settles exactly once");
+            db.Businesses.Where(b=>b.Id==id).Set(b=>b.Owner,owner).Update();
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Biz,list).Update();
+            db.Money.Where(m=>m.Id==bank).Set(m=>m.Balance,100).Update();
+            Check(BusinessReleaseStore.Release(db,id,uuid,owner,0,10000,bank,"",100,list,Guid.Parse(result.Payout.Source.Split(':').Last()),null)==null&&db.Businesses.Single(b=>b.Id==id).Owner==owner,"old receipt cannot release reacquired business");
+            var second=Release(Guid.NewGuid());
+            Check(second!=null&&second.CollectedTax==0&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==2,"later reacquisition receives distinct admin compensation");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            db.GetTable<PayoutRow>().Where(r=>r.Source.StartsWith(releasePrefix)).Delete();
+            if(releaseLot>0)db.Auctions.Where(x=>x.AutoId==releaseLot).Delete();
+            db.Businesses.Where(b=>b.Id==id).Delete();db.Money.Where(m=>m.Id==bank).Delete();
+            db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==other).Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");

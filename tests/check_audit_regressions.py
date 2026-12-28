@@ -531,4 +531,16 @@ class Regression(unittest.TestCase):
   self.assertIn('string current_password, string new_password',commands)
   self.assertIn('PasswordHash.Verify(currentPass, accountData.Password',read('dotnet/resources/NeptuneEvo/Accounts/NewPassword/Repository.cs'))
   self.assertNotIn('.Set(v => v.Password, accountData.Password)',read('dotnet/resources/NeptuneEvo/Accounts/Save/Repository.cs'))
+ def test_business_seizure_and_foreclosure_share_durable_receipt(self):
+  command=read('dotnet/resources/NeptuneEvo/Core/Commands.cs').split('public static void CMD_takeOffBusiness(',1)[1].split('[Command(',1)[0]
+  payday=read('dotnet/resources/NeptuneEvo/Main.cs').split('if (!ServerSettings.IsBusinessTax) break;',1)[1].split('var houses =',1)[0]
+  repo=read('dotnet/resources/NeptuneEvo/Core/Businesses.cs')
+  self.assertIn('BusinessManager.ReleaseBusiness(biz)',command)
+  self.assertIn('BusinessManager.CollectBusinessTax(biz',payday)
+  for body in (command,payday):
+   self.assertNotIn('Wallet.Change(',body)
+   self.assertNotIn('.Set(c => c.Money,',body)
+   self.assertNotIn('biz.ClearOwner()',body)
+  self.assertIn('BusinessReleaseStore.Release(db',repo)
+  self.assertIn('IsReleaseOwnershipBlocked',read('dotnet/resources/NeptuneEvo/Character/Save/Repository.cs'))
 if __name__=='__main__':unittest.main()
