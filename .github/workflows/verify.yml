@@ -88,3 +88,5 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y mariadb-client
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/main.sql
       - run: dotnet run --project tests/Regal.DrivingExam.Database.Tests/Regal.DrivingExam.Database.Tests.csproj
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_passive_xp_clock.sql
+      - run: dotnet run --project tests/Regal.PassiveProgress.Database.Tests/Regal.PassiveProgress.Database.Tests.csproj

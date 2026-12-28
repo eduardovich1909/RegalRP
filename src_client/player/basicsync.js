@@ -1,6 +1,7 @@
 ﻿var vehicleswanted = [];
 
 global.localplayer.setVisible(true, false);
+require("./passive-progress.js")(gm, mp, global);
 
 gm.events.add("payday", (exp, level, cash) => {
 	mp.events.call('client.charStore.EXP', exp);

@@ -20,7 +20,7 @@ namespace NeptuneEvo.Database
     }
     public sealed class PackageResult
     {
-        public bool Applied,Unknown,LicenseConflict;
+        public bool Applied,Unknown,LicenseConflict,ProgressConflict;
         public bool CachePublished=true;
         public int Cash,Rb,Price,Rank,Exp,Level;
         public ulong Earned;
@@ -57,7 +57,7 @@ namespace NeptuneEvo.Database
         private static string Number()=>string.Concat((char)RandomNumberGenerator.GetInt32(65,91),RandomNumberGenerator.GetInt32(1000).ToString("D3"),(char)RandomNumberGenerator.GetInt32(65,91));
         public static PackageResult Buy(ServerBD db,string login,int uuid,string holder,int cash,int rb,string unique,int vipRank,DateTime vipDate,
             int level,int exp,ulong earned,IEnumerable<bool> licenses,int index,int basePrice,int cashGrant,int maxCars,string components,
-            Func<string,bool> isAir,Func<int,int> stackOf,IEnumerable<int> reserved,DateTime now,IEnumerable<bool> licenseBaseline=null)
+            Func<string,bool> isAir,Func<int,int> stackOf,IEnumerable<int> reserved,DateTime now,IEnumerable<bool> licenseBaseline=null,int? progressBaselineLevel=null,int? progressBaselineExp=null)
         {
             var def=Define(index);var result=new PackageResult{Cash=cash,Rb=rb};
             if(def==null||uuid<=0||cash<0||rb<0||cashGrant<0||cashGrant>int.MaxValue-cash||earned>ulong.MaxValue-(ulong)cashGrant||
@@ -79,6 +79,9 @@ namespace NeptuneEvo.Database
             if(chars.Set(c=>c.Money,c=>c.Money).Update()!=1)return result;
             var character=chars.Single();
             if(character.Money!=cash||!string.Equals(character.Firstname+"_"+character.Lastname,holder,StringComparison.Ordinal))return result;
+            if(progressBaselineLevel.HasValue!=progressBaselineExp.HasValue||
+                (progressBaselineLevel.HasValue&&(character.Lvl!=progressBaselineLevel||character.Exp!=progressBaselineExp)))
+            {result.ProgressConflict=true;return result;}
             if(!LicenseSnapshotRules.TryMerge(licenseBaseline,liveLicenses,LicenseSnapshotRules.Decode(character.Licenses),out var nextLicenses))
             {result.LicenseConflict=true;return result;}
             foreach(int license in def.Licenses)nextLicenses[license]=true;

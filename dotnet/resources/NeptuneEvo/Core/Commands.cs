@@ -652,7 +652,7 @@ namespace NeptuneEvo.Core
 
                 Main.ServerSettings.ExpMultiplier = multi;
                 GameLog.Admin($"{player.Name}", $"expMultiplier({multi})", $"");
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"ExpMultiplier изменен на {multi}", 3000);
+                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"ExpMultiplier изменен на {multi}. Пассивный опыт фиксирован: 1 EXP за час.", 3000);
             }
             catch (Exception e)
             {

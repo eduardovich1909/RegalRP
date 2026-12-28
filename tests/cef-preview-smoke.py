@@ -233,6 +233,15 @@ with sync_playwright() as p:
  assert stats.get_attribute('aria-pressed')=='false','activation before key release'
  page.keyboard.up('Enter')
  assert stats.get_attribute('aria-pressed')=='true','keyboard did not select stats'
+ timing=page.locator('.box-stats .info-box').filter(has_text='До +1 EXP')
+ assert timing.count()==0,'passive timing shown before server snapshot'
+ page.evaluate("window.charStore.passiveXpMilliseconds(3599999)")
+ timing.get_by_text('1 мин.',exact=True).wait_for(timeout=10000)
+ page.evaluate("window.charStore.passiveXpMilliseconds(3600000)")
+ assert timing.get_by_text('1 мин.',exact=True).is_visible(),'invalid remainder replaced committed state'
+ page.evaluate("window.charStore.passiveXpMilliseconds(0)")
+ timing.get_by_text('60 мин.',exact=True).wait_for(timeout=10000)
+ print('PASS own stats display passive XP countdown from valid server snapshots only')
  inv=page.locator('#box-menu .nav-lists .item').nth(0)
  inv.focus(); page.keyboard.press('Space')
  assert inv.get_attribute('aria-pressed')=='true'

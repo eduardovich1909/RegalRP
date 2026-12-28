@@ -1,0 +1,32 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {passiveMinutesRemaining} from '../src_cef/src/api/passive-progress.mjs';
+const require=createRequire(import.meta.url);
+test('salary event does not update XP; passive snapshot is separate',()=>{
+    const handlers=new Map(),eventCalls=[],emitted=[];
+    const gm={events:{add:(name,fn)=>handlers.set(name,fn)}};
+    const mp={events:{call:(...args)=>eventCalls.push(args)},gui:{emmit:code=>emitted.push(code)}};
+    require('../src_client/player/passive-progress.js')(gm,mp,{menuCheck:()=>false});
+    handlers.get('payday.salary')(150);
+    assert.deepEqual(emitted,['window.PayDay(150)']);assert.deepEqual(eventCalls,[]);
+    emitted.length=0;
+    handlers.get('client.progression.passive')(3,2,3599000,false);
+    assert.deepEqual(eventCalls,[['client.charStore.EXP',3],['client.charStore.LVL',2]]);
+    assert.deepEqual(emitted,['window.charStore.passiveXpMilliseconds(3599000)']);
+    emitted.length=0;eventCalls.length=0;
+    handlers.get('client.progression.passive')(4,2,0,true);
+    assert.deepEqual(emitted,['window.charStore.passiveXpMilliseconds(0)','window.updateLevel()']);
+    assert.equal(eventCalls.length,2);
+    emitted.length=0;eventCalls.length=0;
+    handlers.get('client.progression.passive')(3,2,3600000,true);
+    assert.deepEqual(emitted,[]);assert.deepEqual(eventCalls,[]);
+});
+test('countdown uses only confirmed remainder; unknown and invalid time remain hidden',()=>{
+    assert.equal(passiveMinutesRemaining(null),null);
+    assert.equal(passiveMinutesRemaining(0),60);
+    assert.equal(passiveMinutesRemaining(3540000),1);
+    assert.equal(passiveMinutesRemaining(3599999),1);
+    assert.equal(passiveMinutesRemaining(3600000),null);
+    assert.equal(passiveMinutesRemaining(-1),null);
+});

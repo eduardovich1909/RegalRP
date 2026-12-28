@@ -38,6 +38,7 @@ namespace NeptuneEvo.Players.Disconnect
                 var sessionData = player.GetSessionData();
                 
                 if (sessionData != null && !sessionData.IsConnect) return;
+                Character.PassiveProgressRuntime.Close(player, sessionData);
                 if (sessionData != null) { sessionData.IsConnect = false; Accounts.Email.Repository.VerificationDelete(player); }
                 if (isSave && accountData != null && !string.IsNullOrEmpty(accountData.Login) &&
                     SavingAccounts.TryEnter(accountData.Login.ToLowerInvariant()))

@@ -20,6 +20,7 @@ namespace NeptuneEvo.Players.Models
         public bool IsSessionOneTime { get; set; } = false;
         public AuntificationData AuntificationData { get; set; } = new AuntificationData();
         public bool IsConnect { get; set; } = true;
+        internal NeptuneEvo.Character.PassivePlaytimeState PassivePlaytime { get; set; }
         public volatile bool BalanceWritesOpen = true;
         public bool LoggedIn { get; set; } = false;
         public WorkData WorkData { get; set; } = new WorkData();

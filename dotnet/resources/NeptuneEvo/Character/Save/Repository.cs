@@ -39,6 +39,17 @@ namespace NeptuneEvo.Character.Save
                         capturedSession.BalanceWritesOpen = false;
                 }
 
+                if (!NeptuneEvo.Character.PassiveProgressRuntime.FlushClosed(player, characterData, capturedSession))
+                    throw new InvalidOperationException("Passive XP final checkpoint is still pending.");
+
+                void FreezeProgressWrites()
+                {
+                    characterData.PurchaseProgressUncertain = true;
+                    if (capturedSession != null && ReferenceEquals(player.GetCharacterData(), characterData) &&
+                        ReferenceEquals(player.GetSessionData(), capturedSession))
+                        capturedSession.BalanceWritesOpen = false;
+                }
+
                 var missionData = player.GetMissionData();
 
                 Bank.SetSave(characterData.Bank);
@@ -102,14 +113,23 @@ namespace NeptuneEvo.Character.Save
                 lock(NeptuneEvo.Character.Change.Repository.Gate)
                 lock(characterData)
                 {
-                    var current=db.Characters.Where(v=>v.Uuid==characterData.UUID).Set(v=>v.Uuid,v=>v.Uuid);
+                    bool persistProgress=!characterData.PurchaseProgressUncertain;
+                    if (persistProgress && (!characterData.PersistedProgressLevel.HasValue || !characterData.PersistedProgressExp.HasValue))
+                    {
+                        FreezeProgressWrites();
+                        persistProgress=false;
+                    }
+                    var rows=db.Characters.Where(v=>v.Uuid==characterData.UUID);
+                    if (persistProgress)
+                        rows=rows.Where(v=>v.Lvl==characterData.PersistedProgressLevel.Value&&v.Exp==characterData.PersistedProgressExp.Value);
+                    var current=rows.Set(v=>v.Uuid,v=>v.Uuid);
                     if(!Core.BusinessManager.IsReleaseOwnershipBlocked(characterData.UUID))current=current.Set(v=>v.Biz,JsonConvert.SerializeObject(characterData.BizIDs));
                     // Reciprocal wedding fields and surname references are
                     // committed by WeddingStore/RenameStore, never periodic snapshots.
                     if(!characterData.CreatorStateUncertain)current=current.Set(v=>v.Gender,Convert.ToSByte(characterData.Gender));
                     if(!characterData.PurchaseWarnUncertain)
                         current=current.Set(v=>v.Warns,characterData.Warns);
-                    if(!characterData.PurchaseProgressUncertain)
+                    if(persistProgress)
                         current=current.Set(v=>v.Lvl,characterData.LVL).Set(v=>v.Exp,characterData.EXP)
                             .Set(v=>v.Earnedmoney,characterData.EarnedMoney);
                     if(!characterData.PurchaseProgressUncertain && !characterData.LicenseStateUncertain)
@@ -135,8 +155,21 @@ namespace NeptuneEvo.Character.Save
                             throw;
                         }
                     }
-                    if(current.Update()!=1)
-                        throw new InvalidOperationException("Business ownership save incomplete.");
+                    try
+                    {
+                        if(current.Update()!=1)
+                            throw new InvalidOperationException("Character snapshot save incomplete.");
+                        if (persistProgress)
+                        {
+                            characterData.PersistedProgressLevel=characterData.LVL;
+                            characterData.PersistedProgressExp=characterData.EXP;
+                        }
+                    }
+                    catch
+                    {
+                        if (persistProgress) FreezeProgressWrites();
+                        throw;
+                    }
                 }
                 if (saved != 1 || !balanceSaved)
                     throw new InvalidOperationException("Character save incomplete.");

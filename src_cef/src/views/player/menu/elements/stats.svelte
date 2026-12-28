@@ -2,7 +2,8 @@
     import { experienceThreshold } from 'api/progression.mjs';
     import { translateText } from 'lang'    
     import { otherStatsData } from 'store/account'
-    import { charData } from 'store/chars';
+    import { charData, charEXP, charLVL, passiveXpMilliseconds } from 'store/chars';
+    import { passiveMinutesRemaining } from 'api/passive-progress.mjs';
     import { format } from 'api/formatter'
     import moment from 'moment'
     import fraction from 'json/fraction.js'
@@ -169,8 +170,15 @@
                 <div class="info-box margin-top-18">
                     <span class="right">{translateText('player2', 'Уровень')}</span>
                     <div class="info-line"></div>
-                    <span class="white">{selectCharData.LVL} ({selectCharData.EXP} / {experienceThreshold(selectCharData.LVL)})</span>
+                    <span class="white">{!$otherStatsData.Name ? $charLVL : selectCharData.LVL} ({!$otherStatsData.Name ? $charEXP : selectCharData.EXP} / {experienceThreshold(!$otherStatsData.Name ? $charLVL : selectCharData.LVL)})</span>
                 </div>
+                {#if !$otherStatsData.Name && passiveMinutesRemaining($passiveXpMilliseconds) !== null}
+                    <div class="info-box margin-top-18">
+                        <span class="right">До +1 EXP</span>
+                        <div class="info-line"></div>
+                        <span class="white">{passiveMinutesRemaining($passiveXpMilliseconds)} мин.</span>
+                    </div>
+                {/if}
                 <div class="info-box margin-top-18">
                     <span class="right">{translateText('player2', 'Телефон')}</span>
                     <div class="info-line"></div>

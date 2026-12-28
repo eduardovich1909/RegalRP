@@ -46,7 +46,8 @@ class ProgressionContract(unittest.TestCase):
             self.assertNotRegex(s,r'3\s*\+[^\n]*?\*\s*3')
     def test_salary_timing_and_explicit_rewards_remain_separate_stage(self):
         main=read(CS+'Main.cs')
-        self.assertIn('1 * Group.GroupEXP[foreachAccountData.VipLvl] * ServerSettings.ExpMultiplier',main)
+        self.assertNotIn('1 * Group.GroupEXP[foreachAccountData.VipLvl] * ServerSettings.ExpMultiplier',main)
+        self.assertIn('Trigger.ClientEvent(foreachPlayer, "payday.salary", payment)',main)
         self.assertIn('foreachCharacterData.LastHourMin < 15',main)
         self.assertIn('World.PayDayBonus.Repository.AddBonus(foreachPlayer)',main)
         self.assertIn('UpdateData.Exp(player, 1)',read(CS+'Quests/Main/Zdobich.cs'))

@@ -87,6 +87,10 @@ namespace NeptuneEvo.Character.Load
                         Armor = (int)character.Armor,
                         LVL = (int)character.Lvl,
                         EXP = (int)character.Exp,
+                        PassiveXpMilliseconds = character.PassiveXpMs,
+                        PassiveXpRevision = character.PassiveXpRevision,
+                        PersistedProgressLevel = character.Lvl,
+                        PersistedProgressExp = character.Exp,
                         Money = (int)character.Money,
                         Bank = (int)character.Bank,
                         WorkID = (int)character.Work,
@@ -163,6 +167,12 @@ namespace NeptuneEvo.Character.Load
                         characterData.BizIDs = new List<int>();
                     }
 
+                    if (!NeptuneEvo.Character.PassiveProgressRules.ValidRemainder(characterData.PassiveXpMilliseconds))
+                    {
+                        characterData.PurchaseProgressUncertain = true;
+                        sessionData.BalanceWritesOpen = false;
+                        Log.Write($"Invalid stored passive XP remainder for character {uuid}.", nLog.Type.Error);
+                    }
                     var loadedLicenses = NeptuneEvo.Database.LicenseSnapshotRules.Decode(character.Licenses);
                     characterData.Licenses = loadedLicenses ?? Enumerable.Repeat(false, 9).ToList();
                     characterData.LicensePersistenceBaseline = NeptuneEvo.Database.LicenseSnapshotRules.Normalize(loadedLicenses);

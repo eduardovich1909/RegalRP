@@ -558,6 +558,8 @@ CREATE TABLE IF NOT EXISTS `characters` (
   `armor` int(11) DEFAULT NULL,
   `lvl` int(11) DEFAULT NULL,
   `exp` int(11) DEFAULT NULL,
+  `passive_xp_ms` int(11) NOT NULL DEFAULT 0 CHECK (`passive_xp_ms` >= 0 AND `passive_xp_ms` < 3600000),
+  `passive_xp_revision` bigint(20) unsigned NOT NULL DEFAULT 0,
   `money` int(11) DEFAULT NULL,
   `bank` int(11) DEFAULT NULL,
   `work` int(11) DEFAULT NULL,

@@ -458,7 +458,7 @@ namespace NeptuneEvo.Database.Models
             lock(character)
             lock(Chars.WarehouseCache.Gate(character.UUID))
             {
-                if(!session.BalanceWritesOpen||character.LicenseStateUncertain||character.PurchaseProgressUncertain||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
+                if(!session.BalanceWritesOpen||character.LicenseStateUncertain||character.PurchaseProgressUncertain||!character.PersistedProgressLevel.HasValue||!character.PersistedProgressExp.HasValue||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
                     Chars.InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID)))return null;
                 previousLevel=character.LVL;
                 WriteGate.Wait();bool started=false;
@@ -470,14 +470,15 @@ namespace NeptuneEvo.Database.Models
                     result=CaseRewardStore.Claim(db,account.Login,character.UUID,round,index,sell,(int)character.Money,account.RedBucks,
                         character.LVL,character.EXP,character.EarnedMoney,account.VipLvl,account.VipDate,character.Licenses,
                         id=>Chars.Repository.ItemsInfo.TryGetValue((Chars.Models.ItemId)id,out var info)?info.Stack:0,
-                        Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now,character.LicensePersistenceBaseline);
+                        Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now,character.LicensePersistenceBaseline,character.PersistedProgressLevel,character.PersistedProgressExp);
                     if(!result.Applied)
                     {
                         if(result.LicenseConflict){session.BalanceWritesOpen=false;character.LicenseStateUncertain=true;}
+                        if(result.ProgressConflict){session.BalanceWritesOpen=false;character.PurchaseProgressUncertain=true;}
                         return result;
                     }
                     account.RedBucks=result.Rb;account.VipLvl=result.Rank;account.VipDate=result.VipDate;
-                    character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.Licenses=result.Licenses;character.LicensePersistenceBaseline=LicenseSnapshotRules.Normalize(result.Licenses);character.EarnedMoney=result.Earned;
+                    character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.PersistedProgressLevel=result.Level;character.PersistedProgressExp=result.Exp;character.Licenses=result.Licenses;character.LicensePersistenceBaseline=LicenseSnapshotRules.Normalize(result.Licenses);character.EarnedMoney=result.Earned;
                     foreach(var item in result.Items)if(!Chars.WarehouseCache.Publish(character.UUID,item))result.CachePublished=false;
                     if(!result.CachePublished){session.BalanceWritesOpen=false;Chars.InventoryAccess.Block(WarehouseStore.LocationName(character.UUID));}
                     if(sell&&result.Prize.Kind=="sim"&&result.Prize.Sell>0)
@@ -522,7 +523,7 @@ namespace NeptuneEvo.Database.Models
             lock(character)
             lock(Chars.WarehouseCache.Gate(character.UUID))
             {
-                if(!session.IsConnect||!session.BalanceWritesOpen||character.LicenseStateUncertain||character.PurchaseProgressUncertain||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
+                if(!session.IsConnect||!session.BalanceWritesOpen||character.LicenseStateUncertain||character.PurchaseProgressUncertain||!character.PersistedProgressLevel.HasValue||!character.PersistedProgressExp.HasValue||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
                     Chars.InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID)))return null;
                 int maxCars=NeptuneEvo.Houses.GarageManager.MaxGarageCars;string components=null;
                 if(def.Vehicle!=null)
@@ -550,14 +551,15 @@ namespace NeptuneEvo.Database.Models
                         result=PackageStore.Buy(db,account.Login,character.UUID,session.Name,(int)character.Money,account.RedBucks,account.Unique,
                             account.VipLvl,account.VipDate,character.LVL,character.EXP,character.EarnedMoney,character.Licenses,index,price,cashGrant,maxCars,components,
                             VehicleModel.AirAutoRoom.isAirCar,id=>Chars.Repository.ItemsInfo.TryGetValue((Chars.Models.ItemId)id,out var info)?info.Stack:0,
-                            Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now,character.LicensePersistenceBaseline);
+                            Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now,character.LicensePersistenceBaseline,character.PersistedProgressLevel,character.PersistedProgressExp);
                         if(!result.Applied)
                         {
                             if(result.LicenseConflict){session.BalanceWritesOpen=false;character.LicenseStateUncertain=true;}
+                            if(result.ProgressConflict){session.BalanceWritesOpen=false;character.PurchaseProgressUncertain=true;}
                             return result;
                         }
                         account.RedBucks=result.Rb;account.Unique=result.Unique;account.VipLvl=result.Rank;account.VipDate=result.VipDate;
-                        character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.Licenses=result.Licenses;character.LicensePersistenceBaseline=LicenseSnapshotRules.Normalize(result.Licenses);character.EarnedMoney=result.Earned;
+                        character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.PersistedProgressLevel=result.Level;character.PersistedProgressExp=result.Exp;character.Licenses=result.Licenses;character.LicensePersistenceBaseline=LicenseSnapshotRules.Normalize(result.Licenses);character.EarnedMoney=result.Earned;
                         foreach(var item in result.Items)
                             if(!Chars.WarehouseCache.Publish(character.UUID,item))result.CachePublished=false;
                         if(result.Vehicle!=null)
@@ -803,6 +805,62 @@ namespace NeptuneEvo.Database.Models
         }
 
         // A confirmed wallet purchase or payout must never race a queued old snapshot.
+        // Preserve the established account -> character -> writer order used by
+        // case/package XP grants. Passive time is never derived from wall clock or PayDay.
+        internal static PassiveCommitResult CommitPassiveProgress(PassivePlaytimeState state, int elapsed, bool final)
+        {
+            var account=state.Account;var character=state.Character;var session=state.Session;
+            bool IsCurrent() => PassiveProgressRuntime.ExactActor(state) &&
+                (final ? !session.IsConnect && state.Clock.Closed && state.WritableAtClose
+                       : session.IsConnect && session.BalanceWritesOpen && !Core.Admin.IsServerStoping);
+            void Freeze()
+            {
+                character.PurchaseProgressUncertain=true;
+                session.BalanceWritesOpen=false;
+            }
+            lock(account)
+            lock(character)
+            {
+                if (!IsCurrent()) return new PassiveCommitResult(PassiveWriteOutcome.Retry);
+                if (character.PurchaseProgressUncertain || !character.PersistedProgressLevel.HasValue ||
+                    !character.PersistedProgressExp.HasValue || !account.Chars.Contains(character.UUID))
+                {
+                    Freeze();
+                    return new PassiveCommitResult(PassiveWriteOutcome.Unknown);
+                }
+                if (!WriteGate.Wait(final ? 5000 : 2000)) return new PassiveCommitResult(PassiveWriteOutcome.Retry);
+                bool transactionStarted=false;
+                try
+                {
+                    if (!IsCurrent()) return new PassiveCommitResult(PassiveWriteOutcome.Retry);
+                    using var db=new ServerBD("MainDB");
+                    transactionStarted=true;
+                    int previous=character.LVL;
+                    var status=PassiveProgressStore.Commit(db,account.Login,character.UUID,
+                        character.PersistedProgressLevel.Value,character.PersistedProgressExp.Value,
+                        character.LVL,character.EXP,character.PassiveXpMilliseconds,character.PassiveXpRevision,elapsed,out var result,out var revision);
+                    if (status!=PassiveStoreStatus.Applied)
+                    {
+                        Freeze(); // durable mismatch: do not overwrite a newer snapshot or retry
+                        return new PassiveCommitResult(PassiveWriteOutcome.Unknown);
+                    }
+                    // Publish ONLY the exact captured object after confirmed commit. Disconnect
+                    // waits for the account/character locks before its ordinary snapshot.
+                    character.LVL=result.Level;character.EXP=result.Exp;
+                    character.PersistedProgressLevel=result.Level;character.PersistedProgressExp=result.Exp;
+                    character.PassiveXpMilliseconds=result.Remainder;character.PassiveXpRevision=revision;
+                    return new PassiveCommitResult(PassiveWriteOutcome.Applied,previous,result.Earned);
+                }
+                catch(Exception e)
+                {
+                    if(transactionStarted)Freeze(); // commit acknowledgement may have been lost
+                    Log.Write($"Passive XP persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                    return new PassiveCommitResult(transactionStarted ? PassiveWriteOutcome.Unknown : PassiveWriteOutcome.Retry);
+                }
+                finally{WriteGate.Release();}
+            }
+        }
+
         // Exact per-session driving exam writes. Keep the existing account -> character ->
         // WriteGate order; flush an earlier wallet snapshot before either durable transition.
         internal static ExamStoreStatus CommitDrivingExam(ExtPlayer player,

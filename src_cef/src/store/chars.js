@@ -119,8 +119,17 @@ export const charData = writable({
         }
     ]
 });
+export const passiveXpMilliseconds = writable(null);
+let passiveCharacterUuid = null;
+window.charStore.passiveXpMilliseconds = value => {
+    if (Number.isInteger(value) && value >= 0 && value < 3600000) passiveXpMilliseconds.set(value);
+};
 window.charStore.charData = (value) => {
     value = JSON.parse (value);
+    if (passiveCharacterUuid !== value.UUID) {
+        passiveCharacterUuid = value.UUID;
+        passiveXpMilliseconds.set(null);
+    }
     charData.set (value);
 }
 let localCharData = {};

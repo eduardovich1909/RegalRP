@@ -54,6 +54,15 @@ namespace NeptuneEvo.Character.Models
         /// 
         /// </summary>
         public int EXP { get; set; } = 0;
+        [JsonIgnore]
+        internal int PassiveXpMilliseconds { get; set; }
+        [JsonIgnore]
+        internal ulong PassiveXpRevision { get; set; }
+        [JsonIgnore]
+        internal int? PersistedProgressLevel { get; set; }
+        [JsonIgnore]
+        internal int? PersistedProgressExp { get; set; }
+
         /// <summary>
         /// 
         /// </summary>

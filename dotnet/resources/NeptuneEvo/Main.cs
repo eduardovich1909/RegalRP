@@ -1,4 +1,4 @@
-using GTANetworkAPI;
+﻿using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using Redage.SDK;
 using Database;
@@ -846,9 +846,15 @@ namespace NeptuneEvo
                 Organizations.Manager.onResourceStart();
                 Log.Write($"Organizations loaded.", nLog.Type.Success);
 
+                // Read-only startup schema gate. Apply the passive XP migration before deployment.
+                using (var passiveSchema = new ServerBD("MainDB"))
+                    passiveSchema.Characters.Select(c => new { c.PassiveXpMs, c.PassiveXpRevision }).Take(1).ToList();
+
                 Timers.Start("savedb", 1000 * (60 * 60), () => Admin.SaveServer(), true);
                 Timers.Start("ClearCollect", 1000 * (60 * 30), () => GarbageCollector(), true);
                 Timers.Start("playedMins", 1000 * 60, () => playedMinutesTrigger(), true);
+                Character.PassiveProgressRuntime.StartWorker();
+                Timers.Start("passiveXp", Character.PassiveProgressRules.CheckpointMilliseconds, Character.PassiveProgressRuntime.Tick, true);
                 Timers.Start("envTimer", 1000, () => enviromentChangeTrigger(), true);
                 MoneySystem.Lottery.OnResourceStart();
 
@@ -1373,6 +1379,7 @@ namespace NeptuneEvo
                 sessionData.DeathData.InDeath = false;
                 player.SetSharedData("InDeath", false);
                 characterData.IsSpawned = true;
+                Character.PassiveProgressRuntime.BeginSpawn(player);
                 
                 ClothesComponents.UpdateClothes(player);
             }
@@ -4039,7 +4046,7 @@ namespace NeptuneEvo
                                 GameLog.Money($"server", $"player({foreachCharacterData.UUID})", payment, "payday(exp,payday)");
                                 break;
                         }
-                        UpdateData.Exp(foreachPlayer, 1 * Group.GroupEXP[foreachAccountData.VipLvl] * ServerSettings.ExpMultiplier, payment);
+                        Trigger.ClientEvent(foreachPlayer, "payday.salary", payment);
                         CheckMyPromoCode(foreachPlayer);
                         BattlePass.Repository.UpdateReward(foreachPlayer, 60);
                         BattlePass.Repository.UpdateReward(foreachPlayer, 158);

@@ -178,6 +178,36 @@ namespace NeptuneEvo.Chars
             }
         }
 
+        internal static void PublishPassiveProgress(PassivePlaytimeState state, int previousLevel, bool gained)
+        {
+            var character=state.Character;
+            lock(character)
+            {
+                if (!PassiveProgressRuntime.ExactActor(state) || !state.Session.IsConnect) return;
+                var player=state.Player;
+                if (gained)
+                {
+                    try
+                    {
+                        PublishLevelTransition(player,previousLevel,character.LVL);
+                        if(character.LVL>previousLevel)
+                        {
+                            Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,
+                                LangFunc.GetText(LangType.Ru,DataName.NewLvl,character.LVL),15000);
+                            Utils.Analytics.HelperThread.AddEvent("levelup",state.Account.Email,state.Account.Ga,character.LVL);
+                        }
+                    }
+                    catch(Exception e){Log.Write($"Passive level notification failed: {e.GetType().Name}");}
+                }
+                try
+                {
+                    Trigger.ClientEvent(player,"client.progression.passive",character.EXP,character.LVL,
+                        character.PassiveXpMilliseconds,gained);
+                }
+                catch(Exception e){Log.Write($"Passive progress notification failed: {e.GetType().Name}");}
+            }
+        }
+
         private static void PublishProgress(ExtPlayer player, AccountData account, int previousLevel,
             int level, int exp, int salary, bool administrative)
         {
