@@ -6,7 +6,13 @@ namespace NeptuneEvo.VehicleData.Models
     {
         public int SqlId { get; set; }
         public string Number { get; set; }
-        public string Holder { get; set; }
+        private string holder;
+        public long OwnershipEpoch {get;private set;}
+        public string Holder
+        {
+            get=>holder;
+            set{if(holder!=value){holder=value;OwnershipEpoch++;}}
+        }
         public string Model { get; set; }
         public int Health { get; set; }
         public int Fuel { get; set; }

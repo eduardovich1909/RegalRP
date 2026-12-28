@@ -2524,6 +2524,96 @@ try {
             db.Characters.Where(r=>r.Uuid==first||r.Uuid==second||r.Uuid==third).Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        const string sellerName="Car_Seller",buyerName="Car_Buyer";
+        string sellerLogin=tag+"_car_seller",buyerLogin=tag+"_car_buyer",fault=tag+"_car_sale_fail";
+        db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,adminlvl) VALUES ('Car','Seller',100,'','[]',0)");
+        int saleSeller=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,adminlvl) VALUES ('Car','Buyer',1000,'','[]',0)");
+        int saleBuyer=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        var sa=NewAccount(sellerLogin,sellerLogin+"@example.invalid");sa.Character1=saleSeller;db.Insert(sa);
+        var ba=NewAccount(buyerLogin,buyerLogin+"@example.invalid");ba.Character1=saleBuyer;db.Insert(ba);
+        int saleVehicle=db.InsertWithInt32Identity(new Vehicles{Number="SALE45",Holder=sellerName,Model="adder",Keynum=4,Health=100,Fuel=50,Components="{}",Tag=""});
+        int foreignVehicle=db.InsertWithInt32Identity(new Vehicles{Number="OTHER45",Holder=buyerName,Model="neon",Health=100,Fuel=50,Components="{}",Tag=""});
+        int garage=985000+saleBuyer,oldGarage=garage+1;
+        string homeId=(garage+100).ToString(),oldSlots="{\"0\":"+saleVehicle+",\"1\":"+foreignVehicle+"}",targetSlots="{\"1\":"+foreignVehicle+"}";
+        int trunk=0,oldKey=0,ticket=0,saleLot=0;
+        var scope=new VehicleSaleSnapshot{Seller=saleSeller,Buyer=saleBuyer,SellerName=sellerName,BuyerName=buyerName,SellerLogin=sellerLogin,BuyerLogin=buyerLogin,Price=300,
+            Vehicle=new AdminClearVehicleSnapshot{Id=saleVehicle,Owner=sellerName,Number="SALE45",Model="adder",KeyNum=4},
+            BuyerHouse=homeId,BuyerHouses=new[]{homeId},BuyerGarage=new AdminClearGarageSnapshot{Id=garage,BaseType=1,Upgrade=-1,Slots=targetSlots},MaxCars=3,
+            ReferencedGarages=new[]{new AdminClearGarageSnapshot{Id=oldGarage,BaseType=1,Upgrade=-1,Slots=oldSlots}}};
+        var intents=new VehicleSaleIntentStore();var sellerSession=new object();var buyerSession=new object();var carRef=new object();
+        var offer=intents.Issue(scope,sellerSession,buyerSession,carRef,5,now);
+        Check(offer!=null&&intents.Take(saleSeller,offer.Token,now)==null&&intents.Take(saleBuyer,Guid.NewGuid(),now)==null,"vehicle sale exact token belongs only to saleBuyer");
+        Check(offer.Matches(sellerSession,buyerSession,carRef,5)&&!offer.Matches(new object(),buyerSession,carRef,5)&&!offer.Matches(sellerSession,buyerSession,carRef,6),"vehicle sale binds sessions, asset and ownership generation");
+        Check(intents.Issue(scope,sellerSession,buyerSession,carRef,5,now)==null,"vehicle sale does not overwrite live offer");
+        Check(intents.Take(saleBuyer,offer.Token,now)==offer&&intents.Take(saleBuyer,offer.Token,now)==null,"vehicle sale confirmation single use");
+        offer=intents.Issue(scope,sellerSession,buyerSession,carRef,5,now);
+        Check(intents.Take(saleBuyer,offer.Token,now.AddMinutes(2))==null,"vehicle sale quote expires");
+        try
+        {
+            db.Insert(new Garages{Id=garage,Type=1,Upgraded=-1,Position="{}",Rotation="{}",CarSlots=targetSlots});
+            db.Insert(new Garages{Id=oldGarage,Type=1,Upgraded=-1,Position="{}",Rotation="{}",CarSlots=oldSlots});
+            db.Insert(new Houses{Id=homeId,Owner=buyerName,Type=2,Price=100,Position="{}",Garage=garage,Roommates="{}"});
+            trunk=db.InsertWithInt32Identity(new ItemsData{DataId="vehicle_"+saleVehicle,Location="vehicle",SlotId=0,ItemId=1,ItemCount=1,ItemData=""});
+            oldKey=db.InsertWithInt32Identity(new ItemsData{DataId="char_"+saleSeller,Location="inventory",SlotId=0,ItemId=19,ItemCount=1,ItemData=saleVehicle+"_4"});
+            bool Unchanged()=>db.Vehicles.Single(v=>v.AutoId==saleVehicle).Holder==sellerName&&db.Vehicles.Single(v=>v.AutoId==saleVehicle).Keynum==4&&
+                db.Characters.Single(c=>c.Uuid==saleSeller).Money==100&&db.Characters.Single(c=>c.Uuid==saleBuyer).Money==1000&&
+                db.Garages.Single(g=>g.Id==oldGarage).CarSlots==oldSlots&&db.Garages.Single(g=>g.Id==garage).CarSlots==targetSlots&&
+                !db.ItemsData.Any(i=>i.DataId=="warehouse_"+saleBuyer)&&db.ItemsData.Any(i=>i.AutoId==trunk)&&db.ItemsData.Any(i=>i.AutoId==oldKey);
+            VehicleSaleResult Buy(int buyerCash=1000,int sellerCash=100)=>VehicleSaleStore.Buy(db,scope,buyerCash,sellerCash,Array.Empty<int>(),_=>false);
+            scope.BuyerLogin=sellerLogin;Check(Buy()==null&&Unchanged(),"vehicle sale rejects foreign or same account");scope.BuyerLogin=buyerLogin;
+            scope.Price=0;Check(Buy()==null&&Unchanged(),"vehicle sale rejects nonpositive price");scope.Price=300;
+            Check(Buy(999)==null&&Buy(299)==null&&Unchanged(),"vehicle sale rejects stale or insufficient cash");
+            scope.Vehicle.Number="OTHER45";Check(Buy()==null&&Unchanged(),"vehicle sale rejects wrong plate");scope.Vehicle.Number="SALE45";
+            scope.Vehicle.KeyNum=3;Check(Buy()==null&&Unchanged(),"vehicle sale rejects stale key generation");scope.Vehicle.KeyNum=4;
+            scope.BuyerHouses=Array.Empty<string>();Check(Buy()==null&&Unchanged(),"vehicle sale rejects omitted buyer home");scope.BuyerHouses=new[]{homeId};
+            scope.Vehicle.Model="neon";Check(Buy()==null&&Unchanged(),"vehicle sale rejects stale vehicle model");scope.Vehicle.Model="adder";
+            var activeTrade=tag+"_car_trade";
+            db.Insert(new InventoryTradeRow{Id=activeTrade,First=saleSeller,Second=saleBuyer,State=0});
+            try{Check(Buy()==null&&Unchanged(),"vehicle sale refuses competing open inventory trade");}
+            finally{db.GetTable<InventoryTradeRow>().Where(r=>r.Id==activeTrade).Delete();}
+            int duplicatePlate=db.InsertWithInt32Identity(new ItemsData{DataId="char_"+saleSeller,Location="inventory",SlotId=3,ItemId=272,ItemCount=1,ItemData="sale45"});
+            Check(Buy()==null&&Unchanged(),"vehicle sale refuses duplicate physical plate");db.ItemsData.Where(i=>i.AutoId==duplicatePlate).Delete();
+            int aliasTrunk=db.InsertWithInt32Identity(new ItemsData{DataId="vehicle_SALE45",Location="vehicle",SlotId=0,ItemId=1,ItemCount=1,ItemData=""});
+            Check(Buy()==null&&Unchanged(),"vehicle sale refuses ambiguous legacy trunk");db.ItemsData.Where(i=>i.AutoId==aliasTrunk).Delete();
+            scope.MaxCars=1;Check(Buy()==null&&Unchanged(),"vehicle sale rejects buyer capacity");scope.MaxCars=3;
+            var refs=scope.ReferencedGarages;scope.ReferencedGarages=Array.Empty<AdminClearGarageSnapshot>();Check(Buy()==null&&Unchanged(),"vehicle sale rejects omitted source garage");scope.ReferencedGarages=refs;
+            scope.BuyerGarage.Slots="{}";Check(Buy()==null&&Unchanged(),"vehicle sale refuses stale buyer garage");scope.BuyerGarage.Slots=targetSlots;
+            ticket=db.InsertWithInt32Identity(new Vehicletickets{VehAutoId=saleVehicle,VehNumber="SALE45",Model="adder",HolderAutoId=saleSeller,HolderName=sellerName,PolicAutoId=saleBuyer,PolicName=buyerName,Text="",Link="",Time=now,Price=100,IsEvac=true});
+            Check(Buy()==null&&Unchanged(),"vehicle sale refuses impounded car");db.Vehicleticket.Where(t=>t.AutoId==ticket).Delete();
+            saleLot=db.InsertWithInt32Identity(new Auctions{Type=2,ElementId=saleVehicle,CreateUUID=saleSeller,Title="sale conflict",Text="",Image="",Time=now.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="",IsEnd=false});
+            Check(Buy()==null&&Unchanged(),"vehicle sale refuses active auction");db.Auctions.Where(t=>t.AutoId==saleLot).Delete();
+            int badKey=db.InsertWithInt32Identity(new ItemsData{DataId="char_"+saleSeller,Location="inventory",SlotId=1,ItemId=19,ItemCount=1,ItemData=saleVehicle+"_5"});
+            Check(Buy()==null&&Unchanged(),"vehicle sale refuses preexisting future key generation");db.ItemsData.Where(i=>i.AutoId==badKey).Delete();
+            db.Characters.Where(c=>c.Uuid==saleSeller).Set(c=>c.Money,int.MaxValue-100).Update();
+            Check(Buy(1000,int.MaxValue-100)==null&&db.Vehicles.Single(v=>v.AutoId==saleVehicle).Holder==sellerName,"vehicle sale rejects overflow");db.Characters.Where(c=>c.Uuid==saleSeller).Set(c=>c.Money,100).Update();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={saleSeller} AND OLD.money<>NEW.money THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced seller credit failure'; END IF; END");
+            try{bool saleFailed=false;try{Buy();}catch(Exception){saleFailed=true;}Check(saleFailed&&Unchanged(),"vehicle sale rolls back key, ownership, slots and buyer debit on seller credit failure");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");try{return VehicleSaleStore.Buy(conn,scope,1000,100,Array.Empty<int>(),_=>false);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            var done=race.Single(x=>x!=null);
+            Check(done.Key.ItemData==saleVehicle+"_5"&&db.Vehicles.Single(v=>v.AutoId==saleVehicle).Holder==buyerName&&db.Vehicles.Single(v=>v.AutoId==saleVehicle).Keynum==5&&
+                db.Characters.Single(c=>c.Uuid==saleSeller).Money==400&&db.Characters.Single(c=>c.Uuid==saleBuyer).Money==700&&
+                db.Garages.Single(g=>g.Id==oldGarage).CarSlots==targetSlots&&done.Garages[garage][0]==saleVehicle&&
+                db.ItemsData.Any(i=>i.AutoId==oldKey)&&db.ItemsData.Any(i=>i.AutoId==trunk)&&db.ItemsData.Count(i=>i.DataId=="warehouse_"+saleBuyer)==1,
+                "vehicle sale commits exact wallets, new key, ownership and garage slots once; preserves trunk and old inert key");
+            Check(Buy()==null&&db.ItemsData.Count(i=>i.DataId=="warehouse_"+saleBuyer)==1,"old sale replay cannot mint second key");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            db.Auctions.Where(t=>t.AutoId==saleLot).Delete();db.Vehicleticket.Where(t=>t.AutoId==ticket).Delete();
+            db.ItemsData.Where(i=>i.AutoId==trunk||i.AutoId==oldKey||i.DataId=="warehouse_"+saleBuyer||i.DataId=="char_"+saleSeller).Delete();
+            db.Houses.Where(h=>h.Id==homeId).Delete();db.Garages.Where(g=>g.Id==garage||g.Id==oldGarage).Delete();
+            db.Vehicles.Where(v=>v.AutoId==saleVehicle||v.AutoId==foreignVehicle).Delete();
+            db.Characters.Where(c=>c.Uuid==saleBuyer||c.Uuid==saleSeller).Delete();db.Accounts.Where(a=>a.Login==buyerLogin||a.Login==sellerLogin).Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");

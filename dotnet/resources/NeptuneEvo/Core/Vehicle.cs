@@ -1272,8 +1272,10 @@ namespace NeptuneEvo.Core
                 var number = (string) listItem;
                 
                 var vehicleData = GetVehicleToNumber(number);
-                if (vehicleData == null) return;
-                if (Ticket.IsVehicleTickets(vehicleData.SqlId))
+                if(vehicleData==null||vehicleData.Holder!=player.Name||
+                    Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId)||
+                    Players.Phone.Auction.Repository.IsElement(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))return;
+                if (Ticket.IsVehicleTickets(vehicleData.SqlId)||Ticket.HasPendingPrivateTicket(vehicleData.SqlId))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehOnShtrafSell, vehicleData.Model, vehicleData.Number), 3000);
                     return;

@@ -45,6 +45,9 @@ namespace NeptuneEvo.Fractions
         private static int Cost = 10;
         
         public static List<VehicleTicket> VehicleTickets = new List<VehicleTicket>();
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int,int> PendingPrivateTickets=new System.Collections.Concurrent.ConcurrentDictionary<int,int>();
+        internal static bool HasPendingPrivateTicket(int id)=>PendingPrivateTickets.TryGetValue(id,out int count)&&count>0;
+
         
         public static async void OnResourceStart()
         {
@@ -751,6 +754,17 @@ namespace NeptuneEvo.Fractions
             if (characterData == null) 
                 return;
             
+            bool privateTicket=type==VehicleTicketType.Player&&vehSqlId>0;
+            if(privateTicket)
+            {
+                lock(Players.Phone.Auction.Repository.AuctionGate)
+                {
+                    var current=VehicleManager.GetVehicleToAutoId(vehSqlId);
+                    if(current==null||current.Holder!=holder||current.Number!=vehNumber||
+                        Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehSqlId))return;
+                    PendingPrivateTickets.AddOrUpdate(vehSqlId,1,(_,n)=>checked(n+1));
+                }
+            }
             Trigger.SetTask(async () =>
             {
                 try
@@ -799,6 +813,12 @@ namespace NeptuneEvo.Fractions
                 catch (Exception e)
                 {
                     Log.Write($"AddAdvert Exception: {e.ToString()}");
+                }
+                finally
+                {
+                    if(privateTicket&&PendingPrivateTickets.AddOrUpdate(vehSqlId,0,(_,n)=>Math.Max(0,n-1))==0)
+                        ((System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<int,int>>)PendingPrivateTickets)
+                            .Remove(new System.Collections.Generic.KeyValuePair<int,int>(vehSqlId,0));
                 }
             });
         }

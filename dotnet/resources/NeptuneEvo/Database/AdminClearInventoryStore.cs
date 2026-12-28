@@ -44,11 +44,20 @@ namespace NeptuneEvo.Database
         // snapshot or a physical bag already in the authorized source scope.
         // Never treat arbitrary prefix matches as authority to erase items.
         public static AdminClearInventorySnapshot ReadScope(ServerBD db,int uuid,IReadOnlyList<AdminClearHouseSnapshot> houses,IReadOnlyList<AdminClearVehicleSnapshot> vehicles=null)
+            =>ReadScopeCore(uuid,houses,vehicles,db,true);
+
+        // A vehicle sale keeps the trunk intact; only the vehicle container
+        // and its physical nested bags are relevant, not the seller's wallet inventory.
+        public static AdminClearInventorySnapshot ReadVehicleScope(ServerBD db,AdminClearVehicleSnapshot vehicle)=>
+            vehicle==null?null:ReadScopeCore(0,Array.Empty<AdminClearHouseSnapshot>(),new[]{vehicle},db,false);
+
+        private static AdminClearInventorySnapshot ReadScopeCore(int uuid,IReadOnlyList<AdminClearHouseSnapshot> houses,
+            IReadOnlyList<AdminClearVehicleSnapshot> vehicles,ServerBD db,bool personalScope)
         {
-            if(uuid<=0||houses==null)return null;
-            string personal="char_"+uuid;
-            var names=new HashSet<string>(StringComparer.Ordinal){personal};
-            var queue=new Queue<string>();queue.Enqueue(personal);
+            if(personalScope&&uuid<=0||houses==null)return null;
+            var names=new HashSet<string>(StringComparer.Ordinal);
+            var queue=new Queue<string>();
+            if(personalScope){string personal="char_"+uuid;names.Add(personal);queue.Enqueue(personal);}
             foreach(var h in houses)
             {
                 if(h?.Asset==null)return null;

@@ -661,4 +661,18 @@ class Regression(unittest.TestCase):
   self.assertIn('lock(Manager.MembershipGate)',save)
   self.assertNotIn('InsertAsync(new Fracranks',player)
   self.assertNotIn('.DeleteAsync()',player)
+ def test_direct_vehicle_sale_uses_exact_opaque_intent_and_atomic_source(self):
+  main=read('dotnet/resources/NeptuneEvo/Main.cs')
+  core=read('dotnet/resources/NeptuneEvo/Core/VehicleSale.cs')
+  store=read('dotnet/resources/NeptuneEvo/Database/VehicleSaleStore.cs')
+  self.assertIn('callback.StartsWith("VehicleSale:",StringComparison.Ordinal)',main)
+  legacy=main.split('case "BUY_CAR":',1)[1].split('case "REMOVE_SNUM":',1)[0]
+  self.assertNotIn('Wallet.Change',legacy)
+  self.assertIn('Intents.Take(character.UUID,token,DateTime.UtcNow)',core)
+  self.assertIn('Money.CommitTrade',core)
+  self.assertIn('VehicleSaleStore.Buy(db,scope',core)
+  self.assertIn('WarehouseStore.Insert(db,s.Buyer,19,1,data,reserved)',store)
+  self.assertIn('PurchaseStore.AcquirePlateMutex(db,plate)',store)
+  self.assertIn('.Set(v=>v.Keynum,keynum)',store)
+  self.assertNotIn('SaveHolder',core)
 if __name__=='__main__':unittest.main()

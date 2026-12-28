@@ -1780,91 +1780,12 @@ namespace NeptuneEvo
                         StreetRace.SelectRate(player, limit);
                         return;
                     case "sellcar":
-                        target = sessionData.SellItemData.Buyer;
-                        string number = sessionData.SellItemData.Number; 
-                        var targetCharacterData = target.GetCharacterData();
-                        if (targetCharacterData == null || player.Position.DistanceTo(target.Position) > 5)
+                        limit=0;
+                        if(!int.TryParse(text?.Replace(".",null),out limit)||limit<1||limit>100000000)
                         {
-                            sessionData.SellItemData = new SellItemData();
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerTooFar), 3000);
-                            return;
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.VvedireCorrect),3000);return;
                         }
-                        limit = 0;
-                        if (text.Contains('.')) text = text.Replace(".", null);
-                        if (!int.TryParse(text, out limit) || limit < 1 || limit > 100000000)
-                        {
-                            sessionData.SellItemData = new SellItemData();
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                            return;
-                        }
-                        var house = HouseManager.GetHouse(target, true);
-                        if (house != null)
-                        {
-                            var garage = house.GetGarageData();
-                            if (garage == null)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru, DataName.PlayerNoGarage), 3000);
-                                return;
-                            }
-                            var vehiclesCount = VehicleManager.GetVehiclesCarCountToPlayer(target.Name);
-                            if (vehiclesCount >= Houses.GarageManager.GarageTypes[garage.Type].MaxCars)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerMaxVehGarage), 3000);
-                                return;
-                            }
-                        }
-                        else
-                        {
-                            var vehiclesCount = VehicleManager.GetVehiclesCarCountToPlayer(target.Name);
-                            if (vehiclesCount >= GarageManager.MaxGarageCars)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerMaxVeh), 3000);
-                                return;
-                            }
-                        }
-                        if (targetCharacterData.Money < limit)
-                        {
-                            sessionData.SellItemData = new SellItemData();
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerNotEnoughMoney), 3000);
-                            return;
-                        }
-                        
-                        var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                        if (vehicleData == null)
-                        {
-                            sessionData.SellItemData = new SellItemData();
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehNotExists), 3000);
-                            return;
-                        }
-
-                        if (vehicleData.Holder != player.Name)
-                        {
-                            sessionData.SellItemData = new SellItemData();
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouNeVladeetVehTrade), 3000);
-                            return;
-                        }
-                        var targetSessionData = target.GetSessionData();
-                        if ((targetSessionData.SellItemData.Seller != null || targetSessionData.SellItemData.Buyer != null) && Chars.Repository.TradeGet(target))
-                        {
-                            sessionData.SellItemData = new SellItemData();
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerAlreadyTraded), 3000);
-                            return;
-                        }
-                        string vName = vehicleData.Model;
-                        EventSys.SendCoolMsg(player,"Предложение", "Покупка", $"{LangFunc.GetText(LangType.Ru, DataName.BuycarOffer, target.Name, vName, number, MoneySystem.Wallet.Format(limit))}", "", 5000);
-                        //Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BuycarOffer, target.Name, vName, number, MoneySystem.Wallet.Format(limit)), 3000);
-                        targetSessionData.SellItemData.Seller = player;
-                        targetSessionData.SellItemData.Buyer = target;
-                        targetSessionData.SellItemData.Number = number;
-                        targetSessionData.SellItemData.Price = limit;
-                        sessionData.SellItemData.Seller = player;
-                        sessionData.SellItemData.Buyer = target;
-                        sessionData.SellItemData.Number = number;
-                        sessionData.SellItemData.Price = limit;
-                        Trigger.ClientEvent(target, "openDialog", "BUY_CAR", LangFunc.GetText(LangType.Ru, DataName.BuycarOffered, player.Name, vName, number, MoneySystem.Wallet.Format(limit)));
+                        Core.VehicleSale.Offer(player,sessionData.SellItemData?.Buyer,sessionData.SellItemData?.Number,limit);
                         return;
                     case "weaptransfer":
                         limit = 0;
@@ -2358,6 +2279,12 @@ namespace NeptuneEvo
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
 
+                if(callback!=null&&callback.StartsWith("VehicleSale:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=44||!Guid.TryParseExact(callback.Substring(12),"N",out var saleToken))return;
+                    Core.VehicleSale.Confirm(player,saleToken,yes&&!IHaveDemorgan(player,true));
+                    return;
+                }
                 if(callback!=null&&callback.StartsWith("BizGov:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=39||!Guid.TryParseExact(callback.Substring(7),"N",out var businessToken))return;
@@ -2550,64 +2477,8 @@ namespace NeptuneEvo
                         case "RENTCARI_STOPRENT":
                             Rentcar.OnReturnVehicle(player, true);
                             return;
-                        case "BUY_CAR":
-                            {
-                                ExtPlayer seller = sessionData.SellItemData.Seller;
-                                var sellerSessionData = seller.GetSessionData();
-                                var sellerCharacterData = seller.GetCharacterData();
-                                if (sellerSessionData == null || sellerCharacterData == null)
-                                {
-                                    sessionData.SellItemData = new SellItemData();
-                                    return;
-                                }
-                                string number = sessionData.SellItemData.Number;
-                                int price = sessionData.SellItemData.Price;
-                                if (player.Position.DistanceTo(seller.Position) > 3)
-                                {
-                                    sellerSessionData.SellItemData = new SellItemData();
-                                    sessionData.SellItemData = new SellItemData();
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerTooFar), 3000);
-                                    break;
-                                }
-                                var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                                if (vehicleData == null)
-                                {
-                                    sellerSessionData.SellItemData = new SellItemData();
-                                    sessionData.SellItemData = new SellItemData();
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarBoleeNetu), 3000);
-                                    break;
-                                }
-                                if (vehicleData.Holder != seller.Name)
-                                {
-                                    sellerSessionData.SellItemData = new SellItemData();
-                                    sessionData.SellItemData = new SellItemData();
-                                    return;
-                                }
-                                if (!MoneySystem.Wallet.Change(player, -price))
-                                {
-                                    sellerSessionData.SellItemData = new SellItemData();
-                                    sessionData.SellItemData = new SellItemData();
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                                    break;
-                                }
-                                vehicleData.Holder = player.Name;
-                                MoneySystem.Wallet.Change(seller, price);
-                                GameLog.Money($"player({characterData.UUID})", $"player({sellerCharacterData.UUID})", price, $"buyCar({vehicleData.Model}, {number})");
-                                House sellerhouse = HouseManager.GetHouse(seller);
-                                var sellerGarage = sellerhouse?.GetGarageData();
-                                sellerGarage?.DeleteCar(number, isRevive: true);
-                                
-                                var house = HouseManager.GetHouse(player, true);
-                                var garage = house?.GetGarageData();
-                                garage?.SpawnCarToPos(number, house);
-
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили {vehicleData.Model} ({number}) за {MoneySystem.Wallet.Format(price)}$ у {seller.Name}", 3000);
-                                Notify.Send(seller, NotifyType.Success, NotifyPosition.BottomCenter, $"{player.Name} купил у Вас {vehicleData.Model} ({number}) за {MoneySystem.Wallet.Format(price)}$", 3000);
-                                sellerSessionData.SellItemData = new SellItemData();
-                                sessionData.SellItemData = new SellItemData();
-                                VehicleManager.SaveHolder(vehicleData.Number);
-                                break;
-                            }
+                        case "BUY_CAR": // Old mutable callbacks cannot accept an exact sale.
+                            return;
                         case "REMOVE_SNUM":
                             {
                                 int num = sessionData.SMSNum;
@@ -2970,15 +2841,6 @@ namespace NeptuneEvo
                             sessionData.SellItemData = new SellItemData();
                             return;
                         case "BUY_CAR":
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelVeh), 3000);
-                            if (sellerSessionData == null)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                return;
-                            }
-                            Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelVeh), 3000);
-                            sellerSessionData.SellItemData = new SellItemData();
-                            sessionData.SellItemData = new SellItemData();
                             return;
                         case "DICE_PLAY":
                             Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelDice), 3000);
