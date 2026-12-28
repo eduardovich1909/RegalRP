@@ -1,16 +1,17 @@
-﻿using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace NeptuneEvo.Players.Models
 {
-    public class WeddingData
+    // One server-owned intent, shared by the exact participants only after
+    // the payer confirms. The dialog callback carries the unique token.
+    public sealed class WeddingData
     {
-        public ExtPlayer player { get; set; } = null;
-        public int type { get; set; } = 0;
-        public int typeSurname { get; set; } = 0;
+        public readonly string Token=Guid.NewGuid().ToString("N");
+        public ExtPlayer Payer,Partner;
+        public int PayerUuid,PartnerUuid,Type,Surname,Price;
+        public string PayerName,PartnerName;
+        public DateTime Expires;
+        public bool PayerAccepted;
     }
-    
 }

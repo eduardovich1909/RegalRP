@@ -343,6 +343,8 @@ namespace NeptuneEvo.Character.Models
         [JsonIgnore]
         public ChatData ChatData { get; set; } = new ChatData();
         [JsonIgnore]
+        public bool WeddingStateUncertain { get; set; } = false;
+        [JsonIgnore]
         public int WeddingUUID { get; set; } = 0;
         public string WeddingName { get; set; } = "";
         public bool IsBannedMP { get; set; } = false;

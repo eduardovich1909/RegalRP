@@ -30,14 +30,23 @@ namespace NeptuneEvo.Database
             var parts=name.Split('_');return parts.Length==2&&CreatorStore.ValidName(parts[0],parts[1]);
         }
         private static bool Exact(string a,string b)=>string.Equals(a,b,StringComparison.Ordinal);
-        public static RenameResult Change(ServerBD db,string login,int uuid,string oldName,string newName,int rb,int price,int adminRank,int actorUuid,RenameScope expected=null,bool wedding=false)
+        public static RenameResult Change(ServerBD db,string login,int uuid,string oldName,string newName,int rb,int price,int adminRank,int actorUuid,RenameScope expected=null)
+        {
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+            var result=ChangeWithinTransaction(db,login,uuid,oldName,newName,rb,price,adminRank,actorUuid,expected,false);
+            if(result.Applied)tx.Commit();
+            return result;
+        }
+
+        // Only the wedding transaction may request a zero-cost surname change.
+        // Changes are not published or committed by this internal helper.
+        internal static RenameResult ChangeWithinTransaction(ServerBD db,string login,int uuid,string oldName,string newName,int rb,int price,int adminRank,int actorUuid,RenameScope expected,bool wedding)
         {
             var result=new RenameResult{Rb=rb,Uuid=uuid,OldName=oldName,NewName=newName};
             if(uuid<=0||string.IsNullOrEmpty(oldName)||oldName.Length>50||!ValidName(newName)||string.Equals(oldName,newName,StringComparison.OrdinalIgnoreCase)||price<0||rb<0||
                 price==0&&!wedding&&(adminRank<=0||actorUuid<=0)||price>0&&string.IsNullOrWhiteSpace(login)||wedding&&(price!=0||actorUuid!=uuid||login==null))return result;
             string exact=login==null?null:PurchaseStore.ExactAccount(db,login);
             if(login!=null&&exact==null)return result;
-            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
             var accounts=db.Accounts.Where(a=>a.Login==exact);
             if(exact!=null)
             {
@@ -86,7 +95,7 @@ namespace NeptuneEvo.Database
             db.Characters.Where(c=>!c.IsDelete&&c.WeddingUUID==uuid).Set(c=>c.WeddingName,newName).Update();
             if(chars.Set(c=>c.Firstname,parts[0]).Set(c=>c.Lastname,parts[1]).Update()!=1)throw new InvalidOperationException("Renamed character changed.");
             if(price>0&&accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,rb-price).Update()!=1)throw new InvalidOperationException("Rename debit changed.");
-            tx.Commit();result.Applied=true;result.Rb=price>0?rb-price:rb;result.Scope=scope;result.Spouses=spouses;return result;
+            result.Applied=true;result.Rb=price>0?rb-price:rb;result.Scope=scope;result.Spouses=spouses;return result;
         }
     }
 }

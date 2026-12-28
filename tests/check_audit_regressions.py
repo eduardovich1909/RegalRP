@@ -3,6 +3,18 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 SERVER=ROOT/'dotnet/resources/NeptuneEvo'
 def read(p):return (ROOT/p).read_text(encoding='utf-8-sig')
 class Regression(unittest.TestCase):
+ def test_wedding_relations_and_fee_use_durable_writer(self):
+  wedding=(SERVER/'Quests/Wedding.cs').read_text(encoding='utf-8-sig')
+  self.assertTrue('CompleteMarriage(' in wedding and 'CompleteDivorce(' in wedding and 'Wallet.Change(' not in wedding and 'RenameForWedding(' not in wedding)
+  main=(SERVER/'Main.cs').read_text(encoding='utf-8-sig')
+  self.assertTrue('Wedding.ConfirmPayer(player,token)' in main and 'Wedding.ConfirmPartner(player,token)' in main and 'Wedding.CancelIntent' in main)
+  save=(SERVER/'Character/Save/Repository.cs').read_text(encoding='utf-8-sig')
+  self.assertTrue('.Set(v => v.WeddingUUID' not in save and '.Set(v=>v.WeddingName' not in save)
+  money=(SERVER/'Database/Models/Money.cs').read_text(encoding='utf-8-sig')
+  self.assertTrue('WeddingStore.Marry(' in money and 'WeddingStore.Divorce(' in money and 'FlushWalletSnapshot' in money)
+  self.assertTrue('"Wedding:"+intent.Token' in wedding and '"Boda:"+intent.Token' in wedding and 'intent.Token!=token' in wedding)
+  self.assertTrue("mp.events.callRemote('dialogCallback', canback, state)" in read('src_client/player/confirm.js'))
+
  def test_ordinary_shop_has_one_durable_sale(self):
   business=(SERVER/'Core/Businesses.cs').read_text(encoding='utf-8-sig').split('public static void Event_ShopCallback',1)[1].split('public static void OpenPetrolMenu',1)[0]
   self.assertTrue('PurchaseShopItem' in business and 'takeProd(' not in business and 'Wallet.Change' not in business and 'AddNewItem' not in business and 'BuyItemBusiness' not in business)
@@ -380,7 +392,8 @@ class Regression(unittest.TestCase):
   self.assertLess(cmd.index('if(!changed)'),cmd.index('Admin.ChangeNameQueue.Remove(oldName)'))
   self.assertLess(cmd.index('if(!changed)'),cmd.index('NotifyType.Success'))
   wedding=read('dotnet/resources/NeptuneEvo/Quests/Wedding.cs')
-  self.assertIn('RenameForWedding(',wedding)
+  self.assertIn('CompleteMarriage(',wedding)
+  self.assertNotIn('RenameForWedding(',wedding)
  def test_creator_wardrobe_durable_and_not_destructive(self):
   custom=read('dotnet/resources/NeptuneEvo/Core/Customization.cs').split('public void onCreateCharacter(',1)[1]
   self.assertNotIn('RemoveAllClothes(',custom)

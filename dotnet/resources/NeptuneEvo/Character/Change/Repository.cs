@@ -26,7 +26,6 @@ namespace NeptuneEvo.Character.Change
         private static readonly HashSet<int> Blocked=new HashSet<int>();
         internal static bool IsBlocked(int uuid){lock(Gate)return Blocked.Contains(uuid);}
         public static bool RenamePaid(ExtPlayer player,string newName)=>ChangeOnline(player,newName,800,0,0);
-        public static bool RenameForWedding(ExtPlayer player,string newName)=>player.GetCharacterData()!=null&&ChangeOnline(player,newName,0,0,player.GetCharacterData().UUID,true);
         public static bool ChangeName(ExtPlayer player,string newName,int adminRank,int actorUuid)=>ChangeOnline(player,newName,0,adminRank,actorUuid);
         public static bool ChangeNameOffline(string oldName,string newName,int adminRank,int actorUuid)
         {
@@ -60,7 +59,7 @@ namespace NeptuneEvo.Character.Change
                 });
             }
         }
-        private static bool ChangeOnline(ExtPlayer player,string newName,int price,int adminRank,int actorUuid,bool wedding=false)
+        private static bool ChangeOnline(ExtPlayer player,string newName,int price,int adminRank,int actorUuid)
         {
             var session=player.GetSessionData();var character=player.GetCharacterData();
             if(session==null||character==null||!RenameStore.ValidName(newName)||!session.BalanceWritesOpen)return false;
@@ -69,9 +68,83 @@ namespace NeptuneEvo.Character.Change
                 if(Blocked.Contains(character.UUID))return false;
                 string oldName=session.Name;
                 if(string.IsNullOrEmpty(oldName)||!Main.PlayerUUIDs.TryGetValue(oldName,out var uuid)||uuid!=character.UUID)return false;
-                return WithAssets(uuid,oldName,newName,scope=>NeptuneEvo.Database.Models.Money.CommitRename(player,oldName,newName,price,adminRank,actorUuid,scope,r=>Publish(player,r),wedding));
+                return WithAssets(uuid,oldName,newName,scope=>NeptuneEvo.Database.Models.Money.CommitRename(player,oldName,newName,price,adminRank,actorUuid,scope,r=>Publish(player,r)));
             }
         }
+        internal static WeddingResult CompleteMarriage(ExtPlayer payer,ExtPlayer partner,int payerUuid,string payerName,int partnerUuid,string partnerName,int surname)
+        {
+            if(payer==null||partner==null||payer==partner||surname<0||surname>2)return new WeddingResult();
+            lock(Gate)
+            {
+                var a=payer.GetCharacterData();var b=partner.GetCharacterData();
+                if(a==null||b==null||a.UUID!=payerUuid||b.UUID!=partnerUuid||Blocked.Contains(payerUuid)||Blocked.Contains(partnerUuid)||
+                    !Main.PlayerNames.TryGetValue(payerUuid,out var firstName)||firstName!=payerName||
+                    !Main.PlayerNames.TryGetValue(partnerUuid,out var secondName)||secondName!=partnerName)return new WeddingResult();
+                WeddingResult result=null;
+                bool PublishMarriage(WeddingResult row)
+                {
+                    bool ok=true;
+                    if(row.Rename!=null)ok=Publish(row.Rename.Uuid==payerUuid?payer:partner,row.Rename);
+                    a.WeddingUUID=partnerUuid;b.WeddingUUID=payerUuid;
+                    a.WeddingName=row.PartnerName;b.WeddingName=row.PayerName;
+                    return ok;
+                }
+                if(surname!=2&&a.LastName!=b.LastName)
+                {
+                    bool renamePartner=surname==0;
+                    string oldName=renamePartner?partnerName:payerName;
+                    string newName=renamePartner?$"{b.FirstName}_{a.LastName}":$"{a.FirstName}_{b.LastName}";
+                    if(!RenameStore.ValidName(newName))return new WeddingResult();
+                    WithAssets(renamePartner?partnerUuid:payerUuid,oldName,newName,scope=>
+                    {
+                        result=NeptuneEvo.Database.Models.Money.CommitWedding(payer,partner,payerUuid,payerName,partnerUuid,partnerName,
+                            surname,false,false,scope,oldName,newName,PublishMarriage);
+                        if(result?.Unknown==true)return new RenameResult{Unknown=true};
+                        if(result?.Applied==true)
+                        {
+                            if(result.Rename==null){result.CachePublished=false;return new RenameResult{Unknown=true};}
+                            return result.Rename;
+                        }
+                        return null;
+                    });
+                }
+                else result=NeptuneEvo.Database.Models.Money.CommitWedding(payer,partner,payerUuid,payerName,partnerUuid,partnerName,
+                    surname,false,false,null,null,null,PublishMarriage);
+                if(result?.Unknown==true||result?.Applied==true&&!result.CachePublished)
+                {
+                    Blocked.Add(payerUuid);Blocked.Add(partnerUuid);
+                    a.WeddingStateUncertain=true;b.WeddingStateUncertain=true;
+                    if(payer.GetSessionData()!=null)payer.GetSessionData().BalanceWritesOpen=false;
+                    if(partner.GetSessionData()!=null)partner.GetSessionData().BalanceWritesOpen=false;
+                }
+                return result??new WeddingResult();
+            }
+        }
+
+        // The caller holds the partner's character-load gate even if they are
+        // offline. Both relationship rows are cleared by the same transaction.
+        internal static WeddingResult CompleteDivorce(ExtPlayer payer,ExtPlayer partner,int payerUuid,string payerName,int partnerUuid,string partnerName,bool solo)
+        {
+            lock(Gate)
+            {
+                var a=payer.GetCharacterData();var b=partner?.GetCharacterData();
+                if(a==null||a.UUID!=payerUuid||Blocked.Contains(payerUuid)||Blocked.Contains(partnerUuid)||
+                    !Main.PlayerNames.TryGetValue(payerUuid,out var firstName)||firstName!=payerName||
+                    !Main.PlayerNames.TryGetValue(partnerUuid,out var secondName)||secondName!=partnerName||
+                    (partner!=null&&(b==null||b.UUID!=partnerUuid)))return new WeddingResult();
+                var result=NeptuneEvo.Database.Models.Money.CommitWedding(payer,partner,payerUuid,payerName,partnerUuid,partnerName,
+                    2,true,solo,null,null,null,row=>
+                    {
+                        a.WeddingUUID=0;a.WeddingName="";
+                        if(b!=null){b.WeddingUUID=0;b.WeddingName="";}
+                        return true;
+                    });
+                if(result?.Unknown==true||result?.Applied==true&&!result.CachePublished)
+                {Blocked.Add(payerUuid);Blocked.Add(partnerUuid);}
+                return result??new WeddingResult();
+            }
+        }
+
         private static T LockAll<T>(IReadOnlyList<object> items,int index,Func<T> callback)
         {
             if(index>=items.Count)return callback();

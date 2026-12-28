@@ -380,7 +380,7 @@ namespace NeptuneEvo.Database.Models
         }
         // Caller holds the name, auction and affected asset gates. The same lock
         // order as ordinary balance operations protects the commit and publication.
-        public static RenameResult CommitRename(ExtPlayer player,string oldName,string newName,int price,int adminRank,int actorUuid,RenameScope scope,Func<RenameResult,bool> publish,bool wedding=false)
+        public static RenameResult CommitRename(ExtPlayer player,string oldName,string newName,int price,int adminRank,int actorUuid,RenameScope scope,Func<RenameResult,bool> publish)
         {
             var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
             if(account==null||character==null||session==null||price<0||publish==null||Core.Admin.IsServerStoping)return null;
@@ -398,7 +398,7 @@ namespace NeptuneEvo.Database.Models
                 {
                     using var db=new ServerBD("MainDB");
                     if(price>0&&!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return null;
-                    started=true;result=RenameStore.Change(db,account.Login,character.UUID,oldName,newName,account.RedBucks,price,adminRank,actorUuid,scope,wedding);
+                    started=true;result=RenameStore.Change(db,account.Login,character.UUID,oldName,newName,account.RedBucks,price,adminRank,actorUuid,scope);
                     if(!result.Applied)return result;
                     if(price>0)account.RedBucks=result.Rb;
                     result.CachePublished=publish(result);
@@ -733,6 +733,72 @@ namespace NeptuneEvo.Database.Models
             }
             catch(Exception e){Log.Write($"Discount notification failed: {e.GetType().Name}");}
             return true;
+        }
+
+        // The relationship/name gate and any surname asset locks are held by
+        // Character.Change.Repository. Both online character/account locks use
+        // a deterministic order, then the bank and wallet writer gates.
+        internal static WeddingResult CommitWedding(ExtPlayer player,ExtPlayer target,int payerUuid,string payerName,int partnerUuid,
+            string partnerName,int surname,bool divorce,bool solo,RenameScope scope,string renameOld,string renameNew,Func<WeddingResult,bool> publish)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            var otherAccount=target?.GetAccountData();var other=target?.GetCharacterData();var otherSession=target?.GetSessionData();
+            if(account==null||character==null||session==null||publish==null||Core.Admin.IsServerStoping||
+                (!divorce&&target==null)||(target!=null&&(other==null||otherAccount==null||otherSession==null)))return new WeddingResult();
+            var secondAccount=otherAccount??account;
+            bool swapAccounts=StringComparer.OrdinalIgnoreCase.Compare(account.Login,secondAccount.Login)>0;
+            var secondCharacter=other??character;
+            bool swapCharacters=character.UUID>secondCharacter.UUID;
+            lock(swapAccounts?secondAccount:account)
+            lock(swapAccounts?account:secondAccount)
+            lock(swapCharacters?secondCharacter:character)
+            lock(swapCharacters?character:secondCharacter)
+            lock(NeptuneEvo.MoneySystem.Bank.BalanceLock)
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||character.WeddingStateUncertain||character.UUID!=payerUuid||
+                    session.Name!=payerName||player.GetCharacterData()!=character||player.GetAccountData()!=account||
+                    !account.Chars.Contains(payerUuid)||character.Money<0||character.Money>int.MaxValue||
+                    character.WeddingUUID!=(divorce?partnerUuid:0)||
+                    (target!=null&&(!otherSession.IsConnect||!otherSession.BalanceWritesOpen||other.WeddingStateUncertain||
+                        other.UUID!=partnerUuid||otherSession.Name!=partnerName||target.GetCharacterData()!=other||
+                        target.GetAccountData()!=otherAccount||!otherAccount.Chars.Contains(partnerUuid)||
+                        other.WeddingUUID!=(divorce?payerUuid:0))))return new WeddingResult();
+                if(scope!=null)
+                {
+                    scope.Banks=NeptuneEvo.MoneySystem.Bank.Accounts.Where(x=>x.Value.Holder==renameOld).Select(x=>x.Key).ToArray();
+                    if(!NeptuneEvo.MoneySystem.Bank.RenameBanksAvailable(scope.Banks)||
+                        NeptuneEvo.MoneySystem.Bank.Accounts.Values.Any(b=>b.Holder==renameNew))return new WeddingResult();
+                }
+                WriteGate.Wait();bool started=false;WeddingResult result=null;
+                void Freeze()
+                {
+                    session.BalanceWritesOpen=false;character.WeddingStateUncertain=true;
+                    if(other!=null&&otherSession!=null){other.WeddingStateUncertain=true;otherSession.BalanceWritesOpen=false;}
+                }
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,payerUuid,character.Money))return new WeddingResult();
+                    started=true;
+                    result=divorce
+                        ?WeddingStore.Divorce(db,account.Login,payerUuid,payerName,partnerUuid,partnerName,(int)character.Money,solo)
+                        :WeddingStore.Marry(db,account.Login,payerUuid,payerName,otherAccount.Login,partnerUuid,partnerName,(int)character.Money,surname,scope);
+                    if(!result.Applied)return result;
+                    character.Money=result.Cash;
+                    result.CachePublished=publish(result);
+                    if(!result.CachePublished)Freeze();
+                    if(result.Rename!=null)result.Rename.CachePublished=result.CachePublished;
+                    return result;
+                }
+                catch(Exception e)
+                {
+                    if(started)Freeze();
+                    Log.Write($"Wedding relationship persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                    if(result?.Applied==true){result.CachePublished=false;if(result.Rename!=null)result.Rename.CachePublished=false;return result;}
+                    return new WeddingResult{Unknown=started};
+                }
+                finally{WriteGate.Release();}
+            }
         }
 
         // A confirmed wallet purchase or payout must never race a queued old snapshot.

@@ -2373,6 +2373,21 @@ namespace NeptuneEvo
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
 
+                // Wedding confirmations use opaque, per-intent tokens forwarded
+                // by the existing dialog bridge. Old bare callbacks cannot accept
+                // a new proposal or clear an unrelated pending confirmation.
+                if(callback!=null&&(callback.StartsWith("Wedding:",StringComparison.Ordinal)||callback.StartsWith("Boda:",StringComparison.Ordinal)))
+                {
+                    bool partnerStage=callback.StartsWith("Boda:",StringComparison.Ordinal);
+                    if(callback.Length!=(partnerStage?37:40))return;
+                    string token=callback.Substring(partnerStage?5:8);
+                    if(!Guid.TryParseExact(token,"N",out _))return;
+                    if(!yes)Quests.Wedding.CancelIntent(player,token,partnerStage);
+                    else if(partnerStage)Quests.Wedding.ConfirmPartner(player,token);
+                    else Quests.Wedding.ConfirmPayer(player,token);
+                    return;
+                }
+
                 if (IHaveDemorgan(player, true))
                 {
                     if (sessionData.SellItemData.Seller != null)
@@ -2858,50 +2873,6 @@ namespace NeptuneEvo
                         case "sell_pet":
                             PedSystem.Pet.Repository.ConfirmSell(player, sessionData.SelectPed);
                             sessionData.SelectPed = null;
-                            return;
-                        case "Wedding":
-                            var weddingData = sessionData.WeddingData;
-                            sessionData.WeddingData = null;
-                            if (weddingData == null)
-                                return;
-                            switch (weddingData.type)
-                            {
-                                case 0:
-                                    var targetSessionData = weddingData.player.GetSessionData();
-                                    if (targetSessionData == null)
-                                        return;
-                                    var targetCharacterData = weddingData.player.GetCharacterData();
-                                    if (targetCharacterData == null)
-                                        return;
-                                    else if (targetCharacterData.WeddingUUID != 0)
-                                        return;
-                                    targetSessionData.WeddingData = new WeddingData
-                                    {
-                                        player = player,
-                                        type = 0,
-                                        typeSurname = weddingData.typeSurname
-                                    };
-                                    if (weddingData.typeSurname == 0) 
-                                        Trigger.ClientEvent(weddingData.player, "openDialog", "Boda", LangFunc.GetText(LangType.Ru, DataName.YouWantWedding, player.Name, characterData.LastName)); 
-                                    else 
-                                        Trigger.ClientEvent(weddingData.player, "openDialog", "Boda", LangFunc.GetText(LangType.Ru, DataName.YouWantWeddingTo, player.Name)); 
-                                    break;
-                                case 1:
-                                    targetCharacterData = weddingData.player.GetCharacterData();
-                                    if (targetCharacterData != null && player.Position.DistanceTo(weddingData.player.Position) <= 5f)
-                                        Quests.Wedding.OnDivorcio(player, isOne: false);
-                                    break;
-                                case 2:
-                                    Quests.Wedding.OnDivorcio(player, isOne: true);
-                                    break;
-                            }
-                            return;
-                        case "Boda":
-                            var bodaData = sessionData.WeddingData;
-                            sessionData.WeddingData = null;
-                            if (bodaData == null)
-                                return;
-                            Quests.Wedding.OnBoda(bodaData.player, player, bodaData.typeSurname);
                             return;
                         case "DelObjects":
                             if (!CommandsAccess.CanUseCmd(player, AdminCommands.DelObjects)) return;

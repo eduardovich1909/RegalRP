@@ -76,7 +76,6 @@ namespace NeptuneEvo.Character.Save
                     .Set(v => v.Handshaked, characterData.Handshaked)
                     .Set(v => v.Jobskills, JsonConvert.SerializeObject(characterData.JobSkills))
                     .Set(v => v.Refcode, characterData.RefCode)
-                    .Set(v => v.WeddingUUID, characterData.WeddingUUID)
                     .Set(v => v.IsBannedMP, characterData.IsBannedMP)
                     .Set(v => v.BanMPReason, characterData.BanMPReason)
                     .Set(v => v.IsBannedCrime, characterData.IsBannedCrime)
@@ -93,8 +92,8 @@ namespace NeptuneEvo.Character.Save
                 lock(characterData)
                 {
                     var current=db.Characters.Where(v=>v.Uuid==characterData.UUID).Set(v=>v.Biz,JsonConvert.SerializeObject(characterData.BizIDs));
-                    if(characterData.WeddingUUID>0&&Main.PlayerNames.TryGetValue(characterData.WeddingUUID,out var spouseName))characterData.WeddingName=spouseName;
-                    current=current.Set(v=>v.WeddingName,characterData.WeddingName);
+                    // Reciprocal wedding fields and surname references are
+                    // committed by WeddingStore/RenameStore, never periodic snapshots.
                     if(!characterData.CreatorStateUncertain)current=current.Set(v=>v.Gender,Convert.ToSByte(characterData.Gender));
                     if(!characterData.PurchaseWarnUncertain)
                         current=current.Set(v=>v.Warns,characterData.Warns);

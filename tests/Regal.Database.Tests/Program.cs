@@ -1204,8 +1204,8 @@ try {
             Check(!RenameStore.Change(db,null,uuid,newName,first+"_Blocked",0,0,9,other).Applied,"stale friend links under proposed new name reject rename");
             var admin=RenameStore.Change(db,null,uuid,newName,first+"_Final",0,0,9,other);
             Check(admin.Applied&&Rb()==2200&&Name()=="Final"&&Holder()==first+"_Final","authorized free offline rename preserves ownership without RB debit");
-            Check(!RenameStore.Change(db,login,uuid,first+"_Final","Another_Surname",2200,0,0,uuid,null,true).Applied,"wedding surname path cannot change first name");
-            Check(RenameStore.Change(db,login,uuid,first+"_Final",first+"_Married",2200,0,0,uuid,null,true).Applied&&Rb()==2200&&Name()=="Married","server wedding surname rename preserves ownership without RB debit");
+            Check(!RenameStore.Change(db,login,uuid,first+"_Final","Another_Surname",2200,0,0,0).Applied,"no standalone free character rename without authorization");
+            Check(!RenameStore.Change(db,login,uuid,first+"_Final",first+"_Married",2200,0,0,uuid).Applied&&Rb()==2200&&Name()=="Final","free wedding rename is no longer an independent operation");
         }
         finally
         {
@@ -1675,6 +1675,111 @@ try {
             db.GetTable<CaseRewardRow>().Where(r=>r.Uuid==other).Delete();db.ItemsData.Where(i=>i.DataId==name||i.DataId==otherName).Delete();
             db.Money.Where(m=>m.Id==profitBank||m.Id==shopBank).Delete();db.Accounts.Where(a=>a.Login==login||a.Login==otherLogin).Delete();
             db.Characters.Where(c=>c.Uuid==uid||c.Uuid==other||c.Uuid==ownerUuid).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
+        string suffix=new string(Guid.NewGuid().ToString("N").Substring(0,8).Select(c=>char.IsDigit(c)?(char)('a'+(c-'0')):c).ToArray());
+        string firstA="Wed"+suffix,firstB="Mate"+suffix,firstC="Friend"+suffix;
+        string nameA=firstA+"_Alpha",nameB=firstB+"_Beta",nameC=firstC+"_Gamma",marriedB=firstB+"_Alpha",renamedA=firstA+"_Gamma";
+        string login=tag+"_WedA",partnerLogin=tag+"_WedB",thirdLogin=tag+"_WedC";
+        int MakeWeddingChar(string f,string l)
+        {
+            db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,WeddingUUID,WeddingName) VALUES (@first,@last,1000000,'','[]',0,'')",
+                new DataParameter("first",f),new DataParameter("last",l));
+            return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        int payer=MakeWeddingChar(firstA,"Alpha"),partner=MakeWeddingChar(firstB,"Beta"),third=MakeWeddingChar(firstC,"Gamma"),duplicate=MakeWeddingChar(firstB,"Alpha");
+        var account=NewAccount(login,login+"@example.invalid");account.Character1=payer;account.Redbucks=3000;db.Insert(account);
+        var account2=NewAccount(partnerLogin,partnerLogin+"@example.invalid");account2.Character1=partner;account2.Redbucks=3000;db.Insert(account2);
+        var account3=NewAccount(thirdLogin,thirdLogin+"@example.invalid");account3.Character1=third;db.Insert(account3);
+        int vehicleId=db.InsertWithInt32Identity(new Vehicles{Number="W"+Guid.NewGuid().ToString("N")[..7],Holder=nameB,Model="adder",Health=1000,Fuel=100,Components="{}",Tag="null"});
+        int weddingBank=db.InsertWithInt32Identity(new Moneys{Type=1,Holder=nameB,Balance=420});
+        var scope=new RenameScope{Vehicles=new[]{vehicleId},Banks=new[]{weddingBank}};
+        Characters Row(int id)=>db.Characters.Single(c=>c.Uuid==id);
+        int WeddingCash(int id)=>Row(id).Money.Value;
+        string Holder()=>db.Vehicles.Single(v=>v.AutoId==vehicleId).Holder;
+        string fault=tag+"_wedding_fault";
+        WeddingResult Marry(string aLogin=null,string bLogin=null,int cash=1000000,int surname=0,string expectedA=null,string expectedB=null,RenameScope expectedScope=null)=>
+            WeddingStore.Marry(db,aLogin??login,payer,expectedA??nameA,bLogin??partnerLogin,partner,expectedB??nameB,cash,surname,expectedScope??scope);
+        try
+        {
+            Check(!Marry(aLogin:thirdLogin).Applied&&!Marry(bLogin:thirdLogin).Applied&&!Marry(cash:399999).Applied&&!Marry(cash:999999).Applied&&!Marry(surname:3).Applied,
+                "marriage rejects wrong accounts, invalid surname choice and insufficient/stale cash");
+            Check(!Marry(expectedA:nameA+"X").Applied&&!Marry(expectedB:nameB+"X").Applied&&WeddingCash(payer)==1000000,"marriage rejects stale names at no cost");
+            Check(!Marry().Applied&&Row(partner).Lastname=="Beta"&&Holder()==nameB&&WeddingCash(payer)==1000000,"surname collision blocks the entire marriage");
+            db.Characters.Where(c=>c.Uuid==duplicate).Delete();
+            Check(!Marry(expectedScope:new RenameScope()).Applied&&Holder()==nameB&&WeddingCash(payer)==1000000,"stale surname asset scope denies marriage");
+            Check(!WeddingStore.Marry(db,login,payer,nameA,partnerLogin,partner,nameB,1000000,0,null).Applied&&WeddingCash(payer)==1000000,
+                "surname path requires a scoped asset snapshot");
+            db.Characters.Where(c=>c.Uuid==third).Set(c=>c.WeddingUUID,partner).Update();
+            Check(!Marry().Applied&&Row(third).WeddingUUID==partner&&WeddingCash(payer)==1000000,
+                "orphan third-party relationship must be reconciled before marriage");
+            db.Characters.Where(c=>c.Uuid==third).Set(c=>c.WeddingUUID,0).Update();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={partner} AND NEW.WeddingUUID <> OLD.WeddingUUID THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced relationship failure'; END IF; END");
+            try
+            {
+                bool failedWedding=false;try{Marry();}catch(Exception){failedWedding=true;}
+                Check(failedWedding&&Row(payer).WeddingUUID==0&&Row(partner).WeddingUUID==0&&Row(partner).Lastname=="Beta"&&Holder()==nameB&&
+                    db.Money.Single(m=>m.Id==weddingBank).Holder==nameB&&WeddingCash(payer)==1000000,"late marriage failure rolls back name, assets, both relationship rows and fee");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var marriageRace=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return WeddingStore.Marry(conn,login,payer,nameA,partnerLogin,partner,nameB,1000000,0,scope);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            Check(marriageRace.Count(m=>m?.Applied==true)==1&&Row(payer).WeddingUUID==partner&&Row(partner).WeddingUUID==payer&&
+                Row(payer).WeddingName==marriedB&&Row(partner).WeddingName==nameA&&Row(partner).Lastname=="Alpha"&&Holder()==marriedB&&
+                db.Money.Single(m=>m.Id==weddingBank).Holder==marriedB&&WeddingCash(payer)==600000&&WeddingCash(partner)==1000000&&
+                db.Accounts.Single(x=>x.Login==partnerLogin).Redbucks==3000,"marriage, accepted surname, asset references and one cash fee commit together");
+            Check(!Marry().Applied&&WeddingCash(payer)==600000,"replayed marriage cannot charge again");
+            Check(!WeddingStore.Divorce(db,thirdLogin,payer,nameA,partner,marriedB,600000,true).Applied&&
+                !WeddingStore.Divorce(db,login,payer,nameA,third,nameC,600000,true).Applied&&
+                !WeddingStore.Divorce(db,login,payer,nameA,partner,marriedB,599999,true).Applied&&WeddingCash(payer)==600000,
+                "divorce rejects wrong account, wrong spouse or stale cash");
+            db.Characters.Where(c=>c.Uuid==partner).Set(c=>c.WeddingUUID,third).Update();
+            Check(!WeddingStore.Divorce(db,login,payer,nameA,partner,marriedB,600000,true).Applied&&Row(partner).WeddingUUID==third&&WeddingCash(payer)==600000,
+                "nonreciprocal relationship cannot clear another spouse");
+            db.Characters.Where(c=>c.Uuid==partner).Set(c=>c.WeddingUUID,payer).Update();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={payer} AND NEW.money <> OLD.money THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced divorce debit failure'; END IF; END");
+            try
+            {
+                bool failedWedding=false;try{WeddingStore.Divorce(db,login,payer,nameA,partner,marriedB,600000,true);}catch(Exception){failedWedding=true;}
+                Check(failedWedding&&Row(payer).WeddingUUID==partner&&Row(partner).WeddingUUID==payer&&WeddingCash(payer)==600000,
+                    "failed divorce fee rolls both spouse rows back");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var divorceRace=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return WeddingStore.Divorce(conn,login,payer,nameA,partner,marriedB,600000,true);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            Check(divorceRace.Count(m=>m?.Applied==true)==1&&Row(payer).WeddingUUID==0&&Row(partner).WeddingUUID==0&&
+                Row(payer).WeddingName==""&&Row(partner).WeddingName==""&&WeddingCash(payer)==300000&&Row(partner).Lastname=="Alpha",
+                "offline-capable solo divorce charges once, clears reciprocal links and retains surname");
+            db.Characters.Where(c=>c.Uuid==payer).Set(c=>c.Money,1000000).Update();
+            var choice1=WeddingStore.Marry(db,login,payer,nameA,thirdLogin,third,nameC,1000000,1,new RenameScope());
+            Check(choice1.Applied&&Row(payer).Lastname=="Gamma"&&Row(third).WeddingName==renamedA&&Row(payer).WeddingUUID==third&&WeddingCash(payer)==600000,
+                "accepted payer surname choice commits with both relationship rows and cash fee");
+            var close=WeddingStore.Divorce(db,login,payer,renamedA,third,nameC,600000,false);
+            Check(close.Applied&&WeddingCash(payer)==400000&&Row(payer).WeddingUUID==0&&Row(third).WeddingUUID==0,"nearby divorce uses fixed 200000 tariff");
+            db.Characters.Where(c=>c.Uuid==payer||c.Uuid==third).Set(c=>c.Money,1000000).Update();
+            var contender=await Task.WhenAll(new[]{(login,payer,renamedA),(thirdLogin,third,nameC)}.Select(x=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return WeddingStore.Marry(conn,x.Item1,x.Item2,x.Item3,partnerLogin,partner,marriedB,1000000,2,null);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            int winner=Row(partner).WeddingUUID;
+            Check(contender.Count(m=>m?.Applied==true)==1&&(winner==payer||winner==third)&&Row(winner).WeddingUUID==partner&&
+                WeddingCash(payer)+WeddingCash(third)==1600000&&Row(partner).Lastname=="Alpha","competing marriage proposals commit exactly one without unwanted surname");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            db.Vehicles.Where(v=>v.AutoId==vehicleId).Delete();db.Money.Where(m=>m.Id==weddingBank).Delete();
+            db.Accounts.Where(a=>a.Login==login||a.Login==partnerLogin||a.Login==thirdLogin).Delete();
+            db.Characters.Where(c=>c.Uuid==payer||c.Uuid==partner||c.Uuid==third||c.Uuid==duplicate).Delete();
         }
     }
     Console.WriteLine($"{count} database integration checks passed.");
