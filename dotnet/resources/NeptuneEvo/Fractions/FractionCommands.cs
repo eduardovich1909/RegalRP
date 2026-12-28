@@ -2044,69 +2044,7 @@ namespace NeptuneEvo.Fractions
         }
           
         public static void sellMedKitToTarget(ExtPlayer player, ExtPlayer target, int price)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                if (!player.IsCharacterData()) return;
-                var targetSessionData = target.GetSessionData();
-                if (targetSessionData == null) return;
-                var targetCharacterData = target.GetCharacterData();
-                if (targetCharacterData == null) return;
-                if (player.IsFractionAccess(RankToAccess.Medkit))
-                {
-                    if ((sessionData.SellItemData.Buyer != null || sessionData.SellItemData.Seller != null) && Chars.Repository.TradeGet(player))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCantTrade), 3000);
-                        return;
-                    }
-                    if (!sessionData.WorkData.OnDuty)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustWorkDay), 3000);
-                        return;
-                    }
-                    if (Chars.Repository.isItem(player, "inventory", ItemId.HealthKit) == null || Chars.Repository.TradeGet(target))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас нет аптечек с собой", 3000);
-                        return;
-                    }
-                    if (price < 500 || price > 1500)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы должны установить цену от 500$ до 1500$", 3000);
-                        return;
-                    }
-                    if (player.Position.DistanceTo(target.Position) > 2)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerTooFar), 3000);
-                        return;
-                    }
-                    if (targetCharacterData.Money < price)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У игрока нет столько денег", 3000);
-                        return;
-                    }
-                    if ((targetSessionData.SellItemData.Seller != null || targetSessionData.SellItemData.Buyer != null) && Chars.Repository.TradeGet(target))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerAlreadyTraded), 3000);
-                        return;
-                    }
-                    if (Main.IHaveDemorgan(player, true)) return;
-                    Trigger.ClientEvent(target, "openDialog", "PAY_MEDKIT", $"Медик ({player.Value}) предложил купить Вам аптечку за ${MoneySystem.Wallet.Format(price)}.");
-                    targetSessionData.SellItemData.Seller = player;
-                    targetSessionData.SellItemData.Buyer = target;
-                    targetSessionData.SellItemData.Price = price;
-                    sessionData.SellItemData.Seller = player;
-                    sessionData.SellItemData.Buyer = target;
-                    sessionData.SellItemData.Price = price;
-                    Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы предложили купить игроку ({target.Value}) аптечку за {MoneySystem.Wallet.Format(price)}$", 3000);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"sellMedKitToTarget Exception: {e.ToString()}");
-            }
-        }
+            =>Core.MedkitSale.Offer(player,target,price);
 
         public static void healTarget(ExtPlayer player, ExtPlayer target, int price)
         {

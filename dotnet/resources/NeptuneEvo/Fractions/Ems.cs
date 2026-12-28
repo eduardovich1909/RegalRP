@@ -563,64 +563,6 @@ namespace NeptuneEvo.Fractions
             }
         }
 
-        public static void payMedkit(ExtPlayer player)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.SellItemData.Buyer != player) return;
-                var target = sessionData.SellItemData.Seller;
-                var targetSessionData = target.GetSessionData();
-                if (targetSessionData == null) return;
-                int price = sessionData.SellItemData.Price;
-                if (!target.IsCharacterData() || player.Position.DistanceTo(target.Position) > 2)
-                {
-                    sessionData.SellItemData = new SellItemData();
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouFarFromSeller), 3000);
-                    return;
-                }
-                if (UpdateData.CanIChange(player, sessionData.SellItemData.Price, true) != 255)
-                {
-                    targetSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    return;
-                }
-                ItemStruct item = Chars.Repository.isItem(target, "inventory", ItemId.HealthKit);
-                if (item == null || item.Item.Count < 1)
-                {
-                    targetSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MedicNoApteka), 3000);
-                    return;
-                }
-                if (Chars.Repository.isFreeSlots(player, ItemId.HealthKit, 1) != 0)
-                {
-                    targetSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    return;
-                }
-                var fractionData=Manager.GetFractionData((int)Models.Fractions.CITY);
-                int treasuryAmount=Convert.ToInt32(price*0.85);
-                using var treasury=fractionData?.Treasury.TryAcquire();
-                if(price<=0||treasury==null||!treasury.CanAdjust(treasuryAmount))return;
-                Chars.Repository.AddNewItem(player,$"char_{characterData.UUID}","inventory",ItemId.HealthKit);
-                Chars.Repository.RemoveIndex(target,item.Location,item.Index,1);
-                if(!MoneySystem.Wallet.Change(player,-price))return;
-                treasury.Adjust(treasuryAmount);
-                MoneySystem.Wallet.Change(target, Convert.ToInt32(price * 0.15));
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBuyApteka), 3000);
-                Notify.Send(target, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouSellApteka, player.Value), 3000);
-                targetSessionData.SellItemData = new SellItemData();
-                sessionData.SellItemData = new SellItemData();
-            }
-            catch (Exception e)
-            {
-                Log.Write($"payMedkit Exception: {e.ToString()}");
-            }
-        }
 
         public static void payHeal(ExtPlayer player)
         {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using global::Database;
 using LinqToDB;
+using LinqToDB.Data;
 
 namespace NeptuneEvo.Database
 {
@@ -33,7 +34,7 @@ namespace NeptuneEvo.Database
             return db.Characters.Where(c=>c.Uuid==seller&&!c.IsDelete&&c.Money==sellerCash).Set(c=>c.Money,sellerCash+amount).Update()==1;
         }
         public static bool Apply(ServerBD db,IReadOnlyList<InventorySlotChange> changes,int grantItem=0,string grantData=null,int grantCount=0,
-            Func<bool> sideEffect=null)
+            Func<bool> sideEffect=null,Func<bool> preflight=null)
         {
             if(changes==null||changes.Count==0||changes.Count>32768||grantCount<0||(grantCount==0)!=(grantItem==0)||
                 grantItem<short.MinValue||grantItem>short.MaxValue||changes.Any(c=>c==null||c.Slot==null||
@@ -57,6 +58,7 @@ namespace NeptuneEvo.Database
             foreach(var item in next)Add(item.ItemId,item.ItemData,-(long)item.ItemCount.Value);
             if(totals.Values.Any(x=>x!=0))return false;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
+            if(preflight!=null&&!preflight())return false;
             // Grants mint a new identifier; transfers merely conserve existing identities.
             if((grantItem==271||grantItem==272)&&(grantCount!=1||!PurchaseStore.LockIdentifier(db,grantItem,grantData)))return false;
             foreach(var item in old.OrderBy(x=>x.AutoId))
@@ -70,7 +72,7 @@ namespace NeptuneEvo.Database
             foreach(var change in changes)
             {
                 var slot=change.Slot;
-                var found=db.ItemsData.Where(x=>x.DataId==slot.DataId&&x.Location==slot.Location&&x.SlotId==slot.SlotId).ToList();
+                var found=preflight==null?db.ItemsData.Where(x=>x.DataId==slot.DataId&&x.Location==slot.Location&&x.SlotId==slot.SlotId).ToList():db.Query<ItemsData>("SELECT * FROM items_data WHERE data_id=@owner AND location=@location AND slotId=@slot FOR UPDATE",new DataParameter("owner",slot.DataId),new DataParameter("location",slot.Location),new DataParameter("slot",slot.SlotId)).ToList();
                 if(change.Before==null?found.Count!=0:found.Count!=1||!Equal(found[0],change.Before))return false;
             }
             foreach(var item in old.Where(x=>!next.Any(n=>n.AutoId==x.AutoId)))

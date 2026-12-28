@@ -14788,3 +14788,30 @@ CREATE TABLE IF NOT EXISTS `ticket_payment_receipts` (
   CHECK (`officer_after`-`officer_before`=`officer_fee` AND `city_after`-`city_before`=`city_credit`),
   CHECK ((`from_bank`=1 AND `bank_id`>0 AND `bank_before`-`bank_after`=`amount` AND `payer_before`=`payer_after`) OR (`from_bank`=0 AND `bank_id`=0 AND `bank_before`=0 AND `bank_after`=0 AND `payer_before`-`payer_after`=`amount`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Apply only to an authorized stopped server or a disposable test DB.
+CREATE TABLE IF NOT EXISTS `medkit_sale_receipts` (
+  `operation` char(32) NOT NULL,
+  `buyer` int(11) NOT NULL,
+  `medic` int(11) NOT NULL,
+  `issuer_fraction` int(11) NOT NULL,
+  `amount` int(11) NOT NULL CHECK (`amount` BETWEEN 500 AND 1500),
+  `medic_fee` int(11) NOT NULL CHECK (`medic_fee`>=0),
+  `city_credit` int(11) NOT NULL CHECK (`city_credit`>0),
+  `source_item` int(11) NOT NULL CHECK (`source_item`>0),
+  `target_item` int(11) NOT NULL CHECK (`target_item`>0),
+  `buyer_before` int(11) NOT NULL,
+  `buyer_after` int(11) NOT NULL,
+  `medic_before` int(11) NOT NULL,
+  `medic_after` int(11) NOT NULL,
+  `city_before` int(11) NOT NULL,
+  `city_after` int(11) NOT NULL,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`operation`),
+  KEY `idx_medkit_sale_buyer` (`buyer`,`created`),
+  KEY `idx_medkit_sale_medic` (`medic`,`created`),
+  CHECK (`buyer`>0 AND `medic`>0 AND `buyer`<>`medic`),
+  CHECK (`medic_fee`+`city_credit`=`amount`),
+  CHECK (`medic_after`-`medic_before`=`medic_fee` AND `city_after`-`city_before`=`city_credit`),
+  CHECK (`buyer_before`-`buyer_after`=`amount` AND `buyer_after`>=0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

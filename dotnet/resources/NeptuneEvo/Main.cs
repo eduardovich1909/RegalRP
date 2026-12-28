@@ -853,6 +853,7 @@ namespace NeptuneEvo
                     passiveSchema.GetTable<PaidLicenseReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<MechanicServiceReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<TicketPaymentReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<MedkitSaleReceipt>().Take(1).ToList();
                     int pendingMechanicReceipts=passiveSchema.GetTable<MechanicServiceReceipt>().Count(r=>!r.Published);
                     if(pendingMechanicReceipts>0)Log.Write($"Mechanic service receipts need reconciliation: {pendingMechanicReceipts}.",nLog.Type.Error);
                 }
@@ -1527,6 +1528,8 @@ namespace NeptuneEvo
                 if (characterData == null) return;
                 if(arguments==null||arguments.Length<2||arguments[0]==null||arguments[1]==null)return;
                 string callback=arguments[0].ToString(),text=arguments[1].ToString();
+                if(callback.StartsWith("MedkitDraft:",StringComparison.Ordinal)){Core.MedkitSale.DraftInput(player,callback,text);return;}
+                if(callback=="player_medkit")return;
                 if(callback.StartsWith("TicketDraft:",StringComparison.Ordinal)){Core.TicketPayment.DraftInput(player,callback,text);return;}
                 if(callback=="player_ticketsum"||callback=="player_ticketreason")return;
                 if (IHaveDemorgan(player, true))
@@ -1740,22 +1743,6 @@ namespace NeptuneEvo
                         break;
                     case "player_givemoney":
                         Selecting.playerTransferMoney(player, text);
-                        return;
-                    case "player_medkit":
-                        limit = 0;
-                        if (text.Contains('.')) text = text.Replace(".", null);
-                        if (!int.TryParse(text, out limit) || limit <= 0)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                            return;
-                        }
-                        target = sessionData.SelectData.SelectedPlayer;
-                        if (!target.IsCharacterData() || player.Position.DistanceTo(target.Position) > 5)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerTooFar), 3000);
-                            return;
-                        }
-                        FractionCommands.sellMedKitToTarget(player, target, limit);
                         return;
                     case "player_heal":
                         limit = 0;
@@ -2294,6 +2281,12 @@ namespace NeptuneEvo
                     Core.TicketPayment.Confirm(player,ticketPaymentToken,yes&&!IHaveDemorgan(player,true));return;
                 }
                 if(callback=="TICKET")return;
+                if(callback!=null&&callback.StartsWith("MedkitSale:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=43||!Guid.TryParseExact(callback.Substring(11),"N",out var medkitToken))return;
+                    Core.MedkitSale.Confirm(player,medkitToken,yes&&!IHaveDemorgan(player,true));return;
+                }
+                if(callback=="PAY_MEDKIT")return;
                 if(callback!=null&&callback.StartsWith("MechanicService:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=48||!Guid.TryParseExact(callback.Substring(16),"N",out var mechanicServiceToken))return;
@@ -2415,9 +2408,6 @@ namespace NeptuneEvo
                             }
                             Character.Friend.Repository.ClearFriends(player, player.Name);
                             Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ForgotFriends), 3000);
-                            return;
-                        case "PAY_MEDKIT":
-                            Ems.payMedkit(player);
                             return;
                         case "PAY_HEAL":
                             Ems.payHeal(player);
@@ -2718,17 +2708,6 @@ namespace NeptuneEvo
                                 return;
                             }
                             Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelHeal), 3000);
-                            sellerSessionData.SellItemData = new SellItemData();
-                            sessionData.SellItemData = new SellItemData();
-                            return;
-                        case "PAY_MEDKIT":
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelMedkit), 3000);
-                            if (sellerSessionData == null)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                return;
-                            }
-                            Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelMedkit), 3000);
                             sellerSessionData.SellItemData = new SellItemData();
                             sessionData.SellItemData = new SellItemData();
                             return;

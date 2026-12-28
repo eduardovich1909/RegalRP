@@ -1096,6 +1096,60 @@ namespace NeptuneEvo.Database.Models
             finally{WriteGate.Release();}
         }
 
+        internal static MedkitSaleStatus CommitMedkitSale(ExtPlayer medic,ExtPlayer buyer,MedkitSaleSnapshot quote,Guid operation,
+            FractionTreasuryState.Lease treasury,Func<bool> current,System.Collections.Generic.IReadOnlyList<InventorySlotChange> changes,out MedkitSaleReceipt result)
+        {
+            result=null;
+            var oa=medic.GetAccountData();var pa=buyer.GetAccountData();var oc=medic.GetCharacterData();var pc=buyer.GetCharacterData();
+            var os=medic.GetSessionData();var ps=buyer.GetSessionData();
+            bool Exact()=>oa!=null&&pa!=null&&oc!=null&&pc!=null&&os!=null&&ps!=null&&treasury!=null&&
+                ReferenceEquals(medic.GetAccountData(),oa)&&ReferenceEquals(buyer.GetAccountData(),pa)&&ReferenceEquals(medic.GetCharacterData(),oc)&&ReferenceEquals(buyer.GetCharacterData(),pc)&&
+                ReferenceEquals(medic.GetSessionData(),os)&&ReferenceEquals(buyer.GetSessionData(),ps)&&os.IsConnect&&ps.IsConnect&&os.BalanceWritesOpen&&ps.BalanceWritesOpen;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(quote==null||!Current()||!Monitor.IsEntered(oa)||!Monitor.IsEntered(pa)||!Monitor.IsEntered(oc)||!Monitor.IsEntered(pc)||
+                !Monitor.IsEntered(Chars.Repository.InventoryDragGate)||!MedkitSaleStore.Split(quote.Amount,out int fee,out int credit)||!treasury.CanAdjust(credit)||
+                pc.Money<quote.Amount||pc.Money>int.MaxValue||oc.Money<0||oc.Money>int.MaxValue-fee||oc.EarnedMoney>ulong.MaxValue-(ulong)fee)
+                return MedkitSaleStatus.Rejected;
+            void FreezeActors()
+            {
+                if(ReferenceEquals(medic.GetSessionData(),os))os.BalanceWritesOpen=false;
+                if(ReferenceEquals(buyer.GetSessionData(),ps))ps.BalanceWritesOpen=false;
+                Chars.InventoryAccess.Block("char_"+quote.Medic);Chars.InventoryAccess.Block("char_"+quote.Buyer);
+            }
+            if(!WriteGate.Wait(2000))return MedkitSaleStatus.Rejected;
+            bool started=false;
+            try
+            {
+                if(!Current())return MedkitSaleStatus.Rejected;
+                using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,pc.UUID,pc.Money)||!FlushWalletSnapshot(db,oc.UUID,oc.Money)||!Current())return MedkitSaleStatus.Rejected;
+                int baseline=treasury.Persisted,live=treasury.Current;
+                var status=MedkitSaleStatus.Rejected;MedkitSaleReceipt receipt=null;
+                bool committed=Items.CommitBatch(db,changes.Select(x=>x.Before),()=>
+                {
+                    if(!Current())return false;
+                    started=true;
+                    status=MedkitSaleStore.Settle(db,quote,operation,(int)pc.Money,(int)oc.Money,baseline,live,changes,out receipt);
+                    return status==MedkitSaleStatus.Applied;
+                });
+                if(committed)
+                {
+                    result=receipt;
+                    if(result==null||!Exact()||!treasury.PublishCommitted(baseline,live,result.CityAfter))throw new InvalidOperationException("Committed medkit publication changed.");
+                    pc.Money=result.BuyerAfter;oc.Money=result.MedicAfter;oc.EarnedMoney+=(ulong)result.MedicFee;
+                }
+                else if(status==MedkitSaleStatus.TreasuryConflict)treasury.Freeze();
+                else if(status==MedkitSaleStatus.ReloadRequired)FreezeActors();
+                return status;
+            }
+            catch(Exception e)
+            {
+                if(started){treasury.Freeze();FreezeActors();}
+                Log.Write($"Medkit sale failed: {e.GetType().Name}",nLog.Type.Error);
+                return started?MedkitSaleStatus.ReloadRequired:MedkitSaleStatus.Rejected;
+            }
+            finally{WriteGate.Release();}
+        }
         private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
         {
             if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;

@@ -3420,6 +3420,66 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             ItemsOtherUpdate(player,slot.DataId,slot.Location,slot.SlotId.Value,item);
         }
 
+        // A medkit quote captures one exact owned inventory stack, never a client item ID.
+        internal static ItemsData CaptureMedkit(ExtPlayer medic,int selected=-1)
+        {
+            if(!Monitor.IsEntered(InventoryDragGate)||medic?.GetCharacterData()==null||
+                !ItemsInfo.TryGetValue(ItemId.HealthKit,out var definition)||definition.Stack!=MedkitSaleStore.Stack||
+                GetMaxSlots(medic,"inventory")!=MedkitSaleStore.Capacity)return null;
+            string name="char_"+medic.GetUUID();
+            if(InventoryAccess.IsBlocked(name))return null;
+            for(int i=0;i<MaxSlotsInventory;i++)
+            {
+                if(selected>=0&&i!=selected||!InventoryAccess.CanRead(medic,"inventory",i))continue;
+                var item=ReadCommittedCacheSlot(name,"inventory",i);
+                if(item.ItemId==ItemId.HealthKit&&item.SqlId>0&&item.Count>0&&item.Count<=definition.Stack&&item.Price==0)
+                    return InventoryRow(name,"inventory",i,item);
+            }
+            return null;
+        }
+        internal static MedkitSaleStatus CommitMedkitSale(ExtPlayer medic,ExtPlayer buyer,MedkitSaleSnapshot quote,Guid token,FractionTreasuryState.Lease treasury,
+            Func<bool> current,out MedkitSaleReceipt receipt)
+        {
+            receipt=null;
+            if(!Monitor.IsEntered(InventoryDragGate)||quote==null||current==null||!current()||
+                !MedkitSaleStore.Equal(quote.Source,CaptureMedkit(medic,quote.Source.SlotId.Value))||
+                GetMaxSlots(buyer,"inventory")!=MedkitSaleStore.Capacity||isFreeSlots(buyer,ItemId.HealthKit,1,false)!=0)return MedkitSaleStatus.Rejected;
+            string name="char_"+quote.Buyer,source="char_"+quote.Medic;
+            if(InventoryAccess.IsBlocked(name)||InventoryAccess.IsBlocked(source))return MedkitSaleStatus.Rejected;
+            IReadOnlyList<InventorySlotChange> changes=null;
+            // Compatible metadata stack first; only then an actual empty slot.
+            foreach(bool empty in new[]{false,true})
+            {
+                for(int i=0;i<MaxSlotsInventory;i++)
+                {
+                    if(!InventoryAccess.CanRead(buyer,"inventory",i))continue;
+                    var item=ReadCommittedCacheSlot(name,"inventory",i);
+                    if((item.ItemId==ItemId.Debug)!=empty||item.Price!=0)continue;
+                    var before=InventoryRow(name,"inventory",i,item);
+                    changes=MedkitSaleStore.Plan(quote,i,before);
+                    if(changes!=null)break;
+                }
+                if(changes!=null)break;
+            }
+            if(changes==null)return MedkitSaleStatus.Rejected;
+            var status=Database.Models.Money.CommitMedkitSale(medic,buyer,quote,token,treasury,current,changes,out receipt);
+            if(status==MedkitSaleStatus.Applied)
+            {
+                try
+                {
+                    PublishBatchSlot(medic,changes[0],0);
+                    PublishBatchSlot(buyer,changes[1],0,true);
+                }
+                catch(Exception e)
+                {
+                    InventoryAccess.Block(source);InventoryAccess.Block(name);
+                    Log.Write($"Medkit inventory publication failed: {e.GetType().Name}",nLog.Type.Error);
+                    return MedkitSaleStatus.ReloadRequired;
+                }
+            }
+            return status;
+        }
+
         // A SIM quote is consumed once. Ordinary quotes may be reused for
         // intended repeated purchases; every click still settles exactly one item.
         public static bool? PurchaseShopSim(ExtPlayer player,Business biz,int index,string owner,int price,out SimShopResult result)

@@ -1286,7 +1286,7 @@ namespace NeptuneEvo.Core
                             return;
                         }
                         
-                        Trigger.ClientEvent(player, "openInput", LangFunc.GetText(LangType.Ru, DataName.OfferHealth), LangFunc.GetText(LangType.Ru, DataName.SumBucks), 4, "player_medkit");
+                        MedkitSale.StartDraft(player,target);
                         return;
                     case "offerheal":
                         
