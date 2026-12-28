@@ -54,7 +54,7 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/AdminClearInventoryStore.cs" Link="AdminClearInventoryStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/AdminClearVehicleStore.cs" Link="AdminClearVehicleStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/FractionMembershipStore.cs" Link="FractionMembershipStore.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/VehicleSaleStore.cs" Link="VehicleSaleStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/VehicleSaleStore.cs" Link="VehicleSaleStore.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Database/VehicleGovSaleStore.cs" Link="VehicleGovSaleStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/BusinessSaleStore.cs" Link="BusinessSaleStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/HouseSaleStore.cs" Link="HouseSaleStore.cs" /></ItemGroup>
 <ItemGroup>

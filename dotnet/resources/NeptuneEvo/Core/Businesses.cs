@@ -216,6 +216,8 @@ namespace NeptuneEvo.Core
             }
         }
         public static Dictionary<string, BusProductData> BusProductsData = new Dictionary<string, BusProductData>();
+        // Register each replacement atomically with government vehicle quotes.
+        internal static readonly object MarketPriceGate=new object();
 
         public static void InitBusProducts()
         {
@@ -227,7 +229,7 @@ namespace NeptuneEvo.Core
                 {
                     busProductsData.Add(busProduct.Name, new BusProductData(busProduct.Price, busProduct.OtherPrice, busProduct.Percent, busProduct.MaxCount, busProduct.Type, busProduct.ItemId, busProduct.Toggled));
                 }
-                BusProductsData = busProductsData;
+                lock(MarketPriceGate)BusProductsData = busProductsData;
             }
         }
 

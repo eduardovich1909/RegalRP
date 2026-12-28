@@ -2302,6 +2302,13 @@ namespace NeptuneEvo
                     Core.BusinessSale.Confirm(player,businessDealToken,yes&&!IHaveDemorgan(player,true));
                     return;
                 }
+                if(callback!=null&&callback.StartsWith("VehicleGov:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=43||!Guid.TryParseExact(callback.Substring(11),"N",out var vehicleGovToken))return;
+                    Core.VehicleGovSale.Confirm(player,vehicleGovToken,yes&&!IHaveDemorgan(player,true));
+                    return;
+                }
+                if(callback=="CAR_SELL_TOGOV")return; // Old personal callback never touches organization state.
                 if(callback!=null&&callback.StartsWith("VehicleSale:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=44||!Guid.TryParseExact(callback.Substring(12),"N",out var saleToken))return;
@@ -2593,63 +2600,6 @@ namespace NeptuneEvo
                             }
                             Organizations.Manager.DeleteVehicle(player, sessionData.CarSellGov, true);
                             return;
-                        case "CAR_SELL_TOGOV":
-                            {
-                                if (sessionData.CarSellGov != null)
-                                {
-                                    string number = sessionData.CarSellGov;
-                                    var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                                    sessionData.CarSellGov = null;
-                                    if (vehicleData == null)
-                                    {
-                                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarBoleeNetu), 3000);
-                                        break;
-                                    }
-                                    if (Fractions.Ticket.IsVehicleTickets(vehicleData.SqlId))
-                                        return;
-                                    int price = 0;
-                                    if (BusinessManager.BusProductsData.ContainsKey(vehicleData.Model))
-                                    {
-                                        switch (accountData.VipLvl)
-                                        {
-                                            case 0: // None
-                                            case 1: // Bronze
-                                            case 2: // Silver
-                                                price = Convert.ToInt32(BusinessManager.BusProductsData[vehicleData.Model].Price * 0.4);
-                                                break;
-                                            case 3: // Gold
-                                                price = Convert.ToInt32(BusinessManager.BusProductsData[vehicleData.Model].Price * 0.5);
-                                                break;
-                                            case 4: // Platinum
-                                            case 5: // Media Platinum
-                                                price = Convert.ToInt32(BusinessManager.BusProductsData[vehicleData.Model].Price * 0.6);
-                                                break;
-                                            default:
-                                                price = Convert.ToInt32(BusinessManager.BusProductsData[vehicleData.Model].Price * 0.4);
-                                                break;
-                                        }
-                                    }
-                                    MoneySystem.Wallet.Change(player, price);
-                                    GameLog.Money($"server", $"player({characterData.UUID})", price, $"carSell({vehicleData.Model}, {number})");
-                                    //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouSellCar, vehicleData.Model, number, MoneySystem.Wallet.Format(price)), 3000);
-                                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.YouSellCar, vehicleData.Model, number, MoneySystem.Wallet.Format(price)), DateTime.Now);
-                                    VehicleManager.Remove(number);
-                                    
-                                    // if (price >= 1000000)
-                                    //     Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {player.Name}({player.Value}) продал {vehicleData.Model} ({number}) за {MoneySystem.Wallet.Format(price)}$", 1, "#FF0000");
-                                    //
-                                    // if (price >= 10000 && sessionData.LastSellOperationSum == price)
-                                    // {
-                                    //     Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {player.Name}({player.Value}) два раза подряд получил по {price}$ от продажи {vehicleData.Model} ({number})", 1, "#FF0000");
-                                    //     sessionData.LastSellOperationSum = 0;
-                                    // }
-                                    // else
-                                    // {
-                                    //     sessionData.LastSellOperationSum = price;
-                                    // }
-                                }
-                            }
-                            return;
                         case "GUN_LIC":
                             FractionCommands.acceptGunLic(player);
                             return;
@@ -2778,7 +2728,6 @@ namespace NeptuneEvo
                     switch (callback)
                     {
                         case "ORGCAR_SELL_TOGOV":
-                        case "CAR_SELL_TOGOV":
                             sessionData.CarSellGov = null;
                             break;
                         case "GUN_LIC":

@@ -106,14 +106,14 @@ namespace NeptuneEvo.Database.Models
         // including a pending move into a newly discovered container. Let
         // the persistence worker reconcile it before an admin retries.
         internal static bool CommitClear(System.Collections.Generic.IEnumerable<ItemsData> snapshots,
-            System.Collections.Generic.IEnumerable<string> locations,Func<bool> commit)
+            System.Collections.Generic.IEnumerable<string> locations,Func<bool> commit,Func<string,bool> extraLocation=null)
         {
             var ids=snapshots.Select(r=>r.AutoId).ToHashSet();
             var names=locations.ToHashSet(StringComparer.Ordinal);
             WriteGate.Wait();
             try
             {
-                if(Pending.Snapshot().Any(p=>ids.Contains(p.Key)||p.Value.DataId!=null&&names.Contains(p.Value.DataId)))return false;
+                if(Pending.Snapshot().Any(p=>ids.Contains(p.Key)||p.Value.DataId!=null&&(names.Contains(p.Value.DataId)||(extraLocation?.Invoke(p.Value.DataId)==true))))return false;
                 return commit();
             }
             finally{WriteGate.Release();}

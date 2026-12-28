@@ -2452,39 +2452,7 @@ namespace NeptuneEvo.Houses
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Ваш вертолет ожидает вас на взлетной площадке.", 3000);
                         return;
                     case "sell":
-                        if (vehicleData.Holder != sessionData.Name)
-                        {
-                            //Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "", 3000);
-                            return;
-                        }
-                        if (Fractions.Ticket.IsVehicleTickets(vehicleData.SqlId))
-                            return;
-                        
-                        sessionData.CarSellGov = number;
-                        
-                        int price = 0;
-                        if (BusinessManager.BusProductsData.ContainsKey(vehicleData.Model))
-                        {
-                            switch (accountData.VipLvl)
-                            {
-                                case 0: // None
-                                case 1: // Bronze
-                                case 2: // Silver
-                                    price = Convert.ToInt32(BusinessManager.BusProductsData[vehicleData.Model].Price * 0.4);
-                                    break;
-                                case 3: // Gold
-                                    price = Convert.ToInt32(BusinessManager.BusProductsData[vehicleData.Model].Price * 0.5);
-                                    break;
-                                case 4: // Platinum
-                                case 5: // Media Platinum
-                                    price = Convert.ToInt32(BusinessManager.BusProductsData[vehicleData.Model].Price * 0.6);
-                                    break;
-                                default:
-                                    price = Convert.ToInt32(BusinessManager.BusProductsData[vehicleData.Model].Price * 0.4);
-                                    break;
-                            }
-                        }
-                        Trigger.ClientEvent(player, "openDialog", "CAR_SELL_TOGOV", $"Вы действительно хотите продать государству {vehicleData.Model} ({number}) за ${MoneySystem.Wallet.Format(price)}?");
+                        Core.VehicleGovSale.Offer(player,number);
                         return;
                     case "repair":
                         if (isAir && player.Position.DistanceTo2D(VehicleModel.AirAutoRoom.NpcSpawnPosition) > 15f)

@@ -1102,6 +1102,35 @@ namespace NeptuneEvo.Database.Models
             return true;
         }
 
+        internal static VehicleGovSaleResult CommitGovernmentVehicleRelease(ExtPlayer player,
+            NeptuneEvo.Accounts.Models.AccountData account,NeptuneEvo.Character.Models.CharacterData character,
+            NeptuneEvo.Players.Models.SessionData session,Func<ServerBD,VehicleGovSaleResult> commit,out bool uncertain)
+        {
+            uncertain=false;
+            bool Current()=>account!=null&&character!=null&&session!=null&&session.IsConnect&&session.BalanceWritesOpen&&
+                ReferenceEquals(player.GetAccountData(),account)&&ReferenceEquals(player.GetCharacterData(),character)&&
+                ReferenceEquals(player.GetSessionData(),session)&&account.Chars.Contains(character.UUID)&&
+                !Core.Admin.IsServerStoping;
+            if(!Current()||commit==null)return null;
+            // Caller holds the exact account and character locks.
+            if(!WriteGate.Wait(2000))return null;
+            bool started=false;
+            try
+            {
+                if(!Current())return null;
+                using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,character.UUID,character.Money))return null;
+                started=true;
+                return commit(db);
+            }
+            catch(Exception e)
+            {
+                uncertain=started;Log.Write($"Government vehicle release failed: {e.GetType().Name}",nLog.Type.Error);
+                return null;
+            }
+            finally{WriteGate.Release();}
+        }
+
         // The offline login and character request gates are held by the
         // caller. Never let a still-pending old wallet/RB snapshot overwrite
         // a committed reset: wait for the worker and retry instead.

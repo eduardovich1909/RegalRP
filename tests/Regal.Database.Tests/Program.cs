@@ -2624,6 +2624,129 @@ try {
     }
     {
         using var db=new ServerBD("MainDB");
+        const string owner="Gov_Car";
+        string login=tag+"_gov_car",fault=tag+"_gov_car_fail";
+        db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz) VALUES ('Gov','Car',100,'','[]')");
+        int uuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        var user=NewAccount(login,login+"@example.invalid");user.Character1=uuid;user.Viplvl=3;db.Insert(user);
+        int car=db.InsertWithInt32Identity(new Vehicles{Number="GOVCAR01",Holder=owner,Model="adder",Keynum=4,Health=100,Fuel=50,Components="{}",Tag=""});
+        int other=db.InsertWithInt32Identity(new Vehicles{Number="GOVCAR02",Holder="Other_Car",Model="neon",Health=100,Fuel=50,Components="{}",Tag=""});
+        int firstGarage=970000+uuid,secondGarage=firstGarage+1,thirdGarage=firstGarage+2;
+        string original="{\"0\":"+car+",\"1\":"+other+"}",otherOnly="{\"1\":"+other+"}";
+        db.Insert(new Garages{Id=firstGarage,Type=1,Upgraded=-1,Position="{}",Rotation="{}",CarSlots=original});
+        db.Insert(new Garages{Id=secondGarage,Type=1,Upgraded=-1,Position="{}",Rotation="{}",CarSlots=original});
+        db.Insert(new Garages{Id=thirdGarage,Type=1,Upgraded=-1,Position="{}",Rotation="{}",CarSlots=otherOnly});
+        var token=Guid.NewGuid();
+        var scope=new VehicleGovSaleSnapshot{Uuid=uuid,Login=login,Vehicle=new AdminClearVehicleSnapshot{Id=car,Number="GOVCAR01",Model="adder",Owner=owner,KeyNum=4},
+            MarketPrice=1000,Vip=3,Amount=500,ReferencedGarages=new[]{
+                new AdminClearGarageSnapshot{Id=firstGarage,BaseType=1,Upgrade=-1,Slots=original},
+                new AdminClearGarageSnapshot{Id=secondGarage,BaseType=1,Upgrade=-1,Slots=original}}};
+        string source=VehicleGovSaleStore.Source(car,token),trade=Guid.NewGuid().ToString("N");
+        bool Unchanged()=>db.Vehicles.Any(v=>v.AutoId==car&&v.Holder==owner)&&db.Garages.Single(g=>g.Id==firstGarage).CarSlots==original&&
+            db.Garages.Single(g=>g.Id==secondGarage).CarSlots==original&&!db.GetTable<PayoutRow>().Any(r=>r.Source==source)&&db.Characters.Single(c=>c.Uuid==uuid).Money==100;
+        VehicleGovSaleResult Sell()=>VehicleGovSaleStore.Release(db,scope,token);
+        try
+        {
+            foreach(var pair in new[]{(0,400),(1,400),(2,400),(3,500),(4,600),(5,600)})
+                Check(VehicleGovSaleStore.Compensation(1000,pair.Item1)==pair.Item2,"gov vehicle VIP tariff "+pair.Item1);
+            Check(VehicleGovSaleStore.Compensation(0,3)==0&&VehicleGovSaleStore.Compensation(1000,9)==0,"gov vehicle rejects invalid tariff");
+            var intents=new VehicleGovSaleIntentStore();var acct=new object();var character=new object();var session=new object();var asset=new object();
+            var intent=intents.Issue(scope,acct,character,session,asset,5,now);
+            Check(intent!=null&&intents.Take(uuid,intent.Token,acct,character,new object(),now)==null&&intents.Take(uuid,Guid.NewGuid(),acct,character,session,now)==null,"gov vehicle token cannot clear another exact actor");
+            Check(intent.Matches(scope,acct,character,session,asset,5,now)&&!intent.Matches(scope,acct,character,session,asset,6,now),"gov vehicle token binds ownership epoch");
+            scope.MarketPrice=2000;Check(!intent.Matches(scope,acct,character,session,asset,5,now),"gov vehicle quote market change invalidates");scope.MarketPrice=1000;
+            Check(intents.Take(uuid,intent.Token,acct,character,session,now)==intent&&intents.Take(uuid,intent.Token,acct,character,session,now)==null,"gov vehicle token single use");
+            intent=intents.Issue(scope,acct,character,session,asset,5,now);
+            Check(intents.Take(uuid,intent.Token,acct,character,session,now.AddMinutes(2))==null,"gov vehicle token expires");
+            scope.Login="not_owner";Check(Sell()==null,"gov vehicle wrong account");scope.Login=login;
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Demorgan,1).Update();
+            Check(Sell()==null&&Unchanged(),"gov vehicle rejects persisted demorgan");
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Demorgan,0).Update();
+            scope.Vip=4;scope.Amount=600;Check(Sell()==null&&Unchanged(),"gov vehicle stale VIP");scope.Vip=3;scope.Amount=500;
+            scope.MarketPrice=2000;Check(Sell()==null&&Unchanged(),"gov vehicle stale quoted amount");scope.MarketPrice=1000;
+            scope.Vehicle.Owner="Other_Car";Check(Sell()==null&&Unchanged(),"gov vehicle stale owner");scope.Vehicle.Owner=owner;
+            scope.Vehicle.KeyNum=3;Check(Sell()==null&&Unchanged(),"gov vehicle stale key");scope.Vehicle.KeyNum=4;
+            scope.Vehicle.Number="GOVCAR02";Check(Sell()==null&&Unchanged(),"gov vehicle stale plate");scope.Vehicle.Number="GOVCAR01";
+            scope.Vehicle.Model="neon";Check(Sell()==null&&Unchanged(),"gov vehicle stale model");scope.Vehicle.Model="adder";
+            // A concurrent ownership or plate swap that has the row lock first
+            // must invalidate the old quote rather than delete the newer asset.
+            using(var swapDb=new ServerBD("MainDB"))
+            {
+                using var swapTx=swapDb.BeginTransaction();
+                swapDb.Vehicles.Where(v=>v.AutoId==car).Set(v=>v.Holder,"Other_Car").Set(v=>v.Number,"GOVCAR03").Update();
+                var attempted=Task.Run(()=>{using var waiting=new ServerBD("MainDB");return VehicleGovSaleStore.Release(waiting,scope,token);});
+                await Task.Delay(50);
+                swapTx.Commit();
+                var stale=await attempted;
+                Check(stale==null&&db.Vehicles.Any(v=>v.AutoId==car&&v.Holder=="Other_Car"&&v.Number=="GOVCAR03")&&
+                    !db.GetTable<PayoutRow>().Any(r=>r.Source==source),"gov vehicle concurrent ownership and plate swap wins over stale quote");
+                db.Vehicles.Where(v=>v.AutoId==car).Set(v=>v.Holder,owner).Set(v=>v.Number,"GOVCAR01").Update();
+                Check(AdminClearVehicleStore.Same(db.Vehicles.Single(v=>v.AutoId==car),scope.Vehicle),"gov vehicle exact test fixture restored after concurrent swap");
+            }
+
+            Check(VehicleGovSaleStore.IsTrunkName("VEHICLE_ govcar01 ",car,"GOVCAR01")&&
+                VehicleGovSaleStore.IsTrunkName("vehicle_"+car,car,"GOVCAR01")&&
+                !VehicleGovSaleStore.IsTrunkName("vehicle_"+other,car,"GOVCAR01"),"gov vehicle exact canonical/alias pending scope");
+            var refs=scope.ReferencedGarages;scope.ReferencedGarages=refs.Take(1).ToArray();Check(Sell()==null&&Unchanged(),"gov vehicle omitted garage");scope.ReferencedGarages=refs;
+            refs[1].Slots="{}";Check(Sell()==null&&Unchanged(),"gov vehicle stale garage slots");refs[1].Slots=original;
+            int ticket=db.InsertWithInt32Identity(new Vehicletickets{VehAutoId=car,VehNumber="GOVCAR01",Model="adder",HolderAutoId=uuid,HolderName=owner,PolicAutoId=uuid,PolicName=owner,Text="",Link="",Time=now,Price=100,IsEvac=false,Toggled=false,Type=0});
+            Check(Sell()==null&&Unchanged(),"gov vehicle unpaid ticket");db.Vehicleticket.Where(t=>t.AutoId==ticket).Set(t=>t.Toggled,true).Update();
+            int auction=db.InsertWithInt32Identity(new Auctions{Type=2,ElementId=car,CreateUUID=uuid,Title="gov conflict",Text="",Image="",Time=now.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="",IsEnd=false});
+            Check(Sell()==null&&Unchanged(),"gov vehicle active auction");db.Auctions.Where(t=>t.AutoId==auction).Delete();
+            db.Insert(new InventoryTradeRow{Id=trade,First=uuid,Second=uuid+1,State=0});
+            Check(Sell()==null&&Unchanged(),"gov vehicle pending trade");db.GetTable<InventoryTradeRow>().Where(t=>t.Id==trade).Delete();
+            int item=db.InsertWithInt32Identity(new ItemsData{DataId="vehicle_"+car,Location="vehicle",SlotId=0,ItemId=-5,ItemCount=1,ItemData=""});
+            int nested=db.InsertWithInt32Identity(new ItemsData{DataId="backpack_"+item,Location="backpack",SlotId=0,ItemId=3,ItemCount=1,ItemData=""});
+            Check(Sell()==null&&Unchanged()&&db.ItemsData.Any(i=>i.AutoId==nested),"gov vehicle rejects nested nonempty trunk");
+            db.ItemsData.Where(i=>i.AutoId==item||i.AutoId==nested).Delete();
+            int alias=db.InsertWithInt32Identity(new ItemsData{DataId="vehicle_GOVCAR01",Location="vehicle",SlotId=0,ItemId=3,ItemCount=1,ItemData=""});
+            Check(Sell()==null&&Unchanged()&&db.ItemsData.Any(i=>i.AutoId==alias),"gov vehicle rejects legacy plate alias trunk");db.ItemsData.Where(i=>i.AutoId==alias).Delete();
+            int plate=db.InsertWithInt32Identity(new ItemsData{DataId="char_"+uuid,Location="inventory",SlotId=0,ItemId=272,ItemCount=1,ItemData="govcar01"});
+            Check(Sell()==null&&Unchanged(),"gov vehicle rejects duplicate physical plate");db.ItemsData.Where(i=>i.AutoId==plate).Delete();
+            var oldReceipt=PayoutStore.Enqueue(db,source,uuid,500,false,"government vehicle sale");
+            Check(oldReceipt!=null&&Sell()==null&&db.Vehicles.Any(v=>v.AutoId==car),"gov vehicle preexisting receipt refuses destructive replay");
+            db.GetTable<PayoutRow>().Where(r=>r.Source==source).Delete();
+            Check(PurchaseStore.ExactAccount(db,login)==login&&PropertySaleRules.AccountOwns(db.Accounts.Single(a=>a.Login==login),uuid)&&db.Accounts.Single(a=>a.Login==login).Viplvl==3,"gov vehicle valid account fixture");
+            Check((db.Characters.Single(c=>c.Uuid==uuid).Demorgan??0)==0&&!db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==uuid||r.Second==uuid)),"gov vehicle valid actor and trade fixture");
+            Check(AdminClearVehicleStore.Same(db.Vehicles.Single(v=>v.AutoId==car),scope.Vehicle)&&!db.Auctions.Any(r=>!r.IsEnd&&r.Type==2&&r.ElementId==car)&&!db.Vehicleticket.Any(t=>t.Type==0&&t.VehAutoId==car&&!t.Toggled),"gov vehicle valid asset and ticket fixture");
+            Check(PurchaseStore.CountPlateVehicles(db,"GOVCAR01")==1&&PurchaseStore.CountPlateItems(db,"GOVCAR01")==0&&!db.GetTable<PayoutRow>().Any(r=>r.Source==source),"gov vehicle valid plate and receipt fixture");
+            var actualGarages=AdminClearVehicleStore.ReadExternalGarages(db,new[]{scope.Vehicle},Array.Empty<AdminClearHouseSnapshot>());
+            Check(actualGarages!=null&&actualGarages.Length==refs.Length&&actualGarages.Zip(refs,(x,y)=>x.Id==y.Id&&x.Slots==y.Slots&&x.BaseType==y.BaseType&&x.Upgrade==y.Upgrade).All(v=>v),"gov vehicle valid garage fixture");
+            var actualTrunk=AdminClearInventoryStore.ReadVehicleScope(db,scope.Vehicle);
+            Check(actualTrunk!=null&&actualTrunk.Rows.Length==0,"gov vehicle valid empty trunk fixture");
+            db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON system_payouts FOR EACH ROW BEGIN IF NEW.source='{source}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='gov payout forced failure'; END IF; END");
+            try
+            {
+                bool govFailed=false;try{Sell();}catch(Exception){govFailed=true;}
+                Check(govFailed,"gov vehicle payout trigger reached");
+                Check(Unchanged(),"gov vehicle payout failure rolls back asset and all slots");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");try{return VehicleGovSaleStore.Release(conn,scope,token);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            var done=race.Single(x=>x!=null);
+            Check(done.Payout.Amount==500&&!done.Payout.Settled&&!db.Vehicles.Any(v=>v.AutoId==car)&&db.Vehicles.Any(v=>v.AutoId==other)&&
+                db.Garages.Single(g=>g.Id==firstGarage).CarSlots==otherOnly&&db.Garages.Single(g=>g.Id==secondGarage).CarSlots==otherOnly&&
+                db.Garages.Single(g=>g.Id==thirdGarage).CarSlots==otherOnly&&db.Characters.Single(c=>c.Uuid==uuid).Money==100,
+                "gov vehicle commits one receipt and exact asset/slot removal, no premature cash");
+            Check(Sell()==null&&PayoutStore.SettleWallet(db,source,uuid,100).Applied&&!PayoutStore.SettleWallet(db,source,uuid,600).Applied&&
+                db.Characters.Single(c=>c.Uuid==uuid).Money==600,"gov vehicle receipt settles exactly once");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");db.GetTable<PayoutRow>().Where(r=>r.Source==source).Delete();
+            db.Vehicleticket.Where(t=>t.VehAutoId==car).Delete();db.Auctions.Where(t=>t.Type==2&&t.ElementId==car).Delete();
+            db.GetTable<InventoryTradeRow>().Where(t=>t.Id==tag+"_gov_vehicle_trade").Delete();
+            db.ItemsData.Where(i=>i.DataId=="vehicle_"+car||i.DataId=="vehicle_GOVCAR01"||i.DataId=="char_"+uuid).Delete();
+            db.Garages.Where(g=>g.Id==firstGarage||g.Id==secondGarage||g.Id==thirdGarage).Delete();
+            db.Vehicles.Where(v=>v.AutoId==car||v.AutoId==other).Delete();
+            db.Accounts.Where(a=>a.Login==login).Delete();db.Characters.Where(c=>c.Uuid==uuid).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
         const string fromName="Shop_Seller",toName="Shop_Buyer";
         string fromLogin=tag+"_shop_seller",toLogin=tag+"_shop_buyer",fault=tag+"_biz_sale_fail";
         db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,adminlvl) VALUES ('Shop','Seller',100,'','[]',0)");
