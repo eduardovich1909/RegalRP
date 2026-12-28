@@ -15,95 +15,12 @@ namespace NeptuneEvo.Players.Phone.Settings
 {
     public class Repository
     {
-        public static int OnAddSim(ExtPlayer player, int newSim)
-        {
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return -1;
-            
-            var sim = characterData.Sim;
-            characterData.Sim = newSim;
-            Trigger.ClientEvent(player, "client.charStore.Sim", characterData.Sim);
-            Main.SimCards[characterData.Sim] = characterData.UUID;
-                        
-            Trigger.SetTask(async () =>
-            {
-                try
-                {
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    await db.Characters
-                        .Where(c => c.Uuid == characterData.UUID)
-                        .Set(c => c.Sim, characterData.Sim)
-                        .UpdateAsync();
-                
-                    var phoneData = player.getPhoneData();
-                    if (phoneData != null)
-                    {
-                        var messagesList = await Messages.Repository.Load(db, characterData.UUID, characterData.Sim);
-                    
-                        Trigger.ClientEvent(player, "client.phone.initMessages", Phone.Repository.MessagesJson(messagesList));
-                    }
-                }
-                catch (Exception e)
-                {
-                    Debugs.Repository.Exception(e);
-                }
-            });
-            
-            if (sim != -1)
-            {
-                if (Main.SimCards.ContainsKey(sim))
-                    Main.SimCards.TryRemove(sim, out _);
-             
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, "Сим-карта была заменена.", 3000);
-                
-                return sim;   
-            }
-            return -1;
-        }
-        
         public static void OnRemoveSim(ExtPlayer player)
         {
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-
-            var sim = characterData.Sim;
-            
-            if (sim == -1)
-            {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Сим карта не вставлена", 3000);
-                return;
-            }
-            if (Chars.Repository.isFreeSlots(player, ItemId.SimCard, 1) != 0) 
-                return; 
-            
-            if (Main.SimCards.ContainsKey(sim))
-                Main.SimCards.TryRemove(sim, out _);
-            
-            characterData.Sim = -1;
-            Trigger.ClientEvent(player, "client.charStore.Sim", characterData.Sim);
-            
-            Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.SimCard, 1, sim.ToString());
-
-            Trigger.SetTask(async () =>
-            {
-                try
-                {
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    await db.Characters
-                        .Where(c => c.Uuid == characterData.UUID)
-                        .Set(c => c.Sim, characterData.Sim)
-                        .UpdateAsync();
-                }
-                catch (Exception e)
-                {
-                    Debugs.Repository.Exception(e);
-                }
-            });
-            
+            if(player?.GetCharacterData()==null)return;
+            if(Chars.Repository.ChangeSim(player))
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Сим-карта извлечена.",3000);
+            else Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Сим-карта не извлечена. Проверьте наличие карты и свободного места.",3000);
         }
 
         public static bool IsAir(SettingsData settings)

@@ -11,10 +11,25 @@ namespace NeptuneEvo.Database
     public static class WarehouseStore
     {
         public static string LocationName(int uuid)=>"warehouse_"+uuid;
-        public static ItemsData Insert(ServerBD db,int uuid,int itemId,int count,string data,IEnumerable<int> reserved)
+        public static ItemsData Insert(ServerBD db,int uuid,int itemId,int count,string data,IEnumerable<int> reserved,string caseRound=null,int caseIndex=-1)
         {
             if(uuid<=0||itemId==0||itemId<short.MinValue||itemId>short.MaxValue||count<=0||count>short.MaxValue||
                 (data?.Length??0)>46)return null;
+            // All callers minting a SIM must be in their surrounding
+            // transaction. The exact case receipt is the sole exception to
+            // ordinary free-number occupancy, never an unrestricted bypass.
+            if(itemId==271)
+            {
+                if(count!=1||!int.TryParse(data,out int number)||data!=number.ToString())return null;
+                if(caseRound==null)
+                {
+                    if(!PurchaseStore.LockIdentifier(db,itemId,data))return null;
+                }
+                else if(!PurchaseStore.AcquireSimMutex(db,number)||db.Characters.Any(c=>c.Sim==number)||
+                    PurchaseStore.CountSimItems(db,number)!=0||
+                    db.GetTable<CaseRewardRow>().Count(r=>!r.Claimed&&r.Sim==number)!=1||
+                    !db.GetTable<CaseRewardRow>().Any(r=>!r.Claimed&&r.Sim==number&&r.Uuid==uuid&&r.RoundId==caseRound&&r.Index==caseIndex))return null;
+            }
             var name=LocationName(uuid);
             var occupied=new HashSet<int>(reserved??Array.Empty<int>());
             foreach(var slot in db.ItemsData.Where(x=>x.DataId==name && x.Location=="warehouse")

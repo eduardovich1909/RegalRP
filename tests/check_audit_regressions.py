@@ -410,6 +410,14 @@ class Regression(unittest.TestCase):
    self.assertRegex(text,r'<button type="button"[^>]+onclick=\{\(\) => sort \("'+key+r'"\)\}>')
   self.assertNotIn('{@html value.modelName}',text)
   self.assertIn('aria-label={colorNames[index]} aria-pressed={colorId === index}',text)
+ def test_sim_changes_share_durable_identifier_transaction(self):
+  repo=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs')
+  self.assertIn('SimStore.Install(',repo)
+  self.assertIn('SimStore.Remove(',repo)
+  self.assertNotIn('Players.Phone.Settings.Repository.OnAddSim(',repo)
+  self.assertNotIn('.Set(v => v.Sim, characterData.Sim)',read('dotnet/resources/NeptuneEvo/Character/Save/Repository.cs'))
+  self.assertIn('PurchaseStore.LockIdentifier(db,grantItem,grantData)',read('dotnet/resources/NeptuneEvo/Database/InventoryBatchStore.cs'))
+  self.assertIn('ConcurrentDictionary<int, byte>',read('dotnet/resources/NeptuneEvo/Players/Phone/Sim/Repository.cs'))
  def test_missing_business_ui_no_longer_opens(self):
   s=read('dotnet/resources/NeptuneEvo/Businesses/Repository.cs')
   self.assertNotIn('client.businessmanage.open',s)

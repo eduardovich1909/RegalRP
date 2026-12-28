@@ -47,22 +47,30 @@ namespace NeptuneEvo.Database
             return offset+(same==0?0:same==3?3:number[1]==number[3]?2:1);
         }
         internal static string ExactAccount(ServerBD db,string login)=>string.IsNullOrWhiteSpace(login)||login.Length>50?null:ReferralStore.ResolveLogin(db,login.ToLowerInvariant());
+        internal static bool ValidSimNumber(int sim)=>sim>=1&&sim<=999_999_999&&
+            !Enum.IsDefined(typeof(NeptuneEvo.Players.Phone.Messages.Models.DefaultNumber),sim);
+        internal static bool AcquireSimMutex(ServerBD db,int sim)
+        {
+            if(!ValidSimNumber(sim))return false;
+            db.Execute("INSERT INTO purchase_identifier_locks(kind,`value`) VALUES ('sim',@v) ON DUPLICATE KEY UPDATE `value`=`value`",new DataParameter("v",sim.ToString()));
+            return true;
+        }
+        // Old rows may contain leading zeroes, spaces or a leading plus. Treat
+        // their numerical aliases as occupied rather than silently duplicating.
+        internal static int CountSimItems(ServerBD db,int sim)=>db.Execute<int>(
+            "SELECT COUNT(*) FROM items_data WHERE item_id=271 AND TRIM(LEADING '0' FROM TRIM(LEADING '+' FROM TRIM(item_data)))=@v",new DataParameter("v",sim.ToString()));
+        internal static bool HasPendingSim(ServerBD db,int sim)=>db.GetTable<CaseRewardRow>().Any(r=>!r.Claimed&&r.Sim==sim);
         internal static bool LockIdentifier(ServerBD db,int itemId,string data)
         {
             const int simId=271,plateId=272;
             if(itemId!=simId&&itemId!=plateId)return true;
-            string kind=itemId==simId?"sim":"plate";
-            int sim=0;
-            if(itemId==simId&&(!int.TryParse(data,out sim)||sim<1||sim>999_999_999||data!=sim.ToString())||
-                itemId==plateId&&!ValidPlate(data))return false;
-            // A stable row serializes all paid attempts at the same identifier;
-            // occupancy is checked in the actual game tables, so old releases
-            // can be reused when no vehicle/character/item owns the value.
-            db.Execute("INSERT INTO purchase_identifier_locks(kind,`value`) VALUES (@k,@v) ON DUPLICATE KEY UPDATE `value`=`value`",
-                new DataParameter("k",kind),new DataParameter("v",data));
-            if(itemId==simId)return !db.Characters.Any(c=>c.Sim==sim)&&
-                !db.ItemsData.Any(i=>i.ItemId==simId&&i.ItemData==data)&&
-                !db.GetTable<CaseRewardRow>().Any(r=>!r.Claimed&&r.Sim==sim);
+            if(itemId==simId)
+            {
+                if(!int.TryParse(data,out int sim)||data!=sim.ToString()||!AcquireSimMutex(db,sim))return false;
+                return !db.Characters.Any(c=>c.Sim==sim)&&CountSimItems(db,sim)==0&&!HasPendingSim(db,sim);
+            }
+            if(!ValidPlate(data))return false;
+            db.Execute("INSERT INTO purchase_identifier_locks(kind,`value`) VALUES ('plate',@v) ON DUPLICATE KEY UPDATE `value`=`value`",new DataParameter("v",data));
             return !db.Vehicles.Any(v=>v.Number.ToUpper()==data)&&
                 !db.ItemsData.Any(i=>i.ItemId==plateId&&i.ItemData.ToUpper()==data);
         }

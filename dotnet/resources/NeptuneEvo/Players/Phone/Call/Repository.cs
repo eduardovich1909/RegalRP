@@ -18,7 +18,7 @@ namespace NeptuneEvo.Players.Phone.Call
             if (characterData == null) 
                 return;
             
-            if (characterData.Sim == -1)
+            if (characterData.Sim == -1 || characterData.SimStateUncertain)
             {
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSimcard), 3000);
                 Trigger.ClientEvent(player, "client.phone.callError");
@@ -46,17 +46,16 @@ namespace NeptuneEvo.Players.Phone.Call
                 return;
             }
 
-            if (Main.SimCards.ContainsKey(number))
+            if (Main.SimCards.TryGetValue(number,out int targetUuid))
             {
                 var callData = new CallData();
 
-                var targetUuid = Main.SimCards[number];
                 var target = Main.GetPlayerByUUID(targetUuid);
             
                 var targetCharacterData = target.GetCharacterData();
                 if (targetCharacterData != null)
                 {
-                    if (characterData.Sim == targetCharacterData.Sim)
+                    if (targetCharacterData.SimStateUncertain || targetCharacterData.Sim!=number || characterData.Sim == targetCharacterData.Sim)
                     {
                         Recents.Repository.Add(player, number, true, time, 0);
                         Trigger.ClientEvent(player, "client.phone.callError");
@@ -116,7 +115,7 @@ namespace NeptuneEvo.Players.Phone.Call
             if (characterData == null) 
                 return;
             
-            if (characterData.Sim == -1)
+            if (characterData.Sim == -1 || characterData.SimStateUncertain)
             {
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSimcard), 3000);
                 Trigger.ClientEvent(player, "client.phone.callError");
@@ -135,7 +134,7 @@ namespace NeptuneEvo.Players.Phone.Call
             var target = callData.Target;
             
             var targetCharacterData = target.GetCharacterData();
-            if (targetCharacterData == null)
+            if (targetCharacterData == null || targetCharacterData.SimStateUncertain)
             {
                 Trigger.ClientEvent(player, "client.phone.callError");
                 return;

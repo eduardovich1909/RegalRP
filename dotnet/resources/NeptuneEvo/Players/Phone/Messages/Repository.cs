@@ -351,13 +351,13 @@ namespace NeptuneEvo.Players.Phone.Messages
                 return;
             }
             
-            if (characterData.Sim == -1 || Settings.Repository.IsAir(phoneData.Settings))
+            if (characterData.Sim == -1 || characterData.SimStateUncertain || Settings.Repository.IsAir(phoneData.Settings))
             {
                 UpdateMessageStatus(player, number, key, dateJson);
                 return;
             }
             
-            if (!Main.SimCards.ContainsKey(number))
+            if (!Main.SimCards.TryGetValue(number,out int targetUuid))
             {
                 UpdateMessageStatus(player, number, key, dateJson);
                 return;
@@ -365,14 +365,13 @@ namespace NeptuneEvo.Players.Phone.Messages
 
             var isSelected = false;
             
-            var targetUuid = Main.SimCards[number];
             
             var target = Main.GetPlayerByUUID(targetUuid);
             
             var targetCharacterData = target.GetCharacterData();
             if (targetCharacterData != null)
             {
-                if (characterData.Sim == targetCharacterData.Sim)
+                if (targetCharacterData.SimStateUncertain || targetCharacterData.Sim!=number || characterData.Sim == targetCharacterData.Sim)
                 {
                     UpdateMessageStatus(player, number, key, dateJson);
                     return;

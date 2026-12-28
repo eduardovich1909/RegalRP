@@ -419,8 +419,7 @@ namespace NeptuneEvo.Accounts.Merger
                     MoneyTo += (int)(Main.HotelRent * character.Hotelleft);
                 }
                 
-                int newsimint = Players.Phone.Sim.Repository.GenerateSimCard();
-                var charId = await saveDB.InsertWithInt32IdentityAsync(new Characters
+                var merged = new Characters
                 {
                     Firstname = character.Firstname,
                     Lastname = character.Lastname,
@@ -448,7 +447,7 @@ namespace NeptuneEvo.Accounts.Merger
                     Hotelleft = 0,
                     Contacts = character.Contacts,
                     Achiev = character.Achiev,
-                    Sim = Convert.ToInt32(newsimint),
+                    Sim = -1,
                     PetName = character.PetName,
                     Pos = character.Pos,
                     Createdate = character.Createdate,
@@ -471,7 +470,10 @@ namespace NeptuneEvo.Accounts.Merger
                     BanCrimeReason = "",
                     MissionTask = "{}",
                     FractionTasksData = "[]"
-                });
+                };
+                int charId=NeptuneEvo.Database.SimStore.CreateImported(saveDB,merged,()=>Players.Phone.Sim.Repository.GenerateSimCard());
+                if(charId<=0)return 0;
+                int newsimint=merged.Sim.Value;
 
                 Players.Phone.Sim.Repository.Add(newsimint);
                 Main.SimCards.TryAdd(newsimint, charId);
@@ -720,7 +722,7 @@ namespace NeptuneEvo.Accounts.Merger
                                 SlotId = (sbyte)item.SlotId;
                             }
                             
-                            var itemSqlID = await saveDB.InsertWithInt32IdentityAsync(new ItemsData
+                            var imported = new ItemsData
                             {
                                 DataId = locationName,
                                 ItemId = item.ItemId,
@@ -728,8 +730,17 @@ namespace NeptuneEvo.Accounts.Merger
                                 ItemData = item.ItemData,
                                 Location = Location,
                                 SlotId = SlotId,
-                            });
+                            };
                             ItemId ItemId = (ItemId)item.ItemId;
+                            int itemSqlID;
+                            if(ItemId==Chars.Models.ItemId.SimCard)
+                            {
+                                itemSqlID=NeptuneEvo.Database.SimStore.ImportItem(saveDB,imported,()=>Players.Phone.Sim.Repository.GenerateSimCard());
+                                if(itemSqlID<=0)throw new InvalidOperationException($"Imported SIM {item.AutoId} needs reconciliation.");
+                                if(imported.ItemData!=item.ItemData)Log.Write($"Imported SIM {item.AutoId} for character {charId} assigned replacement number; old {item.ItemData}, new {imported.ItemData}.");
+                                Chars.Repository.OnAddItem(ItemId,imported.ItemData);
+                            }
+                            else itemSqlID=await saveDB.InsertWithInt32IdentityAsync(imported);
                             
                             if (!Chars.Repository.ItemsData.ContainsKey(locationName))
                                 Chars.Repository.ItemsData.TryAdd(locationName, new ConcurrentDictionary<string, ConcurrentDictionary<int, InventoryItemData>>());
@@ -737,7 +748,7 @@ namespace NeptuneEvo.Accounts.Merger
                             if (!Chars.Repository.ItemsData[locationName].ContainsKey(Location))
                                 Chars.Repository.ItemsData[locationName].TryAdd(Location, new ConcurrentDictionary<int, InventoryItemData>());
                             
-                            Chars.Repository.ItemsData[locationName][Location][SlotId] = new InventoryItemData((int)itemSqlID, ItemId, (int)item.ItemCount, item.ItemData, SlotId);
+                            Chars.Repository.ItemsData[locationName][Location][SlotId] = new InventoryItemData((int)itemSqlID, ItemId, (int)item.ItemCount, imported.ItemData, SlotId);
 
                             if (isWarehouse) _SlotId++;
                             if ((Chars.Models.ItemId)item.ItemId == ItemId.Bag) ItemsBackpackData.Add($"backpack_{item.AutoId}", $"backpack_{itemSqlID}");

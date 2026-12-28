@@ -40,7 +40,7 @@ namespace NeptuneEvo.Database
             {Status=status,Reward=reward,Cash=expectedCash,Rb=expectedRb};
             if(string.IsNullOrWhiteSpace(login)||login.Length>50||uuid<=0||expectedCash<0||expectedRb<0)return Result(CompensationStatus.Invalid);
             login=login.ToLowerInvariant();
-            using var tx=db.BeginTransaction();
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
             var accountQuery=db.Accounts.Where(a=>a.Login.ToLower()==login);
             if(accountQuery.Set(a=>a.Redbucks,a=>a.Redbucks).Update()!=1)return Result(CompensationStatus.NotOwned);
             var account=accountQuery.Single();

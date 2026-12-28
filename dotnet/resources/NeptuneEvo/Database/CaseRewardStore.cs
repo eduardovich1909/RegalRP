@@ -106,7 +106,7 @@ namespace NeptuneEvo.Database
                 while(count>0)
                 {
                     if(result.Items.Count>=512)return false;
-                    int n=Math.Min(count,Math.Min(short.MaxValue,stack));var item=WarehouseStore.Insert(db,uuid,itemId,n,data,reserved);
+                    int n=Math.Min(count,Math.Min(short.MaxValue,stack));var item=WarehouseStore.Insert(db,uuid,itemId,n,data,reserved,itemId==271?round:null,itemId==271?index:-1);
                     if(item==null)return false;result.Items.Add(item);count-=n;
                 }
                 return true;
@@ -125,8 +125,8 @@ namespace NeptuneEvo.Database
                 }
                 else if(p.Kind=="sim")
                 {
-                    db.Execute("INSERT INTO purchase_identifier_locks(kind,`value`) VALUES ('sim',@v) ON DUPLICATE KEY UPDATE `value`=`value`",new DataParameter("v",p.Amount.ToString()));
-                    if(db.Characters.Any(c=>c.Sim==p.Amount)||db.ItemsData.Any(i=>i.ItemId==271&&i.ItemData==p.Amount.ToString())||
+                    if(!PurchaseStore.AcquireSimMutex(db,p.Amount)||db.Characters.Any(c=>c.Sim==p.Amount)||PurchaseStore.CountSimItems(db,p.Amount)!=0||
+                        db.GetTable<CaseRewardRow>().Count(r=>!r.Claimed&&r.Sim==p.Amount)!=1||
                         !Add(271,1,p.Amount.ToString()))return result;
                 }
                 else if(p.Kind=="item"&&!Add(p.Target,p.Amount,p.Data))return result;

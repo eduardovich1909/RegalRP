@@ -40,4 +40,5 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/CreatorInputRules.cs" Link="CreatorInputRules.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/RenameStore.cs" Link="RenameStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/WardrobeStore.cs" Link="WardrobeStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/SimStore.cs" Link="SimStore.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Players/Phone/Messages/Models/DefaultNumber.cs" Link="DefaultNumber.cs" /></ItemGroup>
 </Project>

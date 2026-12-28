@@ -1213,6 +1213,88 @@ try {
             db.Houses.Where(h=>h.Id==house||h.Id==room).Delete();db.Businesses.Where(b=>b.Id==biz).Delete();db.Vehicles.Where(v=>v.AutoId==veh||v.AutoId==escrowVeh).Delete();db.Money.Where(m=>m.Id==bank).Delete();db.Accounts.Where(a=>a.Login==login).Delete();db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==spouse||c.Uuid==duplicate||c.Uuid==other).Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        string login=tag+"_Sim",foreign=tag+"_ForeignSim";
+        int MakeChar(string last,int sim)
+        {
+            db.Execute("INSERT INTO characters (firstname,lastname,sim,money,SelectedQuest,biz) VALUES (@name,@last,@sim,1000,'','[]')",
+                new DataParameter("name",tag),new DataParameter("last",last),new DataParameter("sim",sim));
+            return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        int uid=MakeChar("Sim",-1),other=MakeChar("Other",-1);
+        string name="char_"+uid,otherName="char_"+other;
+        var account=NewAccount(login,login+"@example.invalid");account.Character1=uid;db.Insert(account);
+        var account2=NewAccount(foreign,foreign+"@example.invalid");account2.Character1=other;db.Insert(account2);
+        int start=Random.Shared.Next(200000000,900000000),aSim=start,bSim=start+1,cSim=start+2,duplicate=start+3;
+        ItemsData Grant(int number,int slot,string owner=null,string raw=null)
+        {
+            var row=new ItemsData{DataId=owner??name,Location="inventory",SlotId=(short)slot,ItemId=271,ItemCount=1,ItemData=raw??number.ToString()};
+            row.AutoId=db.InsertWithInt32Identity(row);return row;
+        }
+        int Installed()=>db.Characters.Single(c=>c.Uuid==uid).Sim.Value;
+        int NumRows(int number)=>db.ItemsData.Count(i=>i.ItemId==271&&i.ItemData==number.ToString());
+        string fault=tag+"_sim_fault";
+        try
+        {
+            var first=Grant(aSim,0);
+            Check(!SimStore.Install(db,foreign,uid,-1,first).Applied&&Installed()==-1,"foreign login cannot install SIM from another inventory");
+            Check(!SimStore.Install(db,login,uid,1234,first).Applied&&NumRows(aSim)==1,"stale installed SIM rejects request");
+            var installed=SimStore.Install(db,login,uid,-1,first);
+            Check(installed.Applied&&installed.After==null&&Installed()==aSim&&NumRows(aSim)==0,"first SIM install consumes exact item row and installs number atomically");
+            Check(!SimStore.Install(db,login,uid,-1,first).Applied&&Installed()==aSim,"replay of consumed SIM denied");
+            var second=Grant(bSim,1);
+            var collision=Grant(bSim,0,otherName,"0"+bSim);
+            Check(!SimStore.Install(db,login,uid,aSim,second).Applied&&Installed()==aSim,"legacy zero-prefixed duplicate SIM is not assigned");
+            db.ItemsData.Where(i=>i.AutoId==collision.AutoId).Delete();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF NEW.sim != OLD.sim THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced SIM failure'; END IF; END");
+            try{bool simFailed=false;try{SimStore.Install(db,login,uid,aSim,second);}catch(Exception){simFailed=true;}
+                Check(simFailed&&Installed()==aSim&&NumRows(bSim)==1&&NumRows(aSim)==0,"failed character update rolls SIM card swap back");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var swapped=SimStore.Install(db,login,uid,aSim,second);
+            Check(swapped.Applied&&Installed()==bSim&&swapped.After.AutoId==second.AutoId&&swapped.After.ItemData==aSim.ToString()&&NumRows(aSim)==1&&NumRows(bSim)==0,
+                "SIM swap preserves exact item identity and returns old number");
+            Check(!SimStore.Remove(db,login,uid,bSim,1).Applied&&Installed()==bSim,"occupied slot rejects SIM extraction");
+            var extracted=SimStore.Remove(db,login,uid,bSim,2);
+            Check(extracted.Applied&&Installed()==-1&&extracted.After.SlotId==2&&NumRows(bSim)==1,"SIM extraction atomically creates new exact inventory item");
+            Check(!SimStore.Remove(db,login,uid,bSim,3).Applied&&NumRows(bSim)==1,"extraction replay refused");
+            var reserved=Grant(112,4);
+            Check(!SimStore.Install(db,login,uid,-1,reserved).Applied&&Installed()==-1,"fixed service number cannot be installed");
+            var results=await Task.WhenAll(new[]{name,otherName}.Select(n=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return InventoryBatchStore.Apply(conn,new[]{new InventorySlotChange{After=new ItemsData{DataId=n,Location="inventory",SlotId=5,ItemId=271,ItemCount=1,ItemData=cSim.ToString()}}},271,cSim.ToString(),1);}
+                catch(MySqlConnector.MySqlException){return false;}catch(MySql.Data.MySqlClient.MySqlException){return false;}
+            })));
+            Check(results.Count(x=>x)==1&&NumRows(cSim)==1,"same SIM competing legacy inventory grants share durable mutex");
+            var alias=Grant(duplicate,6,otherName,"0"+duplicate);
+            using(var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted))
+                Check(!PurchaseStore.LockIdentifier(db,271,duplicate.ToString()),"paid path rejects existing zero-prefixed identifier");
+            using(var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted))
+                Check(!PurchaseStore.LockIdentifier(db,271,"99999999"),"paid path rejects fixed service identifier without charging");
+            var rewardRound=Guid.NewGuid().ToString("N");
+            db.Insert(new CaseRewardRow{RoundId=rewardRound,Index=0,Uuid=uid,Sim=duplicate+1,Payload="{}",Created=now});
+            Check(!InventoryBatchStore.Apply(db,new[]{new InventorySlotChange{After=new ItemsData{DataId=name,Location="inventory",SlotId=7,ItemId=271,ItemCount=1,ItemData=(duplicate+1).ToString()}}},271,(duplicate+1).ToString(),1),
+                "legacy grant cannot collide with pending case SIM");
+            db.GetTable<CaseRewardRow>().Where(r=>r.RoundId==rewardRound).Delete();
+            using(var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted))
+                Check(WarehouseStore.Insert(db,uid,271,1,duplicate.ToString(),Array.Empty<int>())==null,"ordinary warehouse grant shares SIM uniqueness with legacy aliases");
+            var imported=db.Characters.Single(c=>c.Uuid==uid);imported.Uuid=0;imported.Lastname="ImportedSim";
+            var candidates=new Queue<int>(new[]{aSim,duplicate+2});
+            int importedUuid=SimStore.CreateImported(db,imported,()=>candidates.Count>0?candidates.Dequeue():-1);
+            Check(importedUuid>0&&db.Characters.Single(c=>c.Uuid==importedUuid).Sim==duplicate+2&&NumRows(aSim)==1,"merger chooses next free SIM without overwriting existing item holder");
+            db.Characters.Where(c=>c.Uuid==importedUuid).Delete();
+            var importedItem=new ItemsData{DataId=name,Location="inventory",SlotId=8,ItemId=271,ItemCount=1,ItemData=aSim.ToString()};
+            Check(SimStore.ImportItem(db,importedItem,()=>duplicate+3)>0&&importedItem.ItemData==(duplicate+3).ToString()&&NumRows(aSim)==1&&NumRows(duplicate+3)==1,
+                "imported physical SIM collision remaps explicitly without duplicating local number");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            db.ItemsData.Where(i=>i.DataId==name||i.DataId==otherName).Delete();
+            db.GetTable<CaseRewardRow>().Where(r=>r.Uuid==uid||r.Uuid==other).Delete();
+            db.Accounts.Where(a=>a.Login==login||a.Login==foreign).Delete();db.Characters.Where(c=>c.Uuid==uid||c.Uuid==other).Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");

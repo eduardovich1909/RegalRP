@@ -3486,6 +3486,102 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             ItemsOtherUpdate(player,slot.DataId,slot.Location,slot.SlotId.Value,item);
         }
 
+        // The character number and the exact physical SIM item change in one
+        // transaction. Hold the same inventory gate as moves and grant writers.
+        public static bool ChangeSim(ExtPlayer player,string location=null,int slot=-1,int expectedItemId=0,string expectedData=null)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            var phone=player.getPhoneData();
+            if(account==null||character==null||session==null||phone?.Settings==null)return false;
+            string name=$"char_{character.UUID}";
+            bool install=location!=null;
+            int oldNumber=-1;int nextNumber=-1;
+            lock(InventoryDragGate)
+            lock(account)
+            lock(character)
+            lock(WarehouseCache.Gate(name))
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||character.SimStateUncertain||!account.Chars.Contains(character.UUID)||
+                    session.CreatorData?.Inside==true||session.ItemsTrade!=null||InventoryAccess.IsBlocked(name)||phone.Call!=null)return false;
+                oldNumber=character.Sim;
+                if(oldNumber!=-1&&Main.SimCards.TryGetValue(oldNumber,out int owner)&&owner!=character.UUID)return false;
+                if(install&&phone.Settings.SimUpdateAntiFlood>DateTime.Now)
+                {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Сим карту можно менять раз в 5 минут",3000);return false;}
+                bool started=false;
+                try
+                {
+                    global::Database.ItemsData snapshot=null;
+                    if(install)
+                    {
+                        if(location!="inventory"&&location!="fastSlots"||!InventoryMaxSlots.TryGetValue(location,out int max)||slot<0||slot>=max)return false;
+                        var item=ReadCommittedCacheSlot(name,location,slot);
+                        if(item.SqlId<=0||item.SqlId!=expectedItemId||item.ItemId!=ItemId.SimCard||item.Count!=1||item.Price!=0||item.Data!=expectedData||
+                            !int.TryParse(item.Data,out nextNumber)||Main.SimCards.ContainsKey(nextNumber))return false;
+                        snapshot=InventoryRow(name,location,slot,item);
+                    }
+                    else
+                    {
+                        if(oldNumber==-1)return false;
+                        location="inventory";
+                        slot=Enumerable.Range(0,MaxSlotsInventory).Where(i=>ReadCommittedCacheSlot(name,location,i).ItemId==ItemId.Debug).DefaultIfEmpty(-1).First();
+                        if(slot<0)return false;
+                    }
+                    using var db=new ServerBD("MainDB");
+                    SimChange result=null;
+                    started=true;
+                    bool applied=Database.Models.Items.CommitBatch(db,snapshot==null?Array.Empty<global::Database.ItemsData>():new[]{snapshot},()=>
+                    {
+                        result=install?SimStore.Install(db,account.Login,character.UUID,oldNumber,snapshot):
+                            SimStore.Remove(db,account.Login,character.UUID,oldNumber,slot);
+                        return result.Applied;
+                    });
+                    if(!applied)return false;
+                    character.Sim=result.Sim;
+                    if(oldNumber!=-1)((ICollection<KeyValuePair<int,int>>)Main.SimCards).Remove(new KeyValuePair<int,int>(oldNumber,character.UUID));
+                    if(result.Sim!=-1&&!Main.SimCards.TryAdd(result.Sim,character.UUID))
+                        throw new InvalidOperationException("Committed SIM cache conflict.");
+                    Players.Phone.Sim.Repository.Add(oldNumber);
+                    Players.Phone.Sim.Repository.Add(result.Sim);
+                    PublishBatchSlot(player,new InventorySlotChange{Before=result.Before,After=result.After},0,false);
+                    if(install)phone.Settings.SimUpdateAntiFlood=DateTime.Now.AddMinutes(5);
+                    nextNumber=result.Sim;
+                }
+                catch(Exception e)
+                {
+                    if(started)
+                    {
+                        character.SimStateUncertain=true;InventoryAccess.Block(name);
+                        // Routing is held for reconciliation instead of letting an uncertain
+                        // assignment deliver another subscriber's calls or messages.
+                        if(oldNumber!=-1)((ICollection<KeyValuePair<int,int>>)Main.SimCards).Remove(new KeyValuePair<int,int>(oldNumber,character.UUID));
+                        if(nextNumber!=-1)((ICollection<KeyValuePair<int,int>>)Main.SimCards).Remove(new KeyValuePair<int,int>(nextNumber,character.UUID));
+                    }
+                    Log.Write($"SIM change persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                    return false;
+                }
+            }
+            // Native/CEF updates follow a confirmed commit; do not retry writes
+            // merely because an asynchronous UI/message refresh failed.
+            try
+            {
+                Trigger.ClientEvent(player,"client.charStore.Sim",nextNumber);
+                Trigger.SetTask(async ()=>
+                {
+                    try
+                    {
+                        using var db=new ServerBD("MainDB");
+                        var messages=nextNumber==-1?new List<PhoneMessageListData>():await Players.Phone.Messages.Repository.Load(db,character.UUID,nextNumber);
+                        if(player.GetCharacterData()==character&&character.Sim==nextNumber&&!character.SimStateUncertain)
+                            Trigger.ClientEvent(player,"client.phone.initMessages",Players.Phone.Repository.MessagesJson(messages));
+                    }
+                    catch(Exception e){Log.Write($"SIM messages refresh: {e.GetType().Name}",nLog.Type.Error);}
+                });
+                ItemsClose(player,true);
+            }
+            catch(Exception e){Log.Write($"SIM UI refresh failed: {e.GetType().Name}",nLog.Type.Error);}
+            return true;
+        }
+
         // A paid appearance entitlement and all changed equipped item identities
         // commit under the same inventory writer and warehouse gates.
         public static bool CompleteCreatorAppearance(ExtPlayer player,CreatorData creator,PlayerCustomization custom,
@@ -5869,30 +5965,10 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                         BattlePass.Repository.UpdateReward(player, 69);
                         return;
                     case ItemId.SimCard:
-                        if (characterData.UUID == Convert.ToInt32(Item.Data)) 
-                            return;
-                        
-                        var phoneData = player.getPhoneData();
-                        if (phoneData == null || phoneData.Settings == null) 
-                            return;
-
-                        if (phoneData.Settings.SimUpdateAntiFlood > DateTime.Now)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Сим карту можно менять раз в 5 минут", 3000);
-                            return;
-                        }
-                        phoneData.Settings.SimUpdateAntiFlood = DateTime.Now.AddMinutes(5);
-                        
-                        var sim = Players.Phone.Settings.Repository.OnAddSim(player, Convert.ToInt32(Item.Data));
-          
-                        if (sim != -1)
-                        {
-                            Item.Data = sim.ToString();
-                            SetItemData(player, ArrayName, Index, Item, true);
-                            ItemsClose(player, true);
-                            return;   
-                        }
-                        break;
+                        if(!ChangeSim(player,ArrayName,Index,Item.SqlId,Item.Data))
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Сим-карта не была заменена. Проверьте номер и состояние инвентаря.",3000);
+                        else Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Сим-карта установлена.",3000);
+                        return;
                     default:
                         if (!success)
                         {
@@ -5906,8 +5982,6 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 RemoveIndex(player, ArrayName, Index, 1);
                 ItemsClose(player, true);
 
-                if (Item.ItemId == ItemId.SimCard)
-                    Players.Phone.Sim.Repository.Add(Convert.ToInt32(Item.Data));
             }
             catch (Exception e)
             {

@@ -583,8 +583,9 @@ namespace NeptuneEvo.Core
                     return;
                 }
 
-                Chars.Repository.AddNewItem(target, $"char_{targetCharacterData.UUID}", "inventory", ItemId.SimCard, 1, newnumber.ToString());
-                
+                if(Chars.Repository.AddNewItem(target,$"char_{targetCharacterData.UUID}","inventory",ItemId.SimCard,1,newnumber.ToString())<0)
+                {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Сим-карта не выдана: номер занят или инвентарь недоступен.",3000);return;}
+
                 GameLog.Admin($"{player.Name}", $"newsim({newnumber})", $"{target.Name}");
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NewvNum, target.Name, newnumber), 3000);
             }

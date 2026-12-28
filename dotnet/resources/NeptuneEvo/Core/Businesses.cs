@@ -3462,15 +3462,19 @@ namespace NeptuneEvo.Core
                 {
                     if (Chars.Repository.isFreeSlots(player, ItemId.SimCard) != 0) return;
                     
+                    var number = Players.Phone.Sim.Repository.GenerateSimCard();
+                    if(number<1)return;
                     if (!takeProd(biz.ID, 1, prod.Name, prod.Price))
                     {
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
                         return;
                     }
-
-                    var number = Players.Phone.Sim.Repository.GenerateSimCard();
-                    
-                    Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.SimCard, 1, number.ToString());
+                    if(Chars.Repository.AddNewItem(player,$"char_{characterData.UUID}","inventory",ItemId.SimCard,1,number.ToString())<0)
+                    {
+                        Log.Write($"SIM purchase grant failed after business stock reservation; biz {biz.ID} requires reconciliation.",nLog.Type.Error);
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Сим-карта не выдана, деньги не списаны.",3000);
+                        return;
+                    }
 
                     Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили сим-карту с номером {number}. Она добавлена вам в инвентарь", 3000);
                     //Chars.Repository.PlayerStats(player);
