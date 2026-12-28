@@ -60,6 +60,26 @@ namespace NeptuneEvo.Core
         // gate from SQL reservation through cache publication on both paths.
         internal static readonly object PlateCacheGate=new object();
 
+        // Called only for a confirmed removal of a physical plate item.
+        // Recheck the durable canonical reservation before removing the cache.
+        internal static void ReconcileReleasedPhysicalPlate(string number)
+        {
+            string key=NeptuneEvo.Database.PurchaseStore.CanonicalPlate(number);
+            if(key==null)return;
+            lock(PlateCacheGate)
+            {
+                using var db=new ServerBD("MainDB");
+                using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+                if(!NeptuneEvo.Database.PurchaseStore.AcquirePlateMutex(db,key)||
+                    NeptuneEvo.Database.PurchaseStore.CountPlateVehicles(db,key)!=0||
+                    NeptuneEvo.Database.PurchaseStore.CountPlateItems(db,key)!=0)return;
+                foreach(var alias in VehicleNumbers.Keys.Where(n=>NeptuneEvo.Database.PurchaseStore.CanonicalPlate(n)==key).ToList())
+                    RemoveVehicleNumber(alias);
+                tx.Commit();
+            }
+        }
+
+
         public static ConcurrentDictionary<int, string> VehiclesSqlIdToNumber = new ConcurrentDictionary<int, string>();
         public static IReadOnlyDictionary<int, int> VehicleTank = new Dictionary<int, int>()
         {

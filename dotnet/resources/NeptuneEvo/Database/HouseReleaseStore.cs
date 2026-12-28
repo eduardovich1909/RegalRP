@@ -45,6 +45,35 @@ namespace NeptuneEvo.Database
             }
             catch(JsonException){return false;}
         }
+        // Caller must already hold its source transaction and validate the
+        // exact owner/account. Shared by paid, no-payout and bulk reset paths.
+        internal static bool ResetAssetWithinTransaction(ServerBD db,HouseReleaseSnapshot s)
+        {
+            if(s==null||s.Id<0||s.Type<0||s.Price<0||s.BankId<=0||s.Balance<0||s.GarageId<0||
+                string.IsNullOrWhiteSpace(s.Owner)||s.BankHolder==null||!ValidObject(s.Roommates)||
+                s.GarageId>0&&!ValidObject(s.GarageSlots))return false;
+            string id=s.Id.ToString(CultureInfo.InvariantCulture);
+            var house=db.Houses.Where(h=>h.Id==id&&h.Owner==s.Owner&&h.Type==s.Type&&h.Price==s.Price&&h.Bank==s.BankId&&h.Garage==s.GarageId);
+            if(house.Set(h=>h.Owner,h=>h.Owner).Update()!=1)return false;
+            var persisted=house.Single();
+            if(persisted.Owner!=s.Owner||persisted.Roommates!=s.Roommates||db.Auctions.Any(a=>a.Type==0&&a.ElementId==s.Id&&!a.IsEnd))return false;
+            if(db.Houses.Any(h=>h.Id!=id&&h.Bank==s.BankId)||db.Businesses.Any(b=>b.Money==s.BankId)||db.Characters.Any(c=>c.Bank==s.BankId))return false;
+            if(s.GarageId>0)
+            {
+                if(db.Houses.Any(h=>h.Id!=id&&h.Garage==s.GarageId))return false;
+                var garage=db.Garages.Where(g=>g.Id==s.GarageId&&g.Type==s.GarageBaseType&&g.Upgraded==s.GarageUpgrade);
+                if(garage.Set(g=>g.Upgraded,g=>g.Upgraded).Update()!=1||garage.Single().CarSlots!=s.GarageSlots)return false;
+                if(garage.Set(g=>g.Upgraded,-1).Set(g=>g.CarSlots,"{}").Update()!=1)
+                    throw new InvalidOperationException("Garage release failed.");
+            }
+            var bank=db.Money.Where(m=>m.Id==s.BankId&&m.Type==2&&m.Holder==s.BankHolder&&m.Balance==s.Balance);
+            if(bank.Set(m=>m.Balance,m=>m.Balance).Update()!=1||bank.Single().Holder!=s.BankHolder)return false;
+            if(house.Set(h=>h.Owner,"").Set(h=>h.Roommates,"{}").Set(h=>h.Healkit,(sbyte?)0).Set(h=>h.Alarm,(sbyte)0).Update()!=1||
+                bank.Set(m=>m.Balance,0).Update()!=1)
+                throw new InvalidOperationException("Home release failed.");
+            return true;
+        }
+
         public static HouseReleaseResult Release(ServerBD db,HouseReleaseSnapshot s,Guid operation)
         {
             if(s==null||operation==Guid.Empty||s.Id<0||s.Uuid<=0||s.Type<0||s.Price<0||s.BankId<=0||
@@ -79,25 +108,7 @@ namespace NeptuneEvo.Database
             if(character.Set(c=>c.Money,c=>c.Money).Update()!=1)return null;
             var c=character.Single();
             if(c.Firstname+"_"+c.Lastname!=s.Owner)return null;
-            var house=db.Houses.Where(h=>h.Id==id&&h.Owner==s.Owner&&h.Type==s.Type&&h.Price==s.Price&&h.Bank==s.BankId&&h.Garage==s.GarageId);
-            if(house.Set(h=>h.Owner,h=>h.Owner).Update()!=1)return null;
-            var persisted=house.Single();
-            if(persisted.Owner!=s.Owner||persisted.Roommates!=s.Roommates||db.Auctions.Any(a=>a.Type==0&&a.ElementId==s.Id&&!a.IsEnd))return null;
-            if(db.Houses.Any(h=>h.Id!=id&&h.Bank==s.BankId)||db.Businesses.Any(b=>b.Money==s.BankId))return null;
-            if(s.GarageId>0)
-            {
-                if(db.Houses.Any(h=>h.Id!=id&&h.Garage==s.GarageId))return null;
-                var garage=db.Garages.Where(g=>g.Id==s.GarageId&&g.Type==s.GarageBaseType&&g.Upgraded==s.GarageUpgrade);
-                if(garage.Set(g=>g.Upgraded,g=>g.Upgraded).Update()!=1||garage.Single().CarSlots!=s.GarageSlots)return null;
-                if(garage.Set(g=>g.Upgraded,-1).Set(g=>g.CarSlots,"{}").Update()!=1)
-                    throw new InvalidOperationException("Garage release failed.");
-            }
-            var bank=db.Money.Where(m=>m.Id==s.BankId&&m.Type==2&&m.Holder==s.BankHolder&&m.Balance==s.Balance);
-            if(bank.Set(m=>m.Balance,m=>m.Balance).Update()!=1||bank.Single().Holder!=s.BankHolder)return null;
-            if(db.GetTable<PayoutRow>().Any(r=>r.Source==source))return null;
-            if(house.Set(h=>h.Owner,"").Set(h=>h.Roommates,"{}").Set(h=>h.Healkit,(sbyte?)0).Set(h=>h.Alarm,(sbyte)0).Update()!=1||
-                bank.Set(m=>m.Balance,0).Update()!=1)
-                throw new InvalidOperationException("Home release failed.");
+            if(!ResetAssetWithinTransaction(db,s)||db.GetTable<PayoutRow>().Any(r=>r.Source==source))return null;
             PayoutRow payout=null;
             if(s.Mode!=HouseReleaseMode.AdminRevoke)
             {

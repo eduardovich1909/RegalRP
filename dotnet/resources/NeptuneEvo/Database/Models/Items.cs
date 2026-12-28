@@ -102,6 +102,22 @@ namespace NeptuneEvo.Database.Models
             }
             finally{WriteGate.Release();}
         }
+        // The exact authorized clear scope cannot race an old item write,
+        // including a pending move into a newly discovered container. Let
+        // the persistence worker reconcile it before an admin retries.
+        internal static bool CommitClear(System.Collections.Generic.IEnumerable<ItemsData> snapshots,
+            System.Collections.Generic.IEnumerable<string> locations,Func<bool> commit)
+        {
+            var ids=snapshots.Select(r=>r.AutoId).ToHashSet();
+            var names=locations.ToHashSet(StringComparer.Ordinal);
+            WriteGate.Wait();
+            try
+            {
+                if(Pending.Snapshot().Any(p=>ids.Contains(p.Key)||p.Value.DataId!=null&&names.Contains(p.Value.DataId)))return false;
+                return commit();
+            }
+            finally{WriteGate.Release();}
+        }
         public static bool IsItemUpdate(int sqlId) => Pending.TryPeek(sqlId, out var entry) && !entry.Value.Delete;
 
         public static void AddItemUpdate(int sqlId, string locationName, int count, string data, string location, int slotId)

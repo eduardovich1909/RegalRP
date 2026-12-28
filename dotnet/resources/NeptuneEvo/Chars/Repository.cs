@@ -4631,7 +4631,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 Log.Write($"ItemsOtherUpdate Exception: {e.ToString()}");
             }
         }
-        private static readonly object InventoryDragGate=new object();
+        internal static readonly object InventoryDragGate=new object();
         public static void ItemsMoveStack(ExtPlayer player,string selectLocation,int selectSlotId,string hoverLocation,int hoverSlotId,int count)
             =>MoveInventory(player,selectLocation,selectSlotId,hoverLocation,hoverSlotId,count);
         public static void ItemsMove(ExtPlayer player,string selectLocation,int selectSlotId,string hoverLocation,int hoverSlotId)

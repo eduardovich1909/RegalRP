@@ -49,24 +49,30 @@ namespace NeptuneEvo.Core
                     entered=true;
                     if(Active(uuid,login)||Players.Disconnect.Repository.SavingAccounts.IsActive(login))return false;
                     string inventory="char_"+uuid;
-                    // Retirement of houses, vehicles, inventory and real
-                    // fraction membership needs its own transactional scope.
-                    // Never start a partial bulk clear for such an account.
-                    if(HouseManager.Houses.Any(h=>h.Owner==owner)||VehicleManager.Vehicles.Values.Any(v=>v.Holder==owner||v.Holder==owner+"_Auction")||
-                        Chars.InventoryAccess.IsBlocked(inventory)||
-                        (Chars.Repository.ItemsData.TryGetValue(inventory,out var items)&&items.Values.Any(i=>i.Count>0))||
-                        Fractions.Manager.GetFractionMemberData(uuid)!=null)return false;
+                    // Vehicles and authoritative fraction membership are
+                    // still excluded until their exact source scopes join
+                    // the transaction. Houses and inventory are now scoped.
+                    if(VehicleManager.Vehicles.Values.Any(v=>v.Holder==owner||v.Holder==owner+"_Auction")||
+                        Chars.InventoryAccess.IsBlocked(inventory)||Fractions.Manager.GetFractionMemberData(uuid)!=null)return false;
+                    var houses=HouseManager.Houses.Where(h=>h.Owner==owner).OrderBy(h=>h.ID).ToList();
                     var businesses=BusinessManager.BizList.Values.Where(b=>b.Owner==owner).OrderBy(b=>b.ID).ToList();
+                    var garages=houses.Where(h=>h.GarageID>0).Select(h=>h.GetGarageData()).ToList();
+                    if(garages.Any(g=>g==null)||garages.Distinct().Count()!=garages.Count)return false;
+                    var assets=houses.Cast<object>().Concat(businesses.Cast<object>()).Concat(garages.OrderBy(g=>g.Id).Cast<object>()).ToList();
                     bool localCommit=false;
-                    bool ok=WithLocks(businesses,0,()=>
+                    bool ok=WithLocks(assets,0,()=>
                     {
+                        lock(Chars.Repository.InventoryDragGate)
+                        lock(Chars.WarehouseCache.Gate(inventory))
                         lock(Bank.BalanceLock)
                         {
                             if(Active(uuid,login)||Players.Disconnect.Repository.SavingAccounts.IsActive(login)||
                                 actor.GetCharacterData()!=admin||!session.IsConnect||!CommandsAccess.CanUseCmd(actor,AdminCommands.Aclear)||
                                 businesses.Any(b=>b.IsDeleted||b.IsAuction||b.Owner!=owner||
                                     Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,b.ID)||
-                                    Players.Phone.Auction.Repository.IsElement(AuctionType.Biz,b.ID)))return false;
+                                    Players.Phone.Auction.Repository.IsElement(AuctionType.Biz,b.ID))||
+                                houses.Any(h=>h.Owner!=owner||h.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,h.ID)||
+                                    Players.Phone.Auction.Repository.IsElement(AuctionType.House,h.ID))||garages.Any(g=>g.ReleaseBlocked))return false;
                             using var db=new ServerBD("MainDB");
                             var row=db.Characters.SingleOrDefault(c=>c.Uuid==uuid&&!c.IsDelete);
                             var persistedAccount=db.Accounts.SingleOrDefault(a=>a.Login==login);
@@ -99,16 +105,59 @@ namespace NeptuneEvo.Core
                             }
                             if(bank.IsSave){Bank.Save(db,bankId).GetAwaiter().GetResult();if(bank.IsSave)return false;}
                             scope.Businesses=list.ToArray();
+                            var homes=new List<NeptuneEvo.Database.AdminClearHouseSnapshot>();
+                            foreach(var h in houses)
+                            {
+                                var property=db.Houses.SingleOrDefault(x=>x.Id==h.ID.ToString());
+                                if(property==null||property.Owner!=owner||property.Type!=h.Type||property.Price!=h.Price||property.Bank!=h.BankID||property.Garage!=h.GarageID||
+                                    !JsonEqual(property.Roommates,JsonConvert.SerializeObject(h.Roommates))||!Bank.CanResetAuctionBank(h.BankID,2)||
+                                    !Bank.Accounts.TryGetValue(h.BankID,out var reserve)||reserve.IsSaveHolder||reserve.Balance<0||reserve.Balance>int.MaxValue||
+                                    !db.Money.Any(m=>m.Id==h.BankID&&m.Type==2&&m.Holder==reserve.Holder))return false;
+                                if(reserve.IsSave){Bank.Save(db,h.BankID).GetAwaiter().GetResult();if(reserve.IsSave)return false;}
+                                var asset=new NeptuneEvo.Database.HouseReleaseSnapshot{Id=h.ID,Owner=owner,Uuid=uuid,Login=login,Type=h.Type,Price=h.Price,
+                                    BankId=h.BankID,BankHolder=reserve.Holder,Balance=(int)reserve.Balance,Roommates=property.Roommates,GarageId=h.GarageID,
+                                    Mode=NeptuneEvo.Database.HouseReleaseMode.AdminRevoke};
+                                if(h.GarageID>0)
+                                {
+                                    var garage=h.GetGarageData();
+                                    if(garage==null||!garages.Contains(garage)||garage.ReleaseBlocked)return false;
+                                    var saved=db.Garages.SingleOrDefault(g=>g.Id==garage.Id);
+                                    if(saved==null||saved.Type!=garage.BDType||saved.Upgraded!=(garage.Upgraded?garage.Type:-1)||
+                                        !JsonEqual(saved.CarSlots,JsonConvert.SerializeObject(garage.CarSlots)))return false;
+                                    asset.GarageBaseType=saved.Type;asset.GarageUpgrade=saved.Upgraded;asset.GarageSlots=saved.CarSlots;
+                                }
+                                var records=db.Furniture.Where(f=>f.Uuid==h.ID).ToList();
+                                if(records.Count>1)return false;
+                                var furniture=records.SingleOrDefault();
+                                var cache=FurnitureManager.HouseFurnitures.TryGetValue(h.ID,out var found)?found:new Dictionary<int,HouseFurniture>();
+                                if(cache==null||!JsonEqual(string.IsNullOrEmpty(furniture?.Furniture)?"{}":furniture.Furniture,JsonConvert.SerializeObject(cache)))return false;
+                                homes.Add(new NeptuneEvo.Database.AdminClearHouseSnapshot{Asset=asset,FurniturePresent=furniture!=null,
+                                    Furniture=furniture?.Furniture,FurnitureData=furniture?.Data,FurnitureAccess=furniture?.Access});
+                            }
+                            scope.Houses=homes.ToArray();
+                            var itemScope=NeptuneEvo.Database.AdminClearInventoryStore.ReadScope(db,uuid,scope.Houses);
+                            if(itemScope==null||!InventoryCacheMatches(itemScope))return false;
+                            scope.Items=itemScope.Rows;
+
                             void Freeze()
                             {
                                 Blocked.TryAdd(uuid,0);
-                                Chars.InventoryAccess.Block(inventory);
+                                foreach(string location in itemScope.Locations)Chars.InventoryAccess.Block(location);
+                                foreach(var h in houses)Players.Phone.Auction.Repository.BlockAsset(AuctionType.House,h.ID,h);
+                                foreach(var g in garages)g.ReleaseBlocked=true;
                                 foreach(var b in businesses)Players.Phone.Auction.Repository.BlockAsset(AuctionType.Biz,b.ID,b);
-                                Bank.FreezeRenameBanks(businesses.Select(b=>b.BankID).Append(bankId));
+                                Bank.FreezeRenameBanks(businesses.Select(b=>b.BankID).Concat(houses.Select(h=>h.BankID)).Append(bankId));
                                 Log.Write($"Bulk reset of character #{uuid} requires reconciliation.",nLog.Type.Error);
                             }
-                            var result=NeptuneEvo.Database.Models.Money.CommitOfflineClear(uuid,login,
-                                ()=>NeptuneEvo.Database.AdminClearCoreStore.Clear(db,scope),out bool uncertain);
+                            var result=NeptuneEvo.Database.Models.Money.CommitOfflineClear(uuid,login,()=>
+                            {
+                                NeptuneEvo.Database.AdminClearCoreResult clear=null;
+                                return NeptuneEvo.Database.Models.Items.CommitClear(scope.Items,itemScope.Locations,()=>
+                                {
+                                    clear=NeptuneEvo.Database.AdminClearCoreStore.Clear(db,scope);
+                                    return clear!=null;
+                                })?clear:null;
+                            },out bool uncertain);
                             if(result==null){if(uncertain)Freeze();return false;}
                             localCommit=true;
                             try
@@ -120,6 +169,26 @@ namespace NeptuneEvo.Core
                                     Bank.PublishAuctionBank(b.BankID,0);
                                     b.UpdateLabel();
                                 }
+                                foreach(string location in result.DeletedLocations)
+                                {
+                                    Chars.Repository.ItemsData.TryRemove(location,out _);
+                                    Chars.Repository.ItemsAllClose(location);
+                                    Chars.Repository.InventoryOtherPlayers.TryRemove(location,out _);
+                                }
+                                foreach(var item in scope.Items)
+                                    GameLog.Items($"deletedItem({item.AutoId})",item.DataId,item.ItemId.Value,item.ItemCount.Value,item.ItemData);
+                                foreach(var h in houses)
+                                {
+                                    var home=scope.Houses.Single(x=>x.Asset.Id==h.ID);
+                                    Bank.PublishAuctionBank(h.BankID,0);
+                                    h.DestroyFurnitures();
+                                    if(home.FurniturePresent)FurnitureManager.HouseFurnitures[h.ID]=new Dictionary<int,HouseFurniture>();
+                                    else FurnitureManager.HouseFurnitures.Remove(h.ID);
+                                    h.IsFurnitureSave=false;
+                                    h.ApplyCommittedRelease(h.GetGarageData(),true);
+                                }
+                                foreach(int number in result.ReleasedItemSims)Players.Phone.Sim.Repository.ReconcileReleased(number);
+                                foreach(string plate in result.ReleasedPlates)VehicleManager.ReconcileReleasedPhysicalPlate(plate);
                                 if(result.ReleasedSim>0)Players.Phone.Sim.Repository.ReconcileReleased(result.ReleasedSim);
                                 Houses.Rieltagency.Repository.OnPayDay(new List<House>(),businesses);
                                 return true;
@@ -137,7 +206,39 @@ namespace NeptuneEvo.Core
                 }
             }
         }
-        private static bool WithLocks(List<Business> list,int index,Func<bool> run)
+        private static bool JsonEqual(string first,string second)
+        {
+            return Newtonsoft.Json.Linq.JToken.DeepEquals(Newtonsoft.Json.Linq.JToken.Parse(first),Newtonsoft.Json.Linq.JToken.Parse(second));
+        }
+        private static bool InventoryCacheMatches(NeptuneEvo.Database.AdminClearInventorySnapshot snapshot)
+        {
+            foreach(string name in snapshot.Locations)
+            {
+                if(Chars.InventoryAccess.IsBlocked(name))return false;
+                var stored=snapshot.Rows.Where(r=>r.DataId==name).ToDictionary(r=>r.AutoId);
+                if(!Chars.Repository.ItemsData.TryGetValue(name,out var cache))
+                {
+                    // A truly unloaded container uses its persisted rows.
+                    if(Chars.Repository.InventoryOtherPlayers.TryGetValue(name,out var viewers)&&viewers.Count>0)return false;
+                    continue;
+                }
+                var matched=new HashSet<int>();
+                foreach(var location in cache)
+                    foreach(var slot in location.Value)
+                    {
+                        var item=slot.Value;
+                        if(item==null)return false;
+                        if(item.ItemId==Chars.Models.ItemId.Debug&&item.SqlId==0)continue;
+                        if(!stored.TryGetValue(item.SqlId,out var row)||!matched.Add(item.SqlId)||
+                            row.ItemId!=(short)item.ItemId||row.ItemCount!=item.Count||row.Location!=location.Key||row.SlotId!=slot.Key||
+                            (row.ItemData??"")!=(item.Data??""))return false;
+                    }
+                if(matched.Count!=stored.Count)return false;
+            }
+            return true;
+        }
+
+        private static bool WithLocks(List<object> list,int index,Func<bool> run)
         {
             if(index==list.Count)return run();
             lock(list[index])return WithLocks(list,index+1,run);

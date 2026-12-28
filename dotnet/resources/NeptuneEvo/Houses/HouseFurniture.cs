@@ -377,18 +377,26 @@ namespace NeptuneEvo.Houses
 				{ ItemId.Iron, 100 },
 			}) },*/
 		};
-        public static async Task<bool> Save(ServerBD db, int houseId)
+        public static Task<bool> Save(ServerBD db,int houseId)
         {
-            try
+            var house=HouseManager.Houses.FirstOrDefault(h=>h.ID==houseId);
+            if(house==null)return Task.FromResult(false);
+            lock(house)
             {
-                if (!HouseFurnitures.TryGetValue(houseId, out var furniture)) return false;
-                return await db.Furniture.Where(f => f.Uuid == houseId)
-                    .Set(f => f.Furniture, JsonConvert.SerializeObject(furniture)).UpdateAsync() == 1;
-            }
-            catch (Exception e)
-            {
-                Log.Write($"Furniture save failed: {e.GetType().Name}", nLog.Type.Error);
-                return false;
+                try
+                {
+                    if(Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.House,houseId))return Task.FromResult(false);
+                    if(!house.IsFurnitureSave)return Task.FromResult(true);
+                    if(!HouseFurnitures.TryGetValue(houseId,out var furniture))return Task.FromResult(false);
+                    bool saved=db.Furniture.Where(f=>f.Uuid==houseId).Set(f=>f.Furniture,JsonConvert.SerializeObject(furniture)).Update()==1;
+                    house.IsFurnitureSave=!saved;return Task.FromResult(saved);
+                }
+                catch(Exception e)
+                {
+                    house.IsFurnitureSave=true;
+                    Log.Write($"Furniture save failed: {e.GetType().Name}",nLog.Type.Error);
+                    return Task.FromResult(false);
+                }
             }
         }
         public static void Create(int id)

@@ -62,9 +62,7 @@ namespace NeptuneEvo.Database.Models
 
                         foreach (var house in houseFurnitures)
                         {
-                            house.IsFurnitureSave = false;
-                            
-                            if (!await FurnitureManager.Save(db, house.ID)) house.IsFurnitureSave = true;
+                            await FurnitureManager.Save(db,house.ID);
                         }
 
                     }

@@ -2266,6 +2266,137 @@ try {
             db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==actor||c.Uuid==other).Delete();db.Accounts.Where(a=>a.Login==login).Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        const string owner="Clear_Property",roommates="{\"Clear_Guest\":{}}",furniture="{\"1\":{\"Id\":1}}";
+        string login=tag+"_propertyclear",fault=tag+"_propertyclear_fail";
+        db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz,adminlvl) VALUES ('Clear','PropertyActor',100,'','[]',9)");
+        int actor=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz,adminlvl,sim) VALUES ('Clear','Property',500,'','[]',0,-1)");
+        int uuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        var acc=NewAccount(login,login+"@example.invalid");acc.Character1=uuid;acc.Redbucks=100;db.Insert(acc);
+        int personal=db.InsertWithInt32Identity(new Moneys{Type=1,Holder=owner,Balance=900});
+        int reserve1=db.InsertWithInt32Identity(new Moneys{Type=2,Holder="",Balance=250}),reserve2=db.InsertWithInt32Identity(new Moneys{Type=2,Holder="",Balance=300});
+        int otherReserve=db.InsertWithInt32Identity(new Moneys{Type=2,Holder="",Balance=50});
+        int mixedReserve=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=75});
+        int id=970000+uuid*3,id2=id+1,otherId=id+2,garage=id+10,garage2=id+11,mixedBiz=id+20;
+        string h1=id.ToString(),h2=id2.ToString(),h3=otherId.ToString(),charName="char_"+uuid,storage="furniture_"+id+"_1",otherStorage="furniture_"+otherId+"_1";
+        int bag=0,unexpected=0;var createdItems=new List<int>();
+        var asset=new HouseReleaseSnapshot{Id=id,Owner=owner,Uuid=uuid,Login=login,Type=2,Price=10000,BankId=reserve1,BankHolder="",Balance=250,
+            Roommates=roommates,GarageId=garage,GarageBaseType=1,GarageUpgrade=2,GarageSlots="{\"0\":123}",Mode=HouseReleaseMode.AdminRevoke};
+        var parking=new HouseReleaseSnapshot{Id=id2,Owner=owner,Uuid=uuid,Login=login,Type=7,Price=20000,BankId=reserve2,BankHolder="",Balance=300,
+            Roommates="{}",GarageId=garage2,GarageBaseType=1,GarageUpgrade=-1,GarageSlots="{}",Mode=HouseReleaseMode.AdminRevoke};
+        var first=new AdminClearHouseSnapshot{Asset=asset,FurniturePresent=true,Furniture=furniture,FurnitureData="legacy",FurnitureAccess="[\"Clear_Guest\"]"};
+        var second=new AdminClearHouseSnapshot{Asset=parking,FurniturePresent=false};
+        var scope=new AdminClearCoreSnapshot{Uuid=uuid,ActorUuid=actor,ActorRank=9,TargetRank=0,Owner=owner,Login=login,ExpectedCash=500,ExpectedRedbucks=100,
+            ExpectedSim=-1,PersonalBank=personal,PersonalBalance=900,OwnerBusinesses="["+mixedBiz+"]",Businesses=new[]{new AdminClearBusinessSnapshot{Id=mixedBiz,Type=0,Price=1000,BankId=mixedReserve,BankHolder="",Balance=75,Products="[]",Orders="[]"}},Houses=new[]{first,second}};
+        try
+        {
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Bank,personal).Set(c=>c.Biz,scope.OwnerBusinesses).Update();
+            db.Insert(new Businesses{Id=mixedBiz,Owner=owner,Type=0,Sellprice=1000,Money=mixedReserve,Products="[]",Orders="[]",Enterpoint="{}",Unloadpoint="{}"});
+            db.Insert(new Garages{Id=garage,Type=1,Position="{}",Rotation="{}",Upgraded=2,CarSlots=asset.GarageSlots});
+            db.Insert(new Garages{Id=garage2,Type=1,Position="{}",Rotation="{}",Upgraded=-1,CarSlots="{}"});
+            db.Insert(new Houses{Id=h1,Owner=owner,Type=2,Price=10000,Position="{}",Bank=reserve1,Garage=garage,Roommates=roommates,Healkit=1,Alarm=1});
+            db.Insert(new Houses{Id=h2,Owner=owner,Type=7,Price=20000,Position="{}",Bank=reserve2,Garage=garage2,Roommates="{}"});
+            db.Insert(new Houses{Id=h3,Owner="Unrelated_Owner",Type=2,Price=500,Position="{}",Bank=otherReserve,Garage=0,Roommates="{}"});
+            db.Insert(new Furnitures{Uuid=id,Furniture=furniture,Data="legacy",Access=first.FurnitureAccess});
+            db.Insert(new Furnitures{Uuid=otherId,Furniture=furniture,Data="other",Access="[]"});
+            int Add(string dataId,string location,int slot,int item,string data="")
+            {
+                int itemId=db.InsertWithInt32Identity(new ItemsData{DataId=dataId,Location=location,SlotId=(short)slot,ItemId=(short)item,ItemCount=1,ItemData=data});
+                createdItems.Add(itemId);return itemId;
+            }
+            int storageItem=Add(storage,"furniture",0,1);
+            db.Insert(new Notes{ItemId=storageItem,Name="clear note",Text="clear"});
+            int ordinary=Add(charName,"inventory",0,1);
+            bag=Add(charName,"accessories",10,-5);
+            int bagItem=Add("backpack_"+bag,"backpack",0,1);
+            int sim=8100000+uuid%10000;
+            int simItem=Add(storage,"furniture",1,271,sim.ToString());
+            int plateItem=Add(charName,"inventory",1,272,"CLR42X");
+            int otherItem=Add(otherStorage,"furniture",0,1);
+            db.Insert(new Notes{ItemId=otherItem,Name="other note",Text="leave"});
+            var inventory=AdminClearInventoryStore.ReadScope(db,uuid,scope.Houses);
+            scope.Items=inventory.Rows;
+            bool Unchanged()=>db.Houses.Single(h=>h.Id==h1).Owner==owner&&db.Houses.Single(h=>h.Id==h2).Owner==owner&&
+                db.Houses.Single(h=>h.Id==h1).Roommates==roommates&&db.Furniture.Single(f=>f.Uuid==id).Furniture==furniture&&
+                db.Garages.Single(g=>g.Id==garage).Upgraded==2&&db.Money.Single(m=>m.Id==reserve1).Balance==250&&
+                db.Characters.Single(c=>c.Uuid==uuid).Money==500&&db.ItemsData.Count(i=>createdItems.Contains(i.AutoId))==createdItems.Count&&
+                db.Notes.Any(n=>n.ItemId==storageItem)&&db.Accounts.Single(a=>a.Login==login).Redbucks==100&&
+                db.Businesses.Single(x=>x.Id==mixedBiz).Owner==owner&&db.Money.Single(m=>m.Id==mixedReserve).Balance==75&&db.Characters.Single(c=>c.Uuid==uuid).Biz==scope.OwnerBusinesses;
+            Check(inventory.Rows.Length==6&&inventory.Locations.Contains("backpack_"+bag)&&!inventory.Locations.Contains(otherStorage),"bulk reset scopes exact personal, nested backpack and owned furniture storage only");
+            scope.Houses=new[]{first};Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects omitted parking");scope.Houses=new[]{first,second};
+            asset.Roommates="{}";Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects stale roommates");asset.Roommates=roommates;
+            asset.GarageUpgrade=1;Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects stale garage state");asset.GarageUpgrade=2;
+            db.Houses.Where(h=>h.Id==h2).Set(h=>h.Garage,garage).Update();parking.GarageId=garage;
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects shared garage");
+            db.Houses.Where(h=>h.Id==h2).Set(h=>h.Garage,garage2).Update();parking.GarageId=garage2;
+            db.Houses.Where(h=>h.Id==h2).Set(h=>h.Bank,reserve1).Update();parking.BankId=reserve1;parking.Balance=250;
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects shared home reserve");
+            db.Houses.Where(h=>h.Id==h2).Set(h=>h.Bank,reserve2).Update();parking.BankId=reserve2;parking.Balance=300;
+
+            first.Furniture="{}";Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects stale furniture dictionary");first.Furniture=furniture;
+            first.FurnitureAccess="[]";Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects stale furniture access snapshot");first.FurnitureAccess="[\"Clear_Guest\"]";
+            db.Insert(new Furnitures{Uuid=id,Furniture="{}",Data="duplicate",Access="[]"});
+            try
+            {
+                Check(AdminClearCoreStore.Clear(db,scope)==null&&db.Furniture.Count(f=>f.Uuid==id)==2&&db.Houses.Single(h=>h.Id==h1).Owner==owner,
+                    "duplicate furniture source blocks bulk reset");
+            }
+            finally{db.Furniture.Where(f=>f.Uuid==id&&f.Data=="duplicate").Delete();}
+            var houseLot=db.InsertWithInt32Identity(new Auctions{Type=0,ElementId=id,CreateUUID=actor,Title="house clear conflict",Text="",Image="",Time=now.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="",IsEnd=false});
+            try{Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"active auction on exact house blocks reset even if seller cache differs");}
+            finally{db.Auctions.Where(r=>r.AutoId==houseLot).Delete();}
+
+            parking.Price=19999;Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects stale second house");parking.Price=20000;
+            scope.Items=scope.Items.Where(r=>r.AutoId!=bagItem).ToArray();Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects omitted backpack item");scope.Items=inventory.Rows;
+            scope.Items=scope.Items.Append(db.ItemsData.Single(r=>r.AutoId==otherItem)).ToArray();Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset rejects unrelated furniture item");scope.Items=inventory.Rows;
+            unexpected=Add("furniture_"+id+"_999","furniture",0,1);
+            Check(AdminClearInventoryStore.ReadScope(db,uuid,scope.Houses)==null&&AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"unknown furniture storage blocks entire reset");
+            db.ItemsData.Where(r=>r.AutoId==unexpected).Delete();createdItems.Remove(unexpected);
+            var activeTrade=tag+"_trade";db.Insert(new InventoryTradeRow{Id=activeTrade,First=uuid,Second=actor,State=0});
+            try{Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"active trade blocks confiscation");}
+            finally{db.GetTable<InventoryTradeRow>().Where(r=>r.Id==activeTrade).Delete();}
+            var duplicate=Add(otherStorage,"furniture",2,271,sim.ToString());
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset refuses duplicated physical SIM");
+            db.ItemsData.Where(r=>r.AutoId==duplicate).Delete();createdItems.Remove(duplicate);
+            int duplicatePlate=Add(otherStorage,"furniture",2,272,"clr42x");
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk reset refuses case-insensitive duplicate physical plate");
+            db.ItemsData.Where(r=>r.AutoId==duplicatePlate).Delete();createdItems.Remove(duplicatePlate);
+
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON accounts FOR EACH ROW BEGIN IF OLD.login='{login}' AND NEW.redbucks<>OLD.redbucks THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced final house clear failure'; END IF; END");
+            try
+            {
+                bool resetFailed=false;try{AdminClearCoreStore.Clear(db,scope);}catch(Exception){resetFailed=true;}
+                Check(resetFailed&&Unchanged(),"final failure restores houses, garage, furniture, items, notes and balances");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return AdminClearCoreStore.Clear(conn,scope);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            var done=race.Single(x=>x!=null);
+            Check(done.ReleasedBusinesses.SequenceEqual(new[]{mixedBiz})&&db.Businesses.Single(x=>x.Id==mixedBiz).Owner=="Государство"&&db.Money.Single(m=>m.Id==mixedReserve).Balance==0&&
+                db.Characters.Single(c=>c.Uuid==uuid).Biz=="[]"&&done.ReleasedHouses.SequenceEqual(new[]{id,id2})&&done.DeletedItems.Length==6&&done.ReleasedItemSims.SequenceEqual(new[]{sim})&&done.ReleasedPlates.SequenceEqual(new[]{"CLR42X"})&&
+                db.Houses.Single(h=>h.Id==h1).Owner==""&&db.Houses.Single(h=>h.Id==h2).Owner==""&&db.Houses.Single(h=>h.Id==h1).Roommates=="{}"&&
+                db.Houses.Single(h=>h.Id==h1).Alarm==0&&db.Houses.Single(h=>h.Id==h1).Healkit==0&&db.Furniture.Single(f=>f.Uuid==id).Furniture=="{}"&&
+                db.Furniture.Single(f=>f.Uuid==id).Access=="[]"&&db.Furniture.Single(f=>f.Uuid==id).Data=="legacy"&&db.Garages.Single(g=>g.Id==garage).Upgraded==-1&&
+                db.Garages.Single(g=>g.Id==garage).CarSlots=="{}"&&db.Money.Single(m=>m.Id==reserve1).Balance==0&&db.Money.Single(m=>m.Id==reserve2).Balance==0&&
+                db.ItemsData.Count(r=>createdItems.Contains(r.AutoId))==1&&db.ItemsData.Any(r=>r.AutoId==otherItem)&&!db.Notes.Any(n=>n.ItemId==storageItem)&&
+                db.Notes.Any(n=>n.ItemId==otherItem)&&db.Houses.Single(h=>h.Id==h3).Owner=="Unrelated_Owner"&&db.Furniture.Single(f=>f.Uuid==otherId).Furniture==furniture&&
+                db.Money.Single(m=>m.Id==otherReserve).Balance==50&&db.Characters.Single(c=>c.Uuid==uuid).Money==0&&!db.GetTable<PayoutRow>().Any(r=>r.Uuid==uuid),
+                "bulk clear atomically removes both properties, furniture, exact personal and storage items without payout or unrelated changes");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            db.Notes.Where(n=>createdItems.Contains(n.ItemId)).Delete();db.ItemsData.Where(r=>createdItems.Contains(r.AutoId)).Delete();
+            db.Furniture.Where(f=>f.Uuid==id||f.Uuid==otherId).Delete();db.Houses.Where(h=>h.Id==h1||h.Id==h2||h.Id==h3).Delete();
+            db.Garages.Where(g=>g.Id==garage||g.Id==garage2).Delete();db.Businesses.Where(x=>x.Id==mixedBiz).Delete();db.Money.Where(m=>m.Id==personal||m.Id==reserve1||m.Id==reserve2||m.Id==otherReserve||m.Id==mixedReserve).Delete();
+            db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==actor).Delete();db.Accounts.Where(a=>a.Login==login).Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");
