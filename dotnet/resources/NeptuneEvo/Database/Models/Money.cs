@@ -497,17 +497,15 @@ namespace NeptuneEvo.Database.Models
                 }
                 finally{WriteGate.Release();}
             }
-            if(!session.IsConnect)return result;
+            if(!session.IsConnect||!ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetCharacterData(),character)||
+                !ReferenceEquals(player.GetAccountData(),account))return result;
             try
             {
                 Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
                 Trigger.ClientEvent(player,"client.accountStore.Vip",result.Rank);
                 Trigger.ClientEvent(player,"client.accountStore.VipDate",result.VipDate.ToString("s"),true);
                 Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
-                if(result.Level>previousLevel){if(previousLevel==5)player.SetSharedData("NewUser",false);if(result.Level==1)Trigger.DamageDisable(player,false);
-                    Redage.SDK.Notify.Send(player,Redage.SDK.NotifyType.Warning,Redage.SDK.NotifyPosition.BottomCenter,Localization.LangFunc.GetText(Localization.LangType.Ru,Localization.DataName.NewLvl,result.Level),15000);
-                    Utils.Analytics.HelperThread.AddEvent("levelup",account.Email,account.Ga,result.Level);}
-                Trigger.ClientEvent(player,"payday",result.Exp,result.Level,0);
+                Chars.UpdateData.PublishDurableProgress(player,account,character,session,previousLevel);
                 Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"CaseReward:{round}:{index}");
             }
             catch(Exception e){Log.Write($"Case reward notification failed: {e.GetType().Name}");}
@@ -586,6 +584,8 @@ namespace NeptuneEvo.Database.Models
                 }
                 finally{WriteGate.Release();}
             }
+            if(!session.IsConnect||!ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetCharacterData(),character)||
+                !ReferenceEquals(player.GetAccountData(),account))return result;
             try
             {
                 Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
@@ -593,14 +593,7 @@ namespace NeptuneEvo.Database.Models
                 Trigger.ClientEvent(player,"client.accountStore.Vip",result.Rank);
                 Trigger.ClientEvent(player,"client.accountStore.VipDate",result.VipDate.ToString("s"),true);
                 Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
-                if(result.Level>previousLevel)
-                {
-                    if(previousLevel==5)player.SetSharedData("NewUser",false);
-                    if(result.Level==1)Trigger.DamageDisable(player,false);
-                    Redage.SDK.Notify.Send(player,Redage.SDK.NotifyType.Warning,Redage.SDK.NotifyPosition.BottomCenter,Localization.LangFunc.GetText(Localization.LangType.Ru,Localization.DataName.NewLvl,result.Level),15000);
-                    Utils.Analytics.HelperThread.AddEvent("levelup",account.Email,account.Ga,result.Level);
-                }
-                Trigger.ClientEvent(player,"payday",result.Exp,result.Level,0);
+                Chars.UpdateData.PublishDurableProgress(player,account,character,session,previousLevel);
                 Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"Package:{index} (-{result.Price} RB)");
                 if(vehiclePublished)Core.VehicleManager.NotifyPackageVehicle(player,result.Vehicle.Number,result.Vehicle.Model);
             }

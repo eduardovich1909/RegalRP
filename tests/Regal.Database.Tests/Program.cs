@@ -986,7 +986,8 @@ try {
         try
         {
             Check(PackageStore.Define(-1)==null&&PackageStore.Define(11)==null&&Enumerable.Range(0,11).All(i=>PackageStore.Define(i)!=null),"exactly eleven original donation packages");
-            Check(PackageStore.Progress(3,2,30)==(4,20),"package XP preserves original one-level grant behavior");
+            Check(PackageStore.Progress(3,2,30)==(4,16),"package XP uses REGAL threshold and carries remainder");
+            Check(PackageStore.Progress(0,0,100)==(6,16),"package XP carries all earned levels");
             Check(!Buy(0,cost:20000).Applied&&!Buy(0,requestUnique:"packages_0_1").Applied&&PersistedRb()==10000&&Items()==0,"stale discount and insufficient RB do not grant any package component");
             Check(!Buy(0,requestUuid:uuid+100000).Applied&&PersistedRb()==10000,"foreign character rejects package");
             Check(!Buy(0,reserved:Enumerable.Range(0,short.MaxValue+1)).Applied&&Items()==0&&PersistedRb()==10000,"full warehouse cancels whole package");
@@ -1061,7 +1062,7 @@ try {
             var c1=Claim(1);Check(c1.Applied&&c1.Rb==110,"virtual RB award persisted");Publish(c1);
             var c2=Claim(2);Check(c2.Applied&&c2.Items.Single().ItemId==220&&c2.Items.Single().ItemData=="Casco","car coupon exact metadata persisted");Publish(c2);
             var c3=Claim(3);Check(c3.Applied&&c3.Items.Single().ItemId==271&&c3.Items.Single().ItemData==sim.ToString(),"reserved SIM is issued with exact number");Publish(c3);
-            var c4=Claim(4);Check(c4.Applied&&c4.Level==4&&c4.Exp==20,"XP receipt settles with persisted level");Publish(c4);
+            var c4=Claim(4);Check(c4.Applied&&c4.Level==4&&c4.Exp==16&&db.Characters.Single(c=>c.Uuid==uuid).Exp==16,"XP receipt settles with REGAL threshold and persisted remainder");Publish(c4);
             var c5=Claim(5);Check(c5.Applied&&c5.Licenses[4],"license receipt settles");Publish(c5);
             var c6=Claim(6);Check(c6.Applied&&c6.Rank==3&&c6.VipDate==now.AddDays(7),"VIP receipt settles");Publish(c6);
             var c7=Claim(7,true);Check(c7.Applied&&c7.Rb==rb+40&&c7.Items.Count==0&&Pending()==0,"sale grants only authoritative receipt price");Publish(c7);

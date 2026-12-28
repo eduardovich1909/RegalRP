@@ -2,6 +2,7 @@
     import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import ProgressBar from 'progressbar.js';
+    import { experiencePercent } from 'api/progression.mjs';
     import { selectChar, selectType, selectIndex, settings } from './../store.js';
     import { updateIndex } from 'store/customization';
     import moment from 'moment';
@@ -38,17 +39,7 @@
     //export let BankMoney;
     //export let CustomIsCreated;
     
-    const GetMaxExp = (lvl) => {
-        return 3 + lvl * 3;
-    }
-
-    const GetProgress = (exp) => {
-       let progress = exp * 100 / GetMaxExp (charData.LVL);
-        
-        if (progress > 100) progress = 100;
-
-        return progress / 100;
-    }
+    const GetProgress = (exp) => experiencePercent(charData.LVL, exp) / 100;
 
 	const CreateProgressBar = () => {
         let ProgressBarId = new ProgressBar.Circle(".auth__characters_circle.UUID-" + charData.UUID, {

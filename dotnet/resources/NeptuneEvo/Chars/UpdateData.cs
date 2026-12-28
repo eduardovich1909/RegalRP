@@ -1,6 +1,7 @@
 ﻿using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Accounts;
+using NeptuneEvo.Accounts.Models;
 using NeptuneEvo.Players.Models;
 using NeptuneEvo.Players;
 using NeptuneEvo.Character.Models;
@@ -105,62 +106,108 @@ namespace NeptuneEvo.Chars
                 Log.Write($"WorkId Exception: {e.ToString()}");
             }
         }
-        public static void Level(ExtPlayer player, int value)
+        // A single level transition implementation serves ordinary, admin and
+        // durable case/package progression, including jumps over thresholds.
+        internal static void PublishLevelTransition(ExtPlayer player, int previousLevel, int level)
         {
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                lock(characterData)
-                {
-                    if(characterData.PurchaseProgressUncertain)return;
-                    characterData.LVL += value;
-                    if (characterData.LVL == 1) Trigger.DamageDisable(player, false);
-                    else if (characterData.LVL == 0) Trigger.DamageDisable(player, true);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"Level Exception: {e.ToString()}");
-            }
+            if (previousLevel == level) return;
+            if ((previousLevel == 0) != (level == 0))
+                Trigger.DamageDisable(player, level == 0);
+            if ((previousLevel <= 5) != (level <= 5))
+                player.SetSharedData("NewUser", level <= 5);
+            if ((previousLevel >= 100 && previousLevel <= 149) != (level >= 100 && level <= 149))
+                player.SetSharedData("Old1", level >= 100 && level <= 149);
+            if ((previousLevel >= 150 && previousLevel <= 199) != (level >= 150 && level <= 199))
+                player.SetSharedData("Old3", level >= 150 && level <= 199);
+            if ((previousLevel >= 200) != (level >= 200))
+                player.SetSharedData("Old2", level >= 200);
         }
+
+        public static bool Level(ExtPlayer player, int value)
+            => ApplyProgress(player, value, 0, true, true);
+
+        public static bool AdminExperience(ExtPlayer player, int value)
+            => ApplyProgress(player, value, 0, false, true);
+
+        // XP grants from existing quests, bonuses and PayDay remain explicit.
         public static void Exp(ExtPlayer player, int value, int salary = 0)
+            => ApplyProgress(player, value, salary, false, false);
+
+        private static bool ApplyProgress(ExtPlayer player, int value, int salary, bool levelAdjustment, bool administrative)
         {
             try
             {
+                if (player == null) return false;
                 var accountData = player.GetAccountData();
-                if (accountData == null) 
-                    return;
-                
                 var characterData = player.GetCharacterData();
-                if (characterData == null) 
-                    return;
-                
-                lock(characterData)
+                var sessionData = player.GetSessionData();
+                if (accountData == null || characterData == null || sessionData == null) return false;
+                lock (characterData)
                 {
-                if(characterData.PurchaseProgressUncertain)return;
-                //int wasexp = characterData.EXP;
-                characterData.EXP += value;
-                if (characterData.EXP >= 3 + characterData.LVL * 3)
-                {
-                    if (characterData.LVL == 5) 
-                        player.SetSharedData("NewUser", false);
-                    
-                    characterData.EXP = characterData.EXP - (3 + characterData.LVL * 3);
-                    Level(player, 1);
-                    Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NewLvl, characterData.LVL), 15000);
-                    Utils.Analytics.HelperThread.AddEvent("levelup", accountData.Email, accountData.Ga, characterData.LVL);
-                    //Trigger.ClientEvent(player, "ExpUP", 999999, characterData.EXP, characterData.LVL, (3 + characterData.LVL * 3));
-                } 
-                //else Trigger.ClientEvent(player, "payday", wasexp, characterData.EXP, characterData.LVL, (3 + characterData.LVL * 3));
-                Trigger.ClientEvent(player, "payday", characterData.EXP, characterData.LVL, salary);
+                    if (characterData.PurchaseProgressUncertain || !sessionData.IsConnect ||
+                        !ReferenceEquals(player.GetCharacterData(), characterData) ||
+                        !ReferenceEquals(player.GetAccountData(), accountData) ||
+                        !ReferenceEquals(player.GetSessionData(), sessionData)) return false;
+                    int previousLevel = characterData.LVL;
+                    var progress = levelAdjustment
+                        ? ProgressionRules.AdjustLevel(previousLevel, characterData.EXP, value)
+                        : administrative
+                            ? ProgressionRules.AdjustExperience(previousLevel, characterData.EXP, value)
+                            : ProgressionRules.Grant(previousLevel, characterData.EXP, value);
+                    // The calculation finishes before either field is published.
+                    characterData.LVL = progress.level;
+                    characterData.EXP = progress.exp;
+                    PublishProgress(player, accountData, previousLevel, progress.level, progress.exp, salary, administrative);
+                    return true;
                 }
             }
-            catch (Exception e)
+            catch (Exception e) { Log.Write($"Progress change rejected: {e.GetType().Name}"); return false; }
+        }
+
+        // Reward transactions have already committed the exact XP snapshot.
+        // Reacquire only the character lock for notification, so a newer grant
+        // or a replaced session is never overwritten by a stale purchase UI.
+        internal static void PublishDurableProgress(ExtPlayer player, AccountData account, CharacterData character,
+            SessionData session, int previousLevel)
+        {
+            lock (character)
             {
-                Log.Write($"Exp Exception: {e.ToString()}");
+                if (!session.IsConnect || !ReferenceEquals(player.GetSessionData(), session) ||
+                    !ReferenceEquals(player.GetAccountData(), account) || !ReferenceEquals(player.GetCharacterData(), character)) return;
+                PublishProgress(player, account, previousLevel, character.LVL, character.EXP, 0, false);
             }
         }
+
+        private static void PublishProgress(ExtPlayer player, AccountData account, int previousLevel,
+            int level, int exp, int salary, bool administrative)
+        {
+            try
+            {
+                PublishLevelTransition(player, previousLevel, level);
+                if (!administrative && level > previousLevel)
+                {
+                    Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter,
+                        LangFunc.GetText(LangType.Ru, DataName.NewLvl, level), 15000);
+                    Utils.Analytics.HelperThread.AddEvent("levelup", account.Email, account.Ga, level);
+                }
+            }
+            catch (Exception e) { Log.Write($"Level transition notification failed: {e.GetType().Name}"); }
+            try
+            {
+                if (administrative)
+                {
+                    Trigger.ClientEvent(player, "client.charStore.EXP", exp);
+                    Trigger.ClientEvent(player, "client.charStore.LVL", level);
+                }
+                else
+                {
+                    // Preserve the existing salary/XP UI contract. Passive XP timing is separate.
+                    Trigger.ClientEvent(player, "payday", exp, level, salary);
+                }
+            }
+            catch (Exception e) { Log.Write($"Progress notification failed: {e.GetType().Name}"); }
+        }
+
         public static uint GetPlayerDimension(ExtPlayer player)
         {
             try

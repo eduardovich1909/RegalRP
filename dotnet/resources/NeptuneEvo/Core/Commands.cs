@@ -2354,26 +2354,11 @@ namespace NeptuneEvo.Core
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantFindPlayerWithId), 3000);
                     return;
                 }
-                targetCharacterData.EXP += exp;
-                if (exp >= 1)
+                if (!UpdateData.AdminExperience(target, exp))
                 {
-                    if (targetCharacterData.EXP >= 3 + targetCharacterData.LVL * 3)
-                    {
-                        targetCharacterData.EXP = targetCharacterData.EXP - (3 + targetCharacterData.LVL * 3);
-                        UpdateData.Level(target, 1);
-                    }
-                } 
-                else if(exp < 0)
-                {
-                    if (targetCharacterData.EXP <= 0)
-                    {
-                        targetCharacterData.EXP = 0;
-                        if(targetCharacterData.LVL >= 1) UpdateData.Level(target, -1);
-                    }
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Не удалось изменить опыт персонажа.", 3000);
+                    return;
                 }
-                Trigger.ClientEvent(target, "client.charStore.EXP", targetCharacterData.EXP);
-                Trigger.ClientEvent(target, "client.charStore.LVL", targetCharacterData.LVL);
-                //Chars.Repository.PlayerStats(target);
                 GameLog.Admin($"{player.Name}", $"giveExp({exp})", $"{target.Name}");
             }
             catch (Exception e)
@@ -2396,26 +2381,11 @@ namespace NeptuneEvo.Core
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantFindPlayerWithId), 3000);
                     return;
                 }
-                targetCharacterData.LVL += lvl;
-                if (lvl >= 1)
+                if (!UpdateData.Level(target, lvl))
                 {
-                    if (targetCharacterData.LVL >= 3 + targetCharacterData.LVL * 3)
-                    {
-                        targetCharacterData.LVL = targetCharacterData.LVL - (3 + targetCharacterData.LVL * 3);
-                        UpdateData.Level(target, 1);
-                    }
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Не удалось изменить уровень персонажа.", 3000);
+                    return;
                 }
-                else if (lvl < 0)
-                {
-                    if (targetCharacterData.LVL <= 0)
-                    {
-                        targetCharacterData.LVL = 0;
-                        if (targetCharacterData.LVL >= 1) UpdateData.Level(target, -1);
-                    }
-                }
-                Trigger.ClientEvent(target, "client.charStore.EXP", targetCharacterData.EXP);
-                Trigger.ClientEvent(target, "client.charStore.LVL", targetCharacterData.LVL);
-                //Repository.PlayerStats(target);
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы выдали игроку {target.Name} ({target.Value}) {lvl} уровней", 3000);
                 Admin.AdminLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) выдал {target.Name} ({target.Value}) {lvl} уровней");
                 GameLog.Admin($"{player.Name}", $"giveLvl({lvl})", $"{target.Name}");

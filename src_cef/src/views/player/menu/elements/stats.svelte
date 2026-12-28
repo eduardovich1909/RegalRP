@@ -1,4 +1,5 @@
 <script>
+    import { experienceThreshold } from 'api/progression.mjs';
     import { translateText } from 'lang'    
     import { otherStatsData } from 'store/account'
     import { charData } from 'store/chars';
@@ -168,7 +169,7 @@
                 <div class="info-box margin-top-18">
                     <span class="right">{translateText('player2', 'Уровень')}</span>
                     <div class="info-line"></div>
-                    <span class="white">{selectCharData.LVL} ({selectCharData.EXP} / {(3 + selectCharData.LVL * 3)})</span>
+                    <span class="white">{selectCharData.LVL} ({selectCharData.EXP} / {experienceThreshold(selectCharData.LVL)})</span>
                 </div>
                 <div class="info-box margin-top-18">
                     <span class="right">{translateText('player2', 'Телефон')}</span>

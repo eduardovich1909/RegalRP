@@ -53,13 +53,7 @@ namespace NeptuneEvo.Database
             }
         }
         public static (int level,int exp) Progress(int level,int exp,int grant)
-        {
-            if(level<0||exp<0||grant<0)throw new ArgumentOutOfRangeException();
-            // Legacy UpdateData.Exp advances at most one level per grant.
-            long total=(long)exp+grant,threshold=3L+3L*level;
-            if(total>=threshold){level=checked(level+1);total-=threshold;}
-            return(level,checked((int)total));
-        }
+            => NeptuneEvo.Character.ProgressionRules.Grant(level, exp, grant);
         private static string Number()=>string.Concat((char)RandomNumberGenerator.GetInt32(65,91),RandomNumberGenerator.GetInt32(1000).ToString("D3"),(char)RandomNumberGenerator.GetInt32(65,91));
         public static PackageResult Buy(ServerBD db,string login,int uuid,string holder,int cash,int rb,string unique,int vipRank,DateTime vipDate,
             int level,int exp,ulong earned,IEnumerable<bool> licenses,int index,int basePrice,int cashGrant,int maxCars,string components,

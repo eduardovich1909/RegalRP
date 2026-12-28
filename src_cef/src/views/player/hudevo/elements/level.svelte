@@ -1,21 +1,14 @@
 <script>
     import { fly } from 'svelte/transition';
     import { charLVL, charEXP } from 'store/chars'
+    import { experiencePercent, experienceRemaining } from 'api/progression.mjs';
     let visible = false;
 
     let level = -1;
-    let maxExp = 0;
     let progress = 0;
 
-    const GetMaxExp = (lvl) => {
-        maxExp = 3 + lvl * 3;
-    }
-
     const GetProgress = (exp) => {
-        progress = exp * 100 / maxExp;
-        
-        if (progress > 100) progress = 100;
-        else if (level != $charLVL) progress = 100;
+        progress = level !== $charLVL ? 100 : experiencePercent(level, exp);
     }
 
     window.updateLevel = async () => {
@@ -28,7 +21,6 @@
         if (level != $charLVL) {
             level = $charLVL;
             progress = 0;
-            GetMaxExp (level);
             await window.wait(250);
             window.NewLvl ()
         }
@@ -37,7 +29,6 @@
 	const onInit = () => {
         if (level === -1) {
             level = $charLVL;
-            GetMaxExp (level);
             GetProgress ($charEXP);
         }
     }
@@ -50,7 +41,7 @@
         </div>
         <div class="hudevo__notification_subtitle ">Ура! Вы стали опытнее</div>
         <div class="hudevo__notification_title fs-14">
-            До следующего уровня осталось {(3 + level * 3) - $charEXP} EXP
+            До следующего уровня осталось {experienceRemaining($charLVL, $charEXP)} EXP
         </div>
     </div>
 {/if}
