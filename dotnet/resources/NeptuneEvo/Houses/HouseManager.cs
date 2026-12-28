@@ -30,6 +30,9 @@ using NeptuneEvo.Quests;
 using NeptuneEvo.Table.Models;
 using NeptuneEvo.VehicleData.LocalData;
 using NeptuneEvo.VehicleData.LocalData.Models;
+using HouseReleaseMode = NeptuneEvo.Database.HouseReleaseMode;
+using HouseSaleIntent = NeptuneEvo.Database.HouseSaleIntent;
+using HouseSaleIntentStore = NeptuneEvo.Database.HouseSaleIntentStore;
 
 namespace NeptuneEvo.Houses
 {
@@ -70,6 +73,7 @@ namespace NeptuneEvo.Houses
     {
         public int ID { get; }
         public string Owner { get; private set; }
+        [JsonIgnore] internal long OwnershipEpoch {get;private set;}
         public int Type { get; private set; }
         public Vector3 Position { get; }
         public int Price { get; set; }
@@ -485,19 +489,19 @@ namespace NeptuneEvo.Houses
         // Ownership was already committed by AuctionStore; publish it immediately.
         public void ApplyCommittedAuctionOwner(string name,bool auction)
         {
-            lock(this){Owner=name;IsAuction=auction;if(auction)Roommates.Clear();UpdateLabel();IsSave=true;}
+            lock(this){Owner=name;OwnershipEpoch++;IsAuction=auction;if(auction)Roommates.Clear();UpdateLabel();IsSave=true;}
         }
         // SQL has already reset the property, residents and garage reserve.
         // Publish immediately; keep the vacant home unavailable until native
         // garage cleanup is done, so a delayed cleanup cannot evict a new buyer.
-        internal void ApplyCommittedForeclosure(Garage garage)
+        internal void ApplyCommittedRelease(Garage garage,bool evictOccupants)
         {
             var ownerName=Owner;
             var names=Roommates.Keys.Append(ownerName).ToList();
             var vehicles=garage==null?new List<string>():GetVehiclesCarNumber();
             bool wasUpgraded=garage?.Upgraded==true;
             IsAuction=true;ForeclosurePending=true;
-            Owner=string.Empty;Roommates.Clear();Healkit=false;Alarm=false;HealkitTime=DateTime.MinValue;PetName="null";
+            Owner=string.Empty;OwnershipEpoch++;Roommates.Clear();Healkit=false;Alarm=false;HealkitTime=DateTime.MinValue;PetName="null";
             if(garage!=null)
             {
                 garage.ReleaseBlocked=true;
@@ -511,7 +515,8 @@ namespace NeptuneEvo.Houses
                 try
                 {
                     if(Owner!=string.Empty||!IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,ID))
-                        throw new InvalidOperationException("Foreclosure cleanup state changed.");
+                        throw new InvalidOperationException("Property release cleanup state changed.");
+                    if(evictOccupants)RemoveAllPlayers();
                     if(garage!=null)
                     {
                         garage.DestroyCars(vehicles);
@@ -587,7 +592,7 @@ namespace NeptuneEvo.Houses
 
                     var ownerName = Owner;
                     
-                    Owner = string.Empty;
+                    Owner = string.Empty;OwnershipEpoch++;
                     Roommates.Clear();
 
                     if (isClearUpgraded)
@@ -638,7 +643,7 @@ namespace NeptuneEvo.Houses
                     if(ForeclosurePending||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,ID))return;
                     var player = (ExtPlayer) NAPI.Player.GetPlayerFromName(name);
                     
-                    Owner = name;
+                    Owner = name;OwnershipEpoch++;
                     IsAuction = false;
                     Hotel.MoveOutPlayer(player);
                     
@@ -804,7 +809,7 @@ namespace NeptuneEvo.Houses
 
         public void changeOwner(string newName)
         {
-            lock(this){Owner=newName;UpdateLabel();IsSave=true;}
+            lock(this){Owner=newName;OwnershipEpoch++;UpdateLabel();IsSave=true;}
         }
     }
     #endregion
@@ -816,6 +821,38 @@ namespace NeptuneEvo.Houses
         public static List<House> Houses = new List<House>();
 
         public static double HouseTax = 0.026;
+
+        private static readonly HouseSaleIntentStore SaleIntents=new HouseSaleIntentStore();
+
+        private static void OfferGovernmentSale(ExtPlayer player,House house)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||!session.IsConnect||!session.BalanceWritesOpen||Core.Admin.IsServerStoping)return;
+            lock(Character.Change.Repository.Gate)
+            lock(Players.Phone.Auction.Repository.AuctionGate)
+            lock(house)
+            lock(account)
+            lock(character)
+            {
+                if(house.Owner!=player.Name||house.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,house.ID)||
+                    Players.Phone.Auction.Repository.IsElement(AuctionType.House,house.ID)||account.ReferralVipUncertain||
+                    account.PurchaseStateUncertain||character.DemorganTime>0||character.InsideGarageID!=-1)return;
+                var intent=SaleIntents.Issue(character.UUID,player.Name,house.ID,house.Type,house.Price,account.VipLvl,house.OwnershipEpoch,DateTime.UtcNow);
+                if(intent==null)return;
+                Trigger.ClientEvent(player,"openDialog","HouseGov:"+intent.Token.ToString("N"),
+                    $"Вы действительно хотите продать недвижимость за ${MoneySystem.Wallet.Format(intent.Amount)}?");
+            }
+        }
+
+        internal static bool RevokeHouseOwner(House house)
+        {
+            if(house==null||Core.Admin.IsServerStoping)return false;
+            lock(Character.Change.Repository.Gate)
+            lock(Players.Phone.Auction.Repository.AuctionGate)
+            lock(house)
+                return ReleaseProperty(house,house.Owner,HouseReleaseMode.AdminRevoke,0,0,Guid.NewGuid())!=null;
+        }
+
 
         internal static bool CollectHouseTax(House house,out int collected,out bool released,out string owner)
         {
@@ -839,16 +876,18 @@ namespace NeptuneEvo.Houses
                         collected=tax;return true;
                     }
                 }
-                var result=ReleaseTax(house,owner,rate,tax);
+                var result=ReleaseProperty(house,owner,HouseReleaseMode.TaxForeclosure,rate,tax,Guid.NewGuid());
                 if(result==null)return false;
                 collected=result.CollectedTax;released=true;return true;
             }
         }
         // Caller holds rename, auction and house locks. Preserve account->char
         // ->garage->bank writer ordering, and never write a stale ownership snapshot.
-        private static NeptuneEvo.Database.HouseReleaseResult ReleaseTax(House house,string owner,double rate,int tax)
+        private static NeptuneEvo.Database.HouseReleaseResult ReleaseProperty(House house,string owner,HouseReleaseMode mode,double rate,int tax,Guid operation,HouseSaleIntent quote=null,ExtPlayer expectedPlayer=null)
         {
-            if(!Main.PlayerUUIDs.TryGetValue(owner,out int uuid)||!Main.PlayerNames.TryGetValue(uuid,out string name)||name!=owner||
+            if(string.IsNullOrWhiteSpace(owner)||house.Owner!=owner||house.IsAuction||
+                Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,house.ID)||Players.Phone.Auction.Repository.IsElement(AuctionType.House,house.ID)||
+                !Main.PlayerUUIDs.TryGetValue(owner,out int uuid)||!Main.PlayerNames.TryGetValue(uuid,out string name)||name!=owner||
                 !Character.Load.Events.CharacterRequests.TryEnter(uuid))return null;
             try
             {
@@ -868,7 +907,11 @@ namespace NeptuneEvo.Houses
                     if(account!=null&&(account.ReferralVipUncertain||account.PurchaseStateUncertain||!account.Chars.Contains(uuid))||
                         garage?.ReleaseBlocked==true||!MoneySystem.Bank.CanResetAuctionBank(house.BankID,2)||
                         !MoneySystem.Bank.Accounts.TryGetValue(house.BankID,out var reserve)||reserve.IsSaveHolder||
-                        reserve.Balance<0||reserve.Balance>=tax||reserve.Balance>int.MaxValue)return null;
+                        reserve.Balance<0||mode==HouseReleaseMode.TaxForeclosure&&reserve.Balance>=tax||reserve.Balance>int.MaxValue)return null;
+                    if(mode==HouseReleaseMode.GovernmentSale&&(quote==null||account==null||character==null||player!=expectedPlayer||
+                        player.GetSessionData()?.IsConnect!=true||player.GetSessionData()?.BalanceWritesOpen!=true||
+                        character.InsideGarageID!=-1||character.DemorganTime>0||
+                        !quote.Matches(uuid,owner,house.ID,house.Type,house.Price,account.VipLvl,house.OwnershipEpoch,DateTime.UtcNow)))return null;
                     bool started=false;NeptuneEvo.Database.HouseReleaseResult result=null;
                     try
                     {
@@ -881,7 +924,7 @@ namespace NeptuneEvo.Houses
                             !db.Money.Any(m=>m.Id==house.BankID&&m.Type==2&&m.Holder==reserve.Holder))return null;
                         var scope=new NeptuneEvo.Database.HouseReleaseSnapshot{Id=house.ID,Uuid=uuid,Owner=owner,Login=login,Type=house.Type,
                             Price=house.Price,BankId=house.BankID,BankHolder=reserve.Holder,Balance=(int)reserve.Balance,Roommates=persisted.Roommates,
-                            GarageId=house.GarageID,Rate=rate,Tax=tax,Online=account!=null,Vip=account?.VipLvl??0};
+                            GarageId=house.GarageID,Rate=rate,Tax=tax,Online=account!=null,Vip=account?.VipLvl??0,Mode=mode,QuotedAmount=quote?.Amount??0};
                         if(garage!=null)
                         {
                             var saved=db.Garages.SingleOrDefault(g=>g.Id==garage.Id);
@@ -892,10 +935,10 @@ namespace NeptuneEvo.Houses
                         }
                         if(reserve.IsSave){MoneySystem.Bank.Save(db,house.BankID).GetAwaiter().GetResult();if(reserve.IsSave)return null;}
                         started=true;
-                        result=NeptuneEvo.Database.HouseReleaseStore.Release(db,scope,Guid.NewGuid());
+                        result=NeptuneEvo.Database.HouseReleaseStore.Release(db,scope,operation);
                         if(result==null)return null;
                         MoneySystem.Bank.PublishAuctionBank(house.BankID,0);
-                        house.ApplyCommittedForeclosure(garage);
+                        house.ApplyCommittedRelease(garage,mode==HouseReleaseMode.GovernmentSale);
                         return result;
                     }
                     catch(Exception e)
@@ -905,7 +948,7 @@ namespace NeptuneEvo.Houses
                             Players.Phone.Auction.Repository.BlockAsset(AuctionType.House,house.ID,house);
                             MoneySystem.Bank.FreezeRenameBanks(new[]{house.BankID});
                             if(garage!=null)garage.ReleaseBlocked=true;
-                            Log.Write($"House {house.ID} foreclosure requires reconciliation.",nLog.Type.Error);
+                            Log.Write($"House {house.ID} release requires reconciliation.",nLog.Type.Error);
                         }
                         Debugs.Repository.Exception(e);return result;
                     }
@@ -1739,23 +1782,7 @@ namespace NeptuneEvo.Houses
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы выгнали всех из дома", 3000);
                         return;
                     case "sell":
-                        int price = 0;
-                        switch (accountData.VipLvl)
-                        {
-                            case 0: // None
-                            case 1: // Bronze
-                            case 2: // Silver
-                                price = Convert.ToInt32(house.Price * 0.4);
-                                break;
-                            case 3: // Gold
-                                price = Convert.ToInt32(house.Price * 0.5);
-                                break;
-                            case 4: // Platinum
-                            case 5: // Media Platinum
-                                price = Convert.ToInt32(house.Price * 0.6);
-                                break;
-                        }
-                        Trigger.ClientEvent(player, "openDialog", "HOUSE_SELL_TOGOV", $"Вы действительно хотите продать недвижимость за ${MoneySystem.Wallet.Format(price)}?");                        
+                        OfferGovernmentSale(player,house);
                         return;
                 }
             }
@@ -1764,83 +1791,30 @@ namespace NeptuneEvo.Houses
                 Log.Write($"callback_housemanage Exception: {e.ToString()}");
             }
         }
-        public static void acceptHouseSellToGov(ExtPlayer player)
+        internal static void ConfirmGovernmentSale(ExtPlayer player,Guid token,bool yes)
         {
             try
             {
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-
-                var house = GetHouse(player, true);
-                if (house == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoHome), 3000);
-                    return;
-                }
-
+                var character=player.GetCharacterData();
+                if(character==null)return;
+                var quote=SaleIntents.Take(character.UUID,token,DateTime.UtcNow);
+                if(quote==null||!yes||Core.Admin.IsServerStoping)return;
+                var house=Houses.FirstOrDefault(h=>h.ID==quote.HouseId);
+                if(house==null)return;
+                NeptuneEvo.Database.HouseReleaseResult result;
                 lock(Character.Change.Repository.Gate)
                 lock(Players.Phone.Auction.Repository.AuctionGate)
                 lock(house)
+                    result=ReleaseProperty(house,player.Name,HouseReleaseMode.GovernmentSale,0,0,quote.Token,quote,player);
+                if(result?.Payout==null)
                 {
-                    if(house.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,house.ID)||house.Owner!=player.Name)return;
-                if (characterData.InsideGarageID != -1)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы должны выйти из гаража", 3000);
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Продажа не выполнена. Проверьте недвижимость и запросите новую цену.",3000);
                     return;
                 }
-                house.RemoveAllPlayers();
-                house.ClearOwner();
-                Rieltagency.Repository.OnPayDay(new List<House>()
-                {
-                    house
-                }, new List<Business>());
-                int price = 0;
-                switch (accountData.VipLvl)
-                {
-                    case 0: // None
-                    case 1: // Bronze
-                    case 2: // Silver
-                        price = Convert.ToInt32(house.Price * 0.4);
-                        break;
-                    case 3: // Gold
-                        price = Convert.ToInt32(house.Price * 0.5);
-                        break;
-                    case 4: // Platinum
-                    case 5: // Media Platinum
-                        price = Convert.ToInt32(house.Price * 0.6);
-                        break;
-                }
-                MoneySystem.Wallet.Change(player, price);
-                if (house.Type == 7) 
-                    GameLog.Money($"server", $"player({characterData.UUID})", Convert.ToInt32(price), $"parkSell({house.ID})");
-                else 
-                    GameLog.Money($"server", $"player({characterData.UUID})", Convert.ToInt32(price), $"houseSell({house.ID})");
-                
-                //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы продали свою недвижимость государству за {MoneySystem.Wallet.Format(price)}$", 3000);
-                Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.SellDomGos, MoneySystem.Wallet.Format(price)), DateTime.Now);
-                
-                // if (price >= 1000000)
-                //     Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {player.Name}({player.Value}) продал свою недвижимость ({house.ID}) государству за {MoneySystem.Wallet.Format(price)}$", 1, "#FF0000");
-                //
-                // if (price >= 10000 && sessionData.LastSellOperationSum == price)
-                // {
-                //     Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {player.Name}({player.Value}) два раза подряд получил по {price}$ от продажи недвижимости ({house.ID}) государству", 1, "#FF0000");
-                //     sessionData.LastSellOperationSum = 0;
-                // }
-                // else
-                // {
-                //     sessionData.LastSellOperationSum = price;
-                // }
-                }
+                Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.Bank,
+                    $"Продажа недвижимости подтверждена. Выплата {MoneySystem.Wallet.Format(result.Payout.Amount)}$ зарегистрирована.",DateTime.Now);
             }
-            catch (Exception e)
-            {
-                Log.Write($"acceptHouseSellToGov Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"ConfirmGovernmentSale Exception: {e.GetType().Name}",nLog.Type.Error);}
         }
 
         [RemoteEvent("server.garage.update")]

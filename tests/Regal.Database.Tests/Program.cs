@@ -1913,6 +1913,73 @@ try {
             var noGarage=HouseReleaseStore.Release(db,scope,Guid.NewGuid());
             Check(noGarage!=null&&noGarage.CollectedTax==0&&noGarage.Payout.Amount==6000&&db.Houses.Single(h=>h.Id==sid).Owner==""&&
                 db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==3,"home without garage forecloses with zero collected tax");
+            Check(Enumerable.Range(0,6).Select(v=>HouseReleaseStore.SaleCompensation(10000,v)).SequenceEqual(new[]{4000,4000,4000,5000,6000,6000})&&
+                HouseReleaseStore.SaleCompensation(10000,6)==0,"government sale preserves all six VIP tariffs");
+            var quotes=new HouseSaleIntentStore();
+            var issued=quotes.Issue(uuid,owner,id,2,10000,3,7,now);
+            var fresh=quotes.Issue(uuid,owner,id,2,10000,3,8,now);
+            Check(issued!=null&&fresh!=null&&issued.Token!=fresh.Token&&quotes.Take(uuid,issued.Token,now)==null&&
+                quotes.Take(uuid+1,fresh.Token,now)==null,"old and foreign sale callbacks cannot consume new quote");
+            var confirmed=quotes.Take(uuid,fresh.Token,now);
+            Check(confirmed==fresh&&quotes.Take(uuid,fresh.Token,now)==null&&confirmed.Matches(uuid,owner,id,2,10000,3,8,now)&&
+                !confirmed.Matches(uuid,owner,id,2,10000,3,9,now)&&!confirmed.Matches(uuid,"Foreign_Owner",id,2,10000,3,8,now)&&!confirmed.Matches(uuid,owner,id+1,2,10000,3,8,now)&&
+                !confirmed.Matches(uuid,owner,id,2,10001,3,8,now)&&!confirmed.Matches(uuid,owner,id,2,10000,4,8,now),
+                "sale quote is one-time and cannot accept a changed asset, ownership epoch, price or tier");
+            var expired=quotes.Issue(uuid,owner,id,2,10000,3,9,now);
+            Check(quotes.Take(uuid,expired.Token,now.AddMinutes(3))==null,"expired sale quote cannot be accepted");
+            db.Houses.Where(h=>h.Id==sid).Set(h=>h.Owner,owner).Set(h=>h.Garage,garage).Set(h=>h.Roommates,roommates).Set(h=>h.Alarm,(sbyte)1).Update();
+            db.Garages.Where(g=>g.Id==garage).Set(g=>g.Upgraded,2).Set(g=>g.CarSlots,"{\"0\":123}").Update();
+            db.Money.Where(m=>m.Id==bank).Set(m=>m.Balance,1000).Update();
+            scope.GarageId=garage;scope.Roommates=roommates;scope.GarageUpgrade=2;scope.GarageSlots="{\"0\":123}";
+            scope.Balance=1000;scope.Online=true;scope.Vip=3;scope.Mode=HouseReleaseMode.GovernmentSale;scope.QuotedAmount=5000;scope.Tax=0;scope.Rate=0;
+            bool SaleUnchanged()=>db.Houses.Single(h=>h.Id==sid).Owner==owner&&db.Houses.Single(h=>h.Id==sid).Roommates==roommates&&
+                db.Garages.Single(g=>g.Id==garage).Upgraded==2&&db.Money.Single(m=>m.Id==bank).Balance==1000&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==3;
+            var saleToken=Guid.NewGuid();
+            scope.QuotedAmount=5001;Check(HouseReleaseStore.Release(db,scope,saleToken)==null&&SaleUnchanged(),"government sale rejects changed compensation quote");scope.QuotedAmount=5000;
+            scope.Online=false;Check(HouseReleaseStore.Release(db,scope,saleToken)==null&&SaleUnchanged(),"government sale requires online confirmation");scope.Online=true;
+            scope.Vip=4;scope.QuotedAmount=6000;Check(HouseReleaseStore.Release(db,scope,saleToken)==null&&SaleUnchanged(),"government sale rejects stale VIP even when tariff matches");scope.Vip=3;scope.QuotedAmount=5000;
+            scope.Price=20000;scope.QuotedAmount=10000;Check(HouseReleaseStore.Release(db,scope,saleToken)==null&&SaleUnchanged(),"government sale rejects stale property price");scope.Price=10000;scope.QuotedAmount=5000;
+            db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON system_payouts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced sale payout failure'");
+            try
+            {
+                bool saleFailed=false;try{HouseReleaseStore.Release(db,scope,saleToken);}catch(Exception){saleFailed=true;}
+                Check(saleFailed&&SaleUnchanged()&&db.Houses.Single(h=>h.Id==sid).Alarm==1,"failed voluntary sale receipt rolls back source state");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var sales=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return HouseReleaseStore.Release(conn,scope,saleToken);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            var voluntary=sales.Single(x=>x!=null);
+            Check(voluntary.Payout.Amount==5000&&voluntary.Payout.Detail=="government house sale"&&voluntary.CollectedTax==0&&
+                db.Money.Single(m=>m.Id==bank).Balance==0&&db.Houses.Single(h=>h.Id==sid).Owner==""&&db.Garages.Single(g=>g.Id==garage).Upgraded==-1&&
+                db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==4&&db.Characters.Single(c=>c.Uuid==uuid).Money==7600,"government sale with fully paid reserve releases once and registers one payout");
+            Check(PayoutStore.SettleWallet(db,voluntary.Payout.Source,uuid,7600).Applied&&!PayoutStore.SettleWallet(db,voluntary.Payout.Source,uuid,12600).Applied,"government sale payout settles once");
+            db.Houses.Where(h=>h.Id==sid).Set(h=>h.Owner,owner).Set(h=>h.Roommates,"{}").Update();
+            db.Money.Where(m=>m.Id==bank).Set(m=>m.Balance,200).Update();
+            scope.GarageUpgrade=-1;scope.GarageSlots="{}";scope.Roommates="{}";scope.Balance=200;
+            Check(HouseReleaseStore.Release(db,scope,saleToken)==null&&db.Houses.Single(h=>h.Id==sid).Owner==owner,"sale receipt cannot seize later reacquisition");
+            scope.Mode=HouseReleaseMode.AdminRevoke;scope.Online=false;scope.QuotedAmount=0;scope.Vip=0;
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON money FOR EACH ROW BEGIN IF OLD.id={bank} AND NEW.balance<>OLD.balance THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced admin reserve failure'; END IF; END");
+            try
+            {
+                bool revokeFailed=false;try{HouseReleaseStore.Release(db,scope,Guid.NewGuid());}catch(Exception){revokeFailed=true;}
+                Check(revokeFailed&&db.Houses.Single(h=>h.Id==sid).Owner==owner&&db.Money.Single(m=>m.Id==bank).Balance==200&&
+                    db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==4,"failed admin reserve reset rolls ownership back without payout");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var revoke=HouseReleaseStore.Release(db,scope,Guid.NewGuid());
+            Check(revoke!=null&&revoke.Payout==null&&revoke.CollectedTax==0&&db.Houses.Single(h=>h.Id==sid).Owner==""&&
+                db.Money.Single(m=>m.Id==bank).Balance==0&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==4&&
+                db.Characters.Single(c=>c.Uuid==uuid).Money==12600,"admin revoke clears exact property and reserve without inventing a payout");
+            db.Houses.Where(h=>h.Id==sid).Set(h=>h.Owner,owner).Set(h=>h.Type,7).Update();
+            scope.Type=7;scope.Mode=HouseReleaseMode.GovernmentSale;scope.Online=true;scope.Vip=3;scope.QuotedAmount=5000;scope.Balance=0;
+            var parkingSale=HouseReleaseStore.Release(db,scope,Guid.NewGuid());
+            Check(parkingSale!=null&&parkingSale.Payout.Amount==5000&&parkingSale.Payout.Detail=="government parking sale"&&
+                parkingSale.CollectedTax==0&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==5,"parking voluntary sale uses its own payout detail");
+
+
 
         }
         finally

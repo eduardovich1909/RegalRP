@@ -2452,11 +2452,11 @@ namespace NeptuneEvo.Core
 
                 var house = HouseManager.Houses.FirstOrDefault(h => h.ID == sessionData.HouseID);
                 if (house == null) return;
-                house.ClearOwner();
-                Houses.Rieltagency.Repository.OnPayDay(new List<House>()
+                if(!HouseManager.RevokeHouseOwner(house))
                 {
-                    house
-                }, new List<Business>());
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Владение не очищено. Проверьте состояние недвижимости.",3000);
+                    return;
+                }
                 if (house.Type != 7) GameLog.Admin($"{player.Name}", $"delHouseOwner({house.ID})", $"");
                 else GameLog.Admin($"{player.Name}", $"delParkOwner({house.ID})", $"");
                 Trigger.SendChatMessage(player, $"~r~Вы успешно очистили владельца у недвижимости {house.ID}");

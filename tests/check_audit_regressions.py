@@ -551,7 +551,21 @@ class Regression(unittest.TestCase):
   for legacy in ('Wallet.Change(', 'Character.Save.Repository.AddMoney(', 'house.ClearOwner(', 'houseBalance.Balance -='):
    self.assertNotIn(legacy,payday)
   self.assertIn('HouseReleaseStore.Release(db',house)
-  self.assertIn('ApplyCommittedForeclosure(garage)',house)
+  self.assertIn('ApplyCommittedRelease(garage',house)
   self.assertIn('ForeclosurePending',house)
   self.assertIn('if(ReleaseBlocked)return Task.CompletedTask;',garage)
+ def test_government_house_sale_has_scoped_confirmation_and_durable_source(self):
+  house=read('dotnet/resources/NeptuneEvo/Houses/HouseManager.cs')
+  confirm=house.split('internal static void ConfirmGovernmentSale(',1)[1].split('catch(Exception',1)[0]
+  main=read('dotnet/resources/NeptuneEvo/Main.cs')
+  command=read('dotnet/resources/NeptuneEvo/Core/Commands.cs').split('public static void CMD_deleteHouseOwner(',1)[1].split('[Command(',1)[0]
+  self.assertIn('SaleIntents.Take(character.UUID,token',confirm)
+  self.assertIn('HouseReleaseMode.GovernmentSale,0,0,quote.Token,quote,player',confirm)
+  self.assertIn('quote.Matches(uuid,owner,house.ID,house.Type,house.Price,account.VipLvl,house.OwnershipEpoch',house)
+  self.assertIn('callback.StartsWith("HouseGov:"',main)
+  self.assertNotIn('case "HOUSE_SELL_TOGOV":',main)
+  self.assertNotIn('Wallet.Change(',confirm)
+  self.assertNotIn('house.ClearOwner(',confirm)
+  self.assertIn('HouseManager.RevokeHouseOwner(house)',command)
+  self.assertNotIn('house.ClearOwner(',command)
 if __name__=='__main__':unittest.main()

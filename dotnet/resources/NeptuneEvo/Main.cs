@@ -2373,6 +2373,13 @@ namespace NeptuneEvo
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
 
+                if(callback!=null&&callback.StartsWith("HouseGov:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=41||!Guid.TryParseExact(callback.Substring(9),"N",out var token))return;
+                    Houses.HouseManager.ConfirmGovernmentSale(player,token,yes&&!IHaveDemorgan(player,true));
+                    return;
+                }
+
                 // Wedding confirmations use opaque, per-intent tokens forwarded
                 // by the existing dialog bridge. Old bare callbacks cannot accept
                 // a new proposal or clear an unrelated pending confirmation.
@@ -2689,9 +2696,6 @@ namespace NeptuneEvo
                             return;
                         case "HOUSE_SELL":
                             Houses.HouseManager.acceptHouseSell(player);
-                            return;
-                        case "HOUSE_SELL_TOGOV":
-                            Houses.HouseManager.acceptHouseSellToGov(player);
                             return;
                         case "BIZ_SELL_TOGOV":
                             Players.Phone.Property.Businesses.Repository.OnSellConfirm(player);
