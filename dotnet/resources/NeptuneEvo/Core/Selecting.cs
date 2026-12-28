@@ -837,27 +837,11 @@ namespace NeptuneEvo.Core
                                 return;
                             }
 
-                            var newNum = Item.Data;
-                            
-                            Item.Data = number;
-                            Chars.Repository.SetItemData(player, "fastSlots", sessionData.ActiveWeap.Index, Item, true);
-                            
-                            NAPI.Vehicle.SetVehicleNumberPlate(vehicle, newNum);
-
-                            if (VehicleManager.Vehicles.ContainsKey(number))
-                                VehicleManager.Vehicles.TryRemove(number, out _);
-                            
-                            vehicleData.Number = newNum;
-                            VehicleManager.Vehicles[newNum] = vehicleData;
-                            
-                            VehicleManager.VehiclesSqlIdToNumber[vehicleData.SqlId] = newNum;
-                            
-                            VehicleData.LocalData.Repository.Delete(vehicleLocalData.Access, number);
-                            VehicleData.LocalData.Repository.VehicleNumberToHandle[vehicleLocalData.Access][newNum] = vehicle;
-                            
-                            vehicleLocalData.NumberPlate = newNum;
-                            
-                            VehicleManager.SaveNumber(newNum);
+                            if(!Chars.Repository.SwapHeldPlate(player,vehicle))
+                            {
+                                Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Обмен номера не подтверждён. Проверьте номер и принадлежность автомобиля.",3000);
+                                return;
+                            }
 
                             Trigger.PlayAnimation(player, "mini@safe_cracking", "idle_base", 39);
                             // Trigger.ClientEventInRange(player.Position, 250f, "PlayAnimToKey", player, false, "vzlomsafe");

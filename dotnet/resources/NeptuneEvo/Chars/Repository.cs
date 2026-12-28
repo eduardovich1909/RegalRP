@@ -1852,7 +1852,10 @@ namespace NeptuneEvo.Chars
                 ChangeAutoNumberClear(player);
                 var vehicle1Data = VehicleManager.GetVehicleToNumber(changeAutoNumber.Number1);
                 var vehicle2Data = VehicleManager.GetVehicleToNumber(changeAutoNumber.Number2);
-                if (vehicle1Data == null || vehicle2Data == null)
+                if (vehicle1Data == null || vehicle2Data == null || vehicle1Data==vehicle2Data||
+                    vehicle1Data.Holder!=player.Name||vehicle2Data.Holder!=player.Name||
+                    Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicle1Data.SqlId)||
+                    Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicle2Data.SqlId))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehDoesntExist), 3000);
                     return;
@@ -3484,6 +3487,93 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 else UpdatePlayerItemData(player,slot.DataId,slot.Location,slot.SlotId.Value,item,info);
             }
             ItemsOtherUpdate(player,slot.DataId,slot.Location,slot.SlotId.Value,item);
+        }
+
+        // Auction and vehicle persistence acquire the asset before its owner;
+        // inventory snapshots are then protected by the same gates as normal moves.
+        public static bool SwapHeldPlate(ExtPlayer player,ExtVehicle vehicle)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            var local=vehicle.GetVehicleLocalData();
+            if(account==null||character==null||session==null||local==null||
+                (local.Access!=VehicleAccess.Personal&&local.Access!=VehicleAccess.Garage))return false;
+            string oldNumber=local.NumberPlate,name=$"char_{character.UUID}";
+            var asset=VehicleManager.GetVehicleToNumber(oldNumber);
+            if(asset==null)return false;
+            var auctionType=Players.Phone.Auction.Models.AuctionType.Vehicle;
+            lock(Players.Phone.Auction.Repository.AuctionGate)
+            lock(asset)
+            lock(InventoryDragGate)
+            lock(account)
+            lock(character)
+            lock(WarehouseCache.Gate(name))
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||session.DeathData.InDeath||session.CuffedData.Cuffed||
+                    !account.Chars.Contains(character.UUID)||session.CreatorData?.Inside==true||
+                    session.ItemsTrade!=null||InventoryAccess.IsBlocked(name)||local.NumberPlate!=oldNumber||
+                    player.Dimension!=vehicle.Dimension||player.Position.DistanceTo(vehicle.Position)>5||
+                    asset.Number!=oldNumber||asset.Holder!=player.Name||
+                    !VehicleManager.Vehicles.TryGetValue(oldNumber,out var currentAsset)||currentAsset!=asset||
+                    !VehicleManager.VehiclesSqlIdToNumber.TryGetValue(asset.SqlId,out var mapped)||mapped!=oldNumber||
+                    Players.Phone.Auction.Repository.IsAssetBlocked(auctionType,asset.SqlId)||
+                    Players.Phone.Auction.Repository.IsElement(auctionType,asset.SqlId))return false;
+                int slot=session.ActiveWeap.Index;
+                var held=session.ActiveWeap.Item;
+                if(slot<0||slot>=4||held==null||held.ItemId!=ItemId.VehicleNumber||
+                    !InventoryAccess.CanRead(player,"fastSlots",slot))return false;
+                var item=ReadCommittedCacheSlot(name,"fastSlots",slot);
+                string newNumber=PurchaseStore.CanonicalPlate(item.Data);
+                if(item.SqlId<=0||item.SqlId!=held.SqlId||item.Data!=held.Data||item.ItemId!=ItemId.VehicleNumber||
+                    item.Count!=1||item.Price!=0||newNumber==null||
+                    VehicleManager.Vehicles.Keys.Any(n=>PurchaseStore.CanonicalPlate(n)==newNumber))return false;
+                var maps=VehicleData.LocalData.Repository.VehicleNumberToHandle;
+                var accessMap=maps[local.Access];
+                if(!accessMap.TryGetValue(oldNumber,out var oldHandle)||oldHandle!=vehicle||
+                    maps[VehicleAccess.Personal].ContainsKey(newNumber)||maps[VehicleAccess.Garage].ContainsKey(newNumber))return false;
+                var snapshot=InventoryRow(name,"fastSlots",slot,item);
+                bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    ItemsData after=null;
+                    started=true;
+                    if(!Database.Models.Items.CommitBatch(db,new[]{snapshot},()=>
+                    {
+                        after=PlateStore.SwapItem(db,account.Login,character.UUID,asset.SqlId,asset.Holder,oldNumber,snapshot);
+                        return after!=null;
+                    }))return false;
+                    // The durable item and vehicle now own the exchanged
+                    // identifiers. Do not enqueue a second asynchronous mutation.
+                    if(!((ICollection<KeyValuePair<string,VehicleData.Models.VehicleData>>)VehicleManager.Vehicles)
+                        .Remove(new KeyValuePair<string,VehicleData.Models.VehicleData>(oldNumber,asset))||
+                        !VehicleManager.Vehicles.TryAdd(newNumber,asset))
+                        throw new InvalidOperationException("Committed plate vehicle cache conflict.");
+                    asset.Number=newNumber;
+                    VehicleManager.VehiclesSqlIdToNumber[asset.SqlId]=newNumber;
+                    if(!((ICollection<KeyValuePair<string,ExtVehicle>>)accessMap).Remove(new KeyValuePair<string,ExtVehicle>(oldNumber,vehicle))||
+                        !accessMap.TryAdd(newNumber,vehicle))throw new InvalidOperationException("Committed plate native map conflict.");
+                    // Some legacy personal/garage paths may register the same handle
+                    // in both maps. Remove only an exact matching alias.
+                    var otherMap=maps[local.Access==VehicleAccess.Personal?VehicleAccess.Garage:VehicleAccess.Personal];
+                    ((ICollection<KeyValuePair<string,ExtVehicle>>)otherMap).Remove(new KeyValuePair<string,ExtVehicle>(oldNumber,vehicle));
+                    local.NumberPlate=newNumber;
+                    PublishBatchSlot(player,new InventorySlotChange{Before=snapshot,After=after},0,false);
+                    NAPI.Vehicle.SetVehicleNumberPlate(vehicle,newNumber);
+                    WeaponRepository.RemoveHands(player);
+                    return true;
+                }
+                catch(Exception e)
+                {
+                    if(started)
+                    {
+                        InventoryAccess.Block(name);
+                        InventoryAccess.Block($"vehicle_{asset.SqlId}");
+                        Players.Phone.Auction.Repository.BlockAsset(auctionType,asset.SqlId,asset);
+                    }
+                    Log.Write($"Plate swap persistence/cache reconciliation required for vehicle {asset.SqlId}: {e.GetType().Name}",nLog.Type.Error);
+                    return false;
+                }
+            }
         }
 
         // The character number and the exact physical SIM item change in one

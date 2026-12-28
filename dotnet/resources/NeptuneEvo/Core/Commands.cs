@@ -126,7 +126,7 @@ namespace NeptuneEvo.Core
             {
                 if (!CommandsAccess.CanUseCmd(player, AdminCommands.Givecarnumber)) return;
                 var vehicleData = VehicleManager.GetVehicleToNumber(oldNum);
-                if (vehicleData == null)
+                if (vehicleData == null || Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehDoesntExist), 3000);
                     return;

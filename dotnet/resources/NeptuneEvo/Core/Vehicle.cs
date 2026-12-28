@@ -913,7 +913,6 @@ namespace NeptuneEvo.Core
 
                 db.Vehicles
                     .Where(v => v.AutoId == vehicleData.SqlId)
-                    .Set(v => v.Number, number)
                     .Set(v => v.Holder, vehicleData.Holder)
                     .Set(v => v.Model, vehicleData.Model)
                     .Set(v => v.Health, vehicleData.Health)
@@ -933,27 +932,27 @@ namespace NeptuneEvo.Core
             }
             return Task.CompletedTask;
         }
+        // Legacy NPC/admin callers still need explicit number persistence until
+        // their routes are replaced. Never write a stale cached key concurrently
+        // with a confirmed physical plate swap.
         public static void SaveNumber(string number)
         {
-            Trigger.SetTask(async () =>
+            Trigger.SetTask(() =>
             {
                 try
                 {
-                    var vehicleData = GetVehicleToNumber(number);
-                    if (vehicleData == null) 
-                        return;
-                
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    await db.Vehicles
-                        .Where(v => v.AutoId == vehicleData.SqlId)
-                        .Set(v => v.Number, vehicleData.Number)
-                        .UpdateAsync();
+                    var vehicleData=GetVehicleToNumber(number);
+                    if(vehicleData==null)return;
+                    lock(vehicleData)
+                    {
+                        if(vehicleData.Number!=number||
+                            !Vehicles.TryGetValue(number,out var current)||current!=vehicleData||
+                            Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))return;
+                        using var db=new ServerBD("MainDB");
+                        db.Vehicles.Where(v=>v.AutoId==vehicleData.SqlId).Set(v=>v.Number,vehicleData.Number).Update();
+                    }
                 }
-                catch (Exception e)
-                {
-                    Debugs.Repository.Exception(e);
-                }
+                catch(Exception e){Debugs.Repository.Exception(e);}
             });
         }
         public static void SaveHolder(string number)

@@ -3,6 +3,16 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 SERVER=ROOT/'dotnet/resources/NeptuneEvo'
 def read(p):return (ROOT/p).read_text(encoding='utf-8-sig')
 class Regression(unittest.TestCase):
+ def test_held_plate_swap_commits_before_cache(self):
+  select=(SERVER/'Core/Selecting.cs').read_text(encoding='utf-8-sig')
+  self.assertIn('Chars.Repository.SwapHeldPlate(player,vehicle)',select)
+  self.assertNotIn('Item.Data = number;',select)
+  chars=(SERVER/'Chars/Repository.cs').read_text(encoding='utf-8-sig').split('public static bool SwapHeldPlate',1)[1].split('public static bool ChangeSim',1)[0]
+  self.assertLess(chars.index('Database.Models.Items.CommitBatch'),chars.index('PublishBatchSlot'))
+  self.assertIn('PlateStore.SwapItem',chars)
+  core=(SERVER/'Core/Vehicle.cs').read_text(encoding='utf-8-sig').split('public static Task SaveSql',1)[1].split('public static void SaveNumber',1)[0]
+  self.assertNotIn('.Set(v => v.Number,',core)
+
  def test_plate_issuance_uses_database_reservation(self):
   store=(SERVER/'Database/PlateStore.cs').read_text()
   self.assertIn('PurchaseStore.LockIdentifier(db,272,number)',store)

@@ -1341,6 +1341,67 @@ try {
             db.Vehicles.Where(v=>v.Holder==owner).Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        string login=tag+"_PlateSwap",foreign=tag+"_ForeignPlate";
+        int MakePlateChar(string surname)
+        {
+            db.Execute("INSERT INTO characters (firstname,lastname,sim,money,SelectedQuest,biz) VALUES (@name,@last,-1,100000,'','[]')",
+                new DataParameter("name",tag),new DataParameter("last",surname));
+            return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        int uid=MakePlateChar("PlateSwap"),other=MakePlateChar("OtherPlate");
+        string name="char_"+uid,otherName="char_"+other,holder=tag+"_PlateSwap";
+        var account=NewAccount(login,login+"@example.invalid");account.Character1=uid;db.Insert(account);
+        var account2=NewAccount(foreign,foreign+"@example.invalid");account2.Character1=other;db.Insert(account2);
+        string oldPlate="U"+Guid.NewGuid().ToString("N").Substring(0,7).ToUpperInvariant();
+        string newPlate="V"+Guid.NewGuid().ToString("N").Substring(0,7).ToUpperInvariant();
+        var car=new Vehicles{Number=oldPlate,Holder=holder,Model="adder",Health=1000,Fuel=100,Components="{}",Tag="null"};
+        car.AutoId=db.InsertWithInt32Identity(car);
+        var plateItem=new ItemsData{DataId=name,Location="fastSlots",SlotId=0,ItemId=272,ItemCount=1,ItemData=newPlate};
+        plateItem.AutoId=db.InsertWithInt32Identity(plateItem);
+        string Number()=>db.Vehicles.Single(v=>v.AutoId==car.AutoId).Number;
+        string ItemNumber()=>db.ItemsData.Single(i=>i.AutoId==plateItem.AutoId).ItemData;
+        string fault=tag+"_plate_swap_fault";
+        try
+        {
+            Check(PlateStore.SwapItem(db,foreign,uid,car.AutoId,holder,oldPlate,plateItem)==null,"foreign account cannot swap another character's plate");
+            Check(PlateStore.SwapItem(db,login,uid,car.AutoId,holder+"X",oldPlate,plateItem)==null,"foreign vehicle holder is rejected");
+            Check(PlateStore.SwapItem(db,login,uid,car.AutoId,holder,newPlate,plateItem)==null,"stale vehicle number is rejected");
+            var dup=new ItemsData{DataId=otherName,Location="inventory",SlotId=0,ItemId=272,ItemCount=1,ItemData=newPlate.ToLowerInvariant()};
+            dup.AutoId=db.InsertWithInt32Identity(dup);
+            Check(PlateStore.SwapItem(db,login,uid,car.AutoId,holder,oldPlate,plateItem)==null&&Number()==oldPlate,"legacy case-insensitive duplicate plate cannot be installed");
+            db.ItemsData.Where(i=>i.AutoId==dup.AutoId).Delete();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON vehicles FOR EACH ROW BEGIN IF NEW.number != OLD.number THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced plate swap failure'; END IF; END");
+            try
+            {
+                bool plateFailed=false;try{PlateStore.SwapItem(db,login,uid,car.AutoId,holder,oldPlate,plateItem);}catch(Exception){plateFailed=true;}
+                Check(plateFailed&&Number()==oldPlate&&ItemNumber()==newPlate,"forced car update rollback returns neither duplicate nor lost plate");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var result=PlateStore.SwapItem(db,login,uid,car.AutoId,holder,oldPlate,plateItem);
+            Check(result!=null&&result.AutoId==plateItem.AutoId&&result.ItemData==oldPlate&&Number()==newPlate&&ItemNumber()==oldPlate,"physical plate swap commits exact car and item identities together");
+            Check(PlateStore.SwapItem(db,login,uid,car.AutoId,holder,oldPlate,plateItem)==null&&Number()==newPlate&&ItemNumber()==oldPlate,"stale swap replay cannot reverse or duplicate plate");
+            Check(PurchaseStore.CountPlateVehicles(db,newPlate)==1&&PurchaseStore.CountPlateItems(db,oldPlate)==1,"one identifier of each kind after swap");
+            var racing=await Task.WhenAll(Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return PlateStore.SwapItem(conn,login,uid,car.AutoId,holder,newPlate,result)!=null;}
+                catch(MySqlConnector.MySqlException){return false;}catch(MySql.Data.MySqlClient.MySqlException){return false;}
+            }),Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return PlateStore.SwapItem(conn,login,uid,car.AutoId,holder,newPlate,result)!=null;}
+                catch(MySqlConnector.MySqlException){return false;}catch(MySql.Data.MySqlClient.MySqlException){return false;}
+            }));
+            Check(racing.Count(x=>x)==1&&Number()==oldPlate&&ItemNumber()==newPlate,"concurrent identical swap request commits once");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            db.ItemsData.Where(i=>i.DataId==name||i.DataId==otherName).Delete();
+            db.Vehicles.Where(v=>v.AutoId==car.AutoId).Delete();
+            db.Accounts.Where(a=>a.Login==login||a.Login==foreign).Delete();db.Characters.Where(c=>c.Uuid==uid||c.Uuid==other).Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");
