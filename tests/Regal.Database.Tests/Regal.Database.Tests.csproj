@@ -52,4 +52,5 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/BusinessDeleteStore.cs" Link="BusinessDeleteStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/AdminClearCoreStore.cs" Link="AdminClearCoreStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/AdminClearInventoryStore.cs" Link="AdminClearInventoryStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/AdminClearVehicleStore.cs" Link="AdminClearVehicleStore.cs" /></ItemGroup>
 </Project>

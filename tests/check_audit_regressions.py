@@ -613,7 +613,7 @@ class Regression(unittest.TestCase):
   self.assertIn('db.GetTable<PayoutRow>().Any(r=>r.Uuid==s.Uuid&&!r.Settled)',store)
   self.assertNotIn('PayoutStore.Enqueue(',store)
   self.assertIn('db.Houses.Where(h=>h.Owner==s.Owner)',store)
-  self.assertIn('AdminClearInventoryStore.ReadScope(db,s.Uuid,s.Houses)',store)
+  self.assertIn('AdminClearInventoryStore.ReadScope(db,s.Uuid,s.Houses,s.Vehicles)',store)
   self.assertIn('Core.OfflineAdminClear.IsBlocked(uuid)',read('dotnet/resources/NeptuneEvo/Character/Load/Events.cs'))
  def test_bulk_clear_extends_exact_transaction_to_residences_and_inventory(self):
   store=read('dotnet/resources/NeptuneEvo/Database/AdminClearCoreStore.cs')
@@ -632,4 +632,19 @@ class Regression(unittest.TestCase):
   self.assertNotIn('Chars.Repository.RemoveAll(',core)
   self.assertIn('lock(house)',furniture)
   self.assertNotIn('house.IsFurnitureSave = false;',worker)
+ def test_bulk_clear_extends_exact_transaction_to_private_vehicles(self):
+  store=read('dotnet/resources/NeptuneEvo/Database/AdminClearCoreStore.cs')
+  vehicle=read('dotnet/resources/NeptuneEvo/Database/AdminClearVehicleStore.cs')
+  inventory=read('dotnet/resources/NeptuneEvo/Database/AdminClearInventoryStore.cs')
+  core=read('dotnet/resources/NeptuneEvo/Core/OfflineAdminClear.cs')
+  self.assertIn('AdminClearVehicleStore.LockScope(db,s)',store)
+  self.assertIn('AdminClearVehicleStore.DeleteWithinTransaction(db,s)',store)
+  self.assertIn('ReadExternalGarages(db,s.Vehicles,s.Houses)',vehicle)
+  self.assertIn('CountPlateVehicles(db,plate)!=1',inventory)
+  self.assertIn('VehicleManager.PlateCacheGate',core)
+  self.assertIn('VehicleStreaming.DeleteVehicle(handle)',core)
+  self.assertNotIn('VehicleManager.Remove(',core)
+  garage=read('dotnet/resources/NeptuneEvo/Houses/GarageManager.cs').split('public void DelCarSlotMarker',1)[1].split('public int UpdateCarSlot',1)[0]
+  self.assertNotIn('FirstOrDefault()',garage)
+  self.assertIn('CarSlots.Where(cs=>cs.Value==autoId)',garage)
 if __name__=='__main__':unittest.main()

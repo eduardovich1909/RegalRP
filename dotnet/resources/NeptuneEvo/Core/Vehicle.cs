@@ -935,7 +935,7 @@ namespace NeptuneEvo.Core
                 if (vehicleData == null) return Task.CompletedTask;
                 lock(vehicleData)
                 {
-                    if(Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))return Task.CompletedTask;
+                    if(!ReferenceEquals(GetVehicleToNumber(number),vehicleData)||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))return Task.CompletedTask;
 
                 db.Vehicles
                     .Where(v => v.AutoId == vehicleData.SqlId)

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using global::Database;
 using LinqToDB;
+using LinqToDB.Data;
 
 namespace NeptuneEvo.Database
 {
@@ -42,7 +43,7 @@ namespace NeptuneEvo.Database
         // Every storage name is derived from the exact property/furniture
         // snapshot or a physical bag already in the authorized source scope.
         // Never treat arbitrary prefix matches as authority to erase items.
-        public static AdminClearInventorySnapshot ReadScope(ServerBD db,int uuid,IReadOnlyList<AdminClearHouseSnapshot> houses)
+        public static AdminClearInventorySnapshot ReadScope(ServerBD db,int uuid,IReadOnlyList<AdminClearHouseSnapshot> houses,IReadOnlyList<AdminClearVehicleSnapshot> vehicles=null)
         {
             if(uuid<=0||houses==null)return null;
             string personal="char_"+uuid;
@@ -62,6 +63,19 @@ namespace NeptuneEvo.Database
                     queue.Enqueue(name);
                 }
             }
+            foreach(var v in vehicles??Array.Empty<AdminClearVehicleSnapshot>())
+            {
+                if(v==null||v.Id<=0||PurchaseStore.CanonicalPlate(v.Number)==null)return null;
+                string id=v.Id.ToString(CultureInfo.InvariantCulture),trunk="vehicle_"+id,plate=PurchaseStore.CanonicalPlate(v.Number);
+                // Numeric plates may alias another SQL-id trunk. Refuse even
+                // case/space variants of a legacy alias rather than erase it.
+                if(db.Execute<int>("SELECT COUNT(*) FROM items_data WHERE UPPER(LEFT(data_id,8))='VEHICLE_' AND UPPER(TRIM(SUBSTRING(data_id,9))) IN (@plate,@id) AND BINARY data_id<>@trunk",
+                    new DataParameter("plate",plate),new DataParameter("id",id),new DataParameter("trunk",trunk))!=0||
+                    db.ItemsData.Any(i=>i.DataId==trunk)&&db.Execute<int>("SELECT COUNT(*) FROM vehicles WHERE TRIM(number)=@id AND auto_id<>@vehicle",
+                    new DataParameter("id",id),new DataParameter("vehicle",v.Id))!=0)return null;
+                if(!names.Add(trunk))return null;
+                queue.Enqueue(trunk);
+            }
             var rows=new List<ItemsData>();var ids=new HashSet<int>();
             var slots=new HashSet<(string,string,short)>();
             while(queue.Count>0)
@@ -73,7 +87,8 @@ namespace NeptuneEvo.Database
                         !row.ItemCount.HasValue||row.ItemCount<=0||!row.SlotId.HasValue||row.SlotId<0||
                         string.IsNullOrWhiteSpace(row.Location)||row.Location=="trade"||!slots.Add((name,row.Location,row.SlotId.Value))||
                         name.StartsWith("furniture_",StringComparison.Ordinal)&&row.Location!="furniture"||
-                        name.StartsWith("backpack_",StringComparison.Ordinal)&&row.Location!="backpack")return null;
+                        name.StartsWith("backpack_",StringComparison.Ordinal)&&row.Location!="backpack"||
+                        name.StartsWith("vehicle_",StringComparison.Ordinal)&&row.Location!="vehicle")return null;
                     rows.Add(row);
                     if(row.ItemId==Bag)
                     {
@@ -97,7 +112,7 @@ namespace NeptuneEvo.Database
             return actual.OrderBy(i=>i.AutoId).Zip(expected.OrderBy(i=>i.AutoId),Same).All(x=>x);
         }
 
-        internal static bool LockIdentifiers(ServerBD db,int installed,ItemsData[] rows,out int[] sims,out string[] plates)
+        internal static bool LockIdentifiers(ServerBD db,int installed,ItemsData[] rows,AdminClearVehicleSnapshot[] vehicles,out int[] sims,out string[] plates)
         {
             sims=Array.Empty<int>();plates=Array.Empty<string>();
             var simNumbers=new HashSet<int>();var plateNumbers=new HashSet<string>(StringComparer.Ordinal);
@@ -116,7 +131,9 @@ namespace NeptuneEvo.Database
             }
             foreach(int number in simNumbers.Concat(installed>0?new[]{installed}:Array.Empty<int>()).OrderBy(x=>x))
                 if(!PurchaseStore.AcquireSimMutex(db,number))return false;
-            foreach(string plate in plateNumbers.OrderBy(x=>x,StringComparer.Ordinal))
+            var vehiclePlates=vehicles.Select(v=>PurchaseStore.CanonicalPlate(v.Number)).ToHashSet(StringComparer.Ordinal);
+            if(vehiclePlates.Count!=vehicles.Length||vehiclePlates.Contains(null)||vehiclePlates.Overlaps(plateNumbers))return false;
+            foreach(string plate in plateNumbers.Concat(vehiclePlates).OrderBy(x=>x,StringComparer.Ordinal))
                 if(!PurchaseStore.AcquirePlateMutex(db,plate))return false;
             if(installed>0&&(db.Characters.Count(c=>c.Sim==installed)!=1||PurchaseStore.CountSimItems(db,installed)!=0||
                 PurchaseStore.HasPendingSim(db,installed)))return false;
@@ -124,7 +141,9 @@ namespace NeptuneEvo.Database
                 if(db.Characters.Any(c=>c.Sim==number)||PurchaseStore.CountSimItems(db,number)!=1||PurchaseStore.HasPendingSim(db,number))return false;
             foreach(string plate in plateNumbers)
                 if(PurchaseStore.CountPlateVehicles(db,plate)!=0||PurchaseStore.CountPlateItems(db,plate)!=1)return false;
-            sims=simNumbers.OrderBy(x=>x).ToArray();plates=plateNumbers.OrderBy(x=>x,StringComparer.Ordinal).ToArray();return true;
+            foreach(string plate in vehiclePlates)
+                if(PurchaseStore.CountPlateVehicles(db,plate)!=1||PurchaseStore.CountPlateItems(db,plate)!=0)return false;
+            sims=simNumbers.OrderBy(x=>x).ToArray();plates=plateNumbers.Concat(vehiclePlates).OrderBy(x=>x,StringComparer.Ordinal).ToArray();return true;
         }
 
         internal static bool DeleteWithinTransaction(ServerBD db,ItemsData[] rows)

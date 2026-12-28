@@ -21,6 +21,8 @@ namespace NeptuneEvo.Database
         public string Owner,Login,OwnerBusinesses;
         public AdminClearBusinessSnapshot[] Businesses;
         public AdminClearHouseSnapshot[] Houses=Array.Empty<AdminClearHouseSnapshot>();
+        public AdminClearVehicleSnapshot[] Vehicles=Array.Empty<AdminClearVehicleSnapshot>();
+        public AdminClearGarageSnapshot[] ExternalGarages=Array.Empty<AdminClearGarageSnapshot>();
         public ItemsData[] Items=Array.Empty<ItemsData>();
     }
     public sealed class AdminClearCoreResult
@@ -28,6 +30,7 @@ namespace NeptuneEvo.Database
         public int[] ReleasedBusinesses {get;set;}
         public int ReleasedSim {get;set;}
         public int[] ReleasedHouses {get;set;}
+        public int[] DeletedVehicles {get;set;}
         public int[] DeletedItems {get;set;}
         public string[] DeletedLocations {get;set;}
         public int[] ReleasedItemSims {get;set;}
@@ -36,13 +39,13 @@ namespace NeptuneEvo.Database
     public static class AdminClearCoreStore
     {
         // Businesses, homes, furniture and exact inventory share the financial
-        // source transaction. Vehicles and authoritative fraction membership
+        // source transaction, including owned vehicles. Authoritative fraction membership
         // remain fail-closed until their full source scope is integrated.
         public static AdminClearCoreResult Clear(ServerBD db,AdminClearCoreSnapshot s)
         {
             if(s==null||s.Uuid<=0||s.ActorUuid<=0||s.ActorUuid==s.Uuid||s.ActorRank<=0||s.TargetRank<0||s.TargetRank>=s.ActorRank||
                 string.IsNullOrWhiteSpace(s.Owner)||string.IsNullOrWhiteSpace(s.Login)||s.OwnerBusinesses==null||
-                s.Businesses==null||s.Houses==null||s.Items==null||s.PersonalBank<=0||s.PersonalBalance<0||s.ExpectedCash<0||s.ExpectedRedbucks<0)return null;
+                s.Businesses==null||s.Houses==null||s.Items==null||s.Vehicles==null||s.ExternalGarages==null||s.PersonalBank<=0||s.PersonalBalance<0||s.ExpectedCash<0||s.ExpectedRedbucks<0)return null;
             List<int> ids;
             try{ids=JsonSerializer.Deserialize<List<int>>(s.OwnerBusinesses);}
             catch(JsonException){return null;}
@@ -56,6 +59,11 @@ namespace NeptuneEvo.Database
                 s.Houses.Select(h=>h.Asset.Id).Distinct().Count()!=s.Houses.Length||
                 s.Houses.Where(h=>h.Asset.GarageId>0).Select(h=>h.Asset.GarageId).Distinct().Count()!=s.Houses.Count(h=>h.Asset.GarageId>0)||
                 s.Businesses.Select(b=>b.BankId).Concat(s.Houses.Select(h=>h.Asset.BankId)).Append(s.PersonalBank).Distinct().Count()!=s.Businesses.Length+s.Houses.Length+1)return null;
+            if(s.Vehicles.Any(v=>v==null||v.Id<=0||v.Owner!=s.Owner||PurchaseStore.CanonicalPlate(v.Number)==null||string.IsNullOrWhiteSpace(v.Model))||
+                s.Vehicles.Select(v=>v.Id).Distinct().Count()!=s.Vehicles.Length||
+                s.Vehicles.Select(v=>PurchaseStore.CanonicalPlate(v.Number)).Distinct().Count()!=s.Vehicles.Length||
+                s.ExternalGarages.Any(g=>g==null||g.Id<=0||g.Slots==null)||
+                s.ExternalGarages.Select(g=>g.Id).Distinct().Count()!=s.ExternalGarages.Length)return null;
             int sim=s.ExpectedSim??-1;
             if(sim<-1||sim>0&&!PurchaseStore.ValidSimNumber(sim))return null;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
@@ -78,7 +86,7 @@ namespace NeptuneEvo.Database
                 db.GetTable<SapperRoundRow>().Any(r=>r.Login==s.Login&&!r.Settled)||
                 db.Auctions.Any(a=>!a.IsEnd&&(a.CreateUUID==s.Uuid||a.LastBetUUID==s.Uuid))||
                 db.LotteryPlayers.Any(t=>t.Player==s.Uuid&&db.Lottery.Any(l=>l.Number==t.Number)))return null;
-            if(db.Vehicles.Any(v=>v.Holder==s.Owner||v.Holder==s.Owner+"_Auction")||db.Fracranks.Any(r=>r.Uuid==s.Uuid)||
+            if(db.Fracranks.Any(r=>r.Uuid==s.Uuid)||
                 db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==s.Uuid||r.Second==s.Uuid)))return null;
             var actualHouses=db.Houses.Where(h=>h.Owner==s.Owner).Select(h=>h.Id).ToList();
             if(!actualHouses.OrderBy(x=>x,StringComparer.Ordinal).SequenceEqual(s.Houses.Select(h=>h.Asset.Id.ToString(CultureInfo.InvariantCulture)).OrderBy(x=>x,StringComparer.Ordinal)))return null;
@@ -93,9 +101,10 @@ namespace NeptuneEvo.Database
                 }
                 else if(furniture.Any())return null;
             }
-            var inventoryScope=AdminClearInventoryStore.ReadScope(db,s.Uuid,s.Houses);
+            if(!AdminClearVehicleStore.LockScope(db,s))return null;
+            var inventoryScope=AdminClearInventoryStore.ReadScope(db,s.Uuid,s.Houses,s.Vehicles);
             if(inventoryScope==null||!AdminClearInventoryStore.Matches(inventoryScope.Rows,s.Items)||
-                !AdminClearInventoryStore.LockIdentifiers(db,sim,inventoryScope.Rows,out var releasedSims,out var releasedPlates))return null;
+                !AdminClearInventoryStore.LockIdentifiers(db,sim,inventoryScope.Rows,s.Vehicles,out var releasedSims,out var releasedPlates))return null;
             var personal=db.Money.Where(m=>m.Id==s.PersonalBank&&m.Type==1&&m.Holder==s.Owner&&m.Balance==s.PersonalBalance);
             if(personal.Set(m=>m.Balance,m=>m.Balance).Update()!=1||personal.Single().Holder!=s.Owner||
                 db.Characters.Any(c=>c.Uuid!=s.Uuid&&c.Bank==s.PersonalBank)||db.Businesses.Any(b=>b.Money==s.PersonalBank)||db.Houses.Any(h=>h.Bank==s.PersonalBank))return null;
@@ -123,14 +132,14 @@ namespace NeptuneEvo.Database
                 if(h.FurniturePresent&&db.Furniture.Where(f=>f.Uuid==h.Asset.Id).Set(f=>f.Furniture,"{}").Set(f=>f.Access,"[]").Update()!=1)
                     throw new InvalidOperationException("Bulk reset furniture mutation failed.");
             }
-            if(!AdminClearInventoryStore.DeleteWithinTransaction(db,inventoryScope.Rows))return null;
+            if(!AdminClearInventoryStore.DeleteWithinTransaction(db,inventoryScope.Rows)||!AdminClearVehicleStore.DeleteWithinTransaction(db,s))return null;
             if(target.Set(c=>c.Biz,"[]").Set(c=>c.Money,0).Set(c=>c.Fraction,0).Set(c=>c.Fractionlvl,0)
                 .Set(c=>c.Hotel,-1).Set(c=>c.Hotelleft,0).Set(c=>c.Sim,-1).Set(c=>c.PetName,"null").Update()!=1||
                 personal.Set(m=>m.Balance,0).Update()!=1||account.Set(a=>a.Redbucks,0).Update()!=1)
                 throw new InvalidOperationException("Bulk reset financial mutation failed.");
             tx.Commit();
             return new AdminClearCoreResult{ReleasedBusinesses=ids.OrderBy(x=>x).ToArray(),ReleasedSim=sim,
-                ReleasedHouses=s.Houses.Select(h=>h.Asset.Id).OrderBy(x=>x).ToArray(),DeletedItems=inventoryScope.Rows.Select(i=>i.AutoId).ToArray(),
+                DeletedVehicles=s.Vehicles.Select(v=>v.Id).OrderBy(x=>x).ToArray(),ReleasedHouses=s.Houses.Select(h=>h.Asset.Id).OrderBy(x=>x).ToArray(),DeletedItems=inventoryScope.Rows.Select(i=>i.AutoId).ToArray(),
                 DeletedLocations=inventoryScope.Locations,ReleasedItemSims=releasedSims,ReleasedPlates=releasedPlates};
         }
     }

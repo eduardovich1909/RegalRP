@@ -115,12 +115,8 @@ namespace NeptuneEvo.Houses
             lock(this)
             {
                 if(ReleaseBlocked)return;
-                var index=CarSlots.Where(cs=>cs.Value==autoId).Select(cs=>cs.Key).FirstOrDefault();
-                if(CarSlots.ContainsKey(index))
-                {
-                    CarSlots.TryRemove(index,out _);
-                    IsSave=true;
-                }
+                foreach(var slot in CarSlots.Where(cs=>cs.Value==autoId).ToList())
+                    if(((ICollection<KeyValuePair<int,int>>)CarSlots).Remove(slot))IsSave=true;
             }
         }
         public int UpdateCarSlot(int autoId)

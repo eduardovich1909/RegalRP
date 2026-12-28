@@ -12,6 +12,8 @@ using NeptuneEvo.Houses;
 using NeptuneEvo.MoneySystem;
 using NeptuneEvo.Players;
 using NeptuneEvo.Players.Phone.Auction.Models;
+using NeptuneEvo.VehicleData.LocalData;
+using NeptuneEvo.VehicleData.LocalData.Models;
 using Newtonsoft.Json;
 using Redage.SDK;
 
@@ -49,16 +51,19 @@ namespace NeptuneEvo.Core
                     entered=true;
                     if(Active(uuid,login)||Players.Disconnect.Repository.SavingAccounts.IsActive(login))return false;
                     string inventory="char_"+uuid;
-                    // Vehicles and authoritative fraction membership are
-                    // still excluded until their exact source scopes join
-                    // the transaction. Houses and inventory are now scoped.
-                    if(VehicleManager.Vehicles.Values.Any(v=>v.Holder==owner||v.Holder==owner+"_Auction")||
+                    // Authoritative fraction membership is still fail-closed.
+                    if(VehicleManager.Vehicles.Values.Any(v=>v.Holder==owner+"_Auction")||
                         Chars.InventoryAccess.IsBlocked(inventory)||Fractions.Manager.GetFractionMemberData(uuid)!=null)return false;
+                    var cars=VehicleManager.Vehicles.Values.Where(v=>v.Holder==owner).OrderBy(v=>v.SqlId).ToList();
+                    if(cars.Any(v=>v.SqlId<=0)||cars.Select(v=>v.SqlId).Distinct().Count()!=cars.Count)return false;
+                    var carIds=cars.Select(v=>v.SqlId).ToHashSet();
                     var houses=HouseManager.Houses.Where(h=>h.Owner==owner).OrderBy(h=>h.ID).ToList();
                     var businesses=BusinessManager.BizList.Values.Where(b=>b.Owner==owner).OrderBy(b=>b.ID).ToList();
                     var garages=houses.Where(h=>h.GarageID>0).Select(h=>h.GetGarageData()).ToList();
                     if(garages.Any(g=>g==null)||garages.Distinct().Count()!=garages.Count)return false;
-                    var assets=houses.Cast<object>().Concat(businesses.Cast<object>()).Concat(garages.OrderBy(g=>g.Id).Cast<object>()).ToList();
+                    var external=GarageManager.Garages.Values.Where(g=>!garages.Contains(g)&&g.CarSlots.Values.Any(carIds.Contains)).OrderBy(g=>g.Id).ToList();
+                    garages.AddRange(external);
+                    var assets=houses.Cast<object>().Concat(businesses.Cast<object>()).Concat(cars.Cast<object>()).Concat(garages.OrderBy(g=>g.Id).Cast<object>()).ToList();
                     bool localCommit=false;
                     bool ok=WithLocks(assets,0,()=>
                     {
@@ -135,7 +140,41 @@ namespace NeptuneEvo.Core
                                     Furniture=furniture?.Furniture,FurnitureData=furniture?.Data,FurnitureAccess=furniture?.Access});
                             }
                             scope.Houses=homes.ToArray();
-                            var itemScope=NeptuneEvo.Database.AdminClearInventoryStore.ReadScope(db,uuid,scope.Houses);
+                            var vehicleSnapshots=new List<NeptuneEvo.Database.AdminClearVehicleSnapshot>();
+                            var native=new Dictionary<int,ExtVehicle>();
+                            foreach(var car in cars)
+                            {
+                                if(car.Holder!=owner||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Vehicle,car.SqlId)||
+                                    Players.Phone.Auction.Repository.IsElement(AuctionType.Vehicle,car.SqlId)||
+                                    !ReferenceEquals(VehicleManager.GetVehicleToNumber(car.Number),car)||
+                                    !VehicleManager.VehiclesSqlIdToNumber.TryGetValue(car.SqlId,out string number)||number!=car.Number||
+                                    VehicleManager.Vehicles.Values.Count(v=>v.SqlId==car.SqlId)!=1||
+                                    VehicleManager.Vehicles.Values.Count(v=>NeptuneEvo.Database.PurchaseStore.CanonicalPlate(v.Number)==NeptuneEvo.Database.PurchaseStore.CanonicalPlate(car.Number))!=1)return false;
+                                var snapshot=new NeptuneEvo.Database.AdminClearVehicleSnapshot{Id=car.SqlId,Owner=owner,Number=car.Number,Model=car.Model,KeyNum=car.KeyNum};
+                                if(!NeptuneEvo.Database.AdminClearVehicleStore.Same(db.Vehicles.SingleOrDefault(v=>v.AutoId==car.SqlId),snapshot))return false;
+                                string canonical="vehicle_"+car.SqlId,plate=NeptuneEvo.Database.PurchaseStore.CanonicalPlate(car.Number);
+                                if(Chars.Repository.ItemsData.Any(pair=>pair.Key!=canonical&&pair.Key.StartsWith("vehicle_",StringComparison.OrdinalIgnoreCase)&&
+                                    (string.Equals(pair.Key.Substring(8).Trim(),plate,StringComparison.OrdinalIgnoreCase)||pair.Key.Substring(8).Trim()==car.SqlId.ToString())&&
+                                    pair.Value.Values.Any(location=>location.Values.Any(item=>item!=null&&item.SqlId>0))))return false;
+                                var handles=new[]{VehicleAccess.Personal,VehicleAccess.Garage}.Select(access=>
+                                    VehicleData.LocalData.Repository.VehicleNumberToHandle[access].TryGetValue(car.Number,out var handle)?handle:null)
+                                    .Where(h=>h!=null).Distinct().ToList();
+                                if(handles.Count>1||handles.Any(h=>h.GetVehicleLocalData()?.NumberPlate!=car.Number))return false;
+                                if(handles.Count==1)native.Add(car.SqlId,handles[0]);
+                                vehicleSnapshots.Add(snapshot);
+                            }
+                            scope.Vehicles=vehicleSnapshots.ToArray();
+                            var externalSnapshots=NeptuneEvo.Database.AdminClearVehicleStore.ReadExternalGarages(db,scope.Vehicles,scope.Houses);
+                            if(externalSnapshots==null||!externalSnapshots.Select(g=>g.Id).SequenceEqual(external.Select(g=>g.Id))||
+                                GarageManager.Garages.Values.Any(g=>!garages.Contains(g)&&g.CarSlots.Values.Any(carIds.Contains)))return false;
+                            foreach(var g in external)
+                            {
+                                var saved=externalSnapshots.Single(x=>x.Id==g.Id);
+                                if(saved.BaseType!=g.BDType||saved.Upgrade!=(g.Upgraded?g.Type:-1)||
+                                    !JsonEqual(saved.Slots,JsonConvert.SerializeObject(g.CarSlots)))return false;
+                            }
+                            scope.ExternalGarages=externalSnapshots;
+                            var itemScope=NeptuneEvo.Database.AdminClearInventoryStore.ReadScope(db,uuid,scope.Houses,scope.Vehicles);
                             if(itemScope==null||!InventoryCacheMatches(itemScope))return false;
                             scope.Items=itemScope.Rows;
 
@@ -145,15 +184,22 @@ namespace NeptuneEvo.Core
                                 foreach(string location in itemScope.Locations)Chars.InventoryAccess.Block(location);
                                 foreach(var h in houses)Players.Phone.Auction.Repository.BlockAsset(AuctionType.House,h.ID,h);
                                 foreach(var g in garages)g.ReleaseBlocked=true;
+                                foreach(var car in cars)Players.Phone.Auction.Repository.BlockAsset(AuctionType.Vehicle,car.SqlId,car);
                                 foreach(var b in businesses)Players.Phone.Auction.Repository.BlockAsset(AuctionType.Biz,b.ID,b);
                                 Bank.FreezeRenameBanks(businesses.Select(b=>b.BankID).Concat(houses.Select(h=>h.BankID)).Append(bankId));
                                 Log.Write($"Bulk reset of character #{uuid} requires reconciliation.",nLog.Type.Error);
                             }
+                            bool plateGateHeld=false;
+                            try
+                            {
                             var result=NeptuneEvo.Database.Models.Money.CommitOfflineClear(uuid,login,()=>
                             {
                                 NeptuneEvo.Database.AdminClearCoreResult clear=null;
                                 return NeptuneEvo.Database.Models.Items.CommitClear(scope.Items,itemScope.Locations,()=>
                                 {
+                                    // Money and item writer gates precede plate publication.
+                                    // Keep this gate through removal of exact committed cache entries.
+                                    System.Threading.Monitor.Enter(VehicleManager.PlateCacheGate,ref plateGateHeld);
                                     clear=NeptuneEvo.Database.AdminClearCoreStore.Clear(db,scope);
                                     return clear!=null;
                                 })?clear:null;
@@ -162,18 +208,45 @@ namespace NeptuneEvo.Core
                             localCommit=true;
                             try
                             {
-                                Bank.PublishAuctionBank(bankId,0);
-                                foreach(var b in businesses)
+                                foreach(var car in cars)
                                 {
-                                    b.Owner=NeptuneEvo.Database.BusinessReleaseStore.Government;
-                                    Bank.PublishAuctionBank(b.BankID,0);
-                                    b.UpdateLabel();
+                                    if(!ReferenceEquals(VehicleManager.GetVehicleToNumber(car.Number),car)||
+                                        !VehicleManager.VehiclesSqlIdToNumber.TryGetValue(car.SqlId,out var mapped)||mapped!=car.Number)
+                                        throw new InvalidOperationException("Committed vehicle identity changed.");
+                                    var currentNative=VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Personal,car.Number);
+                                    if(native.TryGetValue(car.SqlId,out var handle))
+                                    {
+                                        if(!ReferenceEquals(currentNative,handle))
+                                            throw new InvalidOperationException("Committed native vehicle identity changed.");
+                                        VehicleStreaming.DeleteVehicle(handle);
+                                    }
+                                    else if(currentNative!=null)throw new InvalidOperationException("Unexpected native vehicle after reset.");
+                                    if(!((ICollection<KeyValuePair<string,VehicleData.Models.VehicleData>>)VehicleManager.Vehicles).Remove(
+                                        new KeyValuePair<string,VehicleData.Models.VehicleData>(car.Number,car))||
+                                        !((ICollection<KeyValuePair<int,string>>)VehicleManager.VehiclesSqlIdToNumber).Remove(new KeyValuePair<int,string>(car.SqlId,car.Number)))
+                                        throw new InvalidOperationException("Committed vehicle cache changed.");
                                 }
                                 foreach(string location in result.DeletedLocations)
                                 {
                                     Chars.Repository.ItemsData.TryRemove(location,out _);
                                     Chars.Repository.ItemsAllClose(location);
                                     Chars.Repository.InventoryOtherPlayers.TryRemove(location,out _);
+                                }
+                                foreach(string plate in result.ReleasedPlates)VehicleManager.ReconcileReleasedPhysicalPlate(plate);
+                                System.Threading.Monitor.Exit(VehicleManager.PlateCacheGate);plateGateHeld=false;
+                                foreach(var g in external)
+                                {
+                                    foreach(var slot in g.CarSlots.Where(x=>carIds.Contains(x.Value)).ToList())
+                                        if(!((ICollection<KeyValuePair<int,int>>)g.CarSlots).Remove(slot))
+                                            throw new InvalidOperationException("Committed garage slots changed.");
+                                    g.IsSave=false;
+                                }
+                                Bank.PublishAuctionBank(bankId,0);
+                                foreach(var b in businesses)
+                                {
+                                    b.Owner=NeptuneEvo.Database.BusinessReleaseStore.Government;
+                                    Bank.PublishAuctionBank(b.BankID,0);
+                                    b.UpdateLabel();
                                 }
                                 foreach(var item in scope.Items)
                                     GameLog.Items($"deletedItem({item.AutoId})",item.DataId,item.ItemId.Value,item.ItemCount.Value,item.ItemData);
@@ -188,12 +261,13 @@ namespace NeptuneEvo.Core
                                     h.ApplyCommittedRelease(h.GetGarageData(),true);
                                 }
                                 foreach(int number in result.ReleasedItemSims)Players.Phone.Sim.Repository.ReconcileReleased(number);
-                                foreach(string plate in result.ReleasedPlates)VehicleManager.ReconcileReleasedPhysicalPlate(plate);
                                 if(result.ReleasedSim>0)Players.Phone.Sim.Repository.ReconcileReleased(result.ReleasedSim);
                                 Houses.Rieltagency.Repository.OnPayDay(new List<House>(),businesses);
                                 return true;
                             }
                             catch(Exception e){Freeze();Debugs.Repository.Exception(e);return false;}
+                            }
+                            finally{if(plateGateHeld)System.Threading.Monitor.Exit(VehicleManager.PlateCacheGate);}
                         }
                     });
                     committed=localCommit;return ok;
