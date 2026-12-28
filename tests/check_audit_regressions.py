@@ -3,6 +3,15 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 SERVER=ROOT/'dotnet/resources/NeptuneEvo'
 def read(p):return (ROOT/p).read_text(encoding='utf-8-sig')
 class Regression(unittest.TestCase):
+ def test_ordinary_shop_has_one_durable_sale(self):
+  business=(SERVER/'Core/Businesses.cs').read_text(encoding='utf-8-sig').split('public static void Event_ShopCallback',1)[1].split('public static void OpenPetrolMenu',1)[0]
+  self.assertTrue('PurchaseShopItem' in business and 'takeProd(' not in business and 'Wallet.Change' not in business and 'AddNewItem' not in business and 'BuyItemBusiness' not in business)
+  chars=(SERVER/'Chars/Repository.cs').read_text(encoding='utf-8-sig')
+  self.assertTrue('ItemShopStore.Buy' in chars and 'InventoryBatchPlanner.TryAllocate' in chars and 'CommitShopSale<InventoryShopResult>' in chars)
+  self.assertTrue('ItemId.Pickaxe2=>"1248"' in chars and 'ItemId.Bag=>"40_0_true"' in chars)
+  self.assertTrue('var purchasedId=(ItemId)sale.Item.ItemId.Value' in business)
+
+
  def test_lottery_shop_uses_single_settlement(self):
   lottery=(SERVER/'MoneySystem/Lottery.cs').read_text(encoding='utf-8-sig').split('public static bool? Purchase',1)
   self.assertTrue(len(lottery)==2)

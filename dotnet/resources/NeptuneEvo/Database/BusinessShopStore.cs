@@ -13,6 +13,12 @@ namespace NeptuneEvo.Database
         public int Cash,Bank,Stock,Price;
         public string Products;
     }
+    public class InventoryShopResult : ShopSaleResult
+    {
+        public ItemsData Item;
+        public bool Created;
+    }
+
     // Shared business sale settlement. It deliberately owns no transaction:
     // delivery (SIM, lottery ticket, later ordinary item) and settlement must
     // be executed under the caller's single database transaction.

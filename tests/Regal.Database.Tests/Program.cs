@@ -1519,7 +1519,7 @@ try {
             })));
             Check(race.Count(x=>x!=null)==1&&ShopCash(uid)+ShopCash(other)==1800&&Profit()==400&&db.ItemsData.Count(i=>(i.DataId==name||i.DataId==otherName)&&i.ItemId==271)==1,"two buyers competing for last SIM stock settle exactly one transaction");
             var won=race.First(x=>x!=null);
-            Check(won.Item.AutoId>0&&won.Item.SlotId==0&&won.Cash==800&&won.Bank==400&&won.Stock==0&&won.Products==Stock()&&
+            Check(won.Created&&won.Item.AutoId>0&&won.Item.SlotId==0&&won.Cash==800&&won.Bank==400&&won.Stock==0&&won.Products==Stock()&&
                 db.Businesshistory.Count(h=>h.Bizid==shopId&&h.Item==productName&&h.Price==200)==1,"winning sale publishes exact durable item and one history row");
             Check(System.Text.Json.JsonDocument.Parse(Stock()).RootElement[1].GetProperty("Ordered").GetBoolean()&&
                 System.Text.Json.JsonDocument.Parse(Stock()).RootElement[1].GetProperty("Lefts").GetInt32()==3,"unrelated product fields remain unchanged");
@@ -1591,6 +1591,81 @@ try {
                 db.GetTable<PayoutRow>().Where(r=>r.Source=="lottery:"+shopRound).Delete();
                 db.Lottery.Set(r=>r.Number,oldRound).Update();
             }
+            const string itemProducts="[ {\"Price\":60,\"Lefts\":2,\"Autosell\":1,\"Name\":\"Чипсы\",\"Ordered\":false} ]";
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Owner,owner).Set(b=>b.Type,0).Set(b=>b.Products,itemProducts).Update();
+            db.Characters.Where(c=>c.Uuid==uid||c.Uuid==other).Set(c=>c.Money,1000).Update();
+            int baseProfit=Profit();
+            int ItemHistory()=>db.Businesshistory.Count(h=>h.Bizid==shopId&&h.Item=="Чипсы");
+            ItemShopResult BuyItem(string expectedProducts=null,int stock=2,int cash=1000,int bankBalance=-1,int item=3,int cap=5,string data="",int slot=10,ItemsData before=null)=>
+                ItemShopStore.Buy(db,login,uid,cash,shopId,0,owner,shopBank,expectedProducts??itemProducts,0,"Чипсы",60,stock,
+                    profitBank,bankBalance<0?baseProfit:bankBalance,item,cap,data,slot,before,now);
+            Check(BuyItem(item:271)==null&&BuyItem(item:272)==null&&BuyItem(item:0)==null&&BuyItem(item:19)==null&&
+                BuyItem(slot:35)==null&&BuyItem(data:new string('x',47))==null&&ItemHistory()==0&&Profit()==baseProfit,
+                "ordinary item shop rejects unique identifier mints, invalid item and location");
+            var firstItem=BuyItem();
+            Check(firstItem!=null&&firstItem.Item.ItemId==3&&firstItem.Item.AutoId>0&&firstItem.Item.SlotId==10&&firstItem.Item.ItemCount==1&&
+                firstItem.Created&&ShopCash(uid)==940&&Profit()==baseProfit+60&&Stock()==firstItem.Products&&ItemHistory()==1,
+                "ordinary shop commits exact new item cash stock bank and history together");
+            string nextProducts=Stock();int itemCash=ShopCash(uid),itemProfit=Profit();
+            var beforeItem=firstItem.Item;
+            var wrongCount=new ItemsData{AutoId=beforeItem.AutoId,DataId=name,Location="inventory",SlotId=10,ItemId=3,ItemCount=2,ItemData=""};
+            var wrongData=new ItemsData{AutoId=beforeItem.AutoId,DataId=name,Location="inventory",SlotId=10,ItemId=3,ItemCount=1,ItemData="other"};
+            Check(BuyItem(nextProducts,1,itemCash,itemProfit,before:wrongCount)==null&&
+                BuyItem(nextProducts,1,itemCash,itemProfit,before:wrongData)==null&&BuyItem(nextProducts,1,itemCash,itemProfit,cap:1,before:beforeItem)==null&&
+                BuyItem(nextProducts,1,itemCash,itemProfit)==null&&ItemHistory()==1&&ShopCash(uid)==940,
+                "occupied slot, full stack, stale count and mismatched metadata deny charge");
+            var duplicateItem=new ItemsData{DataId=name,Location="inventory",SlotId=10,ItemId=3,ItemCount=1,ItemData=""};
+            duplicateItem.AutoId=db.InsertWithInt32Identity(duplicateItem);
+            Check(BuyItem(nextProducts,1,itemCash,itemProfit,before:beforeItem)==null&&ItemHistory()==1&&Stock()==nextProducts,"duplicate persisted slot blocks purchase");
+            db.ItemsData.Where(i=>i.AutoId==duplicateItem.AutoId).Delete();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={uid} AND NEW.money != OLD.money THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced ordinary shop debit failure'; END IF; END");
+            try
+            {
+                bool itemFailed=false;try{BuyItem(nextProducts,1,itemCash,itemProfit,before:beforeItem);}catch(Exception){itemFailed=true;}
+                Check(itemFailed&&db.ItemsData.Single(i=>i.AutoId==beforeItem.AutoId).ItemCount==1&&ShopCash(uid)==940&&
+                    Profit()==itemProfit&&Stock()==nextProducts&&ItemHistory()==1,"late ordinary shop debit rolls increment stock and bank/history back");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var secondItem=BuyItem(nextProducts,1,itemCash,itemProfit,before:beforeItem);
+            Check(secondItem!=null&&!secondItem.Created&&secondItem.Item.AutoId==beforeItem.AutoId&&secondItem.Item.ItemCount==2&&
+                db.ItemsData.Count(i=>i.DataId==name&&i.Location=="inventory"&&i.SlotId==10)==1&&ShopCash(uid)==880&&Profit()==baseProfit+120&&ItemHistory()==2,
+                "stackable purchase increments one exact existing SQL identity");
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Products,itemProducts).Update();
+            var itemRace=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return ItemShopStore.Buy(conn,login,uid,880,shopId,0,owner,shopBank,itemProducts,0,"Чипсы",60,2,profitBank,baseProfit+120,3,5,"",11,null,now);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            Check(itemRace.Count(x=>x!=null)==1&&ShopCash(uid)==820&&Profit()==baseProfit+180&&ItemHistory()==3&&
+                db.ItemsData.Count(i=>i.DataId==name&&i.Location=="inventory"&&i.SlotId==11)==1,"concurrent identical buyer and slot commits once");
+            string lastStock=itemProducts.Replace("Lefts\":2","Lefts\":1");
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Products,lastStock).Update();
+            var lastRace=await Task.WhenAll(new[]{(login,uid,820),(otherLogin,other,ShopCash(other))}.Select(buyer=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return ItemShopStore.Buy(conn,buyer.Item1,buyer.Item2,buyer.Item3,shopId,0,owner,shopBank,lastStock,0,"Чипсы",60,1,profitBank,baseProfit+180,3,5,"",12,null,now);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            Check(lastRace.Count(x=>x!=null)==1&&Profit()==baseProfit+240&&ItemHistory()==4&&
+                db.ItemsData.Count(i=>(i.DataId==name||i.DataId==otherName)&&i.Location=="inventory"&&i.SlotId==12)==1,"last ordinary stock sold exactly once");
+            const string bagProducts="[ {\"Price\":100,\"Lefts\":1,\"Autosell\":1,\"Name\":\"Сумка\",\"Ordered\":false} ]";
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Owner,"Государство").Set(b=>b.Products,bagProducts).Update();
+            int bagCash=ShopCash(uid);
+            var bag=ItemShopStore.Buy(db,login,uid,bagCash,shopId,0,"Государство",shopBank,bagProducts,0,"Сумка",100,1,0,0,-5,1,"40_0_true",13,null,now);
+            Check(bag!=null&&bag.Item.ItemId==-5&&bag.Item.ItemData=="40_0_true"&&bag.Item.ItemCount==1&&ShopCash(uid)==bagCash-100&&Profit()==baseProfit+240,
+                "government backpack sale preserves signed item id and exact metadata without profit credit");
+            const string burgerProducts="[ {\"Price\":50,\"Lefts\":1,\"Autosell\":1,\"Name\":\"Бургер\",\"Ordered\":false} ]";
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Type,8).Set(b=>b.Products,burgerProducts).Update();
+            int burgerCash=ShopCash(uid);
+            var burger=ItemShopStore.Buy(db,login,uid,burgerCash,shopId,8,"Государство",shopBank,burgerProducts,0,"Бургер",50,1,0,0,6,5,"",14,null,now);
+            Check(burger!=null&&burger.Item.ItemId==6&&ShopCash(uid)==burgerCash-50&&burger.Stock==0,"type 8 food shop commits an ordinary item and stock");
+            const string toolProducts="[ {\"Price\":100,\"Lefts\":1,\"Autosell\":1,\"Name\":\"Усиленная кирка\",\"Ordered\":false} ]";
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Type,0).Set(b=>b.Products,toolProducts).Update();
+            int toolCash=ShopCash(uid);
+            var tool=ItemShopStore.Buy(db,login,uid,toolCash,shopId,0,"Государство",shopBank,toolProducts,0,"Усиленная кирка",100,1,0,0,235,1,"1248",15,null,now);
+            Check(tool!=null&&tool.Created&&tool.Item.ItemData=="1248"&&db.ItemsData.Single(i=>i.AutoId==tool.Item.AutoId).ItemData=="1248"&&
+                ShopCash(uid)==toolCash-100,"tool durability metadata remains exact in persisted purchased item");
+
+
 
         }
         finally

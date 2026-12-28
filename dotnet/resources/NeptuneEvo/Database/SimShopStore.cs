@@ -5,10 +5,7 @@ using LinqToDB;
 
 namespace NeptuneEvo.Database
 {
-    public sealed class SimShopResult : ShopSaleResult
-    {
-        public ItemsData Item;
-    }
+    public sealed class SimShopResult : InventoryShopResult { }
 
     public static class SimShopStore
     {
@@ -28,7 +25,7 @@ namespace NeptuneEvo.Database
             if(item.AutoId<=0)throw new InvalidOperationException("SIM shop item insert failed.");
             sale.Complete(now);
             tx.Commit();
-            return new SimShopResult{Item=item,Cash=sale.Cash,Bank=sale.Bank,Stock=sale.Stock,Price=sale.Price,Products=sale.Products};
+            return new SimShopResult{Item=item,Created=true,Cash=sale.Cash,Bank=sale.Bank,Stock=sale.Stock,Price=sale.Price,Products=sale.Products};
         }
     }
 }

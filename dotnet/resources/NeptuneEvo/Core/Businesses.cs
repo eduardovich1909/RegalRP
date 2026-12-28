@@ -3521,124 +3521,103 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                 }
                 else
                 {
-                    var busProductData = BusProductsData[prod.Name];
-                    if (busProductData.ItemId != ItemId.Debug)
+                    var applied=Chars.Repository.PurchaseShopItem(player,biz,index,quote.Owner,quote.Name,quote.Price,out var sale);
+                    if(applied==null)
                     {
-                        /*if ((ItemId)type == ItemId.KeyRing && Chars.Repository.isItem(player, $"char_{characterData.UUID}", "inventory", ItemId.KeyRing) != null)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас уже есть связка ключей", 3000);
-                            return;
-                        }
-                        else */
-                        if (Chars.Repository.isFreeSlots(player, busProductData.ItemId) != 0) return;
-                        if (!takeProd(biz.ID, 1, prod.Name, prod.Price))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                            return;
-                        }
-
-                        if (ItemId.Beer == busProductData.ItemId)
-                        {
-                            qMain.UpdateQuestsStage(player, "npc_granny", (int) granny_quests.Beer, 1,
-                                isUpdateHud: true);
-
-                            BattlePass.Repository.UpdateReward(player, 29);
-                        }
-
-                        //
-                        
-                        if (ItemId.Pickaxe1 == busProductData.ItemId) Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", busProductData.ItemId, 1, "300");
-                        else if (ItemId.Pickaxe2 == busProductData.ItemId) Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", busProductData.ItemId, 1, "1248");
-                        else if (ItemId.Pickaxe3 == busProductData.ItemId) Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", busProductData.ItemId, 1, "2250");
-                        else if (ItemId.WorkAxe == busProductData.ItemId) Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", busProductData.ItemId, 1, "1250");
-                        else if (ItemId.Bong == busProductData.ItemId) Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", busProductData.ItemId, 1, "420");
-                        else if (ItemId.Vape == busProductData.ItemId) Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", busProductData.ItemId, 1, "100");
-                        else if (ItemId.Hookah == busProductData.ItemId) Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", busProductData.ItemId, 1, "1000");
-                        else Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", busProductData.ItemId, 1, busProductData.ItemId == ItemId.Bag ? "40_0_true" : "");
-
-                        var itemInfo = Chars.Repository.ItemsInfo[busProductData.ItemId];
-                        
-                        EventSys.SendCoolMsg(player,"Покупка", "Покупка предмета", $"{LangFunc.GetText(LangType.Ru, DataName.YouBuy, itemInfo.Name, prod.Price)}", "", 6000); 
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"{LangFunc.GetText(LangType.Ru, DataName.YouBuy, itemInfo.Name, prod.Price)}", 1000);
-
-                        if (itemInfo.functionType == newItemType.Eat/* && biz.Type == 8*/)
-                        {
-                            qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage21, 1, isUpdateHud: true);
-                            qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage21, true);
-                        }
-                        
-                        if (ItemId.GasCan == busProductData.ItemId)
-                            qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage8, 0, 1, isUpdateHud: true);
-                        
-                        if (ItemId.Wrench == busProductData.ItemId)
-                            qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage8, 1, 2, isUpdateHud: true);
-                        
-                        if (ItemId.KeyRing == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 45);
-                        
-                        if (ItemId.Flashlight == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 104);
-                        
-                        if (ItemId.Wrench == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 105);
-                        
-                        if (ItemId.Hammer == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 106);
-                        
-                        if (ItemId.Crisps == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 107);
-                        
-                        if (ItemId.Pizza == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 108);
-                        
-                        if (ItemId.GasCan == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 109);
-                        
-                        if (ItemId.LoveNote == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 110);
-                            
-                        if (ItemId.Binoculars == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 111);
-                        
-                        if (ItemId.Vape == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 112);
-                        
-                        if (ItemId.Umbrella == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 113);
-                        
-                        if (ItemId.Guitar == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 114);
-                        
-                        if (ItemId.Camera == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 115);
-                        
-                        if (ItemId.Microphone == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 116);
-
-                        if (ItemId.Ball == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 117);
-
-                        if (ItemId.Crowbar == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 103);
-                        
-                        if (ItemId.Sandwich == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 127);
-                        
-                        if (ItemId.Burger == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 118);
-                        
-                        if (ItemId.HotDog == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 119);
-                        
-                        if (ItemId.Sprunk == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 121);
-                        
-                        if (ItemId.eCola == busProductData.ItemId)
-                            BattlePass.Repository.UpdateReward(player, 128);
+                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Результат покупки требует сверки. Не повторяйте операцию.",5000);return;
                     }
-                    Wallet.Change(player, -prod.Price);
-                    biz.BuyItemBusiness(characterData.UUID, prod.Name, prod.Price);
-                    GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", prod.Price, $"buyShop({prod.Name})");
+                    if(applied==false)
+                    {
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Товар не куплен. Проверьте цену, остаток, баланс и место в инвентаре.",3000);return;
+                    }
+                    var purchasedId=(ItemId)sale.Item.ItemId.Value;
+                    if (ItemId.Beer == purchasedId)
+                    {
+                        qMain.UpdateQuestsStage(player, "npc_granny", (int) granny_quests.Beer, 1,
+                            isUpdateHud: true);
+
+                        BattlePass.Repository.UpdateReward(player, 29);
+                    }
+
+                    var itemInfo = Chars.Repository.ItemsInfo[purchasedId];
+
+                    EventSys.SendCoolMsg(player,"Покупка", "Покупка предмета", $"{LangFunc.GetText(LangType.Ru, DataName.YouBuy, itemInfo.Name, sale.Price)}", "", 6000);
+                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"{LangFunc.GetText(LangType.Ru, DataName.YouBuy, itemInfo.Name, sale.Price)}", 1000);
+
+                    if (itemInfo.functionType == newItemType.Eat/* && biz.Type == 8*/)
+                    {
+                        qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage21, 1, isUpdateHud: true);
+                        qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage21, true);
+                    }
+
+                    if (ItemId.GasCan == purchasedId)
+                        qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage8, 0, 1, isUpdateHud: true);
+
+                    if (ItemId.Wrench == purchasedId)
+                        qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage8, 1, 2, isUpdateHud: true);
+
+                    if (ItemId.KeyRing == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 45);
+
+                    if (ItemId.Flashlight == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 104);
+
+                    if (ItemId.Wrench == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 105);
+
+                    if (ItemId.Hammer == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 106);
+
+                    if (ItemId.Crisps == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 107);
+
+                    if (ItemId.Pizza == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 108);
+
+                    if (ItemId.GasCan == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 109);
+
+                    if (ItemId.LoveNote == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 110);
+
+                    if (ItemId.Binoculars == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 111);
+
+                    if (ItemId.Vape == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 112);
+
+                    if (ItemId.Umbrella == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 113);
+
+                    if (ItemId.Guitar == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 114);
+
+                    if (ItemId.Camera == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 115);
+
+                    if (ItemId.Microphone == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 116);
+
+                    if (ItemId.Ball == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 117);
+
+                    if (ItemId.Crowbar == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 103);
+
+                    if (ItemId.Sandwich == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 127);
+
+                    if (ItemId.Burger == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 118);
+
+                    if (ItemId.HotDog == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 119);
+
+                    if (ItemId.Sprunk == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 121);
+
+                    if (ItemId.eCola == purchasedId)
+                        BattlePass.Repository.UpdateReward(player, 128);
                 }
             }
             catch (Exception e)
