@@ -1,4 +1,4 @@
-using GTANetworkAPI;
+﻿using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using MySqlConnector;
 using NeptuneEvo.Accounts;
@@ -1787,7 +1787,12 @@ namespace NeptuneEvo.Core
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantFindPlayerWithId), 3000);
                     return;
                 }
-                targetCharacterData.Licenses = new List<bool>() { true, true, true, true, true, true, true, true, true };
+                lock (targetCharacterData)
+                {
+                    var all = NeptuneEvo.Database.LicenseSnapshotRules.Normalize(targetCharacterData.Licenses) ?? Enumerable.Repeat(false, 9).ToList();
+                    for (int i = 0; i < 9; i++) all[i] = true;
+                    targetCharacterData.Licenses = all;
+                }
                 Admin.AdminLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) выдал комплект лицензий {target.Name} ({target.Value})");
                 Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы выдали комплект лицензий {target.Name} ({target.Value})", 3000);
             }

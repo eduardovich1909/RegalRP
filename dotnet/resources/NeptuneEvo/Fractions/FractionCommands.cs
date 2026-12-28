@@ -1,4 +1,4 @@
-using NeptuneEvo.Core;
+﻿using NeptuneEvo.Core;
 using Redage.SDK;
 using System;
 using System.Linq;
@@ -1634,7 +1634,7 @@ namespace NeptuneEvo.Fractions
                 GameLog.FracLog(fracId, characterData.UUID, targetCharacterData.UUID, player.Name, target.Name, "takeGunLic");
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы отобрали лицензию на оружие у игрока ({target.Value})", 3000);
                 Notify.Send(target, NotifyType.Success, NotifyPosition.BottomCenter, $"Игрок ({player.Value}) отобрал у Вас лицензию на оружие", 3000);
-                targetCharacterData.Licenses[6] = false;
+                lock (targetCharacterData) targetCharacterData.Licenses[6] = false;
                 Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeGunLic, $"Изъял лицензию на оружие у {target.Value} ({targetCharacterData.UUID})");
             }
             catch (Exception e)
@@ -1665,7 +1665,7 @@ namespace NeptuneEvo.Fractions
                 GameLog.FracLog(player.GetFractionId(), characterData.UUID, targetCharacterData.UUID, player.Name, target.Name, "takeHelLic");
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы отобрали лицензию на вертолёт у игрока ({target.Value})", 3000);
                 Notify.Send(target, NotifyType.Success, NotifyPosition.BottomCenter, $"Игрок ({player.Value}) отобрал у Вас лицензию на вертолёт", 3000);
-                targetCharacterData.Licenses[4] = false;
+                lock (targetCharacterData) targetCharacterData.Licenses[4] = false;
                 Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeHelLic, $"Изъял лицензию на вертолёт у {target.Value} ({targetCharacterData.UUID})");
             }
             catch (Exception e)
@@ -1695,7 +1695,7 @@ namespace NeptuneEvo.Fractions
                 GameLog.FracLog(player.GetFractionId(), characterData.UUID, targetCharacterData.UUID, player.Name, target.Name, "takePlaneLic");
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы отобрали лицензию на самолёт у игрока ({target.Value})", 3000);
                 Notify.Send(target, NotifyType.Success, NotifyPosition.BottomCenter, $"Игрок ({player.Value}) отобрал у Вас лицензию на самолёт", 3000);
-                targetCharacterData.Licenses[5] = false;
+                lock (targetCharacterData) targetCharacterData.Licenses[5] = false;
                 Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakePlaneLic, $"Изъял лицензию на самолёт у {target.Value} ({targetCharacterData.UUID})");
             }
             catch (Exception e)
@@ -1797,7 +1797,13 @@ namespace NeptuneEvo.Fractions
                     sessionData.SellItemData = new SellItemData();
                     return;
                 }
-                MoneySystem.Wallet.Change(player, -price);
+                if (characterData.LicenseStateUncertain || characterData.PurchaseProgressUncertain ||
+                    !sellerSessionData.BalanceWritesOpen || !MoneySystem.Wallet.Change(player, -price))
+                {
+                    sellerSessionData.SellItemData = new SellItemData();
+                    sessionData.SellItemData = new SellItemData();
+                    return;
+                }
                 MoneySystem.Wallet.Change(seller, price / 20);
                 
                 var fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
@@ -1806,7 +1812,7 @@ namespace NeptuneEvo.Fractions
                 
                 GameLog.Money($"player({characterData.UUID})", $"frac(6)", price, $"buyGunlic({sellerCharacterData.UUID})");
                 GameLog.Money($"frac(6)", $"player({sellerCharacterData.UUID})", price / 20, $"sellGunlic({characterData.UUID})");
-                characterData.Licenses[6] = true;
+                lock (characterData) characterData.Licenses[6] = true;
                 qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage33, 2, isUpdateHud: true);
                 qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage33, true);
                 Fractions.Table.Logs.Repository.AddLogs(seller, FractionLogsType.GivePmLic, $"Выдал лицензию на оружие {player.Value} ({characterData.UUID})");
@@ -2257,7 +2263,13 @@ namespace NeptuneEvo.Fractions
                     sessionData.SellItemData = new SellItemData();
                     return;
                 }
-                MoneySystem.Wallet.Change(player, -price);
+                if (characterData.LicenseStateUncertain || characterData.PurchaseProgressUncertain ||
+                    !sellerSessionData.BalanceWritesOpen || !MoneySystem.Wallet.Change(player, -price))
+                {
+                    sellerSessionData.SellItemData = new SellItemData();
+                    sessionData.SellItemData = new SellItemData();
+                    return;
+                }
                 MoneySystem.Wallet.Change(seller, price / 20);
                 
                 var fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
@@ -2266,7 +2278,7 @@ namespace NeptuneEvo.Fractions
                 
                 GameLog.Money($"player({characterData.UUID})", $"frac(6)", price, $"buyPmlic({sellerCharacterData.UUID})");
                 GameLog.Money($"frac(6)", $"player({sellerCharacterData.UUID})", price / 20, $"sellPmlic({characterData.UUID})");
-                characterData.Licenses[8] = true;
+                lock (characterData) characterData.Licenses[8] = true;
                 Fractions.Table.Logs.Repository.AddLogs(seller, FractionLogsType.GiveGunLic, LangFunc.GetText(LangType.Ru, DataName.GivenPmLicTo, player.Value, characterData.UUID));
                 //Chars.Repository.PlayerStats(player);
                 GameLog.FracLog(seller.GetFractionId(), sellerCharacterData.UUID, characterData.UUID, seller.Name, player.Name, "givePmLic");
@@ -2301,7 +2313,7 @@ namespace NeptuneEvo.Fractions
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У игрока уже есть мед. карта", 3000);
                     return;
                 }
-                targetCharacterData.Licenses[7] = true;
+                lock (targetCharacterData) targetCharacterData.Licenses[7] = true;
                 qMain.UpdateQuestsStage(target, Zdobich.QuestName, (int)zdobich_quests.Stage31, 2, isUpdateHud: true);
                 qMain.UpdateQuestsComplete(target, Zdobich.QuestName, (int) zdobich_quests.Stage31, true);
                 Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.GiveMedLic, $"Выдал медицинскую карту {target.Value} ({targetCharacterData.UUID})");

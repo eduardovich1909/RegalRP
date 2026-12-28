@@ -192,6 +192,41 @@ rpc.register(rpcName + "getItem", (item) => {
 
 Natives.SET_WAYPOINT_OFF = () => mp.game.invoke('0xA7E4E2D361C2627F');
 
+// Own resources, not the shared checkpoint ID array, player waypoint or global GPS.
+let schoolRoute = null;
+const clearSchoolRoute = token => {
+    if (!schoolRoute || schoolRoute.token !== token) return;
+    const route = schoolRoute;
+    schoolRoute = null;
+    try { if (route.marker) route.marker.destroy(); }
+    catch (e) { mp.events.callRemote("client_trycatch", "phone/gps", "drivingSchool.marker", e.toString()); }
+    if (route.blip) {
+        try { route.blip.setRoute(false); }
+        catch (e) { mp.events.callRemote("client_trycatch", "phone/gps", "drivingSchool.blipRoute", e.toString()); }
+        try { route.blip.destroy(); }
+        catch (e) { mp.events.callRemote("client_trycatch", "phone/gps", "drivingSchool.blip", e.toString()); }
+    }
+};
+gm.events.add("client.drivingSchool.route", (token, x, y, z) => {
+    if (typeof token !== "string" || ![x, y, z].every(Number.isFinite)) return;
+    if (schoolRoute) clearSchoolRoute(schoolRoute.token);
+    schoolRoute = { token, marker: null, blip: null };
+    try {
+        schoolRoute.marker = mp.markers.new(1, new mp.Vector3(x, y, z - 0.8), 8, {
+            visible: true, dimension: 0, color: [30, 210, 80, 255]
+        });
+        schoolRoute.blip = mp.blips.new(162, new mp.Vector3(x, y, z), {
+            name: "Автошкола", color: 2, shortRange: false
+        });
+        schoolRoute.blip.setRoute(true);
+        schoolRoute.blip.setRouteColour(2);
+    } catch (e) {
+        clearSchoolRoute(token);
+        mp.events.callRemote("client_trycatch", "phone/gps", "drivingSchool.route", e.toString());
+    }
+});
+gm.events.add("client.drivingSchool.clear", clearSchoolRoute);
+
 gm.events.add("gps.setPoint", (json) => {
     json = JSON.parse(json);
 

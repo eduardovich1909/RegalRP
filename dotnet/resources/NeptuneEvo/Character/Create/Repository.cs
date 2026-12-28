@@ -122,6 +122,7 @@ namespace NeptuneEvo.Character.Create
                     }
                     if(created==null){Trigger.ClientEvent(player,"client.characters.create.error","Имя занято или слот недоступен");return -1;}
                     characterData.UUID=created.Uuid;characterData.Bank=created.Bank;
+                    characterData.LicensePersistenceBaseline = NeptuneEvo.Database.LicenseSnapshotRules.Normalize(characterData.Licenses);
                     accountData.Chars[slot]=created.Uuid;Main.Usernames[accountData.Login]=accountData.Chars;
                     Bank.Accounts.TryAdd(created.Bank,new Bank.Data{ID=created.Bank,Type=1,Holder=fullname,Balance=0});
                     Main.PlayerBankAccs.TryAdd(fullname,created.Bank);

@@ -8,11 +8,18 @@ using NeptuneEvo.Accounts;
 if (Environment.GetEnvironmentVariable("REGAL_TEST_DB_NAME") != "regal_test" ||
     Environment.GetEnvironmentVariable("REGAL_DB_HOST") != "127.0.0.1")
     throw new InvalidOperationException("Integration tests require a disposable regal_test database on localhost.");
-DataConnection.DefaultSettings = new DatabaseSettings(new[] {
-    new ConnectionInfo("MainDB", "127.0.0.1",
-        Environment.GetEnvironmentVariable("REGAL_DB_USER") ?? throw new Exception("Missing user"),
-        Environment.GetEnvironmentVariable("REGAL_DB_PASSWORD") ?? throw new Exception("Missing password"), "regal_test")
-});
+var integrationConnection = new ConnectionInfo("MainDB", "127.0.0.1",
+    Environment.GetEnvironmentVariable("REGAL_DB_USER") ?? throw new Exception("Missing user"),
+    Environment.GetEnvironmentVariable("REGAL_DB_PASSWORD") ?? throw new Exception("Missing password"), "regal_test");
+// Allow multiple isolated, loopback-only integration servers without changing production settings.
+var integrationPort = Environment.GetEnvironmentVariable("REGAL_DB_PORT");
+if (integrationPort != null)
+{
+    if (!uint.TryParse(integrationPort,out var port) || port == 0 || port > 65535)
+        throw new InvalidOperationException("Invalid disposable integration database port.");
+    integrationConnection.ConnectionString = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(integrationConnection.ConnectionString){Port=port}.ConnectionString;
+}
+DataConnection.DefaultSettings = new DatabaseSettings(new[] { integrationConnection });
 var tag = "test_" + Guid.NewGuid().ToString("N")[..16];
 int count = 0;
 void Check(bool condition, string name) {
@@ -90,7 +97,7 @@ try {
         Check(!db.ItemsData.Any(x=>x.AutoId==itemId),"deletion retry is idempotent");
     }
     // Same prepared command used by the real client error logger.
-    var builder=new MySqlConnector.MySqlConnectionStringBuilder{Server="127.0.0.1",
+    var builder=new MySqlConnector.MySqlConnectionStringBuilder{Server="127.0.0.1",Port=integrationPort==null?3306u:uint.Parse(integrationPort),
       Database="regal_test",UserID=Environment.GetEnvironmentVariable("REGAL_DB_USER"),
       Password=Environment.GetEnvironmentVariable("REGAL_DB_PASSWORD"),SslMode=MySqlConnector.MySqlSslMode.None};
     await using(var cn=new MySqlConnector.MySqlConnection(builder.ConnectionString))

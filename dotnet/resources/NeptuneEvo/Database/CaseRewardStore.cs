@@ -33,7 +33,7 @@ namespace NeptuneEvo.Database
     }
     public sealed class CaseClaim
     {
-        public bool Applied,Already,Unknown,CachePublished=true;
+        public bool Applied,Already,Unknown,LicenseConflict,CachePublished=true;
         public int Cash,Rb,Level,Exp,Rank;
         public ulong Earned;
         public DateTime VipDate;
@@ -86,9 +86,9 @@ namespace NeptuneEvo.Database
             tx.Commit();return true;
         }
         public static CaseClaim Claim(ServerBD db,string login,int uuid,string round,int index,bool sell,int cash,int rb,int level,int exp,ulong earned,int rank,DateTime vipDate,
-            IEnumerable<bool> licenses,Func<int,int> stackOf,IEnumerable<int> reserved,DateTime now)
+            IEnumerable<bool> licenses,Func<int,int> stackOf,IEnumerable<int> reserved,DateTime now,IEnumerable<bool> licenseBaseline=null)
         {
-            var result=new CaseClaim{Cash=cash,Rb=rb,Level=level,Exp=exp,Earned=earned,Rank=rank,VipDate=vipDate,Licenses=licenses?.ToList()};
+            var result=new CaseClaim{Cash=cash,Rb=rb,Level=level,Exp=exp,Earned=earned,Rank=rank,VipDate=vipDate,Licenses=LicenseSnapshotRules.Normalize(licenses)};
             if(!ValidId(round)||index<0||index>=8||uuid<=0||cash<0||rb<0||level<0||exp<0||rank<0||rank>5||result.Licenses==null||result.Licenses.Count<9||result.Licenses.Count>32||stackOf==null)return result;
             var exact=PurchaseStore.ExactAccount(db,login);if(exact==null)return result;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
@@ -96,9 +96,13 @@ namespace NeptuneEvo.Database
             if(accounts.Set(a=>a.Redbucks,a=>a.Redbucks).Update()!=1)return result;
             var account=accounts.Single();if(account.Redbucks!=rb||!CompensationStore.Owns(account,uuid))return result;
             var chars=db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete);
-            if(chars.Set(c=>c.Money,c=>c.Money).Update()!=1||chars.Single().Money!=cash)return result;
+            if(chars.Set(c=>c.Money,c=>c.Money).Update()!=1)return result;
+            var character=chars.Single();if(character.Money!=cash)return result;
             var query=db.GetTable<CaseRewardRow>().Where(r=>r.RoundId==round&&r.Index==index&&r.Uuid==uuid);
             var row=query.SingleOrDefault();if(row==null)return result;if(row.Claimed){result.Already=true;return result;}
+            if(!LicenseSnapshotRules.TryMerge(licenseBaseline,result.Licenses,LicenseSnapshotRules.Decode(character.Licenses),out var merged))
+            {result.LicenseConflict=true;return result;}
+            result.Licenses=merged;
             var p=Read(row);result.Prize=p;
             bool Add(int itemId,int count,string data)
             {

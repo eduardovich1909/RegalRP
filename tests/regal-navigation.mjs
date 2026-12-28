@@ -61,3 +61,25 @@ test('GPS catalog to category to actual waypoint resolves the school', () => {
   handlers.get('gps.name')('Автошкола');
   assert.deepEqual(calls,[['createWaypoint',435.8382,-984.11847]]);
 });
+test('driving exam owns separate marker/blip and stale clear does not touch new exam or GPS', () => {
+    const handlers = new Map(), markers = [], blips = [], calls = [];
+    class Vector3 {constructor(x,y,z){Object.assign(this,{x,y,z});}}
+    const global = {gps:{destroy:()=>calls.push('shared GPS destroyed')}};
+    function make(collection) {
+        const value={destroyed:false,route:null, destroy(){this.destroyed=true;},setRoute(value){this.route=value;},setRouteColour(){}};
+        collection.push(value);return value;
+    }
+    const sandbox={global,gm:{events:{add:(n,f)=>handlers.set(n,f)}},rpc:{register:()=>{}},Natives:{},
+        mp:{Vector3, markers:{new:()=>make(markers)},blips:{new:()=>make(blips)},events:{callRemote:(...args)=>calls.push(args)},game:{invoke:()=>calls.push('native waypoint cleared')}}};
+    vm.runInNewContext(read('src_client/phone/gps/index.js'),sandbox);
+    const route=handlers.get('client.drivingSchool.route'),clear=handlers.get('client.drivingSchool.clear');
+    route('first',1,2,3);
+    assert.equal(markers.length,1);assert.equal(blips[0].route,true);
+    route('second',4,5,6);
+    assert.equal(markers[0].destroyed,true);assert.equal(blips[0].destroyed,true);
+    clear('first');
+    assert.equal(markers[1].destroyed,false);
+    clear('second');
+    assert.equal(markers[1].destroyed,true);assert.equal(blips[1].route,false);assert.equal(blips[1].destroyed,true);
+    assert.deepEqual(calls,[]);
+});

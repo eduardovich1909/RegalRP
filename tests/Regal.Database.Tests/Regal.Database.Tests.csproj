@@ -56,4 +56,8 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/FractionMembershipStore.cs" Link="FractionMembershipStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/VehicleSaleStore.cs" Link="VehicleSaleStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/BusinessSaleStore.cs" Link="BusinessSaleStore.cs" /></ItemGroup>
+<ItemGroup>
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/LicenseSnapshotRules.cs" Link="LicenseSnapshotRules.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/LicenseSnapshotStore.cs" Link="LicenseSnapshotStore.cs" />
+</ItemGroup>
 </Project>

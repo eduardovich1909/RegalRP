@@ -1,6 +1,7 @@
 ﻿using Database;
 using GTANetworkAPI;
 using NeptuneEvo.Handles;
+using NeptuneEvo.Players;
 using LinqToDB;
 using NeptuneEvo.Chars.Models;
 using NeptuneEvo.Core;
@@ -27,6 +28,16 @@ namespace NeptuneEvo.Character.Save
             {
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
+                var capturedSession = player.GetSessionData();
+                void FreezeLicenseWrites()
+                {
+                    characterData.LicenseStateUncertain = true;
+                    // Async logout save belongs to the captured actor; never freeze a
+                    // different character/login attached to this entity after reconnect.
+                    if (capturedSession != null && ReferenceEquals(player.GetCharacterData(), characterData) &&
+                        ReferenceEquals(player.GetSessionData(), capturedSession))
+                        capturedSession.BalanceWritesOpen = false;
+                }
 
                 var missionData = player.GetMissionData();
 
@@ -100,7 +111,30 @@ namespace NeptuneEvo.Character.Save
                         current=current.Set(v=>v.Warns,characterData.Warns);
                     if(!characterData.PurchaseProgressUncertain)
                         current=current.Set(v=>v.Lvl,characterData.LVL).Set(v=>v.Exp,characterData.EXP)
-                            .Set(v=>v.Licenses,JsonConvert.SerializeObject(characterData.Licenses)).Set(v=>v.Earnedmoney,characterData.EarnedMoney);
+                            .Set(v=>v.Earnedmoney,characterData.EarnedMoney);
+                    if(!characterData.PurchaseProgressUncertain && !characterData.LicenseStateUncertain)
+                    {
+                        try
+                        {
+                            if (NeptuneEvo.Database.LicenseSnapshotStore.Save(db, characterData.UUID,
+                                characterData.LicensePersistenceBaseline, characterData.Licenses, out var committed))
+                            {
+                                characterData.Licenses = committed;
+                                characterData.LicensePersistenceBaseline = NeptuneEvo.Database.LicenseSnapshotRules.Normalize(committed);
+                            }
+                            else
+                            {
+                                FreezeLicenseWrites();
+                            }
+                        }
+                        catch
+                        {
+                            // Commit acknowledgement may be lost; never overwrite the database with
+                            // the pre-transaction license cache on later saves.
+                            FreezeLicenseWrites();
+                            throw;
+                        }
+                    }
                     if(current.Update()!=1)
                         throw new InvalidOperationException("Business ownership save incomplete.");
                 }

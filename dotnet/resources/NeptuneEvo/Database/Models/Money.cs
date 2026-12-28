@@ -458,7 +458,7 @@ namespace NeptuneEvo.Database.Models
             lock(character)
             lock(Chars.WarehouseCache.Gate(character.UUID))
             {
-                if(!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
+                if(!session.BalanceWritesOpen||character.LicenseStateUncertain||character.PurchaseProgressUncertain||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
                     Chars.InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID)))return null;
                 previousLevel=character.LVL;
                 WriteGate.Wait();bool started=false;
@@ -470,10 +470,14 @@ namespace NeptuneEvo.Database.Models
                     result=CaseRewardStore.Claim(db,account.Login,character.UUID,round,index,sell,(int)character.Money,account.RedBucks,
                         character.LVL,character.EXP,character.EarnedMoney,account.VipLvl,account.VipDate,character.Licenses,
                         id=>Chars.Repository.ItemsInfo.TryGetValue((Chars.Models.ItemId)id,out var info)?info.Stack:0,
-                        Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now);
-                    if(!result.Applied)return result;
+                        Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now,character.LicensePersistenceBaseline);
+                    if(!result.Applied)
+                    {
+                        if(result.LicenseConflict){session.BalanceWritesOpen=false;character.LicenseStateUncertain=true;}
+                        return result;
+                    }
                     account.RedBucks=result.Rb;account.VipLvl=result.Rank;account.VipDate=result.VipDate;
-                    character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.Licenses=result.Licenses;character.EarnedMoney=result.Earned;
+                    character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.Licenses=result.Licenses;character.LicensePersistenceBaseline=LicenseSnapshotRules.Normalize(result.Licenses);character.EarnedMoney=result.Earned;
                     foreach(var item in result.Items)if(!Chars.WarehouseCache.Publish(character.UUID,item))result.CachePublished=false;
                     if(!result.CachePublished){session.BalanceWritesOpen=false;Chars.InventoryAccess.Block(WarehouseStore.LocationName(character.UUID));}
                     if(sell&&result.Prize.Kind=="sim"&&result.Prize.Sell>0)
@@ -520,7 +524,7 @@ namespace NeptuneEvo.Database.Models
             lock(character)
             lock(Chars.WarehouseCache.Gate(character.UUID))
             {
-                if(!session.IsConnect||!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
+                if(!session.IsConnect||!session.BalanceWritesOpen||character.LicenseStateUncertain||character.PurchaseProgressUncertain||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
                     Chars.InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID)))return null;
                 int maxCars=NeptuneEvo.Houses.GarageManager.MaxGarageCars;string components=null;
                 if(def.Vehicle!=null)
@@ -548,10 +552,14 @@ namespace NeptuneEvo.Database.Models
                         result=PackageStore.Buy(db,account.Login,character.UUID,session.Name,(int)character.Money,account.RedBucks,account.Unique,
                             account.VipLvl,account.VipDate,character.LVL,character.EXP,character.EarnedMoney,character.Licenses,index,price,cashGrant,maxCars,components,
                             VehicleModel.AirAutoRoom.isAirCar,id=>Chars.Repository.ItemsInfo.TryGetValue((Chars.Models.ItemId)id,out var info)?info.Stack:0,
-                            Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now);
-                        if(!result.Applied)return result;
+                            Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now,character.LicensePersistenceBaseline);
+                        if(!result.Applied)
+                        {
+                            if(result.LicenseConflict){session.BalanceWritesOpen=false;character.LicenseStateUncertain=true;}
+                            return result;
+                        }
                         account.RedBucks=result.Rb;account.Unique=result.Unique;account.VipLvl=result.Rank;account.VipDate=result.VipDate;
-                        character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.Licenses=result.Licenses;character.EarnedMoney=result.Earned;
+                        character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.Licenses=result.Licenses;character.LicensePersistenceBaseline=LicenseSnapshotRules.Normalize(result.Licenses);character.EarnedMoney=result.Earned;
                         foreach(var item in result.Items)
                             if(!Chars.WarehouseCache.Publish(character.UUID,item))result.CachePublished=false;
                         if(result.Vehicle!=null)
@@ -802,6 +810,77 @@ namespace NeptuneEvo.Database.Models
         }
 
         // A confirmed wallet purchase or payout must never race a queued old snapshot.
+        // Exact per-session driving exam writes. Keep the existing account -> character ->
+        // WriteGate order; flush an earlier wallet snapshot before either durable transition.
+        internal static ExamStoreStatus CommitDrivingExam(ExtPlayer player,
+            NeptuneEvo.Accounts.Models.AccountData account, NeptuneEvo.Character.Models.CharacterData character,
+            NeptuneEvo.Players.Models.SessionData session, int category, int price, bool award)
+        {
+            if (account == null || character == null || session == null || category < 0 || category >= 3 ||
+                (!award && price <= 0)) return ExamStoreStatus.Rejected;
+            bool IsCurrent() => ReferenceEquals(player.GetAccountData(), account) &&
+                ReferenceEquals(player.GetCharacterData(), character) && ReferenceEquals(player.GetSessionData(), session) &&
+                session.IsConnect && session.BalanceWritesOpen && !Core.Admin.IsServerStoping;
+            ExamStoreStatus result = ExamStoreStatus.Rejected;
+            int cashAfter = 0;
+            lock (account)
+            lock (character)
+            {
+                if (!IsCurrent() || !account.Chars.Contains(character.UUID) ||
+                    character.PurchaseProgressUncertain || character.LicenseStateUncertain || character.Licenses == null ||
+                    character.Licenses.Count < 8 || character.Licenses.Count > 32 || (!award && character.Licenses[category]) ||
+                    character.Money < 0 || character.Money > int.MaxValue) return result;
+                if (!award && (price > character.Money || Main.LicPrices == null ||
+                    category >= Main.LicPrices.Length || Main.LicPrices[category] != price)) return result;
+                WriteGate.Wait(); bool transactionStarted = false;
+                try
+                {
+                    if (!IsCurrent()) return result;
+                    using var db = new ServerBD("MainDB");
+                    if (!FlushWalletSnapshot(db, character.UUID, character.Money) || !IsCurrent()) return result;
+                    transactionStarted = true;
+                    System.Collections.Generic.List<bool> committed;
+                    result = award
+                        ? DrivingExamStore.Award(db, account.Login, character.UUID, (int)character.Money, category,
+                            character.LicensePersistenceBaseline, character.Licenses, out committed)
+                        : DrivingExamStore.Pay(db, account.Login, character.UUID, (int)character.Money, category, price,
+                            character.LicensePersistenceBaseline, character.Licenses, out committed);
+                    if (result == ExamStoreStatus.Applied || result == ExamStoreStatus.AlreadyLicensed)
+                    {
+                        // Publish the FULL committed snapshot and independent baseline to the exact
+                        // captured character; subsequent ordinary saves cannot restore stale bits.
+                        if (committed == null) throw new InvalidOperationException("Missing committed license snapshot.");
+                        character.Licenses = committed;
+                        character.LicensePersistenceBaseline = LicenseSnapshotRules.Normalize(committed);
+                        if (!award && result == ExamStoreStatus.Applied) character.Money -= price;
+                        cashAfter = (int)character.Money;
+                    }
+                    else if (result == ExamStoreStatus.ReloadRequired)
+                    {
+                        session.BalanceWritesOpen = false;
+                        character.LicenseStateUncertain = true;
+                    }
+                }
+                catch (Exception e)
+                {
+                    if (transactionStarted)
+                    {
+                        // A commit acknowledgement may have been lost. Do not retry or publish guessed
+                        // values; stop ordinary writes and exclude stale license snapshots until relogin.
+                        session.BalanceWritesOpen = false;
+                        character.LicenseStateUncertain = true;
+                        result = ExamStoreStatus.ReloadRequired;
+                    }
+                    Log.Write($"Driving exam persistence failed: {e.GetType().Name}", nLog.Type.Error);
+                }
+                finally { WriteGate.Release(); }
+            }
+            if (result == ExamStoreStatus.Applied && !award)
+                try { if (IsCurrent()) Trigger.ClientEvent(player, "client.charStore.Money", cashAfter); }
+                catch (Exception e) { Log.Write($"Driving exam payment notification failed: {e.GetType().Name}"); }
+            return result;
+        }
+
         private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
         {
             if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;

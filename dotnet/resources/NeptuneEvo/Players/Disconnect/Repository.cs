@@ -60,6 +60,7 @@ namespace NeptuneEvo.Players.Disconnect
                 if (Main.AllAdminsOnline.Contains(player)) 
                     Main.AllAdminsOnline.Remove(player);
 
+                Core.DrivingSchool.CancelOnDisconnect(player);
                 Chars.Repository.OtherClose(player);
                 StreetRace.ClearData(player, 2);
                 EventSys.OnPlayerDisconnected(player);

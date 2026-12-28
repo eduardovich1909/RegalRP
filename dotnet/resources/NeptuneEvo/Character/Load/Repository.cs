@@ -163,15 +163,14 @@ namespace NeptuneEvo.Character.Load
                         characterData.BizIDs = new List<int>();
                     }
 
-                    try
+                    var loadedLicenses = NeptuneEvo.Database.LicenseSnapshotRules.Decode(character.Licenses);
+                    characterData.Licenses = loadedLicenses ?? Enumerable.Repeat(false, 9).ToList();
+                    characterData.LicensePersistenceBaseline = NeptuneEvo.Database.LicenseSnapshotRules.Normalize(loadedLicenses);
+                    if (loadedLicenses == null)
                     {
-                        characterData.Licenses = JsonConvert.DeserializeObject<List<bool>>(character.Licenses);
-                        if (characterData.Licenses.Count == 8) 
-                            characterData.Licenses.Add(false);
-                    }
-                    catch
-                    {
-                        characterData.Licenses = new List<bool>() { false, false, false, false, false, false, false, false, false };
+                        characterData.LicenseStateUncertain = true;
+                        sessionData.BalanceWritesOpen = false;
+                        Log.Write($"Invalid stored license snapshot for character {uuid}; recheck persistence.", nLog.Type.Error);
                     }
                     try
                     {

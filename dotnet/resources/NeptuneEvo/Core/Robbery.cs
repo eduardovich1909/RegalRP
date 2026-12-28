@@ -791,12 +791,12 @@ namespace NeptuneEvo.Core
                             return; 
                         }
                         else if (UpdateData.CanIChange(player, Main.BlackMarketGunLic, true) != 255) return;
-                        Wallet.Change(player, -Main.BlackMarketGunLic);
+                        if (characterData.LicenseStateUncertain || characterData.PurchaseProgressUncertain || !Wallet.Change(player, -Main.BlackMarketGunLic)) return;
                         qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage33, 2, isUpdateHud: true);
                         qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage33, true);
                         GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketGunLic, $"buyMavr(gunlic)");
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили лицензию на оружие", 3000); 
-                        characterData.Licenses[6] = true;
+                        lock (characterData) characterData.Licenses[6] = true;
                         return;
                     case 79:
                         if (characterData.Licenses[7]) 
@@ -805,12 +805,12 @@ namespace NeptuneEvo.Core
                             return; 
                         }
                         else if (UpdateData.CanIChange(player, Main.BlackMarketMedCard, true) != 255) return;
-                        Wallet.Change(player, -Main.BlackMarketMedCard);
+                        if (characterData.LicenseStateUncertain || characterData.PurchaseProgressUncertain || !Wallet.Change(player, -Main.BlackMarketMedCard)) return;
                         GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketMedCard, $"buyMavr(medcard)");
                         qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage31, 2, isUpdateHud: true);
                         qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage31, true);
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили мед. карту", 3000); 
-                        characterData.Licenses[7] = true;
+                        lock (characterData) characterData.Licenses[7] = true;
                         return;
                     case 80:
                         if (Chars.Repository.isItem(player, "inventory", ItemId.QrFake) != null) 

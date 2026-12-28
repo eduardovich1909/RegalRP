@@ -107,6 +107,8 @@ namespace NeptuneEvo.Character.Models
         /// 
         /// </summary>
         public List<bool> Licenses { get; set; } = new List<bool>();
+        [JsonIgnore]
+        internal List<bool> LicensePersistenceBaseline { get; set; }
         /// <summary>
         /// 
         /// </summary>
@@ -122,6 +124,7 @@ namespace NeptuneEvo.Character.Models
         public int Warns { get; set; } = 0;
         public bool PurchaseWarnUncertain {get;set;}=false;
         public bool PurchaseProgressUncertain {get;set;}=false;
+        public bool LicenseStateUncertain {get;set;}=false;
         public bool SimStateUncertain {get;set;}=false;
         public bool CreatorStateUncertain {get;set;}=false;
         /// <summary>
