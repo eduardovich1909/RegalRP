@@ -744,7 +744,7 @@ namespace NeptuneEvo.Database.Models
         }
         // Caller holds the business, inventory and bank gates while the
         // wallet writer is flushed and the shop transaction settles.
-        public static SimShopResult CommitSimShop(ExtPlayer player,Func<ServerBD,int,SimShopResult> commit,out bool uncertain)
+        public static T CommitShopSale<T>(ExtPlayer player,Func<ServerBD,int,T> commit,out bool uncertain) where T:ShopSaleResult
         {
             uncertain=false;
             var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
@@ -766,7 +766,7 @@ namespace NeptuneEvo.Database.Models
                 catch(Exception e)
                 {
                     uncertain=started;if(started)session.BalanceWritesOpen=false;
-                    Log.Write($"SIM shop purchase failed: {e.GetType().Name}",nLog.Type.Error);return null;
+                    Log.Write($"Business shop purchase failed: {e.GetType().Name}",nLog.Type.Error);return null;
                 }
                 finally{WriteGate.Release();}
             }
@@ -876,34 +876,6 @@ namespace NeptuneEvo.Database.Models
             return true;
         }
 
-        public static LotteryTicketResult BuyLotteryTicket(ExtPlayer player,uint round)
-        {
-            var character=player.GetCharacterData();var session=player.GetSessionData();
-            if(character==null||session==null||!session.IsConnect||!session.BalanceWritesOpen||Core.Admin.IsServerStoping)return null;
-            LotteryTicketResult result;
-            lock(character)
-            {
-                if(!session.IsConnect||!session.BalanceWritesOpen||character.Money<LotteryStore.TicketPrice||character.Money>int.MaxValue)return null;
-                WriteGate.Wait();bool started=false;
-                try
-                {
-                    using var db=new ServerBD("MainDB");
-                    if(!FlushWalletSnapshot(db,character.UUID,character.Money))return null;
-                    started=true;
-                    result=LotteryStore.Buy(db,round,character.UUID,(int)character.Money);
-                    if(result==null)return null;
-                    character.Money=result.Balance;
-                }
-                catch(Exception e)
-                {
-                    if(started)session.BalanceWritesOpen=false;
-                    Log.Write($"Lottery purchase failed: {e.GetType().Name}",nLog.Type.Error);return null;
-                }
-                finally{WriteGate.Release();}
-            }
-            try{Trigger.ClientEvent(player,"client.charStore.Money",result.Balance);}catch(Exception e){Log.Write($"Lottery UI failed: {e.GetType().Name}");}
-            return result;
-        }
         public static bool SettleWalletPayout(ExtPlayer player,PayoutRow row)
         {
             var character=player.GetCharacterData();var session=player.GetSessionData();

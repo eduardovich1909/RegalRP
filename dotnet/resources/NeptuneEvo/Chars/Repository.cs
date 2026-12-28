@@ -3453,22 +3453,9 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 if(biz.IsOwner()&&(!Main.PlayerBankAccs.TryGetValue(owner,out profitBankId)||profitBankId<=0))return false;
                 int number=Players.Phone.Sim.Repository.GenerateSimCard();
                 if(!PurchaseStore.ValidSimNumber(number))return false;
-                var committed=Database.Models.Money.CommitSimShop(player,(db,cash)=>
+                var committed=Database.Models.Money.CommitShopSale<SimShopResult>(player,(db,cash)=>
                 {
-                    var shop=db.Businesses.Where(b=>b.Id==biz.ID&&b.Type==biz.Type&&b.Owner==owner&&b.Money==biz.BankID);
-                    var persisted=shop.SingleOrDefault();
-                    if(persisted==null||persisted.Products!=biz.LastSavedProducts)return null;
-                    // Legacy legitimate stock changes are queued on the locked
-                    // business. Persist that pending snapshot conditionally,
-                    // separately from the new sale, before its exact DB CAS.
-                    string cache=JsonConvert.SerializeObject(biz.Products),expected=persisted.Products;
-                    if(!Newtonsoft.Json.Linq.JToken.DeepEquals(Newtonsoft.Json.Linq.JToken.Parse(cache),Newtonsoft.Json.Linq.JToken.Parse(expected)))
-                    {
-                        if(!biz.IsSave||shop.Where(b=>b.Products==expected).Set(b=>b.Products,cache).Update()!=1)return null;
-                        expected=cache;biz.LastSavedProducts=cache;
-                    }
-                    int profitBalance=0;
-                    if(profitBankId>0&&!Bank.PrepareShopProfit(db,profitBankId,owner,price,out profitBalance))return null;
+                    if(!biz.PrepareShopSnapshot(db,owner,price,profitBankId,out string expected,out int profitBalance))return null;
                     SimShopResult sale=null;
                     return Database.Models.Items.CommitBatch(db,Array.Empty<global::Database.ItemsData>(),()=>
                     {
@@ -3482,14 +3469,10 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 try
                 {
                     if(committed==null)throw new InvalidOperationException("Unknown SIM shop result.");
-                    if(product.Lefts!=stock||product.Price!=price||
-                        ReadCommittedCacheSlot(name,"inventory",slot).ItemId!=ItemId.Debug)
+                    if(ReadCommittedCacheSlot(name,"inventory",slot).ItemId!=ItemId.Debug)
                         throw new InvalidOperationException("Committed SIM sale cache conflict.");
-                    product.Lefts=committed.Stock;biz.LastSavedProducts=committed.Products;
-                    if(profitBankId>0)Bank.PublishShopProfit(profitBankId,owner,committed.Bank);
+                    biz.PublishShopSettlement(product,stock,price,owner,profitBankId,committed);
                     PublishBatchSlot(player,new InventorySlotChange{After=committed.Item},0,true);
-                    // History was inserted in the transaction, not enqueued again.
-                    biz.Pribil=(int)Math.Min(int.MaxValue,(long)biz.Pribil+price);
                     OnAddItem(ItemId.SimCard,committed.Item.ItemData);
                 }
                 catch(Exception e)

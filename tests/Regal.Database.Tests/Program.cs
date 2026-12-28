@@ -1528,6 +1528,70 @@ try {
             var government=Buy(expectedOwner:"Государство",cash:balance,bankBalance:0,bankId:0,slot:2,number:sim+3);
             Check(government!=null&&ShopCash(uid)==balance-200&&Profit()==400&&government.Bank==0&&government.Stock==0,"government shop debits buyer and stock without redirecting revenue");
             Check(Buy(expectedOwner:"Государство",cash:balance-200,bankBalance:0,bankId:0,slot:3,number:sim+4)==null,"stale stock snapshot cannot replay government sale");
+            // Exercise the ticket shop on an isolated round within the disposable database.
+            uint oldRound=db.Lottery.Single().Number;
+            uint shopRound=(uint)Random.Shared.Next(200000000,850000000);
+            const string lotteryProducts="[ {\"Price\":500,\"Lefts\":1,\"Autosell\":0,\"Name\":\"Лотерейный билет\",\"Ordered\":false} ]";
+            db.Lottery.Set(r=>r.Number,shopRound).Update();
+            db.Characters.Where(c=>c.Uuid==uid||c.Uuid==other).Set(c=>c.Money,1000).Update();
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Owner,owner).Set(b=>b.Products,lotteryProducts).Update();
+            int History()=>db.Businesshistory.Count(h=>h.Bizid==shopId&&h.Item=="Лотерейный билет");
+            int Tickets()=>db.LotteryPlayers.Count(t=>t.Number==shopRound);
+            LotteryShopResult TicketBuy(uint requested=0,int cash=1000,int stock=1,int bankBalance=400,string snapshot=null,string expectedOwner=null,int bankId=-1)=>
+                LotteryShopStore.Buy(db,login,uid,cash,shopId,expectedOwner??owner,shopBank,snapshot??lotteryProducts,0,stock,bankId<0?profitBank:bankId,bankBalance,requested==0?shopRound:requested,now);
+            try
+            {
+                Check(TicketBuy(requested:shopRound+1)==null&&Tickets()==0&&ShopCash(uid)==1000&&Profit()==400,"stale lottery round cannot consume shop stock or cash");
+                Check(TicketBuy(stock:2)==null&&TicketBuy(bankBalance:399)==null&&TicketBuy(cash:999)==null&&TicketBuy(expectedOwner:owner+"X")==null&&Tickets()==0&&Stock()==lotteryProducts,"stale shop stock bank buyer and owner block ticket sale");
+                Check(TicketBuy(snapshot:lotteryProducts.Replace("500","501"))==null&&Tickets()==0,"ticket price is fixed by server");
+                db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON businesshistory FOR EACH ROW BEGIN IF NEW.bizid={shopId} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced lottery history failure'; END IF; END");
+                try
+                {
+                    bool ticketFailed=false;try{TicketBuy();}catch(Exception){ticketFailed=true;}
+                    Check(ticketFailed&&Tickets()==0&&ShopCash(uid)==1000&&Profit()==400&&Stock()==lotteryProducts&&History()==0,"late ticket history failure rolls ticket stock and bank credit back");
+                }
+                finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+                db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={uid} AND NEW.money != OLD.money THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced lottery debit failure'; END IF; END");
+                try
+                {
+                    bool ticketFailed=false;try{TicketBuy();}catch(Exception){ticketFailed=true;}
+                    Check(ticketFailed&&Tickets()==0&&ShopCash(uid)==1000&&Profit()==400&&Stock()==lotteryProducts&&History()==0,"late debit rolls back ticket history stock and bank credit");
+                }
+                finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+                var lotteryRace=await Task.WhenAll(new[]{(login,uid),(otherLogin,other)}.Select(b=>Task.Run(()=>{
+                    using var conn=new ServerBD("MainDB");
+                    try{return LotteryShopStore.Buy(conn,b.Item1,b.Item2,1000,shopId,owner,shopBank,lotteryProducts,0,1,profitBank,400,shopRound,now);}
+                    catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+                })));
+                Check(lotteryRace.Count(x=>x!=null)==1&&Tickets()==1&&ShopCash(uid)+ShopCash(other)==1500&&Profit()==900&&History()==1,"last lottery stock concurrent buyers deliver exactly one ticket and credit");
+                var lotteryWon=lotteryRace.First(x=>x!=null);
+                Check(lotteryWon.Ticket.Ticket==1&&lotteryWon.Ticket.TicketCount==1&&lotteryWon.Cash==500&&lotteryWon.Bank==900&&lotteryWon.Products==Stock()&&lotteryWon.Stock==0,"ticket number count and shop snapshot persisted");
+                Check(TicketBuy(bankBalance:900)==null&&Tickets()==1&&History()==1,"stale stock cannot replay ticket sale");
+                db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Owner,"Государство").Set(b=>b.Products,lotteryProducts).Update();
+                int before=ShopCash(uid);
+                var govtTicket=TicketBuy(cash:before,bankBalance:0,expectedOwner:"Государство",bankId:0);
+                Check(govtTicket!=null&&govtTicket.Ticket.Ticket==2&&Tickets()==2&&ShopCash(uid)==before-500&&Profit()==900&&History()==2,"government ticket sale has no owner credit");
+                db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Products,lotteryProducts).Update();
+                db.Characters.Where(c=>c.Uuid==other).Set(c=>c.Money,1000).Update();
+                var buyTask=Task.Run(()=>{using var conn=new ServerBD("MainDB");
+                    try{return LotteryShopStore.Buy(conn,otherLogin,other,1000,shopId,"Государство",shopBank,lotteryProducts,0,1,0,0,shopRound,now);}
+                    catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}});
+                var drawTask=Task.Run(()=>{using var conn=new ServerBD("MainDB");return LotteryStore.Draw(conn,shopRound);});
+                await Task.WhenAll(buyTask,drawTask);
+                var finalTicket=buyTask.Result;var drawResult=drawTask.Result;
+                Check(drawResult!=null&&drawResult.TicketCount==(finalTicket==null?2:3)&&
+                    ShopCash(other)==(finalTicket==null?1000:500)&&History()==(finalTicket==null?2:3)&&
+                    drawResult.Payout.Amount==drawResult.TicketCount*LotteryStore.JackpotPerTicket,
+                    "draw and shop sale share round mutex: accepted tickets included before draw, closed-round sale rejected");
+            }
+            finally
+            {
+                db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+                db.LotteryPlayers.Where(t=>t.Number==shopRound).Delete();
+                db.GetTable<PayoutRow>().Where(r=>r.Source=="lottery:"+shopRound).Delete();
+                db.Lottery.Set(r=>r.Number,oldRound).Update();
+            }
+
         }
         finally
         {

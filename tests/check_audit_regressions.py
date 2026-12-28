@@ -3,17 +3,25 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 SERVER=ROOT/'dotnet/resources/NeptuneEvo'
 def read(p):return (ROOT/p).read_text(encoding='utf-8-sig')
 class Regression(unittest.TestCase):
+ def test_lottery_shop_uses_single_settlement(self):
+  lottery=(SERVER/'MoneySystem/Lottery.cs').read_text(encoding='utf-8-sig').split('public static bool? Purchase',1)
+  self.assertTrue(len(lottery)==2)
+  purchase=lottery[1].split('public static void Draw',1)[0]
+  self.assertTrue('LotteryShopStore.Buy' in purchase and 'CommitShopSale' in purchase and 'takeProd(' not in purchase and 'BuyLotteryTicket' not in purchase)
+  business=(SERVER/'Core/Businesses.cs').read_text(encoding='utf-8-sig')
+  self.assertTrue('SimpleShopQuotes' in business and 'Lottery.Purchase(player,biz,index' in business)
+
  def test_sim_shop_has_one_durable_sale(self):
   shop=(SERVER/'Core/Businesses.cs').read_text(encoding='utf-8-sig').split('public static void Event_ShopCallback',1)[1].split('if (prod.Name == "Лотерейный билет")',1)[0]
   self.assertTrue('PurchaseShopSim' in shop and 'takeProd(' not in shop and 'Wallet.Change' not in shop and 'AddNewItem' not in shop)
   chars=(SERVER/'Chars/Repository.cs').read_text(encoding='utf-8-sig').split('public static bool? PurchaseShopSim',1)[1].split('public static bool SwapHeldPlate',1)[0]
   self.assertTrue('SimShopStore.Buy' in chars and 'Items.CommitBatch' in chars and 'PublishBatchSlot' in chars)
   self.assertTrue(chars.index('SimShopStore.Buy')<chars.index('PublishBatchSlot'))
-  money=(SERVER/'Database/Models/Money.cs').read_text(encoding='utf-8-sig').split('public static SimShopResult CommitSimShop',1)[1].split('public static bool? CommitPlateExchange',1)[0]
+  money=(SERVER/'Database/Models/Money.cs').read_text(encoding='utf-8-sig').split('public static T CommitShopSale<T>',1)[1].split('public static bool? CommitPlateExchange',1)[0]
   self.assertTrue('FlushWalletSnapshot' in money and 'character.Money=result.Cash' in money)
   business=(SERVER/'Core/Businesses.cs').read_text(encoding='utf-8-sig')
-  self.assertTrue('b.Products==LastSavedProducts' in business and 'sessionData.SimShopQuote=null' in business)
-  self.assertTrue('biz.LastSavedProducts=committed.Products' in chars)
+  self.assertTrue('b.Products==LastSavedProducts' in business and 'sessionData.SimpleShopQuotes.Remove(index)' in business)
+  self.assertTrue('biz.PublishShopSettlement' in chars and 'LastSavedProducts=sale.Products' in business)
 
  def test_plate_exchange_and_admin_use_durable_writer(self):
   chars=(SERVER/'Chars/Repository.cs').read_text(encoding='utf-8-sig').split('public static void ChangeAutoNumberConfirm',1)[1].split('public static void ChangeAutoNumberClear',1)[0]
@@ -196,7 +204,7 @@ class Regression(unittest.TestCase):
   main=read('dotnet/resources/NeptuneEvo/Main.cs')
   self.assertIn('MoneySystem.Lottery.Draw()',main)
   shop=read('dotnet/resources/NeptuneEvo/Core/Businesses.cs')
-  self.assertIn('Lottery.Purchase(player,biz,prod)',shop)
+  self.assertIn('Lottery.Purchase(player,biz,index',shop)
   self.assertNotIn('new LotteryPlayers',shop)
   rewards=read('dotnet/resources/NeptuneEvo/Database/RewardStore.cs')
   self.assertIn('PayoutStore.Enqueue(db,ownerKey',rewards)
@@ -205,7 +213,7 @@ class Regression(unittest.TestCase):
   s=read('dotnet/resources/NeptuneEvo/Database/Models/Money.cs')
   self.assertIn('await PayoutService.ProcessBatch()',s)
   self.assertIn('PayoutStore.SettleWallet(',s)
-  self.assertIn('LotteryStore.Buy(',s)
+  self.assertIn('LotteryStore.ReserveTicket(',read('dotnet/resources/NeptuneEvo/Database/LotteryShopStore.cs'))
  def test_auction_uses_atomic_store_not_legacy_refunds(self):
   repo=read('dotnet/resources/NeptuneEvo/Players/Phone/Auction/Repository.cs')
   self.assertIn('AuctionStore.Create(',repo)

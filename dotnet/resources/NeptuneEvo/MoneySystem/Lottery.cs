@@ -48,28 +48,71 @@ namespace NeptuneEvo.MoneySystem
         }
         public static void OnResourceStart(){lock(Sync) Reload();}
 
-        // A ticket and the player's 500$ debit are persisted together. Business
-        // stock/profit are still the existing in-memory business bookkeeping.
-        public static LotteryTicketResult Purchase(ExtPlayer player,Business biz,Product product)
+        // A paid shop ticket, business stock, owner revenue, history and cash
+        // settle together. Sync serializes purchases and draws in this process;
+        // the database round mutex also serializes actual ticket allocation.
+        public static bool? Purchase(ExtPlayer player,Business biz,int index,string owner,int price,out LotteryTicketResult ticket)
         {
-            var character=player.GetCharacterData();
-            if(character==null)return null;
+            ticket=null;
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||biz==null||price!=LotteryStore.TicketPrice)return false;
+            int profitBankId=0;
             lock(Sync)
+            lock(Players.Phone.Auction.Repository.AuctionGate)
             lock(biz)
+            lock(account)
             lock(character)
             lock(Bank.BalanceLock)
             {
-                if(!Ready||Core.Admin.IsServerStoping||biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID)||
-                    product.Lefts<1||product.Name!="Лотерейный билет")return null;
-                if(biz.IsOwner()&&(!Main.PlayerBankAccs.TryGetValue(biz.Owner,out int bankId)||!Bank.CanCredit(bankId,LotteryStore.TicketPrice)))return null;
-                var result=NeptuneEvo.Database.Models.Money.BuyLotteryTicket(player,ID);
-                if(result==null){Reload();return null;}
-                int uuid=player.GetCharacterData().UUID;
-                if(!LotteryBought.TryAdd(result.Ticket,uuid)||LotteryBought.Count!=result.TicketCount)Reload();
-                else Price=(uint)(result.TicketCount*LotteryStore.JackpotPerTicket);
-                if(!BusinessManager.takeProd(biz.ID,1,product.Name,LotteryStore.TicketPrice))
-                    Log.Write($"Lottery ticket {ID}/{result.Ticket} committed; business revenue needs reconciliation.",nLog.Type.Error);
-                return result;
+                var assetType=Players.Phone.Auction.Models.AuctionType.Biz;
+                if(!Ready||Core.Admin.IsServerStoping||!session.IsConnect||!session.BalanceWritesOpen||
+                    session.DeathData.InDeath||session.CuffedData.Cuffed||session.CreatorData?.Inside==true||
+                    session.ItemsTrade!=null||!account.Chars.Contains(character.UUID)||session.BizID!=biz.ID||
+                    biz.Type!=0||biz.Owner!=owner||biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(assetType,biz.ID)||
+                    Players.Phone.Auction.Repository.IsElement(assetType,biz.ID)||player.Dimension!=0||player.Position.DistanceTo(biz.EnterPoint)>5||
+                    index<0||index>=biz.Products.Count||character.Money<price)return false;
+                var product=biz.Products[index];
+                if(product.Name!=LotteryShopStore.ProductName||product.Price!=price||product.Lefts<=0)return false;
+                int stock=product.Lefts;
+                if(biz.IsOwner()&&(!Main.PlayerBankAccs.TryGetValue(owner,out profitBankId)||profitBankId<=0))return false;
+                uint round=ID;
+                var result=NeptuneEvo.Database.Models.Money.CommitShopSale<LotteryShopResult>(player,(db,cash)=>
+                {
+                    if(!biz.PrepareShopSnapshot(db,owner,price,profitBankId,out string expected,out int profitBalance))return null;
+                    return LotteryShopStore.Buy(db,account.Login,character.UUID,cash,biz.ID,owner,biz.BankID,expected,index,stock,
+                        profitBankId,profitBalance,round,DateTime.Now);
+                },out bool uncertain);
+                if(result==null&&!uncertain){Reload();return false;}
+                try
+                {
+                    if(result==null)throw new InvalidOperationException("Unknown lottery shop sale result.");
+                    ticket=result.Ticket;
+                    biz.PublishShopSettlement(product,stock,price,owner,profitBankId,result);
+                    if(!LotteryBought.TryAdd(ticket.Ticket,character.UUID)||LotteryBought.Count!=ticket.TicketCount)
+                    {
+                        if(!Reload())throw new InvalidOperationException("Committed lottery round requires reconciliation.");
+                    }
+                    else Price=(uint)(ticket.TicketCount*LotteryStore.JackpotPerTicket);
+                }
+                catch(Exception e)
+                {
+                    session.BalanceWritesOpen=false;
+                    if(profitBankId>0)Bank.FreezeRenameBanks(new[]{profitBankId});
+                    Players.Phone.Auction.Repository.BlockAsset(assetType,biz.ID,biz);
+                    Reload();
+                    Log.Write($"Lottery shop settlement requires reconciliation: business {biz.ID}: {e.GetType().Name}",nLog.Type.Error);
+                    return null;
+                }
+                // Money and history are already committed. No takeProd or
+                // second wallet/bank mutation is performed.
+                try
+                {
+                    Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
+                    GameLog.Money($"player({character.UUID})",$"biz({biz.ID})",price,$"buyLottery({ticket.Ticket})");
+                    if(profitBankId>0)GameLog.Money($"biz({biz.ID})",$"bank({profitBankId})",price,"bizProfit");
+                }
+                catch(Exception e){Log.Write($"Lottery shop post-commit notification failed: {e.GetType().Name}");}
+                return true;
             }
         }
 

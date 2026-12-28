@@ -24,22 +24,31 @@ namespace NeptuneEvo.Database
         public const int TicketPrice=500,JackpotPerTicket=350;
         private static bool LockRound(ServerBD db,uint expected)=>
             db.Lottery.Where(l=>l.Number==expected).Set(l=>l.Number,l=>l.Number).Update()==1&&db.Lottery.Count()==1;
-        public static LotteryTicketResult Buy(ServerBD db,uint round,int uuid,int expectedCash)
+        // Caller must hold a transaction. The round row serializes this
+        // allocation with draws and other ticket sales. No wallet mutation here.
+        internal static LotteryTicketResult ReserveTicket(ServerBD db,uint round,int uuid)
         {
-            if(uuid<=0||expectedCash<TicketPrice)return null;
-            using var tx=db.BeginTransaction();
-            if(!LockRound(db,round))return null;
+            if(uuid<=0||!LockRound(db,round))return null;
             var tickets=db.LotteryPlayers.Where(t=>t.Number==round);
             int count=tickets.Count();
             if(count>=int.MaxValue/JackpotPerTicket)return null;
             var highest=tickets.Select(r=>(uint?)r.Ticket).Max()??0;
-            if(highest==uint.MaxValue||tickets.Select(t=>t.Ticket).Distinct().Count()!=count)return null;
+            if(highest==uint.MaxValue||tickets.Select(r=>r.Ticket).Distinct().Count()!=count||
+                tickets.Any(r=>r.Ticket==0||r.Player<=0))return null;
             uint ticket=highest+1;
-            int after=expectedCash-TicketPrice;
-            if(db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete&&c.Money==expectedCash).Set(c=>c.Money,after).Update()!=1)return null;
             if(db.Insert(new LotteryPlayers{Number=round,Ticket=ticket,Player=uuid})!=1)
                 throw new InvalidOperationException("Lottery ticket insertion failed.");
-            tx.Commit();return new LotteryTicketResult{Ticket=ticket,Balance=after,TicketCount=count+1};
+            return new LotteryTicketResult{Ticket=ticket,TicketCount=count+1};
+        }
+        public static LotteryTicketResult Buy(ServerBD db,uint round,int uuid,int expectedCash)
+        {
+            if(uuid<=0||expectedCash<TicketPrice)return null;
+            using var tx=db.BeginTransaction();
+            var ticket=ReserveTicket(db,round,uuid);
+            if(ticket==null)return null;
+            int after=expectedCash-TicketPrice;
+            if(db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete&&c.Money==expectedCash).Set(c=>c.Money,after).Update()!=1)return null;
+            tx.Commit();ticket.Balance=after;return ticket;
         }
         public static LotteryDrawResult Draw(ServerBD db,uint expectedRound)
         {

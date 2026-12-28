@@ -3432,64 +3432,66 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
         {
             try
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                if (!player.IsCharacterData()) return;
-                if (sessionData.BizID == -1 || !BizList.ContainsKey(sessionData.BizID)) return;
-                var biz = BizList[sessionData.BizID];
+                var session=player.GetSessionData();
+                if(session==null||!player.IsCharacterData()||!BizList.TryGetValue(session.BizID,out var biz))return;
                 lock(biz)
                 {
-                    lock(sessionData)sessionData.SimShopQuote=null;
+                    lock(session)session.SimpleShopQuotes.Clear();
                     if(biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,biz.ID))return;
-                    var jsonData = new List<Fractions.Manager.FracMatsData>();
-                    int index = 0;
-                    foreach (var p in biz.Products)
+                    var jsonData=new List<Fractions.Manager.FracMatsData>();
+                    var expires=DateTime.UtcNow.AddMinutes(2);
+                    for(int index=0;index<biz.Products.Count;index++)
                     {
-                        var busProductData = BusProductsData[p.Name];
-                        if (busProductData.ItemId != ItemId.Debug) jsonData.Add(new Fractions.Manager.FracMatsData(index, Chars.Repository.ItemsInfo[busProductData.ItemId].Name, Chars.Repository.ItemsInfo[busProductData.ItemId].Icon, $"{p.Price}$", (int)busProductData.ItemId));
-                        else if (p.Name == "Сим-карта")
-                        {
-                            jsonData.Add(new Fractions.Manager.FracMatsData(index,"Сим-карта","sm-icon-sim",$"{p.Price}$"));
-                            if(biz.Type==0&&p.Price>0)lock(sessionData)sessionData.SimShopQuote=(biz.ID,index,biz.Owner,p.Price,DateTime.UtcNow.AddMinutes(2));
-                        }
-                        else if (p.Name == "Лотерейный билет") jsonData.Add(new Fractions.Manager.FracMatsData(index, "Лотерейный билет", "sm-icon-lotary", $"{NeptuneEvo.Database.LotteryStore.TicketPrice}$"));
-                        index++;
+                        var product=biz.Products[index];
+                        if(!BusProductsData.TryGetValue(product.Name,out var data))continue;
+                        int price=product.Name=="Лотерейный билет"?NeptuneEvo.Database.LotteryStore.TicketPrice:product.Price;
+                        if(price<=0)continue;
+                        if(data.ItemId!=ItemId.Debug)
+                            jsonData.Add(new Fractions.Manager.FracMatsData(index,Chars.Repository.ItemsInfo[data.ItemId].Name,Chars.Repository.ItemsInfo[data.ItemId].Icon,$"{price}$",(int)data.ItemId));
+                        else if(product.Name=="Сим-карта")
+                            jsonData.Add(new Fractions.Manager.FracMatsData(index,"Сим-карта","sm-icon-sim",$"{price}$"));
+                        else if(product.Name=="Лотерейный билет")
+                            jsonData.Add(new Fractions.Manager.FracMatsData(index,"Лотерейный билет","sm-icon-lotary",$"{price}$"));
+                        else continue;
+                        lock(session)session.SimpleShopQuotes[index]=(biz.ID,biz.Owner,product.Name,price,expires);
                     }
-                    Trigger.ClientEvent(player, "client.sm.openShop", JsonConvert.SerializeObject(jsonData));
+                    Trigger.ClientEvent(player,"client.sm.openShop",JsonConvert.SerializeObject(jsonData));
                 }
             }
-            catch (Exception e)
-            {
-                Log.Write($"OpenBizShopMenu Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"OpenBizShopMenu Exception: {e.GetType().Name}");}
         }
-[RemoteEvent("server.sm.shop")]
-        public static void Event_ShopCallback(ExtPlayer player, int index)
+
+        [RemoteEvent("server.sm.shop")]
+        public static void Event_ShopCallback(ExtPlayer player,int index)
         {
             try
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.BizID == -1 || !BizList.ContainsKey(sessionData.BizID)) return;
-                var biz = BizList[sessionData.BizID];
-                if(index<0||index>=biz.Products.Count)return;
-                var prod = biz.Products[index];
-                
-                (int BizId,int Index,string Owner,int Price,DateTime Expires)? quote;
-                lock(sessionData)quote=sessionData.SimShopQuote;
-                bool simRoute=prod.Name=="Сим-карта"||(quote.HasValue&&quote.Value.BizId==biz.ID&&quote.Value.Index==index);
-                if(simRoute)
+                var sessionData=player.GetSessionData();
+                var characterData=player.GetCharacterData();
+                if(sessionData==null||characterData==null||!sessionData.IsConnect||!sessionData.BalanceWritesOpen||
+                    sessionData.DeathData.InDeath||sessionData.CuffedData.Cuffed||sessionData.CreatorData?.Inside==true||
+                    sessionData.ItemsTrade!=null||!BizList.TryGetValue(sessionData.BizID,out var biz))return;
+                Product prod;
+                (int BizId,string Owner,string Name,int Price,DateTime Expires) quote;
+                lock(biz)
                 {
-                    lock(sessionData){quote=sessionData.SimShopQuote;sessionData.SimShopQuote=null;}
-                    if(!quote.HasValue||quote.Value.BizId!=biz.ID||quote.Value.Index!=index||quote.Value.Expires<DateTime.UtcNow||
-                        quote.Value.Owner!=biz.Owner||prod.Name!="Сим-карта"||quote.Value.Price!=prod.Price)
+                    if((biz.Type!=0&&biz.Type!=8)||biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,biz.ID)||
+                        player.Dimension!=0||player.Position.DistanceTo(biz.EnterPoint)>5||index<0||index>=biz.Products.Count)return;
+                    prod=biz.Products[index];
+                    lock(sessionData)
                     {
-                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Обновите меню магазина перед покупкой SIM-карты.",3000);return;
+                        if(!sessionData.SimpleShopQuotes.TryGetValue(index,out quote)||quote.BizId!=biz.ID||quote.Owner!=biz.Owner||
+                            quote.Name!=prod.Name||quote.Price!=prod.Price||quote.Expires<DateTime.UtcNow)
+                        {
+                            Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Обновите меню магазина перед покупкой.",3000);return;
+                        }
+                        if(quote.Name=="Сим-карта"||quote.Name=="Лотерейный билет")sessionData.SimpleShopQuotes.Remove(index);
                     }
-                    if(UpdateData.CanIChange(player,quote.Value.Price,true)!=255)return;
-                    var applied=Chars.Repository.PurchaseShopSim(player,biz,index,quote.Value.Owner,quote.Value.Price,out var sale);
+                }
+                if(UpdateData.CanIChange(player,quote.Price,true)!=255)return;
+                if(prod.Name=="Сим-карта")
+                {
+                    var applied=Chars.Repository.PurchaseShopSim(player,biz,index,quote.Owner,quote.Price,out var sale);
                     if(applied==null)
                     {
                         Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Результат покупки требует сверки. Не повторяйте операцию.",5000);return;
@@ -3501,19 +3503,19 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                     Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы купили сим-карту с номером {sale.Item.ItemData}. Для следующей SIM-карты снова откройте магазин.",3000);
                     return;
                 }
-                if(UpdateData.CanIChange(player,prod.Name=="Лотерейный билет"?NeptuneEvo.Database.LotteryStore.TicketPrice:prod.Price,true)!=255)return;
                 if (prod.Name == "Лотерейный билет")
                 {
-                    var ticket=Lottery.Purchase(player,biz,prod);
-                    if(ticket==null)
+                    var applied=Lottery.Purchase(player,biz,index,quote.Owner,quote.Price,out var ticket);
+                    if(applied==null)
                     {
-                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Лотерейный билет не подтверждён: проверьте баланс и наличие.",3000);
-                        return;
+                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Результат покупки билета требует сверки. Не повторяйте операцию.",5000);return;
                     }
-                    biz.BuyItemBusiness(characterData.UUID,"Лотерейный билет",NeptuneEvo.Database.LotteryStore.TicketPrice);
-                    GameLog.Money($"player({characterData.UUID})",$"biz({biz.ID})",NeptuneEvo.Database.LotteryStore.TicketPrice,$"buyLottery({ticket.Ticket})");
+                    if(applied==false)
+                    {
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Лотерейный билет не подтверждён: проверьте баланс и наличие.",3000);return;
+                    }
                     BattlePass.Repository.UpdateReward(player,6);
-                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы купили лотерейный билет #{ticket.Ticket}. Дополнительная информация: /lottery",7000);
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы купили лотерейный билет #{ticket.Ticket}. Дополнительная информация: /lottery. Для следующего билета снова откройте магазин.",7000);
                     qMain.UpdateQuestsStage(player,Zdobich.QuestName,(int)zdobich_quests.Stage29,1,isUpdateHud:true);
                     qMain.UpdateQuestsComplete(player,Zdobich.QuestName,(int)zdobich_quests.Stage29,true);
                 }
@@ -4138,6 +4140,36 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                 Debugs.Repository.Exception(e);
             }
             return Task.CompletedTask;
+        }
+
+        // Called under biz and bank locks. Existing legitimate pending product
+        // changes are saved via the previous exact DB snapshot, not by accepting
+        // a stale externally-changed product row. This is separate from the sale.
+        internal bool PrepareShopSnapshot(ServerBD db,string owner,int price,int profitBankId,out string expected,out int profitBalance)
+        {
+            expected=null;profitBalance=0;
+            var shop=db.Businesses.Where(b=>b.Id==ID&&b.Type==Type&&b.Owner==owner&&b.Money==BankID);
+            var persisted=shop.SingleOrDefault();
+            if(persisted==null||persisted.Products!=LastSavedProducts)return false;
+            string cache=JsonConvert.SerializeObject(Products);expected=persisted.Products;
+            if(!Newtonsoft.Json.Linq.JToken.DeepEquals(Newtonsoft.Json.Linq.JToken.Parse(cache),Newtonsoft.Json.Linq.JToken.Parse(expected)))
+            {
+                string previous=expected;
+                if(!IsSave||shop.Where(b=>b.Products==previous).Set(b=>b.Products,cache).Update()!=1)return false;
+                expected=cache;LastSavedProducts=cache;
+            }
+            return profitBankId<=0||Bank.PrepareShopProfit(db,profitBankId,owner,price,out profitBalance);
+        }
+
+        // All of these fields now reflect the same confirmed sale. History is
+        // already in SQL; the old BuyItemBusiness queue must not be used.
+        internal void PublishShopSettlement(Product product,int stock,int price,string owner,int profitBankId,NeptuneEvo.Database.ShopSaleResult sale)
+        {
+            if(sale==null||product==null||!Products.Contains(product)||product.Lefts!=stock||product.Price!=price||Owner!=owner||sale.Price!=price)
+                throw new InvalidOperationException("Committed business stock cache conflict.");
+            product.Lefts=sale.Stock;LastSavedProducts=sale.Products;
+            if(profitBankId>0)Bank.PublishShopProfit(profitBankId,owner,sale.Bank);
+            Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+price);
         }
 
         public void BuyItemBusiness(int uuid, string itemName, int cost)
