@@ -442,7 +442,7 @@ public static void Init()
                         int id = Convert.ToInt32(Row["id"]);
                         Business data = new Business(id, Row["owner"].ToString(), Convert.ToInt32(Row["sellprice"]), Convert.ToInt32(Row["type"]), prodlist, enterpoint, unloadpoint, bankmoney,
                             Convert.ToInt32(Row["mafia"]), JsonConvert.DeserializeObject<List<Order>>(Row["orders"].ToString()), Convert.ToDouble(Row["tax"]));
-                        lastBizID = id;
+                        lastBizID = Math.Max(lastBizID,id);
                         data.LastSavedProducts=Row["products"].ToString();
 
                         UpdateBusProd(data);
@@ -3181,7 +3181,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                 pos.Z -= 1.12F;
                 List<Product> products_list = BusinessManager.fillProductList(type);
                 string productlist = JsonConvert.SerializeObject(products_list);
-                lastBizID++;
+                int newBizId=System.Threading.Interlocked.Increment(ref lastBizID);
 
                 int bankID = await Bank.Create("", 3, 1000);
 
@@ -3189,7 +3189,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                 {
                     CommandText = "INSERT INTO businesses (id, owner, sellprice, type, products, enterpoint, unloadpoint, money, mafia, orders, tax) VALUES (@val0,@val1,@val2,@val3,@val4,@val5,@val6,@val7,@val8,@val9,@val10)"
                 };
-                cmd.Parameters.AddWithValue("@val0", lastBizID);
+                cmd.Parameters.AddWithValue("@val0", newBizId);
                 cmd.Parameters.AddWithValue("@val1", "Государство");
                 cmd.Parameters.AddWithValue("@val2", govPrice);
                 cmd.Parameters.AddWithValue("@val3", type);
@@ -3204,11 +3204,11 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
 
                 NAPI.Task.Run(() =>
                 {
-                    Business biz = new Business(lastBizID, "Государство", govPrice, type, products_list, pos, new Vector3(), bankID, -1, new List<Order>(), taxes);
+                    Business biz = new Business(newBizId, "Государство", govPrice, type, products_list, pos, new Vector3(), bankID, -1, new List<Order>(), taxes);
                     biz.LastSavedProducts=productlist;
                     biz.UpdateLabel();
-                    BizList.TryAdd(lastBizID, biz);
-
+                    lock(WeaponRepository.BusinessCatalogGate)
+                    {
                     if (type == 6)
                     {
                         using MySqlCommand cmd1 = new MySqlCommand
@@ -3220,6 +3220,8 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                         MySQL.Query(cmd1);
                     }
 
+                    BizList.TryAdd(newBizId,biz);
+                    }
                     Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizCreated, biz.ID), 3000);
                 });
             }
@@ -3291,75 +3293,126 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             }
         }
 
-        public static void deleteBusinessCommand(ExtPlayer player, int id)
+        // The authorized deletion command changes only the exact persisted
+        // asset. A live or offline owner receives the same durable refund.
+        private static NeptuneEvo.Database.BusinessDeleteResult DeleteBusinessDurably(Business biz)
+        {
+            if(biz==null||Admin.IsServerStoping)return null;
+            lock(Character.Change.Repository.Gate)
+            lock(Players.Phone.Auction.Repository.AuctionGate)
+            lock(biz)
+            {
+                if(biz.IsDeleted||biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,biz.ID)||
+                    Players.Phone.Auction.Repository.IsElement(AuctionType.Biz,biz.ID)||
+                    !BizList.TryGetValue(biz.ID,out var current)||!ReferenceEquals(current,biz)||
+                    biz.Orders==null||biz.Orders.Any(o=>o==null||o.Taked))return null;
+                string owner=biz.Owner;
+                bool government=owner==NeptuneEvo.Database.BusinessReleaseStore.Government;
+                int uuid=0;string login=null;bool entered=false;
+                try
+                {
+                    if(!government)
+                    {
+                        if(string.IsNullOrWhiteSpace(owner)||!Main.PlayerUUIDs.TryGetValue(owner,out uuid)||
+                            !Main.PlayerNames.TryGetValue(uuid,out string name)||name!=owner||IsReleaseOwnershipBlocked(uuid)||
+                            !Character.Load.Events.CharacterRequests.TryEnter(uuid))return null;
+                        entered=true;
+                        login=Main.GetLoginFromUUID(uuid)?.ToLowerInvariant();
+                        if(string.IsNullOrEmpty(login)||Players.Disconnect.Repository.SavingAccounts.IsActive(login))return null;
+                    }
+                    var online=government?null:Main.GetPlayerByUUID(uuid);
+                    var account=online.GetAccountData();var character=online.GetCharacterData();
+                    if(online!=null&&(account==null||character==null||character.UUID!=uuid||online.Name!=owner||
+                        !string.Equals(account.Login,login,StringComparison.OrdinalIgnoreCase)))return null;
+                    lock(account??(object)new object())
+                    lock(character??(object)new object())
+                    lock(Bank.BalanceLock)
+                    lock(biz.Type==6?WeaponRepository.BusinessCatalogGate:new object())
+                    {
+                        if(account!=null&&(account.PurchaseStateUncertain||!account.Chars.Contains(uuid))||
+                            !Bank.CanResetAuctionBank(biz.BankID,3)||!Bank.Accounts.TryGetValue(biz.BankID,out var reserve)||
+                            reserve.IsSaveHolder||reserve.Balance<0||reserve.Balance>int.MaxValue)return null;
+                        bool started=false;NeptuneEvo.Database.BusinessDeleteResult result=null;
+                        try
+                        {
+                            using var db=new ServerBD("MainDB");
+                            var property=db.Businesses.SingleOrDefault(b=>b.Id==biz.ID);
+                            if(property==null||property.Owner!=owner||property.Type!=biz.Type||property.Sellprice!=biz.SellPrice||
+                                property.Money!=biz.BankID||property.Products!=biz.LastSavedProducts||
+                                !db.Money.Any(m=>m.Id==biz.BankID&&m.Type==3&&m.Holder==reserve.Holder))return null;
+                            var savedOrders=JsonConvert.DeserializeObject<List<Order>>(property.Orders);
+                            if(savedOrders==null||savedOrders.Any(o=>o==null||o.Taked))return null;
+                            string ownerList=null;
+                            if(!government)
+                            {
+                                var row=db.Characters.SingleOrDefault(c=>c.Uuid==uuid&&!c.IsDelete);
+                                if(row==null||row.Firstname+"_"+row.Lastname!=owner||
+                                    !NeptuneEvo.Database.PropertySaleRules.AccountOwns(db.Accounts.SingleOrDefault(a=>a.Login==login),uuid))return null;
+                                ownerList=row.Biz;
+                                var list=JsonConvert.DeserializeObject<List<int>>(ownerList);
+                                if(list==null||character!=null&&(character.BizIDs==null||!character.BizIDs.OrderBy(x=>x).SequenceEqual(list.OrderBy(x=>x))))return null;
+                            }
+                            if(reserve.IsSave){Bank.Save(db,biz.BankID).GetAwaiter().GetResult();if(reserve.IsSave)return null;}
+                            var snapshot=new NeptuneEvo.Database.BusinessDeleteSnapshot{Id=biz.ID,Uuid=uuid,Login=login,Owner=owner,Type=biz.Type,
+                                Price=biz.SellPrice,BankId=biz.BankID,BankHolder=reserve.Holder,Balance=(int)reserve.Balance,
+                                OwnerBusinesses=ownerList,Products=property.Products,Orders=property.Orders};
+                            started=true;
+                            result=NeptuneEvo.Database.BusinessDeleteStore.Delete(db,snapshot,Guid.NewGuid());
+                            if(result==null)return null;
+                            // Mark the exact object retired before any native/cache cleanup.
+                            biz.IsDeleted=true;biz.IsAuction=true;biz.IsSave=false;
+                            biz.Owner=NeptuneEvo.Database.BusinessReleaseStore.Government;
+                            if(character!=null)character.BizIDs=result.Businesses;
+                            Bank.PublishAuctionBank(biz.BankID,0);
+                            if(biz.Type==6)WeaponRepository.BusinessesLastSerial.Remove(biz.ID);
+                            foreach(var order in Orders.Where(o=>o.Value==biz.ID).ToList())
+                                ((ICollection<KeyValuePair<int,int>>)Orders).Remove(order);
+                            foreach(var map in LsCustomsPlacesToBusnessId.Where(x=>x.Value==biz.ID).ToList())
+                                if(LsCustomsPlacesToBusnessId.TryGetValue(map.Key,out int currentId)&&currentId==biz.ID)LsCustomsPlacesToBusnessId.Remove(map.Key);
+                            if(!((ICollection<KeyValuePair<int,Business>>)BizList).Remove(new KeyValuePair<int,Business>(biz.ID,biz)))
+                                throw new InvalidOperationException("Committed business deletion cache conflict.");
+                            biz.Destroy();
+                            Houses.Rieltagency.Repository.BusinessDeleted(biz.ID);
+                            return result;
+                        }
+                        catch(Exception e)
+                        {
+                            if(started)
+                            {
+                                if(uuid>0)ReleaseOwnershipBlocked.TryAdd(uuid,0);
+                                Players.Phone.Auction.Repository.BlockAsset(AuctionType.Biz,biz.ID,biz);
+                                Bank.FreezeRenameBanks(new[]{biz.BankID});
+                                Log.Write($"Business {biz.ID} deletion requires reconciliation.",nLog.Type.Error);
+                            }
+                            Debugs.Repository.Exception(e);return result;
+                        }
+                    }
+                }
+                finally{if(entered)Character.Load.Events.CharacterRequests.Exit(uuid);}
+            }
+        }
+
+        public static void deleteBusinessCommand(ExtPlayer player,int id)
         {
             try
             {
-                if (!CommandsAccess.CanUseCmd(player, AdminCommands.Deletebusiness)) return;
-                Business biz = BizList.FirstOrDefault(b => b.Value.ID == id).Value;
-                if (biz == null)
+                if(!CommandsAccess.CanUseCmd(player,AdminCommands.Deletebusiness))return;
+                if(!BizList.TryGetValue(id,out var biz))
                 {
-                    Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizIdNotFound), 3000);
+                    Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.BizIdNotFound),3000);
                     return;
                 }
-
-                using MySqlCommand cmd = new MySqlCommand
+                var result=DeleteBusinessDurably(biz);
+                if(result==null)
                 {
-                    CommandText = "DELETE FROM businesses WHERE id=@val0"
-                };
-                cmd.Parameters.AddWithValue("@val0", id);
-                MySQL.Query(cmd);
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizDeleted), 3000);
-                if (biz.Type == 6)
-                {
-                    using MySqlCommand cmd1 = new MySqlCommand
-                    {
-                        CommandText = "DELETE FROM `weapons` WHERE id=@val0"
-                    };
-                    cmd1.Parameters.AddWithValue("@val0", id);
-                    MySQL.Query(cmd1);
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Бизнес не удалён: проверьте владельца, состояние бизнеса и активные заказы.",3000);
+                    return;
                 }
-
-                ExtPlayer owner = (ExtPlayer) NAPI.Player.GetPlayerFromName(biz.Owner); 
-                var ownerCharacterData = owner.GetCharacterData();
-                if (ownerCharacterData == null)
-                {
-                    string[] split = biz.Owner.Split('_');
-
-                    using MySqlCommand cmd1 = new MySqlCommand
-                    {
-                        CommandText = "SELECT biz FROM characters WHERE firstname=@val0 AND lastname=@val1"
-                    };
-                    cmd1.Parameters.AddWithValue("@val0", split[0]);
-                    cmd1.Parameters.AddWithValue("@val1", split[1]);
-
-                    using DataTable data = MySQL.QueryRead(cmd1);
-                    List<int> ownerBizs = new List<int>();
-
-                    ownerBizs = JsonConvert.DeserializeObject<List<int>>(data.Rows[0]["biz"].ToString());
-                    ownerBizs.Remove(biz.ID);
-
-                    using MySqlCommand updateCmd = new MySqlCommand
-                    {
-                        CommandText = "UPDATE characters SET biz=@val0 WHERE firstname=@val1 AND lastname=@val2"
-                    };
-                    updateCmd.Parameters.AddWithValue("@val0", JsonConvert.SerializeObject(ownerBizs));
-                    updateCmd.Parameters.AddWithValue("@val1", split[0]);
-                    updateCmd.Parameters.AddWithValue("@val2", split[1]);
-                    MySQL.Query(updateCmd);
-                }
-                else
-                {
-                    ownerCharacterData.BizIDs.Remove(id);
-                    Wallet.Change(owner, biz.SellPrice);
-                }
-                biz.Destroy();
-                BizList.TryRemove(biz.ID, out _);
+                Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,result.Payout==null?$"Бизнес {id} удалён.":
+                    $"Бизнес {id} удалён. Выплата {Wallet.Format(result.Payout.Amount)}$ зарегистрирована.",3000);
+                GameLog.Admin(player.Name,$"deleteBiz({id})","");
             }
-            catch (Exception e)
-            {
-                Log.Write($"deleteBusinessCommand Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"deleteBusinessCommand Exception: {e.GetType().Name}",nLog.Type.Error);}
         }
 
         public static void sellBusinessCommand(ExtPlayer player, ExtPlayer target, int price)
@@ -3932,6 +3985,10 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                     return;
                 }
                 Business biz = BizList[bizid];
+                lock(biz)
+                {
+                if(biz.IsDeleted||biz.IsAuction||!BizList.TryGetValue(bizid,out var current)||!ReferenceEquals(biz,current))return;
+
                 string prodName = gunsCat[cat][index];
                 Product prod = biz.Products.FirstOrDefault(p => p.Name == prodName);
                 if (UpdateData.CanIChange(player, prod.Price, true) != 255) return;
@@ -3948,6 +4005,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                 WeaponRepository.GiveWeapon(player, wType, WeaponRepository.GetSerial(false, biz.ID));
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили {prod.Name} за {prod.Price}$", 3000);
                 BattlePass.Repository.UpdateReward(player, 130);
+                }
             }
             catch (Exception e)
             {
@@ -4087,6 +4145,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
         //private Blip blip = null;
         [JsonIgnore]
         private ExtMarker marker = null;
+        [JsonIgnore] private ExtBlip businessBlip=null;
         [JsonIgnore]
         private ExtTextLabel label = null;
         [JsonIgnore]
@@ -4101,6 +4160,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
         public int Pribil = 0;
 
         public bool IsAuction = false;
+        [JsonIgnore] internal bool IsDeleted=false;
         public bool IsSave = false;
         [JsonIgnore]
         internal string LastSavedProducts;
@@ -4153,7 +4213,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             else range = 1f;
             shape = CustomColShape.CreateCylinderColShape(EnterPoint, range, 3, 0, ColShapeEnums.BusinessAction, ID);
 
-            Main.CreateBlip(new Main.BlipData(BusinessManager.BlipByType[Type], BusinessManager.BusinessTypeNames[Type], EnterPoint, BusinessManager.BlipColorByType[Type], true));
+            businessBlip=(ExtBlip)NAPI.Blip.CreateBlip(BusinessManager.BlipByType[Type],EnterPoint,1f,(byte)BusinessManager.BlipColorByType[Type],BusinessManager.BusinessTypeNames[Type],shortRange:true);
             //blip = (ExtBlip) NAPI.Blip.CreateBlip(Convert.ToUInt32(BusinessManager.BlipByType[Type]), EnterPoint, 1, Convert.ToByte(BusinessManager.BlipColorByType[Type]), Main.StringToU16(BusinessManager.BusinessTypeNames[Type]), 255, 0, true);
             float textrange = (Type == 1) ? 5F : 20F;
             label = (ExtTextLabel) NAPI.TextLabel.CreateTextLabel(Main.StringToU16("Business"), new Vector3(EnterPoint.X, EnterPoint.Y, EnterPoint.Z + 1.5), textrange, 0.5F, 0, new Color(255, 255, 255), true, 0);
@@ -4194,6 +4254,10 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                 marker = null;
                 if (label != null && label.Exists) label.Delete();
                 label = null;
+                if(mafiaLabel!=null&&mafiaLabel.Exists)mafiaLabel.Delete();
+                mafiaLabel=null;
+                if(businessBlip!=null&&businessBlip.Exists)businessBlip.Delete();
+                businessBlip=null;
                 CustomColShape.DeleteColShape(shape);
                 shape = null;
                 CustomColShape.DeleteColShape(truckerShape);
@@ -4210,7 +4274,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             lock(this)
             try
             {
-                if(Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,ID))return Task.CompletedTask;
+                if(IsDeleted||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,ID))return Task.CompletedTask;
                 IsSave = false;
                 
                 Bank.SetSave(BankID);

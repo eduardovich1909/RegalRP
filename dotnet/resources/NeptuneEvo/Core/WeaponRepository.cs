@@ -321,6 +321,7 @@ namespace NeptuneEvo.Core
             { 14, 0 },
         };
         public static Dictionary<int, int> BusinessesLastSerial = new Dictionary<int, int>();
+        internal static readonly object BusinessCatalogGate=new object();
 
         public static int AirdropLastSerial = 1;
 
@@ -347,22 +348,27 @@ namespace NeptuneEvo.Core
             }
         }
 
-        private static void CreateBusinessesLastSerial(int id)
+        private static void CreateBusinessesLastSerial(int id,Business shop)
         {
             if (!BusinessesLastSerial.ContainsKey(id))
             {
                 BusinessesLastSerial.Add(id, 1);
-                Trigger.SetTask(async () =>
+                Trigger.SetTask(() =>
                 {
                     try
                     {
-                        await using var db = new ServerBD("MainDB"); //В отдельном потоке
+                        lock(BusinessCatalogGate)
+                        {
+                        if(!BusinessManager.BizList.TryGetValue(id,out var current)||!ReferenceEquals(current,shop)||shop.IsDeleted||
+                            Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,id))return;
+                        using var db = new ServerBD("MainDB"); //В отдельном потоке
 
                         db.Insert(new Weapons
                         {
                             Id = id,
                             Lastserial = 1,
                         });
+                        }
                     }
                     catch (Exception e)
                     {
@@ -395,11 +401,17 @@ namespace NeptuneEvo.Core
                 }
                 else
                 {
-                    CreateBusinessesLastSerial(id);
+                    if(!BusinessManager.BizList.TryGetValue(id,out var shop)||shop.Type!=6)return "000000000";
+                    lock(shop)
+                    lock(BusinessCatalogGate)
+                    {
+                    if(shop.IsDeleted||shop.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,id))return "000000000";
+                    CreateBusinessesLastSerial(id,shop);
                     int serial = 200000000 + id * 100000 + BusinessesLastSerial[id];
                     BusinessesLastSerial[id]++;
                     if (BusinessesLastSerial[id] >= 99999) BusinessesLastSerial[id] = 0;
                     return serial.ToString();
+                    }
                 }
             }
             catch (Exception e)
@@ -476,10 +488,12 @@ namespace NeptuneEvo.Core
 
         public static void SaveWeaponsDB()
         {
+            lock(BusinessCatalogGate)
             try
             {
                 foreach (KeyValuePair<int, int> dict in BusinessesLastSerial)
                 {
+                    if(!BusinessManager.BizList.TryGetValue(dict.Key,out var shop)||shop.IsDeleted||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,dict.Key))continue;
                     try
                     {
                         using MySqlCommand cmd = new MySqlCommand

@@ -2055,6 +2055,101 @@ try {
             db.Money.Where(m=>m.Id==bank).Delete();db.Accounts.Where(a=>a.Login==login).Delete();db.Characters.Where(c=>c.Uuid==uuid).Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        const string owner="Delete_Business",products="[\"stock\"]",orders="[\"order\"]";
+        string login=tag+"_delete",fault=tag+"_deletebiz_fail";
+        db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz) VALUES ('Delete','Business',123,'','[]')");
+        int uuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz) VALUES ('Delete','Other',200,'','[]')");
+        int other=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        var acc=NewAccount(login,login+"@example.invalid");acc.Character1=uuid;db.Insert(acc);
+        var otherAcc=NewAccount(login+"_other",login+"_other@example.invalid");otherAcc.Character1=other;db.Insert(otherAcc);
+        int targetBank=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=250}),otherBank=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=10});
+        int id=950000+uuid*2,otherId=id+1,deleteLot=0,history=0;
+        string list="["+id+","+otherId+"]",rest="["+otherId+"]",deletePrefix="business-delete:"+id+":";
+        var snapshot=new BusinessDeleteSnapshot{Id=id,Owner=owner,Uuid=uuid,Login=login,Type=6,Price=10000,BankId=targetBank,BankHolder="",Balance=250,OwnerBusinesses=list,Products=products,Orders=orders};
+        try
+        {
+            void Create(string holder)=>db.Insert(new Businesses{Id=id,Owner=holder,Sellprice=10000,Type=6,Products=products,Enterpoint="{}",Unloadpoint="{}",Money=targetBank,Orders=orders});
+            Create(owner);
+            db.Insert(new Businesses{Id=otherId,Owner=owner,Sellprice=100,Type=6,Products="[]",Enterpoint="{}",Unloadpoint="{}",Money=otherBank,Orders="[]"});
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Biz,list).Update();
+            db.Insert(new Weapons{Id=id,Name="virtual catalog",WeaponsColumn="{}",Lastserial=42});
+            db.Insert(new Weapons{Id=otherId,Name="unrelated virtual catalog",WeaponsColumn="{}",Lastserial=11});
+            history=db.InsertWithInt32Identity(new Businesshistories{Bizid=id,Date=now,Uuid=uuid,Item="test",Price=1});
+            bool Unchanged()=>db.Businesses.Single(b=>b.Id==id).Owner==owner&&db.Characters.Single(c=>c.Uuid==uuid).Biz==list&&
+                db.Weapons.Single(w=>w.Id==id).Lastserial==42&&db.Money.Single(m=>m.Id==targetBank).Balance==250&&
+                !db.GetTable<PayoutRow>().Any(r=>r.Source.StartsWith(deletePrefix));
+            var token=Guid.NewGuid();
+            snapshot.Login=login+"_other";Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete rejects foreign account");snapshot.Login=login;
+            snapshot.Uuid=other;Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete rejects foreign character");snapshot.Uuid=uuid;
+            snapshot.Price=9999;Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete rejects stale price");snapshot.Price=10000;
+            snapshot.OwnerBusinesses=rest;Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete rejects stale owner list");snapshot.OwnerBusinesses=list;
+            snapshot.Products="[]";Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete rejects stale stock");snapshot.Products=products;
+            snapshot.Orders="[]";Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete rejects stale orders");snapshot.Orders=orders;
+            snapshot.Balance=251;Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete rejects stale reserve");snapshot.Balance=250;
+            db.Money.Where(m=>m.Id==targetBank).Set(m=>m.Type,(sbyte)1).Update();
+            Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete refuses foreign bank type");
+            db.Money.Where(m=>m.Id==targetBank).Set(m=>m.Type,(sbyte)3).Update();
+
+            db.Businesses.Where(b=>b.Id==otherId).Set(b=>b.Money,targetBank).Update();
+            Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete rejects shared reserve");db.Businesses.Where(b=>b.Id==otherId).Set(b=>b.Money,otherBank).Update();
+            db.Characters.Where(c=>c.Uuid==other).Set(c=>c.Biz,"["+id+"]").Update();
+            Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete refuses conflicting claimant");db.Characters.Where(c=>c.Uuid==other).Set(c=>c.Biz,"[]").Update();
+            deleteLot=db.InsertWithInt32Identity(new Auctions{Type=1,ElementId=id,CreateUUID=uuid,Title="delete conflict",Text="",Image="",Time=now.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="Государство",IsEnd=false});
+            Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&Unchanged(),"business delete cannot remove active auction");
+            db.Auctions.Where(x=>x.AutoId==deleteLot).Delete();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON system_payouts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced deletion receipt failure'");
+            try
+            {
+                bool businessDeleteFailed=false;try{BusinessDeleteStore.Delete(db,snapshot,token);}catch(Exception){businessDeleteFailed=true;}
+                Check(businessDeleteFailed&&Unchanged(),"business deletion payout failure restores asset, virtual catalog, list and reserve");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var deletion=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return BusinessDeleteStore.Delete(conn,snapshot,token);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            var done=deletion.Single(r=>r!=null);
+            Check(done.Payout.Amount==10000&&done.Payout.Uuid==uuid&&done.Businesses.SequenceEqual(new[]{otherId})&&
+                !db.Businesses.Any(b=>b.Id==id)&&!db.Weapons.Any(w=>w.Id==id)&&db.Characters.Single(c=>c.Uuid==uuid).Biz==rest&&
+                db.Characters.Single(c=>c.Uuid==uuid).Money==123&&db.Money.Single(m=>m.Id==targetBank).Balance==0&&
+                db.Businesses.Any(b=>b.Id==otherId)&&db.Weapons.Single(w=>w.Id==otherId).Lastserial==11&&db.Money.Single(m=>m.Id==otherBank).Balance==10&&
+                db.Businesshistory.Any(h=>h.Autoid==history)&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(deletePrefix))==1,
+                "business deletion commits once preserving unrelated store, reserve and history");
+            Check(PayoutStore.SettleWallet(db,done.Payout.Source,uuid,123).Applied&&!PayoutStore.SettleWallet(db,done.Payout.Source,uuid,10123).Applied,"business deletion compensation settles exactly once");
+            Create(owner);db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Biz,list).Update();db.Money.Where(m=>m.Id==targetBank).Set(m=>m.Balance,250).Update();
+            Check(BusinessDeleteStore.Delete(db,snapshot,token)==null&&db.Businesses.Any(b=>b.Id==id),"old deletion receipt cannot delete recreated private business");
+            var newer=BusinessDeleteStore.Delete(db,snapshot,Guid.NewGuid());
+            Check(newer?.Payout.Amount==10000&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(deletePrefix))==2,"legitimate recreated business receives distinct deletion receipt");
+            Create("Государство");snapshot.Owner="Государство";snapshot.Uuid=0;snapshot.Login=null;snapshot.OwnerBusinesses=null;snapshot.Balance=0;
+            db.Characters.Where(c=>c.Uuid==other).Set(c=>c.Biz,"["+id+"]").Update();
+            Check(BusinessDeleteStore.Delete(db,snapshot,Guid.NewGuid())==null&&db.Businesses.Any(b=>b.Id==id),"government deletion rejects a conflicting user claim");
+            db.Characters.Where(c=>c.Uuid==other).Set(c=>c.Biz,"[]").Update();
+            var gov=BusinessDeleteStore.Delete(db,snapshot,Guid.NewGuid());
+            Check(gov!=null&&gov.Payout==null&&!db.Businesses.Any(b=>b.Id==id)&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(deletePrefix))==2,
+                "government deletion succeeds without character or compensation");
+            Create(owner);db.Businesses.Where(b=>b.Id==id).Set(b=>b.Sellprice,0).Set(b=>b.Type,0).Update();
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Biz,list).Update();
+            db.Insert(new Weapons{Id=id,Name="unrelated to ordinary shop",WeaponsColumn="{}",Lastserial=7});
+            snapshot.Owner=owner;snapshot.Uuid=uuid;snapshot.Login=login;snapshot.OwnerBusinesses=list;snapshot.Price=0;snapshot.Type=0;
+            var free=BusinessDeleteStore.Delete(db,snapshot,Guid.NewGuid());
+            Check(free!=null&&free.Payout==null&&!db.Businesses.Any(b=>b.Id==id)&&db.Weapons.Single(w=>w.Id==id).Lastserial==7&&
+                db.Characters.Single(c=>c.Uuid==uuid).Biz==rest&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(deletePrefix))==2,
+                "zero-price ordinary business deletion preserves unrelated virtual record and creates no imaginary payout");
+
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");db.GetTable<PayoutRow>().Where(r=>r.Source.StartsWith(deletePrefix)).Delete();
+            if(deleteLot>0)db.Auctions.Where(a=>a.AutoId==deleteLot).Delete();
+            db.Businesshistory.Where(h=>h.Autoid==history).Delete();db.Weapons.Where(w=>w.Id==id||w.Id==otherId).Delete();
+            db.Businesses.Where(b=>b.Id==id||b.Id==otherId).Delete();db.Money.Where(m=>m.Id==targetBank||m.Id==otherBank).Delete();
+            db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==other).Delete();db.Accounts.Where(a=>a.Login==login||a.Login==login+"_other").Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");

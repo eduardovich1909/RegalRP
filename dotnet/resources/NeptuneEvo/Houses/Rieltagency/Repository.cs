@@ -196,6 +196,17 @@ namespace NeptuneEvo.Houses.Rieltagency
             }
         }
 
+        // Existing clients do not have a remove-range event. Invalidate open
+        // lists and the exact map marker after a confirmed administrative delete.
+        internal static void BusinessDeleted(int id)
+        {
+            foreach(var player in OpenInterfacePlayer.ToList())
+                if(player.IsCharacterData())Trigger.ClientEvent(player,"client.rieltagency.close",false);
+            OpenInterfacePlayer.Clear();
+            foreach(var player in global::NeptuneEvo.Character.Repository.GetPlayers())
+                if(player.IsCharacterData())Trigger.ClientEvent(player,"client.rieltagency.delBlip",464,id);
+        }
+
         public static void OnBuy(ExtPlayer player, int id, int type)
         {
             var characterData = player.GetCharacterData();
