@@ -59,6 +59,10 @@ global.binderFunctions.openPlayerMenu = () => {// M key
     mp.events.call(clientName + "open")
 };
 
+global.binderFunctions.openNavigation = () => {
+    mp.events.call(clientName + "open", "maps");
+};
+
 let inFocus = false;
 gm.events.add(clientName + "inputFocus", (toggled) => {
     if (!global.isPhoneOpen)
@@ -70,12 +74,12 @@ gm.events.add(clientName + "inputFocus", (toggled) => {
 
 let phoneOpenAntiFlood = 0;
 
-gm.events.add(clientName + "open", () => {
+gm.events.add(clientName + "open", (initialPage = "mainmenu") => {
     if (!global.loggedin || global.chatActive || global.editing || global.cuffed || global.isDeath == true || global.isDemorgan == true || global.attachedtotrunk || inFocus || phoneOpenAntiFlood > Date.now() || global.phoneCameraOpen) return;
 
     if (!global.isPhoneOpen) {
         if (global.menuCheck()) return;
-        mp.gui.emmit(`window.hudStore.isHudNewPhone (true)`);
+        mp.gui.emmit(`window.hudStore.isHudNewPhone (true, "${initialPage === "maps" ? "maps" : "mainmenu"}")`);
         mp.events.callRemote(serverName + "open");
         global.menuOpen(true);
         global.isPhoneOpen = true;

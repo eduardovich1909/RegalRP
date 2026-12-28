@@ -37,8 +37,8 @@
     import ImgP_1 from './img/p_1.svg';
     import ImgP_2 from './img/p_2.svg';
     import ImgP_3 from './img/p_3.svg';
-    import SimPhoto from './img/sim.png';
-    import NumberPhoto from './img/number.png';
+    import SimPhoto from '../../assets/images/sim.png';
+    import NumberPhoto from '../../assets/images/number.png';
     
     /*import ImgClM_1 from './img/clothes/male/1.png';
     import ImgClM_2 from './img/clothes/male/2.png';

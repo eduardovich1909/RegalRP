@@ -7,6 +7,8 @@
     import { setGroup, executeClientAsyncToGroup, executeClientToGroup } from 'api/rage'
     import {currentPage, selectedImage, selectedImageFunc, selectNumber} from './stores'
 
+    export let initialPage = "mainmenu";
+    currentPage.set(initialPage === "maps" ? "maps" : "mainmenu");
     setGroup (".phone.");
 
     const isPhoneCall = () => {

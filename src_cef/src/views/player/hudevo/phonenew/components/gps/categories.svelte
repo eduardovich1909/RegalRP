@@ -30,7 +30,7 @@
 
 <div class="newphone__maps_grid newphone__project_padding20" in:fade>
     {#each data as item, index}
-        <div class="newphone__maps_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedCategory (index)}>
+        <div class="newphone__maps_element" role="button" tabindex="0" data-keyboard-control aria-label={item.name} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedCategory (index)}>
             <div class="phoneicons-{item.icon} newphone__maps_elementicon"></div>
             <div class="newphone__maps_elementname">{item.name}</div>
         </div>

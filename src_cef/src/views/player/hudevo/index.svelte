@@ -131,7 +131,11 @@
     window.hudStore.isHudVisible = (value) => isHudVisible = value;
 
     let isHudNewPhone = false;
-    window.hudStore.isHudNewPhone = (value) => isHudNewPhone = value;
+    let phoneInitialPage = "mainmenu";
+    window.hudStore.isHudNewPhone = (value, page) => {
+        phoneInitialPage = page === "maps" ? "maps" : "mainmenu";
+        isHudNewPhone = value;
+    };
 
     let isTaxiCounter = false;
     window.hudStore.isTaxiCounter = (value) => isTaxiCounter = value;
@@ -209,7 +213,7 @@
 {#if visible && isHudVisible}
     {#if isHudNewPhone}
         <div id="hudevo">
-            <Phone {phoneNotification} />
+            <Phone {phoneNotification} initialPage={phoneInitialPage} />
         </div>
     {:else if phoneNotification}
         <div id="hudevo">

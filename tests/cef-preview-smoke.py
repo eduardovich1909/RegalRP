@@ -20,7 +20,10 @@ with sync_playwright() as p:
    "rpc.phone.getContact":JSON.stringify({Name:"Preview Contact",Number:123456,IsSystem:false,IsAdded:false,IsBlackList:false}),
    "rpc.phone.settings.wallpaper":"",
    "rpc.phone.settings.isAir":false,
-   "rpc.phone.settings.forbesVisible":false
+   "rpc.phone.settings.forbesVisible":false,
+   "rpc.phone.gps.getRoutes":JSON.stringify([{name:"Важное",icon:"recent"}]),
+   "rpc.phone.gps.getList":JSON.stringify({name:"Важное",icon:"recent",content:[{name:"Автошкола",pos:{x:435.8382,y:-984.11847,z:0},dist:320}]}),
+   "rpc.phone.gps.getItem":JSON.stringify({name:"Автошкола",icon:"recent",pos:{x:435.8382,y:-984.11847,z:0},dist:320})
   };
   if(Object.hasOwn(mock,req.name))setTimeout(()=>window["__rpc:process"](JSON.stringify({ret:1,id:req.id,env:"client",res:mock[req.name]})),0);
  },invoke:()=>{}};""")
@@ -259,7 +262,23 @@ with sync_playwright() as p:
  page.keyboard.up('Enter')
  assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.clothesEditor.update').length")==1
  print('PASS clothing component arrow sends one scoped update on key release')
- page.evaluate("window.router.setHud(); window.hudStore.isHudNewPhone(true)")
+ page.evaluate("window.router.setHud(); window.hudStore.isHudNewPhone(true, 'maps')")
+ gps=page.locator('#newphone .newphone__maps')
+ important=gps.get_by_role('button',name='Важное',exact=True)
+ important.wait_for(timeout=10000)
+ important.focus(); page.keyboard.press('Enter')
+ school=gps.get_by_role('button',name='Автошкола 320 м.',exact=True)
+ school.wait_for(timeout=10000)
+ school.focus(); page.keyboard.press('Space')
+ go=gps.get_by_role('button',name='Вперёд!',exact=True)
+ go.wait_for(timeout=10000)
+ page.evaluate("window.__regalCalls=[]")
+ go.focus(); page.keyboard.press('Enter')
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='createWaypoint'&&x[1]===435.8382&&x[2]===-984.11847).length")==1
+ print('PASS GPS direct-open, Important, driving school and exact waypoint')
+ page.evaluate("window.hudStore.isHudNewPhone(false)")
+ page.locator('#newphone').wait_for(state='detached',timeout=10000)
+ page.evaluate("window.hudStore.isHudNewPhone(true)")
  phone=page.locator('#newphone')
  phone.wait_for(timeout=10000)
  app=phone.get_by_role('button',name='Телефон',exact=True)

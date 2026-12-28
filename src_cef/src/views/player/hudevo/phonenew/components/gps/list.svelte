@@ -46,7 +46,7 @@
     {#if data.content}
         {#each data.content as item, index}
             {#if item.isSub}
-                <div class="newphone__maps_selected" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => subList (index)}>
+                <div class="newphone__maps_selected" role="button" tabindex="0" data-keyboard-control aria-label={item.name} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => subList (index)}>
                     <div class="newphone__maps_square">
                         <div class="phoneicons-{data.icon} newphone__maps_elementicon"></div>
                     </div>
@@ -57,7 +57,7 @@
                     <div class="phoneicons-Button newphone__chevron-back"></div>
                 </div>
             {:else}
-                <div class="newphone__maps_selected" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedList (index)}>
+                <div class="newphone__maps_selected" role="button" tabindex="0" data-keyboard-control aria-label={`${item.name} ${item.dist} м.`} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedList (index)}>
                     <div class="newphone__maps_square">
                         <div class="phoneicons-{data.icon} newphone__maps_elementicon"></div>
                     </div>

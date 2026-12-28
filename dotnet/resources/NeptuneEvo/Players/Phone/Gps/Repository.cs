@@ -164,6 +164,12 @@ namespace NeptuneEvo.Players.Phone.Gps
 
             recentCategory.Items.Add(new GpsItem("Ближайшая аренда вертолета", posList));*/
             
+            var importantCategory = new GpsCategory();
+            importantCategory.Name = "Важное";
+            importantCategory.Icon = "recent";
+            importantCategory.Items = new List<GpsItem>();
+            importantCategory.Items.Add(new GpsItem("Автошкола", DrivingSchool.Position.X, DrivingSchool.Position.Y));
+            gpsList.Add(importantCategory);
             gpsList.Add(recentCategory);
             
             //
@@ -321,7 +327,6 @@ namespace NeptuneEvo.Players.Phone.Gps
             clubsCategory.Items = new List<GpsItem>();
             
             clubsCategory.Items.Add(new GpsItem("Склад", -544.56104f, -203.99673f));
-            clubsCategory.Items.Add(new GpsItem("Получение лицензии", 435.8382f, -984.11847f));
             clubsCategory.Items.Add(new GpsItem("Семьи", -773.8519f, 312.5361f));
             clubsCategory.Items.Add(new GpsItem("Фейерверки", -602.0729f, -347.30234f));
             clubsCategory.Items.Add(new GpsItem("Амфитеатр", 679.7624f, 559.8024f));

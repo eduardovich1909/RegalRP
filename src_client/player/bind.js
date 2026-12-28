@@ -593,6 +593,15 @@ global.userBinder = [ //Тут нужно переписать все досту
     },
      
 
+    {//62
+        title: translateText("GPS"),
+        keyCode: global.Keys.VK_F3,
+        keyCodeDefault: global.Keys.VK_F3,
+        function: "openNavigation",
+        type: binderType.all,
+        group: binderGroup.user,
+        menu: menuType.all
+    },
 ];
 
 gm.events.add('escape', () => {

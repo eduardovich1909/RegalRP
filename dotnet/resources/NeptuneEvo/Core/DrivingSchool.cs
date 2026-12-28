@@ -21,7 +21,9 @@ namespace NeptuneEvo.Core
     {
         private static readonly nLog Log = new nLog("Core.DrivingSchool");
 
-        private static Vector3 enterSchool = new Vector3(435.8382, -984.11847, 30.689484);
+        private static readonly Vector3 enterSchool = new Vector3(435.8382, -984.11847, 30.689484);
+
+        public static Vector3 Position => enterSchool;
 
         [ServerEvent(Event.ResourceStart)]
         public void onResourceStart()
