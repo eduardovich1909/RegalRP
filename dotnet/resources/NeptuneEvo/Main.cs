@@ -846,9 +846,12 @@ namespace NeptuneEvo
                 Organizations.Manager.onResourceStart();
                 Log.Write($"Organizations loaded.", nLog.Type.Success);
 
-                // Read-only startup schema gate. Apply the passive XP migration before deployment.
+                // Read-only startup schema gate. Apply the passive XP, survival and paid-license migrations before deployment.
                 using (var passiveSchema = new ServerBD("MainDB"))
+                {
                     passiveSchema.Characters.Select(c => new { c.PassiveXpMs, c.PassiveXpRevision, c.SurvivalHunger, c.SurvivalThirst, c.SurvivalMs, c.SurvivalRevision }).Take(1).ToList();
+                    passiveSchema.GetTable<PaidLicenseReceipt>().Take(1).ToList();
+                }
 
                 Timers.Start("savedb", 1000 * (60 * 60), () => Admin.SaveServer(), true);
                 Timers.Start("ClearCollect", 1000 * (60 * 30), () => GarbageCollector(), true);
@@ -2309,6 +2312,13 @@ namespace NeptuneEvo
                     Core.BusinessSale.Confirm(player,businessDealToken,yes&&!IHaveDemorgan(player,true));
                     return;
                 }
+                if(callback!=null&&callback.StartsWith("PaidLicense:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=44||!Guid.TryParseExact(callback.Substring(12),"N",out var paidLicenseToken))return;
+                    Core.PaidLicenseSale.Confirm(player,paidLicenseToken,yes&&!IHaveDemorgan(player,true));
+                    return;
+                }
+                if(callback=="GUN_LIC"||callback=="PM_LIC")return; // Old bare virtual licenses never act on shared offers.
                 if(callback!=null&&callback.StartsWith("OrgVehicleGov:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=46||!Guid.TryParseExact(callback.Substring(14),"N",out var orgVehicleToken))return;
@@ -2605,12 +2615,6 @@ namespace NeptuneEvo
                         case "FUEL_CAR":
                             Jobs.AutoMechanic.mechanicPayFuel(player);
                             return;
-                        case "GUN_LIC":
-                            FractionCommands.acceptGunLic(player);
-                            return;
-                        case "PM_LIC":
-                            FractionCommands.acceptPmLic(player);
-                            return;
                         case "BUSINESS_BUY": // Only the exact opaque offer can settle.
                             return;
                         case "ROOM_INVITE":
@@ -2732,18 +2736,6 @@ namespace NeptuneEvo
                     var sellerSessionData = seller.GetSessionData();
                     switch (callback)
                     {
-                        case "GUN_LIC":
-                        case "PM_LIC":
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SucCancelBuyLic), 3000);
-                            if (sellerSessionData == null)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                return;
-                            }
-                            Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelBuyLic), 3000);
-                            sellerSessionData.SellItemData = new SellItemData();
-                            sessionData.SellItemData = new SellItemData();
-                            break;
                         case "BUSINESS_BUY":
                             return;
                         case "FUEL_CAR":

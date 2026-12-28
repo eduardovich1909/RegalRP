@@ -932,6 +932,75 @@ namespace NeptuneEvo.Database.Models
             return result;
         }
 
+        // Caller holds sorted exact account and character locks plus the same
+        // nonblocking CITY treasury lease used by every ordinary money writer.
+        internal static PaidLicenseStatus CommitPaidLicense(ExtPlayer seller,ExtPlayer buyer,PaidLicenseSnapshot quote,
+            Guid operation,FractionTreasuryState.Lease treasury,Func<bool> current,out PaidLicenseResult result)
+        {
+            result=null;
+            var sa=seller.GetAccountData();var ba=buyer.GetAccountData();
+            var sc=seller.GetCharacterData();var bc=buyer.GetCharacterData();
+            var ss=seller.GetSessionData();var bs=buyer.GetSessionData();
+            bool Exact()=>sa!=null&&ba!=null&&sc!=null&&bc!=null&&ss!=null&&bs!=null&&treasury!=null&&current!=null&&
+                ReferenceEquals(seller.GetAccountData(),sa)&&ReferenceEquals(buyer.GetAccountData(),ba)&&
+                ReferenceEquals(seller.GetCharacterData(),sc)&&ReferenceEquals(buyer.GetCharacterData(),bc)&&
+                ReferenceEquals(seller.GetSessionData(),ss)&&ReferenceEquals(buyer.GetSessionData(),bs)&&
+                ss.IsConnect&&bs.IsConnect&&ss.BalanceWritesOpen&&bs.BalanceWritesOpen;
+            bool Current()=>Exact()&&current();
+            if(quote==null||!Current()||!Monitor.IsEntered(sa)||!Monitor.IsEntered(ba)||!Monitor.IsEntered(sc)||!Monitor.IsEntered(bc)||
+                !PaidLicenseStore.Split(quote.Price,out int fee,out int credit)||!treasury.CanAdjust(credit)||
+                bc.Money<quote.Price||bc.Money>int.MaxValue||sc.Money<0||sc.Money>int.MaxValue-fee||
+                sc.EarnedMoney>ulong.MaxValue-(ulong)fee||bc.LicenseStateUncertain||bc.PurchaseProgressUncertain||sc.PurchaseProgressUncertain)
+                return PaidLicenseStatus.Rejected;
+            void FreezeActors(bool license)
+            {
+                if(ReferenceEquals(seller.GetSessionData(),ss)&&ReferenceEquals(seller.GetCharacterData(),sc))ss.BalanceWritesOpen=false;
+                if(ReferenceEquals(buyer.GetSessionData(),bs)&&ReferenceEquals(buyer.GetCharacterData(),bc))bs.BalanceWritesOpen=false;
+                if(license)bc.LicenseStateUncertain=true;
+            }
+            if(!WriteGate.Wait(2000))return PaidLicenseStatus.Rejected;
+            bool started=false;
+            try
+            {
+                if(!Current())return PaidLicenseStatus.Rejected;
+                using var db=new ServerBD("MainDB");
+                // Match existing durable wallet commit protocol before the compound transaction.
+                if(!FlushWalletSnapshot(db,bc.UUID,bc.Money)||!FlushWalletSnapshot(db,sc.UUID,sc.Money)||!Current())
+                    return PaidLicenseStatus.Rejected;
+                int before=treasury.Persisted,live=treasury.Current;
+                started=true;
+                var status=PaidLicenseStore.Commit(db,quote,operation,(int)bc.Money,(int)sc.Money,before,live,
+                    bc.LicensePersistenceBaseline,bc.Licenses,out result);
+                if(status==PaidLicenseStatus.Applied)
+                {
+                    var committed=result?.Receipt;var licenses=LicenseSnapshotRules.Normalize(result?.Licenses);
+                    if(committed==null||licenses==null||!Exact()||!treasury.PublishCommitted(before,live,committed.CityAfter))
+                        throw new InvalidOperationException("Committed paid license publication failed.");
+                    // Full snapshot plus independent baseline; ordinary saves
+                    // cannot resurrect or lose unrelated license categories.
+                    bc.Money=committed.BuyerAfter;
+                    sc.Money=committed.SellerAfter;
+                    sc.EarnedMoney+=(ulong)committed.SellerFee;
+                    bc.Licenses=licenses;
+                    bc.LicensePersistenceBaseline=LicenseSnapshotRules.Normalize(licenses);
+                }
+                else if(status==PaidLicenseStatus.TreasuryConflict)treasury.Freeze();
+                else if(status==PaidLicenseStatus.LicenseConflict)
+                {
+                    bc.LicenseStateUncertain=true;bs.BalanceWritesOpen=false;
+                }
+                else if(status==PaidLicenseStatus.ReloadRequired)FreezeActors(false);
+                return status;
+            }
+            catch(Exception e)
+            {
+                if(started){treasury.Freeze();FreezeActors(true);}
+                Log.Write($"Paid virtual license persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                return started?PaidLicenseStatus.ReloadRequired:PaidLicenseStatus.Rejected;
+            }
+            finally{WriteGate.Release();}
+        }
+
         private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
         {
             if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;

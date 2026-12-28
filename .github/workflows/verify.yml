@@ -94,3 +94,5 @@ jobs:
       - run: dotnet run --project tests/Regal.Survival.Database.Tests/Regal.Survival.Database.Tests.csproj
       - run: dotnet run --project tests/Regal.OrgVehicleGov.Database.Tests/Regal.OrgVehicleGov.Database.Tests.csproj
       - run: dotnet run --project tests/Regal.Treasury.Database.Tests/Regal.Treasury.Database.Tests.csproj
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_paid_license_sales.sql
+      - run: dotnet run --project tests/Regal.PaidLicense.Database.Tests/Regal.PaidLicense.Database.Tests.csproj
