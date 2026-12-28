@@ -91,3 +91,21 @@ The second batch made **110 real controls in 19 components** keyboard reachable 
 The initial production build + isolated browser run caught an undefined localization helper in a new phone launcher's accessible label; it was corrected before the final build. Remaining 782 static-element, 757 click/key, 43 noninteractive-element interaction warnings need genuine, context-aware interaction semantics (not presentation roles or fake buttons). In particular, character cards with nested delete/create/gender actions, recent-call cards, inventory drag/drop, toggle switches and complex controls need explicit interaction redesign and tests. The 1,234 remaining deprecated event directives and Sass migration also remain. No actual GTA gameplay test.
 
 Final production compilation completed with **4,031 warnings and zero errors**. All **15 isolated Chromium flows** passed with no page exceptions, including four added actual-keyboard flows: player menu navigation/pressed state, clothing editor update exactly once on release, phone launch/numeric input/delete/home, and one walkie-talkie volume update. Existing 11 flows regressed cleanly. The lightweight mock blocks external requests and does not connect to a GTA server.
+
+## Stage 26 — compound character and phone controls
+
+Character cards now keep selection, gender and destructive confirmation as independent actions, not nested button roles. Hidden inactive card details are removed from keyboard navigation, the existing confirmation still needs a second deliberate activation, and its control retains focus when the confirmation prompt changes. A capture-phase keyboard listener cancels the existing auto-spawn timer even when a local control consumes the activation key. The locked card selects the slot only; purchasing remains a separate action. Existing pointer handlers, character/account slot rules and skin-selection protocol remain in use.
+
+Phone recent-call cards now have separate call and info controls, preserving the row styling and preventing the info action from initiating a call. AddContact and SelectContact use explicit close/add-request callback props at their three existing consumers instead of DOM event forwarding. Contact input labels and initial empty name avoid an undefined validation input. Airplane and Forbes privacy use native checkbox switches; the existing shared rate-limit is preserved, a denied activation restores checked state and sends no event, and keyboard Space does not propagate to the game global shortcut. No suppression.
+
+| Category | Stage 25 | Stage 26 | Removed |
+|---|---:|---:|---:|
+| HTML syntax | 0 | 0 | 0 |
+| Accessibility | 1,594 | 1,542 | 52 |
+| Svelte legacy/deprecation | 1,946 | 1,903 | 43 |
+| Sass | 476 | 476 | 0 |
+| Unused | 12 | 12 | 0 |
+| Performance | 3 | 3 | 0 |
+| **Total** | **4,031** | **3,936** | **95** |
+
+Final production webpack: **0 errors**, 3,936 warnings. 19 isolated Chromium flows passed with no page exceptions, including 4 additional real keyboard scenarios: character card selection/gender/delete prompt/locked selection, independent recent-call info and contact popup callbacks with a controlled loopback RPC response, dialer add-contact close retaining the number, and rate-limited native switch activation/rollback. The mock never accesses GTA, a live game server or outside network. Remaining 756 static, 731 click/key interaction warnings; 1,191 deprecated event directives. Next prioritize actual inventory and shop controls, then remaining UI components and Svelte/Sass migration.

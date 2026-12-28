@@ -2882,6 +2882,15 @@
             color: rgba(0, 0, 0, 0.2)
         .gray
             color: rgba(0, 0, 0, 0.5)
+        .newphone__recent_call
+            display: flex
+            flex: 1
+            min-width: 0
+            align-items: center
+            justify-content: space-between
+            cursor: pointer
+            .box-flex
+                min-width: 0
         .newphone__recent_info
             @include fluid("width", 18)
             @include fluid("height", 18)
@@ -3030,6 +3039,18 @@
             display: flex
             flex-direction: column
             @include fluid("padding-top", 15)
+            .switch .native-phone-switch
+                display: block
+                position: absolute
+                opacity: 0
+                width: 100%
+                height: 100%
+                margin: 0
+                z-index: 1
+                cursor: pointer
+                &:focus-visible + .slider
+                    outline: 2px solid #D6293E
+                    outline-offset: 3px
         .switch input 
             display: none
 

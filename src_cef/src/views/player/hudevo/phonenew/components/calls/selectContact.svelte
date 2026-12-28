@@ -1,8 +1,10 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { addListernEvent } from 'api/functions'
 
     export let updateListContacts;
+    export let onAddRequested = () => {};
 
     import { validate } from 'api/validation';
     import { selectedImage, selectedImageFunc, selectNumber } from './../../stores'
@@ -27,10 +29,10 @@
         selectNumber.set(null);
     }
 
-    let nameValue;
+    let nameValue = "";
     let avatarValue;
     const updateEditStatus = () => {
-        nameValue = contactData.Name;
+        nameValue = contactData.Name ?? "";
         avatarValue = contactData.Avatar;
         isEdit = !isEdit;
     }
@@ -115,12 +117,12 @@
 
 {#if !isEdit}
     <div class="box-between w-1 blue newphone__project_padding16" in:fade>
-        <div class="box-flex" on:click={onClose}>
+        <div class="box-flex" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onClose}>
             <div class="phoneicons-Vector-Stroke"></div>
             <div>{translateText('player2', 'Контакты')}</div>
         </div>
         {#if !contactData.IsSystem && contactData.IsAdded}
-        <div class="box-flex" on:click={updateEditStatus}>
+        <div class="box-flex" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={updateEditStatus}>
             <div>{translateText('player2', 'Изменить')}</div>
         </div>
         {/if}
@@ -128,12 +130,12 @@
     <div class="newphone__contacts_bigicon" class:phoneicons-contacts={!getAvatar(contactData.Avatar).length} style={getAvatar(contactData.Avatar)}></div>
     <div class="newphone__contacts_name newphone__project_padding16">{contactData.Name}</div>
     <div class="box-between box-center w-1 newphone__project_padding16">
-        <div class="newphone__contacts_box" on:click={() => onMessage (contactData.Number)}>
+        <div class="newphone__contacts_box" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onMessage (contactData.Number)}>
             <div class="phoneicons-chat newphone__contacts_but"></div>
             <div>{translateText('player2', 'Написать')}</div>
         </div>
         {#if !contactData.IsSystem}
-        <div class="newphone__contacts_box" on:click={() => onCall (contactData.Number)}>
+        <div class="newphone__contacts_box" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onCall (contactData.Number)}>
             <div class="phoneicons-call newphone__contacts_but"></div>
             <div>{translateText('player2', 'Позвонить')}</div>
         </div>
@@ -145,36 +147,36 @@
     </div>
     {#if !contactData.IsSystem}
         {#if !contactData.IsAdded}
-            <div class="newphone__contacts_button blue" on:click>{translateText('player2', 'Добавить контакт')}</div>
+            <div class="newphone__contacts_button blue" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onAddRequested}>{translateText('player2', 'Добавить контакт')}</div>
         {/if}
         {#if contactData.IsBlackList}
-            <div class="newphone__contacts_button blue" on:click={onDellBlackList}>
+            <div class="newphone__contacts_button blue" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onDellBlackList}>
                 {translateText('player2', 'Разблокировать контакт')}
             </div>
         {:else}
-            <div class="newphone__contacts_button blue" on:click={onAddBlackList}>
+            <div class="newphone__contacts_button blue" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onAddBlackList}>
                 {translateText('player2', 'Заблокировать контакт')}
             </div>
         {/if}
         {#if contactData.IsAdded}
-        <div class="newphone__contacts_button red" on:click={onDellContact}>{translateText('player2', 'Удалить контакт')}</div>
+        <div class="newphone__contacts_button red" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onDellContact}>{translateText('player2', 'Удалить контакт')}</div>
         {/if}
     {/if}
 {:else}
     <div class="w-1 box-between newphone__project_padding16" in:fade>
         <div></div>
-        <div class="phoneicons-add1" on:click={updateEditStatus}></div>
+        <div class="phoneicons-add1" aria-label="Отменить редактирование контакта" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={updateEditStatus}></div>
     </div>
-    <div class="newphone__contacts_bigicon hover" class:phoneicons-contacts={!getAvatar(avatarValue).length} style={getAvatar(avatarValue)} on:click={onPopupImage}></div>
+    <div class="newphone__contacts_bigicon hover" class:phoneicons-contacts={!getAvatar(avatarValue).length} style={getAvatar(avatarValue)} aria-label="Изменить фото контакта" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onPopupImage}></div>
     <div class="newphone__addcontact_element edit">
         <div class="gray">{translateText('player2', 'Имя')}</div>
-        <input type="text" class="newphone__addcontact_input" placeholder={translateText('player2', 'Введите..')} bind:value={nameValue} on:focus={onInputFocus} on:blur={onInputBlur}>
+        <input type="text" class="newphone__addcontact_input" placeholder={translateText('player2', 'Введите..')} aria-label="Имя контакта" bind:value={nameValue} onfocus={onInputFocus} onblur={onInputBlur}>
     </div>
     <div class="newphone__addcontact_element edit">
         <div class="gray">{translateText('player2', 'Номер')}</div>
-        <input type="text" class="newphone__addcontact_input" placeholder={translateText('player2', 'Введите.. ')} value={$selectNumber} disabled>
+        <input type="text" class="newphone__addcontact_input" placeholder={translateText('player2', 'Введите.. ')} value={$selectNumber} aria-label="Номер контакта" disabled>
     </div>
-    <div class="newphone__addcontact_button" on:click={onUpdateContact}>
+    <div class="newphone__addcontact_button" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onUpdateContact}>
         {translateText('player2', 'Изменить контакт')}
     </div>
 {/if}

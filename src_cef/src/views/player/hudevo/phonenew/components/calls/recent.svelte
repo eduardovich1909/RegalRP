@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { executeClientToGroup, executeClientAsyncToGroup } from 'api/rage'
     import { TimeFormat } from 'api/moment'
@@ -49,21 +50,21 @@
 <div class="newphone__contacts" in:fade>
     <div class="box-center box-between w-1 newphone__project_padding16">
         <div class="newphone__maps_header">{translateText('player2', 'Недавние')}</div>
-        <div class="blue" on:click={onClear}>{translateText('player2', 'Очистить')}</div>
+        <div class="blue" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onClear}>{translateText('player2', 'Очистить')}</div>
     </div>
     {#if recents && recents.length > 0}
         <div class="newphone__contacts_list big">
             {#each recents as recent}
-                <div class="newphone__recent_element" on:click={() => onCall (recent.Number)} >
-                    <div class="box-flex">
-                        <div class="phoneicons-call" style="opacity: {recent.isCall ? 1 : 0}"></div>
-                        <div class="newphone__recent_name">{recent.Name}</div>
-                    </div>
-                    <div class="box-flex">
-                        <div class="gray">{TimeFormat (recent.time, "H:mm")}</div>
-                        <div class="newphone__recent_info" on:click={(e) => onInfo (e, recent.Number)} >
-                            <div class="phoneicons-info"></div>
+                <div class="newphone__recent_element">
+                    <div class="newphone__recent_call" role="button" tabindex="0" data-keyboard-control aria-label={"Позвонить: " + recent.Name} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onCall (recent.Number)}>
+                        <div class="box-flex">
+                            <div class="phoneicons-call" style="opacity: {recent.isCall ? 1 : 0}"></div>
+                            <div class="newphone__recent_name">{recent.Name}</div>
                         </div>
+                        <div class="gray">{TimeFormat (recent.time, "H:mm")}</div>
+                    </div>
+                    <div class="newphone__recent_info" role="button" tabindex="0" data-keyboard-control aria-label={"Информация: " + recent.Name} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={(e) => onInfo (e, recent.Number)}>
+                        <div class="phoneicons-info"></div>
                     </div>
                 </div>
             {/each}

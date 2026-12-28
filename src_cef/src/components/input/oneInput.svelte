@@ -26,19 +26,21 @@
         type="password"
         bind:value={value}
         bind:this={TextInput}
-        on:input={(event) => {if (setValue) setValue (event.target.value)}}
+        oninput={(event) => {if (setValue) setValue (event.target.value)}}
         placeholder={placeholder}
+        aria-label={placeholder}
         class={cl}
-        on:focus={ onFuncFocus }
-        on:blur={ onFuncBlur } />
+        onfocus={ onFuncFocus }
+        onblur={ onFuncBlur } />
     {:else}
     <input
         type="text"
         bind:value={value}
         bind:this={TextInput}
-        on:input={(event) => {if (setValue) setValue (event.target.value)}}
+        oninput={(event) => {if (setValue) setValue (event.target.value)}}
         placeholder={placeholder}
+        aria-label={placeholder}
         class={cl}
-        on:focus={ onFuncFocus }
-        on:blur={ onFuncBlur } />
+        onfocus={ onFuncFocus }
+        onblur={ onFuncBlur } />
     {/if}

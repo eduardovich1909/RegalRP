@@ -6,16 +6,24 @@
     import { executeClientAsyncToGroup, executeClientToGroup } from "api/rage";
     export let onSelectedView;
 
+    // Native checkbox keyboard activation remains intact; stop the game bridge
+    // receiving the same Space release as a shortcut.
+    const stopSwitchKey = (event) => {
+        if (event.key === " " || event.key === "Spacebar") event.stopPropagation();
+    };
+
     let isAir = false;
     executeClientAsyncToGroup("settings.isAir").then((result) => {
         isAir = result;
     });
 
-    const updateAirStatus = () => {
-        if (!window.loaderData.delay ("phone.updateAirStatus", 1 * 60))
+    const updateAirStatus = (event) => {
+        if (!window.loaderData.delay ("phone.updateAirStatus", 1 * 60)) {
+            event.currentTarget.checked = isAir;
             return;
+        }
 
-        isAir = !isAir;
+        isAir = event.currentTarget.checked;
         executeClientToGroup("settings.air")
     }
 
@@ -31,11 +39,13 @@
         forbesVisible = result;
     });
 
-    const updateForbesVisible = () => {
-        if (!window.loaderData.delay ("phone.updateAirStatus", 1 * 60))
+    const updateForbesVisible = (event) => {
+        if (!window.loaderData.delay ("phone.updateAirStatus", 1 * 60)) {
+            event.currentTarget.checked = forbesVisible;
             return;
+        }
 
-        forbesVisible = !forbesVisible;
+        forbesVisible = event.currentTarget.checked;
         executeClientToGroup("settings.forbesVisible")
     }
 
@@ -59,9 +69,9 @@
             </div>
             <div class="box-between w-1">
                 <div>{translateText('player2', 'Авиарежим')}</div>
-                <div class="sound__input-block switch-box" onclick={updateAirStatus}>
+                <div class="sound__input-block switch-box">
                     <label class="switch">
-                        <input type="checkbox" checked={isAir} disabled >
+                        <input type="checkbox" role="switch" class="native-phone-switch" aria-label="Авиарежим" checked={isAir} onchange={updateAirStatus} onkeydown={stopSwitchKey} onkeyup={stopSwitchKey}>
                         <span class="slider round"></span>
                     </label>
                 </div>
@@ -73,9 +83,9 @@
             </div>
             <div class="box-between w-1">
                 <div>{translateText('player2', 'Приватность в Forbes')}</div>
-                <div class="sound__input-block switch-box" onclick={updateForbesVisible}>
+                <div class="sound__input-block switch-box">
                     <label class="switch">
-                        <input type="checkbox" checked={forbesVisible} disabled >
+                        <input type="checkbox" role="switch" class="native-phone-switch" aria-label="Приватность в Forbes" checked={forbesVisible} onchange={updateForbesVisible} onkeydown={stopSwitchKey} onkeyup={stopSwitchKey}>
                         <span class="slider round"></span>
                     </label>
                 </div>

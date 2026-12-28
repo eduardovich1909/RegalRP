@@ -73,11 +73,11 @@
     }
 </script>
 
-<svelte:window on:keyup={onKeyUp} on:mouseup={onKeyUp} />
+<svelte:window onkeydowncapture={onKeyUp} onmouseup={onKeyUp} />
 
 <div class="box-flex">
     <div class="main__scroll big"></div>
-    <div class="auth__characters" on:mouseenter={() => MouseUse (false)} on:mouseleave={() => MouseUse (true)}>
+    <div class="auth__characters" onmouseenter={() => MouseUse (false)} onmouseleave={() => MouseUse (true)}>
         <div class="auth__characters_header">
             <span class="auth-logout"></span>
             {$accountLogin}

@@ -362,6 +362,34 @@ class Regression(unittest.TestCase):
    self.assertGreaterEqual(text.count('role="button" tabindex="0" data-keyboard-control'),count,name)
    self.assertGreaterEqual(text.count('onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick='),count,name+' activates on key release')
   self.assertIn('[data-keyboard-control]:focus-visible',read('src_cef/src/views/assets/css/style.css'))
+ def test_character_card_actions_are_independent(self):
+  base='src_cef/src/views/player/newauthentication/chars/list/'
+  for file in ['createdByChar.svelte','toCreateChar.svelte']:
+   text=read(base+file)
+   outer=text.split('<div class="auth__characters_block"',1)[1].split('>',1)[0]
+   self.assertNotIn('onclick',outer)
+   self.assertNotIn('role="button"',outer)
+   self.assertIn('auth__characters_character" role="button"',text)
+   self.assertIn('aria-hidden={$selectIndex !== charid}',text)
+  text=read(base+'createdByChar.svelte')
+  self.assertIn('Подтвердить удаление персонажа',text)
+  self.assertIn('if ($selectIndex !== charid || charid > 2) return;',text)
+ def test_phone_contact_callbacks_and_native_switches(self):
+  base='src_cef/src/views/player/hudevo/phonenew/components/'
+  self.assertIn('onclick={onClosePopup}',read(base+'calls/addContact.svelte'))
+  self.assertIn('onclick={onAddRequested}',read(base+'calls/selectContact.svelte'))
+  for file in ['calls/contacts.svelte','calls/dial.svelte']:
+   text=read(base+file)
+   self.assertIn('<AddContact onClosePopup=',text)
+   self.assertNotIn('<AddContact on:click=',text)
+  recent=read(base+'calls/recent.svelte')
+  self.assertIn('newphone__recent_element">',recent)
+  self.assertIn('newphone__recent_call" role="button"',recent)
+  self.assertIn('newphone__recent_info" role="button"',recent)
+  settings=read(base+'settings/main.svelte')
+  self.assertEqual(settings.count('type="checkbox" role="switch"'),2)
+  self.assertIn('event.currentTarget.checked = isAir;',settings)
+  self.assertIn('event.currentTarget.checked = forbesVisible;',settings)
  def test_missing_business_ui_no_longer_opens(self):
   s=read('dotnet/resources/NeptuneEvo/Businesses/Repository.cs')
   self.assertNotIn('client.businessmanage.open',s)

@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { selectIndex, selectType, settings } from './../store.js';
     export let charid;
@@ -10,7 +11,7 @@
 
 </script>
 
-<div class="auth__characters_block" class:active={$selectIndex === charid} on:click={onSelectSlot}>
+<div class="auth__characters_block" class:active={$selectIndex === charid} role="button" tabindex="0" aria-pressed={$selectIndex === charid} aria-label={"Заблокированный слот " + (charid + 1)} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onSelectSlot}>
     <div class="auth__characters_character">
         <div class="box-column">
             <b>{translateText('player2', 'Слот')}</b>

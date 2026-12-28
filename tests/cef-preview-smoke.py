@@ -8,7 +8,22 @@ with sync_playwright() as p:
  errors=[]
  page.on('pageerror', lambda e: errors.append(str(e)))
  page.route('**/*',lambda route: route.continue_() if route.request.url.startswith('http://127.0.0.1:8888/') or route.request.url.startswith('data:') else route.abort())
- page.add_init_script("""window.__regalCalls=[]; window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>window.__regalCalls.push(args),invoke:()=>{}};""")
+ page.add_init_script("""window.name="regal-preview"; window.__regalCalls=[];
+ window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>{
+  window.__regalCalls.push(args);
+  if(args[0]!=="__rpc:process")return;
+  const req=JSON.parse(args[1]);
+  if(!req.req)return;
+  const mock={
+   "rpc.phone.isCall":false,
+   "rpc.phone.getRecents":JSON.stringify([{Name:"Preview Contact",Number:123456,isCall:true,time:0}]),
+   "rpc.phone.getContact":JSON.stringify({Name:"Preview Contact",Number:123456,IsSystem:false,IsAdded:false,IsBlackList:false}),
+   "rpc.phone.settings.wallpaper":"",
+   "rpc.phone.settings.isAir":false,
+   "rpc.phone.settings.forbesVisible":false
+  };
+  if(Object.hasOwn(mock,req.name))setTimeout(()=>window["__rpc:process"](JSON.stringify({ret:1,id:req.id,env:"client",res:mock[req.name]})),0);
+ },invoke:()=>{}};""")
  page.goto('http://127.0.0.1:8888/',wait_until='domcontentloaded',timeout=60000)
  page.wait_for_timeout(2000)
  print('page errors:',errors[:10])
@@ -81,6 +96,34 @@ with sync_playwright() as p:
  page.locator('body').press('ArrowLeft')
  assert page.locator('.auth__spawn_element[aria-pressed=true]').inner_text().startswith('Место выхода')
  print('PASS spawn keyboard reaches house and returns')
+ # Existing, empty and locked cards expose independent actions rather than nesting buttons.
+ cards=page.locator('.auth__characters_block')
+ assert cards.count()==3
+ first=cards.nth(0).locator('.auth__characters_character')
+ create=cards.nth(1).locator('.auth__characters_character')
+ locked=cards.nth(2)
+ assert first.get_attribute('role')=='button','character selection is mouse-only'
+ assert create.get_attribute('role')=='button'
+ assert locked.get_attribute('role')=='button'
+ assert cards.nth(1).locator('input').first.evaluate("(e)=>e.getClientRects().length===0 || getComputedStyle(e).visibility==='hidden'"),'inactive creation fields remain in keyboard navigation'
+ page.evaluate("window.__regalCalls=[]")
+ delete=cards.nth(0).get_by_role('button',name='Удалить персонажа',exact=True)
+ delete.focus(); page.keyboard.press('Enter')
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.char.delete')")
+ confirm=cards.nth(0).get_by_role('button',name='Подтвердить удаление персонажа',exact=True)
+ assert confirm.evaluate('e=>document.activeElement===e'),'confirmation lost keyboard focus'
+ create.focus(); page.keyboard.press('Space')
+ assert create.get_attribute('aria-pressed')=='true'
+ gender=cards.nth(1).get_by_role('button',name='Женщина',exact=True)
+ gender.focus(); page.keyboard.press('Enter')
+ assert gender.get_attribute('aria-pressed')=='true'
+ first.focus(); page.keyboard.press('Space')
+ assert first.get_attribute('aria-pressed')=='true'
+ cards.nth(0).get_by_role('button',name='Удалить персонажа',exact=True).wait_for(timeout=5000)
+ locked.focus(); page.keyboard.press('Enter')
+ assert locked.get_attribute('aria-pressed')=='true'
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='buyNewSlot'||x[0]==='client.char.delete')"),'selecting a card triggered an irreversible action'
+ print('PASS accessible character cards separate selection, gender, delete confirmation and locked-slot purchase')
  page.evaluate("window.accountStore.accountRedbucks(10000); window.router.setView('DonateSapper')")
  page.locator('#sapper .playZone .items li').first.wait_for(timeout=10000)
  assert page.locator('#sapper .playZone .items li').count()==35
@@ -159,6 +202,22 @@ with sync_playwright() as p:
  phone.wait_for(timeout=10000)
  app=phone.get_by_role('button',name='Телефон',exact=True)
  app.focus(); page.keyboard.press('Enter')
+ row=phone.locator('.newphone__recent_element')
+ row.wait_for(timeout=10000)
+ call=phone.get_by_role('button',name='Позвонить: Preview Contact',exact=True)
+ info=phone.get_by_role('button',name='Информация: Preview Contact',exact=True)
+ assert not call.locator('[role=button]').count()
+ assert not row.get_attribute('role')
+ page.evaluate("window.__regalCalls=[]")
+ info.focus(); page.keyboard.press('Enter')
+ phone.locator('.newphone__contacts_name').get_by_text('Preview Contact',exact=True).wait_for(timeout=10000)
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.phone.call')"),'info key unexpectedly initiated call'
+ phone.get_by_role('button',name='Добавить контакт',exact=True).focus(); page.keyboard.press('Space')
+ popup=phone.locator('.newphone__dial_popup')
+ popup.wait_for(timeout=10000)
+ popup.get_by_role('button',name='Закрыть добавление контакта',exact=True).focus(); page.keyboard.press('Enter')
+ popup.wait_for(state='detached',timeout=10000)
+ print('PASS recent-call information is independent of call action and contact popup forwarding works')
  dial=phone.locator('.newphone__call_selector').nth(2)
  dial.wait_for(timeout=10000)
  dial.focus(); page.keyboard.press('Space')
@@ -171,10 +230,33 @@ with sync_playwright() as p:
  backspace=phone.get_by_role('button',name='Удалить последнюю цифру',exact=True)
  backspace.focus(); page.keyboard.press('Space')
  assert number.input_value()=='12'
+ add=phone.get_by_role('button',name='Добавить контакт',exact=True)
+ add.focus(); page.keyboard.press('Space')
+ popup=phone.locator('.newphone__dial_popup')
+ popup.wait_for(timeout=10000)
+ close=popup.get_by_role('button',name='Закрыть добавление контакта',exact=True)
+ close.focus(); page.keyboard.press('Enter')
+ popup.wait_for(state='detached',timeout=10000)
+ assert number.input_value()=='12'
+ print('PASS phone add-contact close callback works through keyboard without changing typed number')
  home=phone.get_by_role('button',name='Главный экран телефона',exact=True)
  home.focus(); page.keyboard.press('Enter')
  assert app.is_visible(),'phone home did not return to launch screen'
  print('PASS phone launches, dials and deletes digits, returns home by keyboard')
+ setting=phone.get_by_role('button',name='Настройки',exact=True)
+ setting.focus(); page.keyboard.press('Enter')
+ air=phone.get_by_role('switch',name='Авиарежим',exact=True)
+ air.wait_for(timeout=10000)
+ page.evaluate("window.__regalCalls=[]; window.__originalDelay=window.loaderData.delay; window.loaderData.delay=()=>true")
+ air.focus(); page.keyboard.press('Space')
+ assert air.is_checked()
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.phone.settings.air').length")==1
+ page.evaluate("window.loaderData.delay=()=>false")
+ page.keyboard.press('Space')
+ assert air.is_checked(),'rate-limited switch visually toggled without sending a request'
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.phone.settings.air').length")==1
+ page.evaluate("window.loaderData.delay=window.__originalDelay")
+ print('PASS native phone switch activates once and restores checked state after rate limit')
  page.evaluate("window.hudStore.isHudNewPhone(false); window.hudStore.isWalkietalkie(true)")
  volume=page.get_by_role('button',name='Увеличить громкость рации',exact=True)
  volume.wait_for(timeout=10000)

@@ -45,7 +45,7 @@
 </script>
 <div class="newphone__dial" in:fade>
     {#if isPopup}
-        <AddContact on:click={() => isPopup = false} {numberValue} {updateView} />
+        <AddContact onClosePopup={() => isPopup = false} {numberValue} {updateView} />
     {/if}
     <input type="text" class="newphone__dial_input" placeholder={translateText('player2', 'Введите номер')} bind:value={numberValue} onfocus={onInputFocus} onblur={onInputBlur}>
     <div class="newphone__dial_button" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => isPopup = true}>{translateText('player2', 'Добавить контакт')}</div>

@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import ProgressBar from 'progressbar.js';
     import { selectChar, selectType, selectIndex, settings } from './../store.js';
@@ -78,13 +79,10 @@
 
     const onDell = (e, isCancelDell = false) => {
         e.stopPropagation();
+        if ($selectIndex !== charid || charid > 2) return;
 
         if (isDell || isCancelDell) {
             if (!window.loaderData.delay("delete", 5))
-                return;
-            else if (charid > 2)
-                return;
-            else if ($selectIndex !== charid)
                 return;
 
             isDell = false;
@@ -95,8 +93,8 @@
     }
 </script>
 
-<div class="auth__characters_block" on:click={onSelectChar} class:active={$selectIndex === charid}>
-    <div class="auth__characters_character">
+<div class="auth__characters_block" class:active={$selectIndex === charid}>
+    <div class="auth__characters_character" role="button" tabindex="0" aria-pressed={$selectIndex === charid} aria-label={charData.FirstName + " " + charData.LastName} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onSelectChar}>
         <div class="box-column">
             <b>{charData.FirstName}</b>
             <div>{charData.LastName}</div>
@@ -109,22 +107,15 @@
         </div>
     </div>
     {#if charid <= 2}
-    <div class="auth__characters_hover">
+    <div class="auth__characters_hover" aria-hidden={$selectIndex !== charid}>
         {#if char.Data && char.Data.DeleteData === "-"}
-            {#if !isDell}
-                <div>Удалить персонажа</div>
-                <div class="main__button_square large box-center" on:click={(e) => onDell(e)}>
-                    Удалить
-                </div>
-            {:else}
-                <div>Вы уверены?</div>
-                <div class="main__button_square large box-center" on:click={(e) => onDell(e)}>
-                    Удалить
-                </div>
-            {/if}
+            <div>{isDell ? "Вы уверены?" : "Удалить персонажа"}</div>
+            <div class="main__button_square large box-center" role="button" tabindex={$selectIndex === charid ? 0 : -1} aria-label={isDell ? "Подтвердить удаление персонажа" : "Удалить персонажа"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={(e) => onDell(e)}>
+                Удалить
+            </div>
         {:else}
         <div>Удалится через {moment.utc($elapsed).format("DD") -1} дня, {moment.utc($elapsed).format("HH")} часов, {moment.utc($elapsed).format("mm")} минут.</div>
-        <div class="main__button_square large box-center" on:click={(e) => onDell(e, true)}>
+        <div class="main__button_square large box-center" role="button" tabindex={$selectIndex === charid ? 0 : -1} aria-label="Отменить удаление персонажа" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={(e) => onDell(e, true)}>
             Отменить
         </div>
         {/if}

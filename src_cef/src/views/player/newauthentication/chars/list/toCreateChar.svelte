@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     export let charid;
 
@@ -32,8 +33,8 @@
     
 </script>
 
-<div class="auth__characters_block" class:active={$selectIndex === charid} on:click={onSelectChar}>
-    <div class="auth__characters_character">
+<div class="auth__characters_block" class:active={$selectIndex === charid}>
+    <div class="auth__characters_character" role="button" tabindex="0" aria-pressed={$selectIndex === charid} aria-label={"Создать персонажа, слот " + (charid + 1)} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onSelectChar}>
         <div class="box-column">
             <b>{translateText('player2', 'Создать')}</b>
             <div>{translateText('player2', 'Персонажа')}</div>
@@ -44,15 +45,15 @@
             </div>
         </div>
     </div>
-    <div class="auth__characters_hover column">
+    <div class="auth__characters_hover column" aria-hidden={$selectIndex !== charid}>
         <div class="box-between w-100">
-            <div class="auth__characters_button" class:active={$gender} on:click={() => updateGender (charid, true)}>
+            <div class="auth__characters_button" class:active={$gender} role="button" tabindex={$selectIndex === charid ? 0 : -1} aria-pressed={$gender} aria-label="Мужчина" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => $selectIndex === charid && updateGender (charid, true)}>
                 <div class="box red box-center">
                     <span class="auth-female"></span>
                 </div>
                 <div>{translateText('player2', 'Мужчина')}</div>
             </div>
-            <div class="auth__characters_button" class:active={!$gender} on:click={() => updateGender (charid, false)}>
+            <div class="auth__characters_button" class:active={!$gender} role="button" tabindex={$selectIndex === charid ? 0 : -1} aria-pressed={!$gender} aria-label="Женщина" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => $selectIndex === charid && updateGender (charid, false)}>
                 <div class="box box-center">
                     <span class="auth-man"></span>
                 </div>

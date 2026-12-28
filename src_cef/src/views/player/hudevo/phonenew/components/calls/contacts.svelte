@@ -74,9 +74,9 @@
 </script>
 <div class="newphone__contacts" in:fade>
     {#if isPopup}
-        <AddContact on:click={() => isPopup = false} numberValue={$selectNumber} {updateView} {updateListContacts} />
+        <AddContact onClosePopup={() => isPopup = false} numberValue={$selectNumber} {updateView} {updateListContacts} />
     {:else if $selectNumber !== null}
-        <SelectContact {updateListContacts} on:click={() => isPopup = true} />
+        <SelectContact {updateListContacts} onAddRequested={() => isPopup = true} />
     {:else}
         <div class="box-center box-between w-1 newphone__project_padding16">
             <div class="newphone__maps_header">{translateText('player2', 'Контакты')}</div>
