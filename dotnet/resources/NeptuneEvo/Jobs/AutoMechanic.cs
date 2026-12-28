@@ -7,6 +7,10 @@ using Localization;
 using NeptuneEvo.Players.Models;
 using NeptuneEvo.Players;
 using NeptuneEvo.Character;
+using NeptuneEvo.Accounts;
+using NeptuneEvo.Database;
+using NeptuneEvo.MoneySystem;
+using NeptuneEvo.Players.Phone.Auction.Models;
 using NeptuneEvo.Functions;
 using NeptuneEvo.Jobs.Models;
 using NeptuneEvo.Quests;
@@ -222,64 +226,83 @@ namespace NeptuneEvo.Jobs
         {
             try
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                var rentData = sessionData.RentData;
-                if (rentData == null || characterData.WorkID != (int)JobsId.CarMechanic || !sessionData.WorkData.OnWork || !player.IsInVehicle || rentData.Vehicle != player.Vehicle)
+                var session=player.GetSessionData();var character=player.GetCharacterData();var account=player.GetAccountData();
+                if(session==null||character==null||account==null||!player.IsInVehicle)return;
+                var rent=session.RentData;var vehicle=player.Vehicle as ExtVehicle;
+                var vehicleLocalData=vehicle?.GetVehicleLocalData();
+                int BizID=CustomColShape.GetDataToEnum(player,ColShapeEnums.BusinessAction);
+                if(rent==null||vehicle==null||vehicleLocalData==null||BizID==(int)ColShapeData.Error||!BusinessManager.BizList.TryGetValue(BizID,out var biz))return;
+                bool Current()=>ReferenceEquals(player.GetSessionData(),session)&&ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetAccountData(),account)&&
+                    ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player)&&Main.PlayerUUIDs.TryGetValue(player.Name,out int uuid)&&uuid==character.UUID&&player.Name==session.Name&&
+                    session.IsConnect&&session.BalanceWritesOpen&&account.Chars.Contains(character.UUID)&&!account.PurchaseStateUncertain&&!character.PurchaseProgressUncertain&&
+                    character.IsSpawned&&character.IsAlive&&!session.DeathData.InDeath&&!session.DeathData.IsDying&&!session.CuffedData.Cuffed&&character.DemorganTime<=0&&
+                    !Players.Disconnect.Repository.SavingAccounts.IsActive(account.Login.ToLowerInvariant())&&!Admin.IsServerStoping&&
+                    character.WorkID==(int)JobsId.CarMechanic&&session.WorkData.OnWork&&ReferenceEquals(session.RentData,rent)&&rent.IsJob&&rent.Date>DateTime.Now&&
+                    ReferenceEquals(rent.Vehicle,vehicle)&&player.IsInVehicle&&ReferenceEquals(player.Vehicle,vehicle)&&player.VehicleSeat==(int)VehicleSeat.Driver&&
+                    vehicle.Exists&&!VehicleStreaming.VehiclesDelele.Contains(vehicle)&&ReferenceEquals(vehicle.GetVehicleLocalData(),vehicleLocalData)&&
+                    vehicleLocalData.WorkId==JobsId.CarMechanic&&vehicleLocalData.WorkDriver==character.UUID&&!vehicleLocalData.IsDeath&&!vehicleLocalData.FuelDepotBlocked&&
+                    (vehicleLocalData.Access==VehicleAccess.Rent||vehicleLocalData.Access==VehicleAccess.Work)&&player.Dimension==0&&vehicle.Dimension==0&&
+                    CustomColShape.GetDataToEnum(player,ColShapeEnums.BusinessAction)==BizID&&BusinessManager.BizList.TryGetValue(BizID,out var exactBiz)&&ReferenceEquals(exactBiz,biz)&&
+                    biz.Type==1&&!biz.IsAuction&&!biz.IsDeleted&&!Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,BizID)&&
+                    !Players.Phone.Auction.Repository.IsElement(AuctionType.Biz,BizID)&&
+                    character.JobSkills.ContainsKey(5)&&Main.GetPlayerJobLevelBonus(5,character.JobSkills[5]).Item1>=3&&
+                    session.ItemsTrade==null&&session.TradePropertyData==null;
+                if(!Current()){Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.MustBeMechanikAndWorkCar),3000);return;}
+                lock(Character.Change.Repository.Gate)
+                lock(Players.Phone.Auction.Repository.AuctionGate)
+                lock(biz)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustBeMechanikAndWorkCar), 3000);
-                    return;
+                    if(!Character.Load.Events.CharacterRequests.TryEnter(character.UUID))return;
+                    try
+                    {
+                        lock(account)
+                        lock(character)
+                        lock(Bank.BalanceLock)
+                        {
+                            if(!Current()||biz.Products.Count==0)return;
+                            var product=biz.Products[0];int loaded=vehicleLocalData.VehLoadedFuel,stock=product.Lefts,unit=product.Price;
+                            string owner=biz.Owner;
+                            if(product.Name!="Бензин"||stock<fuel||!FuelDepotStore.TryQuote(loaded,fuel,unit,out int total)||character.Money<total)
+                            {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Недоступный объём топлива или недостаточно средств/товара.",3000);return;}
+                            int profitBankId=0;
+                            if(biz.IsOwner()&&(!Main.PlayerBankAccs.TryGetValue(owner,out profitBankId)||profitBankId<=0))return;
+                            bool SameQuote()=>Current()&&biz.Owner==owner&&biz.Products.Count>0&&ReferenceEquals(biz.Products[0],product)&&
+                                product.Name=="Бензин"&&product.Lefts==stock&&product.Price==unit&&vehicleLocalData.VehLoadedFuel==loaded;
+                            void Freeze()
+                            {
+                                vehicleLocalData.FuelDepotBlocked=true;
+                                if(ReferenceEquals(player.GetSessionData(),session))session.BalanceWritesOpen=false;
+                                if(profitBankId>0)Bank.FreezeRenameBanks(new[]{profitBankId});
+                                try{Players.Phone.Auction.Repository.BlockAsset(AuctionType.Biz,BizID,biz);}catch(Exception e){Log.Write($"Fuel depot freeze notification: {e.GetType().Name}");}
+                                Log.Write($"Fuel depot {BizID} needs reconciliation.",nLog.Type.Error);
+                            }
+                            var result=NeptuneEvo.Database.Models.Money.CommitShopSale<FuelDepotResult>(player,(db,cash)=>
+                            {
+                                if(!SameQuote()||!biz.PrepareShopSnapshot(db,owner,total,profitBankId,out string expected,out int profitBalance))return null;
+                                return FuelDepotStore.Buy(db,account.Login,character.UUID,cash,BizID,owner,biz.BankID,expected,unit,stock,profitBankId,profitBalance,loaded,fuel,DateTime.Now);
+                            },out bool uncertain);
+                            if(result==null){if(uncertain)Freeze();return;}
+                            try
+                            {
+                                if(!SameQuote()||result.LoadedFuel!=loaded+fuel||result.Quantity!=fuel)throw new InvalidOperationException("Committed job fuel scope changed.");
+                                biz.PublishFuelDepotSettlement(product,stock,unit,owner,profitBankId,result);
+                                vehicleLocalData.VehLoadedFuel=result.LoadedFuel;
+                            }
+                            catch(Exception e){Freeze();Debugs.Repository.Exception(e);return;}
+                            try
+                            {
+                                Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
+                                GameLog.Money($"player({character.UUID})",$"biz({BizID})",total,"mechanicBuyFuel");
+                                if(profitBankId>0)GameLog.Money($"biz({BizID})",$"bank({profitBankId})",total,"bizProfit");
+                                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.YouFillBack,vehicleLocalData.VehLoadedFuel),5000);
+                            }
+                            catch(Exception e){Log.Write($"Fuel depot notification failed: {e.GetType().Name}");}
+                        }
+                    }
+                    finally{Character.Load.Events.CharacterRequests.Exit(character.UUID);}
                 }
-
-                (byte, float) jobLevelInfo = characterData.JobSkills.ContainsKey(5) ? Main.GetPlayerJobLevelBonus(5, characterData.JobSkills[5]) : (0, 1);
-                if (jobLevelInfo.Item1 < 3)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Command3lvl), 3000);
-                    return;
-                }
-
-                int BizID = CustomColShape.GetDataToEnum(player, ColShapeEnums.BusinessAction);
-                if (BizID == (int)ColShapeData.Error || !BusinessManager.BizList.ContainsKey(BizID) || BusinessManager.BizList[BizID].Type != 1)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustBeAtGas), 3000);
-                    return;
-                }
-                if (fuel <= 0)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                    return;
-                }
-                Business biz = BusinessManager.BizList[BizID];
-                int amount = biz.Products[0].Price * fuel;
-                if (Chars.UpdateData.CanIChange(player, amount, true) != 255) return;
-                var vehicle = (ExtVehicle) player.Vehicle;
-                var vehicleLocalData = vehicle.GetVehicleLocalData();
-                if (vehicleLocalData == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.UnavaibleForThisVeh), 3000);
-                    return;
-                }
-                if (vehicleLocalData.VehLoadedFuel + fuel > 1000)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FillCanFuel), 3000);
-                    return;
-                }
-                if (!BusinessManager.takeProd(biz.ID, fuel, biz.Products[0].Name, amount))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoFuelAtGasStation), 3000);
-                    return;
-                }
-                MoneySystem.Wallet.Change(player, -amount);
-                GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", amount, $"mechanicBuyFuel");
-                vehicleLocalData.VehLoadedFuel += fuel;
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouFillBack, vehicleLocalData.VehLoadedFuel), 5000);
             }
-            catch (Exception e)
-            {
-                Log.Write($"buyFuel Exception: {e}");
-            }
+            catch(Exception e){Log.Write($"buyFuel Exception: {e}");}
         }
 
         public static void mechanicFuel(ExtPlayer player, ExtPlayer target, int fuel, int pricePerLitr)
@@ -316,7 +339,7 @@ namespace NeptuneEvo.Jobs
                 var vehicleLocalData = veh.GetVehicleLocalData();
                 if (vehicleLocalData != null)
                 {
-                    if (vehicleLocalData.WorkId != JobsId.CarMechanic)
+                    if (vehicleLocalData.FuelDepotBlocked || vehicleLocalData.WorkId != JobsId.CarMechanic)
                     {
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustWorkCar), 3000);
                         return;
@@ -422,7 +445,7 @@ namespace NeptuneEvo.Jobs
                 if (vehicleLocalData1 != null && vehicleLocalData2 != null)
                 {
 
-                    if (vehicleLocalData1.WorkId != JobsId.CarMechanic)
+                    if (vehicleLocalData1.FuelDepotBlocked || vehicleLocalData1.WorkId != JobsId.CarMechanic)
                     {
                         driverSessionData.SellItemData = new SellItemData();
                         sessionData.SellItemData = new SellItemData();

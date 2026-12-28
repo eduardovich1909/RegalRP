@@ -1680,6 +1680,39 @@ try {
             var tool=ItemShopStore.Buy(db,login,uid,toolCash,shopId,0,"Государство",shopBank,toolProducts,0,"Усиленная кирка",100,1,0,0,235,1,"1248",15,null,now);
             Check(tool!=null&&tool.Created&&tool.Item.ItemData=="1248"&&db.ItemsData.Single(i=>i.AutoId==tool.Item.AutoId).ItemData=="1248"&&
                 ShopCash(uid)==toolCash-100,"tool durability metadata remains exact in persisted purchased item");
+            // Bulk job fuel purchase must use the exact gas-station stock and
+            // cash/profit/history transaction, not the old separate takeProd call.
+            const string fuelProducts="[{\"Price\":5,\"Lefts\":80,\"Autosell\":1,\"Name\":\"Бензин\",\"Ordered\":false},{\"Price\":8,\"Lefts\":7,\"Name\":\"Other\"}]";
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Owner,owner).Set(b=>b.Type,1).Set(b=>b.Products,fuelProducts).Update();
+            db.Characters.Where(c=>c.Uuid==uid||c.Uuid==other).Set(c=>c.Money,1000).Update();
+            int fuelProfit=Profit(),fuelHistory=db.Businesshistory.Count(h=>h.Bizid==shopId);
+            bool FuelUnchanged()=>ShopCash(uid)==1000&&Profit()==fuelProfit&&Stock()==fuelProducts&&db.Businesshistory.Count(h=>h.Bizid==shopId)==fuelHistory;
+            FuelDepotResult Fill(int liters=20,int loaded=900,int unit=5,int stock=80,string snapshot=null,int cash=1000,string currentOwner=null,int bank=-1)=>
+                FuelDepotStore.Buy(db,login,uid,cash,shopId,currentOwner??owner,shopBank,snapshot??fuelProducts,unit,stock,bank<0?profitBank:bank,fuelProfit,loaded,liters,now);
+            Check(FuelDepotStore.TryQuote(900,100,5,out var total)&&total==500,"mechanic fuel exact remaining capacity and total");
+            Check(!FuelDepotStore.TryQuote(900,101,5,out _)&&!FuelDepotStore.TryQuote(0,int.MaxValue,5,out _)&&!FuelDepotStore.TryQuote(0,1000,int.MaxValue,out _)&&
+                !FuelDepotStore.TryQuote(-1,1,1,out _)&&!FuelDepotStore.TryQuote(0,0,1,out _)&&!FuelDepotStore.TryQuote(0,1,0,out _),"mechanic fuel rejects overflow and invalid capacity");
+            Check(Fill(liters:81)==null&&Fill(loaded:990)==null&&Fill(unit:6)==null&&Fill(stock:79)==null&&Fill(cash:999)==null&&Fill(currentOwner:owner+"X")==null&&Fill(bank:shopBank)==null&&FuelUnchanged(),"bulk fuel stale quote or insufficient stock cannot change cash, business, bank or history");
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Type,0).Update();
+            Check(Fill()==null&&FuelUnchanged(),"bulk fuel cannot buy at a non-gas business");
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Type,1).Update();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={uid} AND NEW.money != OLD.money THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced fuel debit failure'; END IF; END");
+            try{bool fuelFail=false;try{Fill();}catch(Exception){fuelFail=true;}Check(fuelFail&&FuelUnchanged(),"fuel debit failure rolls back every stock, profit and history mutation");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var fuelSale=Fill();
+            Check(fuelSale!=null&&fuelSale.LoadedFuel==920&&fuelSale.Quantity==20&&fuelSale.Price==100&&fuelSale.Stock==60&&ShopCash(uid)==900&&Profit()==fuelProfit+100&&
+                db.Businesshistory.Count(h=>h.Bizid==shopId&&h.Item=="Бензин"&&h.Price==100)==1&&Stock().Contains("\"Lefts\":60")&&Stock().Contains("\"Lefts\":7"),"bulk fuel purchase commits exact quantity, total cash, owner profit and unrelated product stock");
+            Check(Fill()==null,"stale bulk fuel quote cannot repeat");
+            string fuelLast=fuelProducts.Replace("Lefts\":80","Lefts\":10");
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Products,fuelLast).Update();
+            var fuelRace=await Task.WhenAll(new[]{(login,uid,900),(otherLogin,other,1000)}.Select(buy=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");try{return FuelDepotStore.Buy(conn,buy.Item1,buy.Item2,buy.Item3,shopId,owner,shopBank,fuelLast,5,10,profitBank,fuelProfit+100,500,10,now);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            Check(fuelRace.Count(x=>x!=null)==1&&Profit()==fuelProfit+150&&ShopCash(uid)+ShopCash(other)==1850&&Stock().Contains("\"Lefts\":0"),"two mechanics competing for final depot stock settle once");
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Owner,"Государство").Set(b=>b.Products,fuelProducts).Update();
+            int govCash=ShopCash(uid);var govFuel=FuelDepotStore.Buy(db,login,uid,govCash,shopId,"Государство",shopBank,fuelProducts,5,80,0,0,0,10,now);
+            Check(govFuel!=null&&govFuel.LoadedFuel==10&&ShopCash(uid)==govCash-50&&Profit()==fuelProfit+150&&govFuel.Stock==70,"government fuel depot credits no private profit");
 
 
 

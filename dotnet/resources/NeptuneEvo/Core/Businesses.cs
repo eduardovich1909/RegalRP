@@ -4169,6 +4169,17 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+price);
         }
 
+        // Bulk fuel depot sale has a unit price distinct from the committed total.
+        internal void PublishFuelDepotSettlement(Product product,int stock,int unitPrice,string owner,int profitBankId,NeptuneEvo.Database.FuelDepotResult sale)
+        {
+            if(sale==null||product==null||!Products.Contains(product)||product.Name!="Бензин"||product.Lefts!=stock||product.Price!=unitPrice||Owner!=owner||
+                sale.Quantity<=0||stock<sale.Quantity||sale.Stock!=stock-sale.Quantity||(long)sale.Quantity*unitPrice!=sale.Price)
+                throw new InvalidOperationException("Committed fuel depot stock cache conflict.");
+            product.Lefts=sale.Stock;LastSavedProducts=sale.Products;
+            if(profitBankId>0)Bank.PublishShopProfit(profitBankId,owner,sale.Bank);
+            Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+sale.Price);
+        }
+
         public void BuyItemBusiness(int uuid, string itemName, int cost)
         {
             Businesses.History.Repository.AddHistory(uuid, this.ID, itemName, cost);

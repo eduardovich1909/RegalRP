@@ -35,7 +35,8 @@ namespace NeptuneEvo.VehicleData.LocalData.Models
         public int RentCarPrice { get; set; } = 0;
         public DateTime RentCarTime { get; set; } = DateTime.Now;
         public string RentCarModel { get; set; } = null;
-        public int VehLoadedFuel { get; set; } = 0;   
+        public int VehLoadedFuel { get; set; } = 0;
+        public bool FuelDepotBlocked { get; set; } = false;
         public bool IsDeath { get; set; } = false;     
         public DateTime DeathTime { get; set; } = DateTime.Now;
         public bool IsFbAttach { get; set; } = false;   
