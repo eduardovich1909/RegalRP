@@ -4291,81 +4291,18 @@ namespace NeptuneEvo
                     try
                     {
                         if (!ServerSettings.IsHouseTax) break;
-                        if (house.Owner == string.Empty) continue;
-
-                        int tax = Convert.ToInt32(house.Price / 100f * HouseManager.HouseTax);
-                        if (!MoneySystem.Bank.Accounts.TryGetValue(house.BankID, out var houseBalance))
-                            continue;
-                        houseBalance.Balance -= tax;
-                        
-                        var fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
-                        if (fractionData != null)
-                            fractionData.Money += tax;
-                        
-                        Cityhall.lastHourTax += tax;
-                        if (house.Type != 7) GameLog.Money($"house({house.ID})", "frac(6)", tax, "houseTaxHour");
-                        else GameLog.Money($"park({house.ID})", "frac(6)", tax, "parkTaxHour");
-
-                        if (houseBalance.Balance >= 0) continue;
-
-                        string owner = house.Owner;
-                        var player = (ExtPlayer) NAPI.Player.GetPlayerFromName(owner);
-
-                        int price = 0;
-
-                        var accountData = player.GetAccountData();
-                        var characterData = player.GetCharacterData();
-                        if (accountData != null && characterData != null)
+                        if(!HouseManager.CollectHouseTax(house,out int collected,out bool released,out string owner))continue;
+                        var fractionData=Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
+                        if(fractionData!=null)fractionData.Money+=collected;
+                        Cityhall.lastHourTax+=collected;
+                        if(collected>0)GameLog.Money(house.Type==7?$"park({house.ID})":$"house({house.ID})","frac(6)",collected,
+                            house.Type==7?"parkTaxHour":"houseTaxHour");
+                        if(released)
                         {
-                            switch (accountData.VipLvl)
-                            {
-                                case 0: // None
-                                    price = Convert.ToInt32(house.Price * 0.6);
-                                    break;
-                                case 1: // Bronze
-                                    price = Convert.ToInt32(house.Price * 0.65);
-                                    break;
-                                case 2: // Silver
-                                    price = Convert.ToInt32(house.Price * 0.7);
-                                    break;
-                                case 3: // Gold
-                                    price = Convert.ToInt32(house.Price * 0.75);
-                                    break;
-                                case 4: // Platinum
-                                case 5: // Media Platinum
-                                    price = Convert.ToInt32(house.Price * 0.8);
-                                    break;
-                                default:
-                                    // Not supposed to end up here. 
-                                    break;
-                            }
-                            Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NalogPokaPoka), 3000);
-                            MoneySystem.Wallet.Change(player, price);
+                            var player=(ExtPlayer)NAPI.Player.GetPlayerFromName(owner);
+                            if(player.GetCharacterData()!=null)
+                                Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NalogPokaPoka),3000);
                         }
-                        else
-                        {
-                            if (PlayerUUIDs.ContainsKey(owner))
-                            {
-                                int targetUuid = PlayerUUIDs[owner];
-                                price = Convert.ToInt32(house.Price * 0.6);
-
-                                Character.Save.Repository.AddMoney(targetUuid, price);
-                            }
-                        }
-                        houseBalance.Balance = 0;
-                        houseBalance.IsSave = true;
-                        
-                        house.ClearOwner(isSave: false);
-
-                        if (PlayerUUIDs.ContainsKey(owner))
-                        {
-                            if (house.Type != 7)
-                                GameLog.Money($"server", $"player({PlayerUUIDs[owner]})", price, $"houseTax({house.ID})");
-                            else
-                                GameLog.Money($"server", $"player({PlayerUUIDs[owner]})", price, $"parkTax({house.ID})");
-                        }
-
-                        houses.Add(house);
                     }
                     catch (Exception e)
                     {

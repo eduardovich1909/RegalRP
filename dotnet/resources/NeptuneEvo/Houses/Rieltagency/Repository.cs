@@ -214,7 +214,7 @@ namespace NeptuneEvo.Houses.Rieltagency
                     return;
                 }
                 
-                if (house.Owner != String.Empty)
+                if (house.Owner != String.Empty||house.IsAuction)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.HomeAlreadyBought), 3000);
                     return;

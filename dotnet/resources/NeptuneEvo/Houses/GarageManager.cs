@@ -77,6 +77,7 @@ namespace NeptuneEvo.Houses
         private bool Locked = false;
         [JsonIgnore]
         public bool IsSave = false;
+        [JsonIgnore] internal bool ReleaseBlocked=false;
 
         public Garage(int id, int type, Vector3 position, Vector3 rotation)
         {
@@ -111,21 +112,23 @@ namespace NeptuneEvo.Houses
         }
         public void DelCarSlotMarker(int autoId)
         {
-            var index = CarSlots
-                .Where(cs => cs.Value == autoId)
-                .Select(cs => cs.Key)
-                .FirstOrDefault();
-             
-            if (CarSlots.ContainsKey(index))
+            lock(this)
             {
-                CarSlots.TryRemove(index, out _);
-                IsSave = true;
+                if(ReleaseBlocked)return;
+                var index=CarSlots.Where(cs=>cs.Value==autoId).Select(cs=>cs.Key).FirstOrDefault();
+                if(CarSlots.ContainsKey(index))
+                {
+                    CarSlots.TryRemove(index,out _);
+                    IsSave=true;
+                }
             }
         }
         public int UpdateCarSlot(int autoId)
         {
+            lock(this)
             try
             {
+                if(ReleaseBlocked)return -1;
                 var isKey = CarSlots.Values.Contains(autoId);
                 
                 var key = CarSlots
@@ -273,24 +276,23 @@ namespace NeptuneEvo.Houses
                 }
             });
         }
-        public async Task Save(ServerBD db)
+        public Task Save(ServerBD db)
         {
+            lock(this)
             try
             {
-                IsSave = false;
-                
-                int affected = await db.Garages
-                    .Where(g => g.Id == Id)
-                    .Set(g => g.Upgraded, Upgraded ? Type : -1)
-                    .Set(g => g.CarSlots, JsonConvert.SerializeObject(CarSlots))
-                    .UpdateAsync();
-                if (affected != 1) IsSave = true;
+                if(ReleaseBlocked)return Task.CompletedTask;
+                IsSave=false;
+                int affected=db.Garages.Where(g=>g.Id==Id).Set(g=>g.Upgraded,Upgraded?Type:-1)
+                    .Set(g=>g.CarSlots,JsonConvert.SerializeObject(CarSlots)).Update();
+                if(affected!=1)IsSave=true;
             }
-            catch (Exception e)
+            catch(Exception e)
             {
-                IsSave = true;
+                IsSave=true;
                 GarageManager.Log.Write($"Save Exception: {e.ToString()}");
             }
+            return Task.CompletedTask;
         }
         public void Delete()
         {
@@ -1258,6 +1260,11 @@ namespace NeptuneEvo.Houses
                 return;
             }
 
+            lock(house)
+            lock(garage)
+            {
+            if(house.IsAuction||garage.ReleaseBlocked||
+                (house.Owner!=player.Name&&!house.Roommates.ContainsKey(player.Name)))return;
             if (!GarageTypes.ContainsKey(garage.Type)) return; 
 
             var carSlotIndex = garage.CarSlots
@@ -1361,6 +1368,7 @@ namespace NeptuneEvo.Houses
             
             //Trigger.ClientEvent(player, "client.parking.confirm", autoId, index);
             garage.IsSave = true;
+            }
             
             
             BattlePass.Repository.UpdateReward(player, 83);

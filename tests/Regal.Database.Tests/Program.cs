@@ -1849,6 +1849,79 @@ try {
             db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==other).Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        string login=tag+"_house",owner="Release_Home",roommates="{\"Release_Guest\":{\"isFurniture\":true}}";
+        db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz) VALUES ('Release','Home',100,'','[]')");
+        int uuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        var acc=NewAccount(login,login+"@example.invalid");acc.Character1=uuid;acc.Viplvl=3;db.Insert(acc);
+        int bank=db.InsertWithInt32Identity(new Moneys{Type=2,Holder="",Balance=10});
+        int id=940000+uuid,garage=id+1,homeLot=0;
+        string sid=id.ToString(),releasePrefix="house-release:"+id+":",fault=tag+"_home_fail";
+        var token=Guid.NewGuid();
+        var scope=new HouseReleaseSnapshot{Id=id,Owner=owner,Uuid=uuid,Login=login,Type=2,Price=10000,BankId=bank,BankHolder="",Balance=10,
+            Roommates=roommates,GarageId=garage,GarageBaseType=1,GarageUpgrade=2,GarageSlots="{\"0\":123}",Rate=0.5,Tax=50,Vip=3,Online=true};
+        try
+        {
+            db.Insert(new Garages{Id=garage,Type=1,Position="{}",Rotation="{}",Upgraded=2,CarSlots=scope.GarageSlots});
+            db.Insert(new Houses{Id=sid,Owner=owner,Type=2,Position="{}",Price=10000,Garage=garage,Bank=bank,Roommates=roommates,Healkit=1,Alarm=1});
+            bool Unchanged()=>db.Houses.Single(h=>h.Id==sid).Owner==owner&&db.Houses.Single(h=>h.Id==sid).Roommates==roommates&&
+                db.Money.Single(m=>m.Id==bank).Balance==10&&db.Garages.Single(g=>g.Id==garage).Upgraded==2&&
+                db.Garages.Single(g=>g.Id==garage).CarSlots==scope.GarageSlots&&!db.GetTable<PayoutRow>().Any(r=>r.Source.StartsWith(releasePrefix));
+            Check(Enumerable.Range(0,6).Select(v=>HouseReleaseStore.Compensation(10000,v,true)).SequenceEqual(new[]{6000,6500,7000,7500,8000,8000})&&
+                HouseReleaseStore.Compensation(10000,5,false)==6000&&HouseReleaseStore.Compensation(10000,6,true)==0,"house release preserves online VIP and offline base compensation");
+            scope.Uuid=uuid+1;Check(HouseReleaseStore.Release(db,scope,token)==null&&Unchanged(),"house release rejects wrong character");scope.Uuid=uuid;
+            scope.Login=login+"_wrong";Check(HouseReleaseStore.Release(db,scope,token)==null&&Unchanged(),"house release rejects wrong account");scope.Login=login;
+            scope.Price=9999;Check(HouseReleaseStore.Release(db,scope,token)==null&&Unchanged(),"house release rejects stale property price");scope.Price=10000;
+            scope.Roommates="{}";Check(HouseReleaseStore.Release(db,scope,token)==null&&Unchanged(),"house release rejects stale roommate snapshot");scope.Roommates=roommates;
+            scope.Balance=9;Check(HouseReleaseStore.Release(db,scope,token)==null&&Unchanged(),"house release rejects stale reserve balance");scope.Balance=10;
+            scope.Vip=4;Check(HouseReleaseStore.Release(db,scope,token)==null&&Unchanged(),"house release rejects stale online VIP");scope.Vip=3;
+            scope.Tax=51;Check(HouseReleaseStore.Release(db,scope,token)==null&&Unchanged(),"house release rejects stale tax");scope.Tax=50;
+            scope.GarageUpgrade=1;Check(HouseReleaseStore.Release(db,scope,token)==null&&Unchanged(),"house release rejects stale garage state");scope.GarageUpgrade=2;
+            db.Money.Where(m=>m.Id==bank).Set(m=>m.Type,(sbyte)3).Update();
+            Check(HouseReleaseStore.Release(db,scope,token)==null&&Unchanged(),"house release rejects foreign bank type");
+            db.Money.Where(m=>m.Id==bank).Set(m=>m.Type,(sbyte)2).Update();
+            homeLot=db.InsertWithInt32Identity(new Auctions{Type=0,ElementId=id,CreateUUID=uuid,Title="home conflict",Text="",Image="",Time=now.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="",IsEnd=false});
+            Check(HouseReleaseStore.Release(db,scope,token)==null&&Unchanged(),"active auction blocks house release");
+            db.Auctions.Where(x=>x.AutoId==homeLot).Delete();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON system_payouts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced home payout failure'");
+            try
+            {
+                bool homeFailed=false;try{HouseReleaseStore.Release(db,scope,token);}catch(Exception){homeFailed=true;}
+                Check(homeFailed&&Unchanged()&&db.Houses.Single(h=>h.Id==sid).Healkit==1&&db.Houses.Single(h=>h.Id==sid).Alarm==1,"failed payout rolls back house, occupants, garage and reserve");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return HouseReleaseStore.Release(conn,scope,Guid.NewGuid());}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            var result=race.Single(x=>x!=null);
+            Check(result.CollectedTax==10&&result.Payout.Amount==7500&&db.Houses.Single(h=>h.Id==sid).Owner==""&&db.Houses.Single(h=>h.Id==sid).Roommates=="{}"&&
+                db.Houses.Single(h=>h.Id==sid).Healkit==0&&db.Houses.Single(h=>h.Id==sid).Alarm==0&&db.Garages.Single(g=>g.Id==garage).Upgraded==-1&&
+                db.Garages.Single(g=>g.Id==garage).CarSlots=="{}"&&db.Money.Single(m=>m.Id==bank).Balance==0&&
+                db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==1&&db.Characters.Single(c=>c.Uuid==uuid).Money==100,"concurrent house release commits full state and one payout");
+            Check(PayoutStore.SettleWallet(db,result.Payout.Source,uuid,100).Applied&&!PayoutStore.SettleWallet(db,result.Payout.Source,uuid,7600).Applied,"house compensation settles once");
+            db.Houses.Where(h=>h.Id==sid).Set(h=>h.Owner,owner).Set(h=>h.Type,7).Set(h=>h.Roommates,"{}").Update();
+            db.Money.Where(m=>m.Id==bank).Set(m=>m.Balance,10).Update();
+            scope.Type=7;scope.Roommates="{}";scope.GarageUpgrade=-1;scope.GarageSlots="{}";scope.Online=false;
+            Check(HouseReleaseStore.Release(db,scope,Guid.Parse(result.Payout.Source.Split(':').Last()))==null&&db.Houses.Single(h=>h.Id==sid).Owner==owner,"old receipt rejects releasing reacquired parking");
+            var parking=HouseReleaseStore.Release(db,scope,Guid.NewGuid());
+            Check(parking!=null&&parking.Payout.Amount==6000&&db.Houses.Single(h=>h.Id==sid).Owner==""&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==2,"parking foreclosure uses offline compensation and a distinct receipt");
+            db.Houses.Where(h=>h.Id==sid).Set(h=>h.Owner,owner).Set(h=>h.Type,2).Set(h=>h.Garage,0).Update();
+            scope.Type=2;scope.GarageId=0;scope.Balance=0;
+            var noGarage=HouseReleaseStore.Release(db,scope,Guid.NewGuid());
+            Check(noGarage!=null&&noGarage.CollectedTax==0&&noGarage.Payout.Amount==6000&&db.Houses.Single(h=>h.Id==sid).Owner==""&&
+                db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(releasePrefix))==3,"home without garage forecloses with zero collected tax");
+
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");db.GetTable<PayoutRow>().Where(r=>r.Source.StartsWith(releasePrefix)).Delete();
+            if(homeLot>0)db.Auctions.Where(x=>x.AutoId==homeLot).Delete();db.Houses.Where(h=>h.Id==sid).Delete();db.Garages.Where(g=>g.Id==garage).Delete();
+            db.Money.Where(m=>m.Id==bank).Delete();db.Accounts.Where(a=>a.Login==login).Delete();db.Characters.Where(c=>c.Uuid==uuid).Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");

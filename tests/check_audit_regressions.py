@@ -543,4 +543,15 @@ class Regression(unittest.TestCase):
    self.assertNotIn('biz.ClearOwner()',body)
   self.assertIn('BusinessReleaseStore.Release(db',repo)
   self.assertIn('IsReleaseOwnershipBlocked',read('dotnet/resources/NeptuneEvo/Character/Save/Repository.cs'))
+ def test_house_and_parking_foreclosure_use_durable_receipt(self):
+  payday=read('dotnet/resources/NeptuneEvo/Main.cs').split('if (!ServerSettings.IsHouseTax) break;',1)[1].split('if (DateTime.Now.Hour == 0)',1)[0]
+  house=read('dotnet/resources/NeptuneEvo/Houses/HouseManager.cs')
+  garage=read('dotnet/resources/NeptuneEvo/Houses/GarageManager.cs')
+  self.assertIn('HouseManager.CollectHouseTax(house',payday)
+  for legacy in ('Wallet.Change(', 'Character.Save.Repository.AddMoney(', 'house.ClearOwner(', 'houseBalance.Balance -='):
+   self.assertNotIn(legacy,payday)
+  self.assertIn('HouseReleaseStore.Release(db',house)
+  self.assertIn('ApplyCommittedForeclosure(garage)',house)
+  self.assertIn('ForeclosurePending',house)
+  self.assertIn('if(ReleaseBlocked)return Task.CompletedTask;',garage)
 if __name__=='__main__':unittest.main()
