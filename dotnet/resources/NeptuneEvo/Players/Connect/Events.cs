@@ -22,6 +22,11 @@ namespace NeptuneEvo.Players.Connect
         {
             if (player == null)
                 return;
+            if (!Main.IsReady)
+            {
+                player.Kick();
+                return;
+            }
             
             if (player.IsSessionData())
             {

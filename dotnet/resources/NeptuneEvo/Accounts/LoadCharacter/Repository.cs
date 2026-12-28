@@ -41,6 +41,7 @@ namespace NeptuneEvo.Accounts.LoadCharacter
                 returnData.Add("Login", accountData.Login);
                 returnData.Add("Email", accountData.Email);
                 returnData.Add("Ga", accountData.Ga);
+                returnData.Add("EmailVerified", accountData.EmailVerified);
                 returnData.Add("SocialClub", sessionData.SocialClubName);
                 returnData.Add("Redbucks", accountData.RedBucks);
                 returnData.Add("Vip", accountData.VipLvl);

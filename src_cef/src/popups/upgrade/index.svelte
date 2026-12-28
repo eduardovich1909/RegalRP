@@ -16,7 +16,7 @@
 <div id="popup__newhud_upgrade">
     <div class="popup__newhud_box">
         <div class="popup__newhud_title">
-            <span class="hud__icon-inventory popup__newhud_icon"/> {translateText('popups', 'Улучшения')}
+            <span class="hud__icon-inventory popup__newhud_icon"></span> {translateText('popups', 'Улучшения')}
         </div>
         <div class="popup__newhud_grid">
             {#each new Array(15) as item, index}

@@ -52,7 +52,7 @@
             {#if isCreate}
                 <span class="tindericons-users tinder__button" on:click={() => selectedView = "List"}></span>
             {:else}
-                <span/>
+                <span></span>
             {/if}
             <div class="box-flex">
                 {#if isCreate}<span class="tindericons-heart tinder__button mr-6" on:click={() => selectedView = "Matches"}></span>{/if}

@@ -13,8 +13,7 @@ namespace NeptuneEvo.Table.Tasks
         [Command("testtable")]
         public void testtable(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             
             Table.Tasks.Repository.UpdateOrg();
             
@@ -22,8 +21,7 @@ namespace NeptuneEvo.Table.Tasks
         [Command("ct")]
         public void cmyt(ExtPlayer player, int id)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             
             player.AddTableScore((TableTaskId)id);
             
@@ -31,8 +29,7 @@ namespace NeptuneEvo.Table.Tasks
         [Command("t3")]
         public void t3(ExtPlayer player, int id, int victoryId)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             
             Organizations.FamilyZones.Repository.Update((byte) id, victoryId);
             

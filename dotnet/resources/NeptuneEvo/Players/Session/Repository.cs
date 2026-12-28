@@ -1,15 +1,13 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Database;
-using GTANetworkAPI;
-using NeptuneEvo.Handles;
 using LinqToDB;
-using Localization;
+using NeptuneEvo.Handles;
 using NeptuneEvo.Accounts;
 using NeptuneEvo.Character;
 using NeptuneEvo.Players.Models;
-using NeptuneEvo.Players.Session.Models;
+using NeptuneEvo.Database;
 using Redage.SDK;
 
 namespace NeptuneEvo.Players.Session
@@ -17,195 +15,60 @@ namespace NeptuneEvo.Players.Session
     public class Repository
     {
         private static readonly nLog Log = new nLog("Players.Session");
-        private static int SessionDays = 30;
-        public static async Task<SessionEnum> GetSession(ServerBD db, ExtPlayer player)
-        {                
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return SessionEnum.Error;
-                
-                var session = await db.Sessions
-                    .Where(s => s.Hash == Accounts.Repository.GetSha256($"{sessionData.RealSocialClub}_{sessionData.Address}") && s.Data >= DateTime.Now)
-                    .FirstOrDefaultAsync();
-
-                if (session != null)
-                {
-                    var account = await db.Accounts
-                        .Select(a => new {
-                            a.Login,
-                            a.Email,
-                            a.Password,
-                            a.Ip,
-                            a.Socialclub
-                        })
-                        .Where(a => a.Login == session.Login)
-                        .FirstOrDefaultAsync();
-
-                    if (account != null)
-                    {
-                        if (Main.ServerNumber > 0 && account.Socialclub != sessionData.SocialClubName &&
-                            account.Socialclub != sessionData.RealSocialClub) 
-                            return SessionEnum.Error;
-                        
-                        var ban = await db.Banned
-                            .Where(v => v.Account == account.Login || v.Socialclub == account.Socialclub/* || v.Ip == account.Ip*/)
-                            .Where(v => v.Until > DateTime.Now)
-                            .Where(v => v.Ishard > 0)
-                            .FirstOrDefaultAsync();
-
-                        if (ban != null)
-                        {
-                            player.setBan($"Вы заблокированы {ban.Time.Day} {ban.Time.ToString("MMMM")} {ban.Time.Year}г. {ban.Time.Hour}:{ban.Time.Minute}:{ban.Time.Second} до {ban.Until.Day} {ban.Until.ToString("MMMM")} {ban.Until.Year}г. {ban.Until.Hour}:{ban.Until.Minute}:{ban.Until.Second} (UTC+3). Причина: {ban.Reason} ({ban.Byadmin})");
-                            return SessionEnum.Ban;
-                        }
-
-                        sessionData.Name = account.Login;
-                        sessionData.AuntificationData = new AuntificationData
-                        {
-                            Login = account.Login,
-                            Email = account.Email,
-                            Password = account.Password,
-                            IsCreateAccount = true
-                        };
-
-                        if (session.OneTime)
-                        {
-                            sessionData.IsSessionOneTime = true;
-                            
-                            await db.Sessions
-                                .Where(s => s.Hash == Accounts.Repository.GetSha256($"{sessionData.RealSocialClub}_{sessionData.Address}"))
-                                .DeleteAsync();
-                        }
-                        else
-                        {
-                            sessionData.IsSession = true;
-                        
-                            await SaveSession(db, player);
-                        
-                            Trigger.ClientEvent(player, "client.character.accountIsSession", true);
-                        }
-                        
-                        return SessionEnum.Success;
-                    }
-                    return SessionEnum.NoAccount;
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"GetSession Exception: {e.ToString()}");
-            }
-            return SessionEnum.Error;
+        public static void Publish(ExtPlayer player, string token)
+        {
+            var session = player.GetSessionData();
+            if (session == null || !session.IsConnect) return;
+            session.IsSession = !string.IsNullOrEmpty(token);
+            Trigger.ClientEvent(player, "client.session.token", token ?? "");
+            Trigger.ClientEvent(player, "client.character.accountIsSession", session.IsSession);
         }
 
-        public static async Task SaveSession(ServerBD db, ExtPlayer player)
-        {               
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null)
-                    return;
-                
-                var isSession = await db.Sessions.AnyAsync(s =>
-                    s.Hash == Accounts.Repository.GetSha256($"{sessionData.RealSocialClub}_{sessionData.Address}"));
-                
-                if (isSession)
-                {
-                    await db.Sessions
-                        .Where(s => s.Hash ==
-                                    Accounts.Repository.GetSha256($"{sessionData.RealSocialClub}_{sessionData.Address}"))
-                        .Set(s => s.Data, DateTime.Now.AddDays(SessionDays))
-                        .UpdateAsync();
-                }
-                else
-                {
-                    var accountData = player.GetAccountData();
-                    if (accountData == null) return;
-                    
-                    var characterData = player.GetCharacterData();
-                    
-                    if (characterData == null) return;
-                    if (!characterData.IsSpawned) return;
-                    
-                    await db.InsertAsync(new Sessions
-                    {
-                        Hash = Accounts.Repository.GetSha256($"{sessionData.RealSocialClub}_{sessionData.Address}"),
-                        Login = accountData.Login,
-                        Data = DateTime.Now.AddMinutes(SessionDays),
-                        OneTime = true
-                    });
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"DeleteSessions Exception: {e.ToString()}");
-            }
-        }
         public static void UpdateSession(ExtPlayer player)
-        {             
-            Trigger.SetTask(async () =>
+        {
+            var session = player.GetSessionData();
+            var account = player.GetAccountData();
+            if (session == null || !session.IsConnect || account == null || !player.IsCharacterData()) return;
+            if (!session.AuthRequests.TryEnter(0)) return;
+            try
             {
-                try
+                Trigger.SetTask(async () =>
                 {
-                    var sessionData = player.GetSessionData();
-                    if (sessionData == null) return;
-                    
-                    var accountData = player.GetAccountData();
-                    if (accountData == null) return;
-                    
-                    await using var db = new ServerBD("MainDB");
-
-                    var isSession = await db.Sessions.AnyAsync(s =>
-                        s.Hash == Accounts.Repository.GetSha256($"{sessionData.RealSocialClub}_{sessionData.Address}"));
-                    
-                    if (!isSession)
+                    try
                     {
-                        await db.InsertAsync(new Sessions
+                        if (!session.IsConnect || player.GetSessionData() != session || player.GetAccountData() != account) return;
+                        await using var db = new ServerBD("MainDB");
+                        if (session.IsSession)
                         {
-                            Hash = Accounts.Repository.GetSha256($"{sessionData.RealSocialClub}_{sessionData.Address}"),
-                            Login = accountData.Login,
-                            Data = DateTime.Now.AddDays(SessionDays)
-                        });
-
-                        sessionData.IsSession = true;
-                        
-                        Trigger.ClientEvent(player, "client.character.accountIsSession", true);
-                        
-                        Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SessionSaved), 3000);
+                            await RememberSessionStore.Revoke(db, account.Login);
+                            Publish(player, null);
+                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, "Автоматический вход отключён.", 3000);
+                            return;
+                        }
+                        // Refuse to mint from a stale password state.
+                        if (!await db.Accounts.AnyAsync(x => x.Login == account.Login && x.Password == account.Password)) return;
+                        string token = RememberToken.Generate();
+                        if (!RememberToken.TryDigest(token, session.RealSocialClub, session.RealHWID, out var hash)) return;
+                        if (!await RememberSessionStore.Issue(db, account.Login, hash, account.Password, DateTime.UtcNow)) return;
+                        if (!session.IsConnect || player.GetSessionData() != session || player.GetAccountData() != account) return;
+                        Publish(player, token);
+                        Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, "Автоматический вход на этом устройстве сохранён на 30 дней.", 3000);
                     }
-                    else
-                    {
-                        await db.Sessions
-                            .Where(s => s.Hash == Accounts.Repository.GetSha256($"{sessionData.RealSocialClub}_{sessionData.Address}"))
-                            .DeleteAsync();
-                        
-                        sessionData.IsSession = false;
-                        
-                        Trigger.ClientEvent(player, "client.character.accountIsSession", false);
-                        
-                        Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SessionBroken), 3000);
-                    }
-                }
-                catch (Exception e)
-                {
-                    Log.Write($"DeleteSessions Exception: {e.ToString()}");
-                }
-            });
+                    catch (Exception e) { Log.Write($"Remember session update failed: {e.GetType().Name}", nLog.Type.Error); }
+                    finally { session.AuthRequests.Exit(0); }
+                });
+            }
+            catch { session.AuthRequests.Exit(0); }
         }
-        
-        
+
         public static async Task DeleteSessions(ServerBD db)
         {
             try
             {
-                await db.Sessions
-                    .Where(s => s.Data < DateTime.Now)
-                    .DeleteAsync();
+                // Legacy deterministic digests cannot authenticate and are removed.
+                await db.Sessions.Where(s => s.Data <= DateTime.UtcNow || !s.Hash.StartsWith(RememberToken.Prefix)).DeleteAsync();
             }
-            catch (Exception e)
-            {
-                Log.Write($"DeleteSessions Exception: {e.ToString()}");
-            }
+            catch (Exception e) { Log.Write($"Expired session cleanup failed: {e.GetType().Name}", nLog.Type.Error); }
         }
     }
 }

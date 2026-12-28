@@ -81,7 +81,7 @@
                 clsScroll="w-399 h-480"
                 isSkip={true} />
     {:else}
-        <div class="fractions__main_scroll w-399 h-480" />
+        <div class="fractions__main_scroll w-399 h-480"></div>
     {/if}
 </div>
 <div class="box-column">

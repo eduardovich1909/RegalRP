@@ -7,7 +7,7 @@
 <div class="popup__newhud">
     <div class="popup__newhud_box">
         <div class="popup__newhud_title">
-            <span class="hud__icon-info popup__newhud_icon"/>Добавление оружия
+            <span class="hud__icon-info popup__newhud_icon"></span>Добавление оружия
         </div>
         <input class="popup__newhud_input" placeholder="Введите название оружия.."/>
         <div class="popup__newhud_list">

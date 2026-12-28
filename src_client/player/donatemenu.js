@@ -121,8 +121,13 @@ gm.events.add('client.roullete.buy', (caseid, count) => {
     gm.discord(translateText("Покупает кейсы"));
 });
 
-gm.events.add('client.roullete.confirm', (type, IndexList) => {
-    mp.events.callRemote('server.roullete.confirm', type, IndexList);
+gm.events.add('client.roullete.confirm', (type, IndexList, round) => {
+    if (typeof round !== 'string' || !/^[0-9a-f]{32}$/i.test(round)) return;
+    mp.events.callRemote('server.roullete.confirm', type, IndexList, round);
+});
+
+gm.events.add('client.roullete.claim', (round, index, ok) => {
+    mp.gui.emmit(`window.events.callEvent("cef.roullete.claim", ${JSON.stringify(round)}, ${Number(index)}, ${ok === true})`);
 });
 
 gm.events.add('client.roullete.start', (value) => {
@@ -130,17 +135,21 @@ gm.events.add('client.roullete.start', (value) => {
     gm.discord(translateText("Крутит кейсы"));
 });
 
-gm.events.add('client.sapper.bet', (value) => {
-    mp.events.callRemote('server.sapper.bet', value);
+gm.events.add('client.sapper.view', () => mp.events.callRemote('server.sapper.view'));
+gm.events.add('client.sapper.bet', (value, previousId) => {
+    mp.events.callRemote('server.sapper.bet', value, previousId || '');
 });
-
-gm.events.add('client.sapper.game', (value) => {
-    mp.gui.emmit(`window.events.callEvent("cef.sapper.game", ${value})`);
-    gm.discord(translateText("Играет в сапёра"));
+gm.events.add('client.sapper.pick', (id, row, column) => {
+    mp.events.callRemote('server.sapper.pick', id, row, column);
 });
-
-gm.events.add('client.sapper.end', (value) => {
-    mp.events.callRemote('server.sapper.end', value);
+gm.events.add('client.sapper.cashout', (id) => {
+    mp.events.callRemote('server.sapper.cashout', id);
+});
+gm.events.add('client.sapper.state', (json) => {
+    mp.gui.emmit(`window.events.callEvent("cef.sapper.state", ${JSON.stringify(json)})`);
+});
+gm.events.add('client.sapper.error', message => {
+    mp.gui.emmit(`window.events.callEvent("cef.sapper.error", ${JSON.stringify(message)})`);
 });
 
 gm.events.add('client.roullete.updateWin', (_title, _name, _image, _desc) => {

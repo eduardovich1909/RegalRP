@@ -961,133 +961,52 @@ namespace NeptuneEvo.Core
             
         }
 
-        public static async Task SaveCharacter(ServerBD db, ExtPlayer player, int uuid, bool UpdateCreate = false)
+        public static Customizations CreatorAppearanceRow(int uuid,PlayerCustomization custom)=>new Customizations
+        {
+            Uuid=uuid,Gender=(sbyte)custom.Gender,Parents=JsonConvert.SerializeObject(custom.Parents),
+            Features=JsonConvert.SerializeObject(custom.Features),Appearance=JsonConvert.SerializeObject(custom.Appearance),
+            Hair=JsonConvert.SerializeObject(custom.Hair),Tattoos=JsonConvert.SerializeObject(custom.Tattoos),Eyec=custom.EyeColor,Iscreated=1
+        };
+        public static Task SaveCharacter(ServerBD db,ExtPlayer player,int uuid,bool UpdateCreate=false)
         {
             try
             {
-                if (player == null) 
-                    return;
-                var custom = player.GetCustomization();
-                if (custom == null)
-                    return;
-
-                var updateTask = db.Customization
-                    .Where(v => v.Uuid == uuid)
-                    .AsUpdatable();
-
-                updateTask = updateTask
-                    .Set(c => c.Gender, (sbyte)custom.Gender)
-                    .Set(c => c.Parents, JsonConvert.SerializeObject(custom.Parents))
-                    .Set(c => c.Features, JsonConvert.SerializeObject(custom.Features))
-                    .Set(c => c.Appearance, JsonConvert.SerializeObject(custom.Appearance))
-                    .Set(c => c.Hair, JsonConvert.SerializeObject(custom.Hair))
-                    .Set(c => c.Eyec, custom.EyeColor)
-                    .Set(c => c.Tattoos, JsonConvert.SerializeObject(custom.Tattoos));
-
-                if (UpdateCreate)
+                var character=player?.GetCharacterData();var session=player?.GetSessionData();
+                if(character==null||session==null)return Task.CompletedTask;
+                lock(character)
                 {
-                    updateTask = updateTask
-                        .Set(c => c.Iscreated, (sbyte)1);
+                    var custom=player.GetCustomization();
+                    if(character.UUID!=uuid||custom==null||character.CreatorStateUncertain||session.CreatorData.Inside)return Task.CompletedTask;
+                    var row=CreatorAppearanceRow(uuid,custom);
+                    db.Customization.Where(c=>c.Uuid==uuid&&c.Iscreated==1).Set(c=>c.Gender,row.Gender).Set(c=>c.Parents,row.Parents)
+                        .Set(c=>c.Features,row.Features).Set(c=>c.Appearance,row.Appearance).Set(c=>c.Hair,row.Hair)
+                        .Set(c=>c.Tattoos,row.Tattoos).Set(c=>c.Eyec,row.Eyec).Update();
                 }
-                await updateTask.UpdateAsync();
             }
-            catch (Exception e)
-            {
-                Log.Write($"SaveCharacter Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"SaveCharacter Exception: {e.GetType().Name}");}
+            return Task.CompletedTask;
         }
-
-        public static void InsertCustomization(ExtPlayer player)
+        // mode 0 is an unfinished existing character, 1 paid entitlement, 2 explicit admin authorization.
+        public static void SendToCreator(ExtPlayer player,int mode=0)
         {
             try
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) 
-                    return;
-                
-                var characterData = player.GetCharacterData();
-                if (characterData == null) 
-                    return;
-                
-                var custom = player.GetCustomization();
-                
-                if (custom != null)
+                var session=player.GetSessionData();var character=player.GetCharacterData();
+                if(session==null||character==null||session.CreatorData.Inside||mode<0||mode>2||!session.BalanceWritesOpen)return;
+                var custom=player.GetCustomization();
+                if(mode==0&&custom!=null)return;
+                if(session.ItemsTrade!=null||session.InventoryOtherLocationName!=null||session.SelectData.SelectedVeh!=null)
                 {
-                    var gender =  (sbyte) custom.Gender;
-                    var parents = JsonConvert.SerializeObject(custom.Parents);
-                    var features = JsonConvert.SerializeObject(custom.Features);
-                    var appearance = JsonConvert.SerializeObject(custom.Appearance);
-                    var hair = JsonConvert.SerializeObject(custom.Hair);
-                    //string Clothes = JsonConvert.SerializeObject(data.Clothes);
-                    var tattoos = JsonConvert.SerializeObject(custom.Tattoos);
-                    
-                    Trigger.SetTask(async () =>
-                    {
-                        try
-                        {
-                            await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                            await db.InsertAsync(new Customizations
-                            {
-                                Uuid = characterData.UUID,
-                                Gender = gender,
-                                Parents = parents,
-                                Features = features,
-                                Appearance = appearance,
-                                Hair = hair,
-                                Tattoos = tattoos,
-                                Eyec = 0,
-                                Iscreated = 1
-                            });
-                        }
-                        catch (Exception e)
-                        {
-                            Debugs.Repository.Exception(e);
-                        }
-                    });
+                    Chars.Repository.ItemsClose(player,true);
+                    if(!session.BalanceWritesOpen||session.ItemsTrade!=null||session.InventoryOtherLocationName!=null)
+                    {Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Редактор недоступен до завершения обмена или восстановления инвентаря.",4000);return;}
                 }
+                session.CreatorData=new CreatorData{Inside=true,Changed=true,IsCreate=custom!=null,Mode=mode,Tattoos=custom?.Tattoos??new PlayerCustomization().Tattoos};
+                // Keep the committed appearance in memory until a validated submission commits.
+                Trigger.Dimension(player,(uint)(player.Value+1));
+                Trigger.ClientEvent(player,"CreatorCamera",true);
             }
-            catch (Exception e)
-            {
-                Log.Write($"CreateCharacter Exception: {e.ToString()}");
-            }
-        }
-
-        public static void SendToCreator(ExtPlayer player)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.CreatorData.Inside) return;
-                
-                var custom = player.GetCustomization();
-
-                var isCreate = custom != null;
-                
-                player.SetCustomization(new PlayerCustomization());
-
-                if (!isCreate)
-                {
-                    custom = new PlayerCustomization();
-                    sessionData.CreatorData.IsCreate = false;
-                    InsertCustomization(player);
-                }
-
-                sessionData.CreatorData.Inside = true;
-                sessionData.CreatorData.Changed = true;
-                sessionData.CreatorData.Tattoos = custom.Tattoos;
-                //sessionData.CreatorData.Clothes = custom.Clothes;
-                
-                Trigger.Dimension(player, (uint)(player.Value + 1));
-                Trigger.ClientEvent(player, "CreatorCamera", true);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"SendToCreator Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"SendToCreator Exception: {e.GetType().Name}");}
         }
 
         public static void ApplyMaskFace(ExtPlayer player)
@@ -1148,215 +1067,98 @@ namespace NeptuneEvo.Core
 
         #region Events
 
-        [RemoteEvent("CreateCharacter")]
-        public void onCreateCharacter(ExtPlayer player, int slot, string firstName, string lastName, bool gender,
-            int father, int mother, float similarity, float skinSimilarity, string featur, string appearance,
-            string hairAndColor, string clothes)
+        private static bool TryCreatorInput(bool gender,int father,int mother,float similarity,float skinSimilarity,string featur,string appearance,
+            string hairAndColor,string clothes,out PlayerCustomization custom,out List<(int slot,int id,string data)> starter)
         {
-            Trigger.SetTask(async () =>
+            custom=null;starter=null;
+            if(featur==null||appearance==null||hairAndColor==null||clothes==null||featur.Length>2048||appearance.Length>4096||hairAndColor.Length>512||clothes.Length>512)return false;
+            try
             {
+                var features=JsonConvert.DeserializeObject<float[]>(featur);
+                var overlays=JsonConvert.DeserializeObject<AppearanceItem[]>(appearance);
+                var hair=JsonConvert.DeserializeObject<int[]>(hairAndColor);
+                var outfit=JsonConvert.DeserializeObject<ComponentVariation[]>(clothes);
+                if(!NeptuneEvo.Database.CreatorInputRules.Face(father,mother,similarity,skinSimilarity,features)||overlays==null||overlays.Length!=11||
+                    overlays.Any(o=>o==null||!NeptuneEvo.Database.CreatorInputRules.Overlay(o.Value,o.Opacity,o.Color))||
+                    !NeptuneEvo.Database.CreatorInputRules.Hair(hair)||outfit==null||outfit.Length!=4)return false;
+                for(int i=0;i<4;i++)if(!NeptuneEvo.Database.CreatorInputRules.Outfit(gender,i,outfit[i].Drawable,outfit[i].Texture))return false;
+                foreach(var overlay in overlays)if(overlay.Opacity==100)overlay.Opacity=1;
+                overlays[2].Color=hair[3];overlays[1].Color=hair[4];overlays[5].Color=hair[6];overlays[8].Color=hair[7];overlays[10].Color=hair[8];
+                custom=new PlayerCustomization{Gender=gender?1:0,Parents=new ParentData(father,mother,similarity,skinSimilarity),Features=features,
+                    Appearance=overlays,Hair=new HairData(hair[0],hair[1],hair[2]),EyeColor=hair[5]};
+                starter=new List<(int slot,int id,string data)>();
+                for(int i=0;i<4;i++)
+                {
+                    var item=outfit[i];if(item.Drawable<0)continue;
+                    int slot=i==0?0:i==1?5:i==2?9:13;
+                    if(i==1)
+                    {
+                        if(!ClothesComponents.ClothesComponentData.TryGetValue(gender,out var sets)||!sets.TryGetValue(ClothesComponent.Tops,out var tops)||!tops.TryGetValue(item.Drawable,out var top))return false;
+                        if(ClothesComponents.IsTopDown(top))slot=6;
+                    }
+                    starter.Add((slot,(int)Chars.Repository.AccessoriesInfo[slot],$"{item.Drawable}_{item.Texture}_{gender}"));
+                }
+                return true;
+            }
+            catch(Exception e){Log.Write($"Creator input rejected: {e.GetType().Name}");return false;}
+        }
+        [RemoteEvent("CreateCharacter")]
+        public void onCreateCharacter(ExtPlayer player,int slot,string firstName,string lastName,bool gender,
+            int father,int mother,float similarity,float skinSimilarity,string featur,string appearance,string hairAndColor,string clothes)
+        {
+            Trigger.SetTask(async()=>
+            {
+                var accountData=player.GetAccountData();var sessionData=player.GetSessionData();
+                if(accountData==null||sessionData==null||!sessionData.IsConnect||!sessionData.BalanceWritesOpen)return;
+                var creator=sessionData.CreatorData;
+                lock(accountData){if(creator.Submitting)return;creator.Submitting=true;}
                 try
                 {
-                    var accountData = player.GetAccountData();
-                    if (accountData == null) 
-                        return;
-                    
-                    var sessionData = player.GetSessionData();
-                    if (sessionData == null) 
-                        return;
-                    
-                    var isChanging = sessionData.CreatorData.Changed;
-                              
-                    var custom = player.GetCustomization();
-                    
-                    if (!isChanging)
+                    bool isChanging=sessionData.CreatorData.Inside&&creator.Changed;
+                    if(!isChanging&&(player.IsCharacterData()||sessionData.LoggedIn||slot<0||slot>=accountData.Chars.Count||slot>=9||
+                        (!Main.ServerSettings.IsMerger&&slot>=3)||accountData.Chars[slot]!=-1))
+                    {Trigger.ClientEvent(player,"client.characters.create.error","Слот недоступен");return;}
+                    if(!TryCreatorInput(gender,father,mother,similarity,skinSimilarity,featur,appearance,hairAndColor,clothes,out var custom,out var starter))
+                    {Trigger.ClientEvent(player,"client.characters.create.error","Недопустимые параметры внешности");return;}
+                    var characterData=player.GetCharacterData();bool genderChanged=true;
+                    if(!isChanging)
                     {
-                        if (accountData.Chars[slot] != -1)
-                        {
-                            Trigger.ClientEvent(player, "client.characters.create.error", "Слот занят");
-                            return;
-                        }
-                        
-                        int result = await Character.Create.Repository.Create(player, firstName, lastName);
-                        if (result == -1) return;
-                        
-                        accountData.Chars[slot] = result;
-
-                        Main.Usernames[accountData.Login] = accountData.Chars;
-
-                        if (custom == null)
-                            custom = new PlayerCustomization();
-                    }
-                    
-                    var characterData = player.GetCharacterData();
-                    
-                    var genderChanged = !(isChanging && sessionData.CreatorData.IsCreate && characterData.Gender == gender);
-
-                    characterData.Gender = gender;
-                
-                    // parents
-                    custom.Parents.Father = father;
-                    custom.Parents.Mother = mother;
-
-                    custom.Parents.Similarity = similarity;
-                    custom.Parents.SkinSimilarity = skinSimilarity;
-
-                    // features
-                    var feature_data = JsonConvert.DeserializeObject<float[]>(featur);
-                    custom.Features = feature_data;
-                    // appearance
-                    var appearance_data = JsonConvert.DeserializeObject<AppearanceItem[]>(appearance);
-                    custom.Appearance = appearance_data;
-                    // hair & colors
-                    var hair_and_color_data = JsonConvert.DeserializeObject<int[]>(hairAndColor);
-                    for (int i = 0; i < hair_and_color_data.Length; i++)
-                    {
-                        switch (i)
-                        {
-                            // Hair
-                            case 0:
-                                {
-                                    custom.Hair.Hair = hair_and_color_data[i];
-                                    break;
-                                }
-
-                            // Hair Color
-                            case 1:
-                                {
-                                    custom.Hair.Color = hair_and_color_data[i];
-                                    break;
-                                }
-
-                            // Hair Highlight Color
-                            case 2:
-                                {
-                                    custom.Hair.HighlightColor = hair_and_color_data[i];
-                                    break;
-                                }
-
-                            // Eyebrow Color
-                            case 3:
-                                {
-                                    custom.Appearance[(int)ClothesComponents.BarberComponent.Eyebrows].Color = hair_and_color_data[i];
-                                    break;
-                                }
-
-                            // Beard Color
-                            case 4:
-                                {
-                                    custom.Appearance[(int)ClothesComponents.BarberComponent.Beard].Color = hair_and_color_data[i];
-                                    break;
-                                }
-
-                            // Eye Color
-                            case 5:
-                                {
-                                    custom.EyeColor = hair_and_color_data[i];
-                                    break;
-                                }
-
-                            // Blush Color
-                            case 6:
-                                {
-                                    custom.Appearance[(int)ClothesComponents.BarberComponent.Palette].Color = hair_and_color_data[i];
-                                    break;
-                                }
-
-                            // Lipstick Color
-                            case 7:
-                                {
-                                    custom.Appearance[(int)ClothesComponents.BarberComponent.Lips].Color = hair_and_color_data[i];
-                                    break;
-                                }
-
-                            // Chest Hair Color
-                            case 8:
-                                {
-                                    custom.Appearance[(int)ClothesComponents.BarberComponent.Body].Color = hair_and_color_data[i];
-                                    break;
-                                }
-                        }
-                    }
-                    // clothes
-
-                    if (!genderChanged && isChanging)
-                        custom.Tattoos = sessionData.CreatorData.Tattoos;
-                    
-                    player.SetCustomization(custom);
-                    
-                    NAPI.Task.Run(() =>
-                    {
-                        Trigger.ClientEvent(player, "client.charStore.Gender", gender);
-                        
-                        player.SetDefaultSkin();
-                        
-                        if (genderChanged)
-                        {
-                            if (isChanging) 
-                                Chars.Repository.RemoveAllClothes(player);
-
-                            var clothes_data = JsonConvert.DeserializeObject<ComponentVariation[]>(clothes);
-
-                            var topsData = ClothesComponents.ClothesComponentData[gender][ClothesComponent.Tops];
-                        
-                            if (clothes_data[0].Drawable != -1) 
-                                Chars.Repository.ChangeAccessoriesItem(player, 0, $"{clothes_data[0].Drawable}_{clothes_data[0].Texture}_{characterData.Gender}");//Hat
-                        
-                            if (clothes_data[1].Drawable != -1 && topsData.ContainsKey(clothes_data[1].Drawable))
-                            {
-                                if (ClothesComponents.IsTopDown(topsData[clothes_data[1].Drawable])) 
-                                    Chars.Repository.ChangeAccessoriesItem(player, 6, $"{clothes_data[1].Drawable}_{clothes_data[1].Texture}_{characterData.Gender}");
-                                else 
-                                    Chars.Repository.ChangeAccessoriesItem(player, 5, $"{clothes_data[1].Drawable}_{clothes_data[1].Texture}_{characterData.Gender}");
-                            }
-                            
-                            if (clothes_data[2].Drawable != -1) 
-                                Chars.Repository.ChangeAccessoriesItem(player, 9, $"{clothes_data[2].Drawable}_{clothes_data[2].Texture}_{characterData.Gender}");
-                            
-                            if (clothes_data[3].Drawable != -1) 
-                                Chars.Repository.ChangeAccessoriesItem(player, 13, $"{clothes_data[3].Drawable}_{clothes_data[3].Texture}_{characterData.Gender}");
-                        }
-                        
-                        Trigger.ClientEvent(player, "client.charcreate.close");
-                        
-                        if (!isChanging)
-                        {
-                            sessionData.LoggedIn = true;
-                            Main.HelloText(player);
-                            
-                            Trigger.SendToAdmins(1, LangFunc.GetText(LangType.Ru, DataName.NewChar, player.Name, player.Value));
-                            
-                            Trigger.ClientEvent(player, "client:OnOpenHelpMenu");
-                            characterData.SpawnPos = GetSpawnPos();
-                        }
-                        else 
-                            characterData.SpawnPos = new Vector3(-385.3705, -195.6715, 36.67242);
-                        
-                        Main.ClientEvent_Spawn(player, 0);
-                    });
-                    
-
-                    sessionData.CreatorData = new CreatorData();
-                    
-                    
-                    if (!isChanging)
-                    {
-                        InsertCustomization(player);
+                        int result=await Character.Create.Repository.Create(player,slot,firstName,lastName,custom,starter);
+                        if(result<=0)return;
+                        characterData=player.GetCharacterData();if(characterData==null||characterData.UUID!=result)return;
                     }
                     else
                     {
-                        
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        await SaveCharacter(db, player, characterData.UUID, UpdateCreate: true);
+                        if(characterData==null||!accountData.Chars.Contains(characterData.UUID)||creator.Mode<0||creator.Mode>2)return;
+                        genderChanged=!(creator.IsCreate&&characterData.Gender==gender);
+                        if(!genderChanged)custom.Tattoos=creator.Tattoos;
+                        if(!Chars.Repository.CompleteCreatorAppearance(player,creator,custom,starter,genderChanged))
+                        {
+                            Trigger.ClientEvent(player,"client.characters.create.error",sessionData.BalanceWritesOpen?"Не удалось сохранить внешность. Проверьте право на изменение и место на складе.":"Результат сохранения требует проверки. Не повторяйте покупку до восстановления сервера.");return;
+                        }
                     }
-
-
+                    if(!sessionData.IsConnect||player.GetSessionData()!=sessionData)return;
+                    sessionData.CreatorData=new CreatorData();
+                    NAPI.Task.Run(()=>
+                    {
+                        if(player.GetSessionData()!=sessionData||!sessionData.IsConnect||player.GetCharacterData()!=characterData)return;
+                        Trigger.ClientEvent(player,"client.charStore.Gender",gender);
+                        player.SetDefaultSkin();
+                        // Both new-character outfits and replacement wardrobes already exist in SQL.
+                        if(isChanging&&genderChanged)Chars.Repository.LoadCharItemsData(player);
+                        Trigger.ClientEvent(player,"client.charcreate.close");
+                        if(!isChanging)
+                        {
+                            sessionData.LoggedIn=true;Main.HelloText(player);
+                            Trigger.SendToAdmins(1,LangFunc.GetText(LangType.Ru,DataName.NewChar,player.Name,player.Value));
+                            Trigger.ClientEvent(player,"client:OnOpenHelpMenu");characterData.SpawnPos=GetSpawnPos();
+                        }
+                        else characterData.SpawnPos=new Vector3(-385.3705,-195.6715,36.67242);
+                        Main.ClientEvent_Spawn(player,0);
+                    });
                 }
-                catch (Exception e)
-                {
-                    Log.Write($"ClientEvent_saveCharacter Task Exception: {e.ToString()}");
-                }
+                catch(Exception e){Log.Write($"ClientEvent_saveCharacter Task Exception: {e.GetType().Name}");}
+                finally{lock(accountData)creator.Submitting=false;}
             });
         }
         #endregion

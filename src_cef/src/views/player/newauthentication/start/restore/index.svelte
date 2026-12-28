@@ -1,88 +1,50 @@
 <script>
     export let OnSelectViews;
-
-    import { executeClient } from 'api/rage'
-    import InputCustom from 'components/input/index.svelte'
-    import { accountLogin } from 'store/account'
-    import { onMount } from 'svelte'
-
-    const onKeyUp = (event) => {
-
-		const { keyCode } = event;
-        if (keyCode === 13)
-            onSubmitRestore ();
-    }
-
-    let restoretype = false,
-        placeholder = "Логин",
-        restorelength = 50,
-        restoreInput = "";
-
-	const SetStep = (step) => {        
-        if(step == 0) {
-			restoretype = false;
-			placeholder = "Логин";
-			restorelength = 50;
-			restoreInput = "";
-		} else if(step == 1) {
-			restoretype = true;
-            restorelength = 6;
-            placeholder = "Код из письма";
-			restoreInput = "";
-		} else if(step == 2) {
-            
-        }
-		
-    }
-    window.events.addEvent("cef.authentication.restoreStep", SetStep);
-	
-	import { onDestroy } from 'svelte';
-
-    onDestroy(() => {
-        window.events.removeEvent("cef.authentication.restoreStep", SetStep);
-    });
-	
-    const onSubmitRestore = event => {
-        if(restoreInput) {
-            if (restoretype == false) {
-                if (restoreInput.length != 0) {
-					executeClient ('restorepass', 0, restoreInput);
-					restorelength = 0;
-					placeholder = "Отправка сообщения...";
-					restoreInput = "";
-                }
-            } else {
-                if (restoreInput.length == 6) {
-                    executeClient ('restorepass', 1, restoreInput);
-					restorelength = 0;
-					placeholder = "Происходит авторизация";
-					restoreInput = "";
-                } else restoreInput = "";
-            }
-            return false;
-        }
-    }
-
+    import { executeClient } from 'api/rage';
+    import InputCustom from 'components/input/index.svelte';
+    import { onMount, onDestroy } from 'svelte';
+    let step = 0, login = "", code = "", password = "", repeat = "";
+    const SetStep = value => {
+        if (value === 3) { password = repeat = code = ""; OnSelectViews("Authentication"); return; }
+        if (value === 0 || value === 1) { step = value; code = password = repeat = ""; }
+    };
+    onMount(() => window.events.addEvent("cef.authentication.restoreStep", SetStep));
+    onDestroy(() => window.events.removeEvent("cef.authentication.restoreStep", SetStep));
+    const onSubmitRestore = () => {
+        if (step === 0) {
+            if (login.trim()) executeClient("restorepass", 0, login.trim(), "");
+        } else if (/^\d{8}$/.test(code) && password.length >= 10 && password.length <= 128 && password === repeat) {
+            executeClient("restorepass", 1, code, password);
+            code = password = repeat = "";
+        } else window.notificationAdd(4,9,"Проверьте код и новый пароль (10–128 символов).",3000);
+    };
 </script>
-<svelte:window on:keyup={onKeyUp} />
+
 <div class="main">
     <div class="main__box">
-        <div class="main__forms">
-            <InputCustom setValue={(value) => restoreInput = value} value={restoreInput} placeholder={placeholder} type="text" icon="auth-user"/>
+        <form class="main__forms" on:submit|preventDefault={onSubmitRestore}>
+            {#if step === 0}
+            <InputCustom setValue={value => login = value} value={login} placeholder="Логин" type="text" icon="auth-user"/>
+            {:else}
+            <InputCustom setValue={value => code = value} value={code} placeholder="Код из письма (8 цифр)" type="text" icon="auth-user"/>
+            <InputCustom setValue={value => password = value} value={password} placeholder="Новый пароль" type="password" icon="auth-user"/>
+            <InputCustom setValue={value => repeat = value} value={repeat} placeholder="Повторите пароль" type="password" icon="auth-user"/>
+            <button type="button" class="native-auth-button" on:click={() => SetStep(0)}>Запросить новый код</button>
+            {/if}
             <div class="box-flex">
-                <div class="main__button main_button_size_large" style="width:100%;" on:click={onSubmitRestore}>
-                    <div class="main__button_left box-center">Восстановить</div>
-                    <div class="main__button_right box-center">
-                        <div class="main__button_square box-center">
-                            <span class="auth-arrow"/>
-                        </div>
-                    </div>
-                </div>
+                <button type="submit" class="native-auth-button main__button main_button_size_large" style="width:100%;">
+                    <span class="main__button_left box-center">Восстановить</span>
+                    <span class="main__button_right box-center">
+                        <span class="main__button_square box-center">
+                            <span class="auth-arrow"></span>
+                        </span>
+                    </span>
+                </button>
             </div>
-            <div class="main__button main_button_size_large" style="width:100%; margin-top: 30px" on:click={() => OnSelectViews("Authentication")}>
-                <div class="main__button_left box-center none">Назад</div>
-            </div>
-        </div>
-        <div class="main__scroll"/>
+            <button type="button" class="main__button main_button_size_large native-auth-button" style="width:100%; margin-top: 30px" on:click={() => OnSelectViews("Authentication")}>
+                <span class="main__button_left box-center none">Назад</span>
+            </button>
+        </form>
+        <div class="main__scroll"></div>
     </div>
 </div>

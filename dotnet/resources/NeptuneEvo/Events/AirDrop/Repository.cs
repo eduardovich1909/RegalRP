@@ -1056,7 +1056,7 @@ namespace NeptuneEvo.Events.AirDrop
         {
             try
             {
-                if (Main.ServerNumber != 0) return;
+                if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
                 var vehicle = player.Vehicle;
                 if (vehicle == null)
                     return;

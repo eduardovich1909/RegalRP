@@ -241,7 +241,7 @@ namespace NeptuneEvo.Core
                 {
                     InventoryItemData PlayerTopUp = Chars.Repository.GetItemData(player, "accessories", 5);
                     Dictionary<string, int> PlayerTopUsessionData = PlayerTopUp.GetData();
-                    if (PlayerTopUsessionData["Variation"] == 394 && !PlayerTopUp.GetGender())
+                    if (PlayerTopUsessionData["Variation"] == 394 && PlayerTopUp.TryGetGender(out bool topGender) && !topGender)
                     {
                         PlayerTopUp.Data = $"407_{PlayerTopUsessionData["Texture"]}_False";
                         Chars.Repository.SetItemData(player, "accessories", 5, PlayerTopUp, true);
@@ -264,7 +264,7 @@ namespace NeptuneEvo.Core
                 {
                     InventoryItemData PlayerTopUp = Chars.Repository.GetItemData(player, "accessories", 5);
                     Dictionary<string, int> PlayerTopUsessionData = PlayerTopUp.GetData();
-                    if (PlayerTopUsessionData["Variation"] == 407 && !PlayerTopUp.GetGender())
+                    if (PlayerTopUsessionData["Variation"] == 407 && PlayerTopUp.TryGetGender(out bool topGender) && !topGender)
                     {
                         PlayerTopUp.Data = $"394_{PlayerTopUsessionData["Texture"]}_False";
                         Chars.Repository.SetItemData(player, "accessories", 5, PlayerTopUp, true);

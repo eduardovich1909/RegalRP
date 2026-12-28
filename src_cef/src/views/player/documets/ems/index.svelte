@@ -23,7 +23,7 @@
 		</div>
 		
 		<div class="left">
-			<div class="ava" style="background-image: url({gender === "Мужской" ? Male : Female})"/>
+			<div class="ava" style="background-image: url({gender === "Мужской" ? Male : Female})"></div>
 			<div class="box-column">
 				<div class="label">
 					<span>{translateText('player', 'Имя')}:</span>

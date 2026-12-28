@@ -12,13 +12,13 @@ namespace NeptuneEvo.Events.HeliCrash
         [Command("t1c")]
         public void CMD_animplayer(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0) return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Repository.Create();
         }
         [Command("t1")]
         public static void CMD_t1(ExtPlayer player, string name)
         {
-            if (Main.ServerNumber != 0) return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             
             var veh = (ExtVehicle) NAPI.Vehicle.CreateVehicle(NAPI.Util.GetHashKey("adder"), new Vector3(-4, 15, 71), 0, 1, 1, "numberPlate", 0, true, true, 0);
             NAPI.Task.Run(() =>
@@ -31,7 +31,7 @@ namespace NeptuneEvo.Events.HeliCrash
         [Command("zvuk228")]
         public static void CMD_zvuk228(ExtPlayer player, int dist)
         {
-            if (Main.ServerNumber != 0) return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Sounds.Play3d(player.Position, dist, "heliCrash", "cloud/sound/heliCrash.mp3", new SoundData
             {
                 maxDistance = dist,

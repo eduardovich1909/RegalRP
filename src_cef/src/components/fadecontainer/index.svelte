@@ -18,8 +18,8 @@
 </script>
 {#if visible}
 <div id="fadecontainer" in:fade={{duration: inDuration}} out:fade={{duration: outDuration}}>
-    <div class="box-logo" />
-    <div class="pointBlock__circle" />
+    <div class="box-logo"></div>
+    <div class="pointBlock__circle"></div>
     {#if textInfo}
     <div class="text-info" out:fade={{duration: outDuration}}>Подсказка...<br/>
         Если вы видите данное сообщение - значит, у вас происходит<br/>

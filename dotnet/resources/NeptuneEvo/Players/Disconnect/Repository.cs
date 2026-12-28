@@ -24,8 +24,11 @@ namespace NeptuneEvo.Players.Disconnect
     public class Repository
     {
         private static readonly nLog Log = new nLog("Players.Disconnect.Repository");
+        public static readonly RequestGate<string> SavingAccounts = new RequestGate<string>();
         public static void OnPlayerDisconnect(ExtPlayer player, DisconnectionType type, string reason, bool isSave = true)
         {
+            string savingLogin = null;
+            bool saveScheduled = false;
             try
             {
                 var playerId = player.Value;
@@ -34,8 +37,11 @@ namespace NeptuneEvo.Players.Disconnect
                 var characterData = player.GetCharacterData();
                 var sessionData = player.GetSessionData();
                 
-                if (sessionData != null) 
-                    sessionData.IsConnect = false;
+                if (sessionData != null && !sessionData.IsConnect) return;
+                if (sessionData != null) { sessionData.IsConnect = false; Accounts.Email.Repository.VerificationDelete(player); }
+                if (isSave && accountData != null && !string.IsNullOrEmpty(accountData.Login) &&
+                    SavingAccounts.TryEnter(accountData.Login.ToLowerInvariant()))
+                    savingLogin = accountData.Login.ToLowerInvariant();
 
                 if (Main.PlayersOnLogin.Contains(player))
                     Main.PlayersOnLogin.Remove(player);
@@ -193,7 +199,7 @@ namespace NeptuneEvo.Players.Disconnect
 
                     SafeMain.SafeCracker_Disconnect(player, type, reason);
 
-                    if (sessionData.SappeData != -1) 
+                    if (!string.IsNullOrEmpty(sessionData.SapperRoundId))
                         Chars.Repository.Sappe_PlayerDisconnected(player);
                     if (sessionData.ItemsTrade != null) 
                         Chars.Repository.ItemsClose(player);
@@ -313,6 +319,13 @@ namespace NeptuneEvo.Players.Disconnect
                     }
                 }
 
+                // Internal logout refunds may still run during the handlers above.
+                // Close balance writes before removing the entity and wait for any
+                // mutation that had already acquired its account/character lock.
+                if (sessionData != null) sessionData.BalanceWritesOpen = false;
+                if (characterData != null) { lock (characterData) { } }
+                if (accountData != null) { lock (accountData) { } }
+
                 if (Main.PlayerIdToEntity.ContainsKey(playerId)) 
                     Main.PlayerIdToEntity.TryRemove(playerId, out _);
 
@@ -335,6 +348,7 @@ namespace NeptuneEvo.Players.Disconnect
 
                 if (isSave)
                 {
+                    saveScheduled = true;
                     Trigger.SetTask(async () =>
                     {
                         try
@@ -349,13 +363,19 @@ namespace NeptuneEvo.Players.Disconnect
                         {
                             Debugs.Repository.Exception(e);
                         }
+                        finally { if (savingLogin != null) SavingAccounts.Exit(savingLogin); }
                     });
-                    Accounts.Email.Repository.VerificationDelete(player);
                 }
             }
             catch (Exception e)
             {
-                Log.Write($"Event_OnPlayerDisconnected Exception: {e.ToString()}");
+                Log.Write($"Event_OnPlayerDisconnected Exception: {e.GetType().Name}", nLog.Type.Error);
+            }
+            finally
+            {
+                var closingSession=player.GetSessionData();
+                if(closingSession!=null && !closingSession.IsConnect) closingSession.BalanceWritesOpen=false;
+                if (!saveScheduled && savingLogin != null) SavingAccounts.Exit(savingLogin);
             }
         }
     }

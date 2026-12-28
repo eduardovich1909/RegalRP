@@ -99,26 +99,26 @@
 <svelte:window on:keyup={HandleKeyDown} />
 <div id="autoshop">
     <div class="box-KeyInfo relative">
-        <div class="KeyInfo"><span class="autoshop-mouse" /></div>
+        <div class="KeyInfo"><span class="autoshop-mouse"></span></div>
         {translateText('business', 'ЛКМ - осмотреть')}
     </div>
 
     <div class="box-content">
         <div class="box-auto-list" on:mouseenter={() => executeClient ("client.camera.toggled", false)} on:mouseleave={() => executeClient ("client.camera.toggled", true)}>
-            <span class="autoshop-racing logo" />
+            <span class="autoshop-racing logo"></span>
             <div class="title">{translateText('business', 'Автосалон')}</div>
             <div class="box-sort">
                 <button class="btn-sort" class:active={sordId === "price"}>
-                    <span class="autoshop-money" on:click={() => sort ("price")} />
+                    <span class="autoshop-money" on:click={() => sort ("price")}></span>
                 </button>
                 <button class="btn-sort" class:active={sordId === "speed"}>
-                    <span class="autoshop-speed" on:click={() => sort ("speed")} />
+                    <span class="autoshop-speed" on:click={() => sort ("speed")}></span>
                 </button>
                 <button class="btn-sort" class:active={sordId === "seat"}>
-                    <span class="autoshop-seat" on:click={() => sort ("seat")} />
+                    <span class="autoshop-seat" on:click={() => sort ("seat")}></span>
                 </button>
                 <button class="btn-sort" class:active={sordId === "boost"}>
-                    <span class="autoshop-boost" on:click={() => sort ("boost")} />
+                    <span class="autoshop-boost" on:click={() => sort ("boost")}></span>
                 </button>
             </div>
             <div class="box-list">
@@ -134,7 +134,7 @@
         <div class="box-auto-info" on:mouseenter={() => executeClient ("client.camera.toggled", false)} on:mouseleave={() => executeClient ("client.camera.toggled", true)}>
             <div class="box-title">
                 <div class="title">{list [select].modelName}</div>
-                <span class="autoshop-racing logo" />
+                <span class="autoshop-racing logo"></span>
             </div>
             {#if list [select].desc}
             <div class="desc">
@@ -145,35 +145,35 @@
             <div class="box-info">
                 <div class="box-item">
                     <div class="box-icon">
-                        <span class="autoshop-money" />
+                        <span class="autoshop-money"></span>
                         {translateText('business', 'Гос.стоимость')}:
                     </div>
                     {format("money", list [select].gosPrice)}
                 </div>
                 <div class="box-item">
                     <div class="box-icon">
-                        <span class="autoshop-speed" />
+                        <span class="autoshop-speed"></span>
                         {translateText('business', 'Макс.скорость')}:
                     </div>
                     {list [select].speed}
                 </div>
                 <div class="box-item">
                     <div class="box-icon">
-                        <span class="autoshop-boost" />
+                        <span class="autoshop-boost"></span>
                         {translateText('business', 'Разгон')}:
                     </div>
                     {list [select].boost}
                 </div>
                 <div class="box-item">
                     <div class="box-icon">
-                        <span class="autoshop-seat" />
+                        <span class="autoshop-seat"></span>
                         {translateText('business', 'Кол-во мест')}:
                     </div>
                     {list [select].seat}
                 </div>
                 <div class="box-item">
                     <div class="box-icon">
-                        <span class="autoshop-invslots" />
+                        <span class="autoshop-invslots"></span>
                         {translateText('business', 'Багажных мест')}:
                     </div>
                     {list [select].invslots}
@@ -182,7 +182,7 @@
             <div class="info">{translateText('business', 'Цвет')}:</div>
             <div class="box-colors">
             {#each authColors as value, index}
-                <i key={index} class={`color ${colorId !== index || "active"}`} on:click={() => setColor (index)} style="background: {value}" />
+                <i key={index} class={`color ${colorId !== index || "active"}`} on:click={() => setColor (index)} style="background: {value}"></i>
             {/each}
             </div>
             <button class="btn-test-drive" on:click={() => startTestDrive (1)}>{translateText('business', 'Тест-драйв')} (100$)</button>

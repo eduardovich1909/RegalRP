@@ -174,7 +174,7 @@
         <div class="house__floor">
             <div class="house__floor_lines">
                 {#each Array(Math.ceil (maxParkingPlaces / 10)).fill(0) as _, index}
-                <div class="house__floor_line" class:active={selectPage === index} on:click={() => selectPage = index} />
+                <div class="house__floor_line" class:active={selectPage === index} on:click={() => selectPage = index}></div>
                 {/each}
             </div>
             <div class="box-flex">

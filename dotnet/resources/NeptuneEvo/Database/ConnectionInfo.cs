@@ -14,7 +14,12 @@ namespace NeptuneEvo.Database
         {
             this.Name = connectionName;
             this.ProviderName = "MySql.Data.MySqlClient";
-            this.ConnectionString = $"SERVER={host};DATABASE={database};UID={user};PASSWORD={password};SSLMode=none;";
+            bool local = host == "127.0.0.1" || host == "localhost" || host == "::1";
+            this.ConnectionString = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder
+            {
+                Server = host, Database = database, UserID = user, Password = password,
+                SslMode = local ? MySql.Data.MySqlClient.MySqlSslMode.None : MySql.Data.MySqlClient.MySqlSslMode.VerifyFull
+            }.ConnectionString;
         }
     }
 }

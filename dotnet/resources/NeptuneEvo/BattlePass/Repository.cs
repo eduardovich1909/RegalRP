@@ -276,7 +276,7 @@ namespace NeptuneEvo.BattlePass
         {
             try
             {
-                if (Main.ServerNumber != 0) return;
+                if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
                 Open(player, false);
             }
             catch (Exception e)
@@ -289,7 +289,7 @@ namespace NeptuneEvo.BattlePass
         {
             try
             {
-                if (Main.ServerNumber != 0) return;
+                if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
                 var battlePassData = player.BattlePassData;
                 var tasks = new List<BattlePassTasks>();
                 

@@ -27,8 +27,8 @@
 <div class="newdonate__special">
     <div class="newdonate__special-block" on:mouseenter on:mouseleave>
         <div class="newdonate__specialblock-left">
-            <div class="newdonate__special-mainimg" />
-            <div class="newdonate__special-sunduk" style="background-image: url({document.cloud + `donate/personal/${popupData.id + 1}.png`})" />
+            <div class="newdonate__special-mainimg"></div>
+            <div class="newdonate__special-sunduk" style="background-image: url({document.cloud + `donate/personal/${popupData.id + 1}.png`})"></div>
         </div>
         <div class="newdonate__special-info">
             <div class="newdonate__special-title">{popupData.name}</div>
@@ -45,7 +45,7 @@
     </div>
     <div class="newdonate__escape">
         <div class="box-flex">
-            <span class="donateicons-esc"/>
+            <span class="donateicons-esc"></span>
             <div class="newdonate__escape-title">ESC</div>
         </div>
         <div class="newdonate__escape-text">

@@ -31,16 +31,16 @@
             <div class="questprise-center-maintext">{translateText('quests', 'Основная награда')}</div>
             <div class="box-money">
                 {#if questData.Reward && questData.Reward.Money}
-                <span class="questsnewdialogicon-money"/> {format("money", questData.Reward.Money)}
+                <span class="questsnewdialogicon-money"></span> {format("money", questData.Reward.Money)}
                 {:else}
-                <span class="questsnewdialogicon-money"/> 0
+                <span class="questsnewdialogicon-money"></span> 0
                 {/if}
             </div>
             <div class="box-exp">
                 {#if questData.Reward && questData.Reward.Exp}
-                    <span class="questsnewdialogicon-exp"/> {questData.Reward.Exp}
+                    <span class="questsnewdialogicon-exp"></span> {questData.Reward.Exp}
                 {:else}
-                <span class="questsnewdialogicon-exp"/> 0
+                <span class="questsnewdialogicon-exp"></span> 0
                 {/if}
             </div>
         </div>
@@ -50,10 +50,10 @@
                 {#each new Array(4) as _, index}
                     {#if questData.Reward && questData.Reward.Items && questData.Reward.Items[index] && window.getItem (questData.Reward.Items[index])}
                         <div class="questprise-grid__item">
-                            <span class="{window.getItem (questData.Reward.Items[index]).Icon} questprise-grid__item_icon"/>
+                            <span class="{window.getItem (questData.Reward.Items[index]).Icon} questprise-grid__item_icon"></span>
                         </div>
                     {:else}
-                        <div class="questprise-grid__item" />
+                        <div class="questprise-grid__item"></div>
                     {/if}
                 {/each}
 

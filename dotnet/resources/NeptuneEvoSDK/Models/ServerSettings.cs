@@ -7,11 +7,11 @@ namespace Redage.SDK.Models
         /// <summary>
         /// Название сервера
         /// </summary>
-        public string ServerName = "";
+        public string ServerName = "REGAL RP";
         /// <summary>
         /// Номер сервера - 0 - тестовый
         /// </summary>
-        public byte ServerId = 0;
+        public byte ServerId = 1;
         /// <summary>
         /// Множетель зарплат
         /// </summary>
@@ -63,7 +63,7 @@ namespace Redage.SDK.Models
         /// <summary>
         /// 
         /// </summary>
-        public string SiteUrl = "https://redage.net/"; // UA-XXXXXXXXX-XX
+        public string SiteUrl = ""; // UA-XXXXXXXXX-XX
         /// <summary>
         /// 
         /// </summary>

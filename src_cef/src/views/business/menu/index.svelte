@@ -138,7 +138,7 @@
     <div class="box-ch">
         <div class="box-info">
             <div class="l">
-                <div class="title"><span class="i-title {titleIcon}" />{title}</div>
+                <div class="title"><span class="i-title {titleIcon}"></span>{title}</div>
             </div>
             <div class="button-box">
                 <div class="btn red" on:click={ClickExit}>{translateText('business', 'Выйти')}</div>

@@ -9,7 +9,6 @@ namespace NeptuneEvo.Players.Models
         public bool IsCreateAccount { get; set; } = false;
         public string Login { get; set; } = String.Empty;
         public string Email { get; set; } = String.Empty;
-        public string Password { get; set; } = String.Empty;
         public bool IsBlockAuth { get; set; } = false;
     }
 }

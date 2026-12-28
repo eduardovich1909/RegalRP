@@ -8,39 +8,7 @@
 
     let number = "";
 
-    const getPrice = (text) => {
-        text = text.toLowerCase()
-        if (text.match(/^([A-Za-z]{1,1})([0-9]{1,1})([0-9]{1,1})([0-9]{1,1})([A-Za-z]{1,1})$/)) {
-            let coincidence = 0
-
-            for (var i = 1; i < 4; i++) {
-                for (var x = i + 1; x < 4; x++) {
-                    if (text[i] == text[x]) coincidence++;
-                }
-            }
-
-            if (text[0] != text[4]) {
-                if (coincidence == 0)
-                    return [500000, "$", "Обычный"];//вирты
-                else if (coincidence == 1 && text[1] != text[3])
-                    return [3000, "RB", "Редкий"];
-                else if (coincidence == 1 && text[1] == text[3])
-                    return [5000, "RB", "Уникальный"];
-                else if (coincidence == 3)
-                    return [7500, "RB", "Уникальный"];
-            } else if (text[0] == text[4]) {
-                if (coincidence == 0)
-                    return [3000, "RB", "Редкий"];
-                else if (coincidence == 1 && text[1] != text[3])
-                    return [5000, "RB", "Уникальный"];
-                else if (coincidence == 1 && text[1] == text[3])
-                    return [7500, "RB", "Уникальный"];
-                else if (coincidence == 3)
-                    return [10000, "RB", "Люкс"];
-            }
-        }
-        return [30000, "RB", "Люкс"];
-    }
+    import { platePrice as getPrice } from "./premium-prices.mjs";
 
     let confirm = false;
     const onBuy = () => {
@@ -73,7 +41,7 @@
 <div class="newdonate__info ">
     <div class="newdonate__info-block" on:mouseenter on:mouseleave>
         <div class="newdonate__info-number">
-            <input type="text" class="newdonate__number_input" placeholder="REDAGE" bind:value={number} maxLength={8}  on:focus={() => confirm = false}>
+            <input type="text" class="newdonate__number_input" placeholder="REDAGE" bind:value={number} maxLength={8}  on:input={() => confirm = false}>
         </div>
         <div class="newdonate__info-info">
             <div class="box-flex">
@@ -106,7 +74,7 @@
     </div>
     <div class="newdonate__escape">
         <div class="box-flex">
-            <span class="donateicons-esc"/>
+            <span class="donateicons-esc"></span>
             <div class="newdonate__escape-title">ESC</div>
         </div>
         <div class="newdonate__escape-text">

@@ -128,7 +128,7 @@
                     <div class="gray">{translateText('fractions', 'Нарушение зафиксировано')}</div>
                 </div>
                 {:else}
-                <div class="ticket__small_image" on:click={updateCameraToggled}/>
+                <div class="ticket__small_image" on:click={updateCameraToggled}></div>
                 <div class="box-column">
                     <div class="ticket__subtitle">{translateText('fractions', 'Фотография')}</div>
                     <div class="gray">{cameraLink == true ? translateText('fractions', 'Фотография загружается') : translateText('fractions', 'Нет фотографии')}</div>

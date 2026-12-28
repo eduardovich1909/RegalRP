@@ -11,12 +11,12 @@
 <p><strong>Кнопки</strong>
     <br><span style="font-weight: 400;"><strong>X</strong> - Снять/одеть наручники;<br /></span><strong>Z</strong> - Вести за собой<br>
     <strong> "G" > Фракция > Обыскать</strong> - Провести обыск вещей у игрока <br>
-        <p><strong>Команды</strong><br><strong>/m</strong> - использование мегафона<br /><strong>/openstock</strong> - открыть склад<br /><strong>/closestock</strong> - закрыть склад<br /><strong>/incar</strong> - затащить человека в машину<br /><strong>/pull</strong> - вытащить человека из машины<br /><strong>/opengs</strong> - открыть склад №2<br /><strong>/closegs</strong> - закрыть склад №2</p>
+        </p><p><strong>Команды</strong><br><strong>/m</strong> - использование мегафона<br /><strong>/openstock</strong> - открыть склад<br /><strong>/closestock</strong> - закрыть склад<br /><strong>/incar</strong> - затащить человека в машину<br /><strong>/pull</strong> - вытащить человека из машины<br /><strong>/opengs</strong> - открыть склад №2<br /><strong>/closegs</strong> - закрыть склад №2</p>
 
 
     <div style="display: flex; flex-direction: column;"><img src={image} alt="mws" class="contentImg"/><img src={image2} alt="mws" class="contentImg"/></div>
 
     <div class="button aligncenter">
-        <div class="btn" on:click={onWayPoint}>Показать на карте <span class="icon map"/></div>
+        <div class="btn" on:click={onWayPoint}>Показать на карте <span class="icon map"></span></div>
     </div>
 </div>

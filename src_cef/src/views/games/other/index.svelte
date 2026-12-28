@@ -36,7 +36,7 @@
 
         {#each lists as g, index}
             <li class={g.class} class:active on:mouseenter={() => activeClass(true)} on:mouseleave={() => activeClass(false)} on:click={() => selectEvent(index)}>
-                <div class="games-list-icon"/>
+                <div class="games-list-icon"></div>
                 <div class="games-list-title">{g.title}</div>
                 <p class="games-list-desc">{g.desc}</p>
             </li>
@@ -45,7 +45,7 @@
     </ul>
     <div class="games-help-info">
             <div class="games-help-info-subtitle">
-                <div class="games-help-info-icon"/>
+                <div class="games-help-info-icon"></div>
                 <div class="games-help-info-text">ESС</div>
             </div>
             <p>{translateText('games', 'Нажмите чтобы закрыть выбор игр')}</p>

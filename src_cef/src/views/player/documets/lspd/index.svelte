@@ -25,7 +25,7 @@
 					<span>POLICE DEPARTMENT</span>
 				</div>
 				
-				<div class="ava" style="background-image: url({gender === "Мужской" ? Male : Female})"/>
+				<div class="ava" style="background-image: url({gender === "Мужской" ? Male : Female})"></div>
 				
 				<div class="desc">
 					<span class="line">{name} {surname}</span>

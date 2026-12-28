@@ -2,9 +2,7 @@ global.isInvalidLogin = (str) =>
 {
 	try
 	{
-		if(str.length > 32) return true;
-		else if(str.length < 3) return true;
-		else return !(/^[a-zA-Z1-9]*$/g.test(str));
+		return typeof str !== 'string' || !/^[a-zA-Z0-9_]{3,32}$/.test(str);
 	}
 	catch (e) 
 	{
@@ -17,9 +15,7 @@ global.isInvalidEmail = (str) =>
 {
 	try
 	{
-		if(str.length > 32) return true;
-		else if(str.length < 3) return true;
-		else return !(/^[0-9a-z-_\.]+\@[0-9a-z-]{2,}\.[a-z]{2,}$/i.test(str));
+		return typeof str !== 'string' || str.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str);
 	}
 	catch (e) 
 	{

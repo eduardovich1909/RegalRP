@@ -34,22 +34,20 @@ namespace Redage.SDK
         public static void Init()
         {
             if (Connection is string) return;
-            Connection =
-                $"Host={config.Server};" +
-                $"User={config.User};" +
-                $"Password={config.Password};" +
-                $"Database={config.DataBase};" +
-                $"SslMode=None;";
-
+            Connection = BuildConnection(config.DataBase);
             if (LogsConnection is string) return;
-            LogsConnection =
-                $"Host={config.Server};" +
-                $"User={config.User};" +
-                $"Password={config.Password};" +
-                $"Database={config.DataBase}logs;" +
-                $"SslMode=None;";
+            LogsConnection = BuildConnection(config.DataBase + "logs");
         }
 
+        private static string BuildConnection(string database)
+        {
+            bool local = config.Server == "127.0.0.1" || config.Server == "localhost" || config.Server == "::1";
+            return new MySqlConnectionStringBuilder
+            {
+                Server = config.Server, UserID = config.User, Password = config.Password, Database = database,
+                SslMode = local ? MySqlSslMode.None : MySqlSslMode.VerifyFull
+            }.ConnectionString;
+        }
         /// <summary>
         /// Тест соединения с базой
         /// </summary>
@@ -94,15 +92,15 @@ namespace Redage.SDK
         /// Выполнить запрос без ответа
         /// </summary>
         /// <param name="command">Передаем заранее составленную команду</param>
-        public static void Query(MySqlCommand command)
+        public static bool Query(MySqlCommand command)
         {
             try
             {
-                if (command.CommandText.Length < 1) Log.Write($"BAD Query?: '{command.CommandText}'", nLog.Type.Error);
+                if (string.IsNullOrWhiteSpace(command.CommandText)) return false;
                 else
                 {
-                    if (Debug) Log.Debug("Query to DB:\n" + command.CommandText);
-                    //qlog.Write($"{DateTime.Now} | Query: {command.CommandText}\n");
+
+                    //qlog.Write($"{DateTime.Now} | Query: SQL omitted\n");
                     using (MySqlConnection connection = new MySqlConnection(Connection))
                     {
                         connection.Open();
@@ -110,41 +108,36 @@ namespace Redage.SDK
                         command.Connection = connection;
 
                         command.ExecuteNonQuery();
+                        return true;
 
                     }
                 }
             }
             catch (Exception e)
             {
-                Log.Write($"Query({command.CommandText}) Exception: {e.ToString()}");
+                Log.Write($"Query failed: {e.GetType().Name}", nLog.Type.Error);
+                return false;
             }
         }
         /// <summary>
         /// Выполнить запрос без ответа
         /// </summary>
         /// <param name="command">Передаем заранее составленную команду</param>
-        public static async Task LogsQueryAsync(MySqlCommand command)
+        public static async Task<bool> LogsQueryAsync(MySqlCommand command)
         {
             try
             {
-                if (command.CommandText.Length < 1) Log.Write($"BAD LogsQueryAsync?: '{command.CommandText}'", nLog.Type.Error);
-                else
-                {
-                    if (Debug) Log.Debug("Query to LogsDB:\n" + command.CommandText);
-                    //qlog.Write($"{DateTime.Now} | Query: {command.CommandText}\n");
-                    using (MySqlConnection connection = new MySqlConnection(LogsConnection))
-                    {
-                        await connection.OpenAsync();
-
-                        command.Connection = connection;
-
-                        await command.ExecuteNonQueryAsync();
-                    }
-                }
+                if (string.IsNullOrWhiteSpace(command.CommandText)) return false;
+                using var connection = new MySqlConnection(LogsConnection);
+                await connection.OpenAsync();
+                command.Connection = connection;
+                await command.ExecuteNonQueryAsync();
+                return true;
             }
             catch (Exception e)
             {
-                Log.Write($"LogsQuery({command.CommandText}) Exception: {e.ToString()}");
+                Log.Write($"LogsQuery failed: {e.GetType().Name}", nLog.Type.Error);
+                return false;
             }
         }
 
@@ -164,11 +157,11 @@ namespace Redage.SDK
         /// Выполнить запрос без ответа
         /// </summary>
         /// <param name="command">Передаем команду в виде строки</param>
-        public static void Query(string command)
+        public static bool Query(string command)
         {
             using (MySqlCommand cmd = new MySqlCommand(command))
             {
-                Query(cmd);
+                return Query(cmd);
             }
         }
 
@@ -177,15 +170,15 @@ namespace Redage.SDK
         /// Выполнить запрос без ответа
         /// </summary>
         /// <param name="command">Передаем заранее составленную команду</param>
-        public static async Task QueryAsync(MySqlCommand command)
+        public static async Task<bool> QueryAsync(MySqlCommand command)
         {
             try
             {
-                if (command.CommandText.Length < 1) Log.Write($"BAD QueryAsync?: '{command.CommandText}'", nLog.Type.Error);
+                if (string.IsNullOrWhiteSpace(command.CommandText)) return false;
                 else
                 {
-                    if (Debug) Log.Debug("Query to DB:\n" + command.CommandText);
-                    //qlog.Write($"{DateTime.Now} | Query: {command.CommandText}\n");
+
+                    //qlog.Write($"{DateTime.Now} | Query: SQL omitted\n");
                     using (MySqlConnection connection = new MySqlConnection(Connection))
                     {
                         await connection.OpenAsync();
@@ -193,12 +186,14 @@ namespace Redage.SDK
                         command.Connection = connection;
 
                         await command.ExecuteNonQueryAsync();
+                        return true;
                     }
                 }
             }
             catch (Exception e)
             {
-                Log.Write($"QueryAsync({command.CommandText}) #1 Exception: {e.ToString()}");
+                Log.Write($"QueryAsync failed: {e.GetType().Name}", nLog.Type.Error);
+                return false;
             }
         }
 
@@ -214,13 +209,13 @@ namespace Redage.SDK
             {
                 if (command.CommandText.Length < 1)
                 {
-                    Log.Write($"BAD QueryRead?: '{command.CommandText}'", nLog.Type.Error);
+                    Log.Write($"BAD QueryRead?: 'SQL omitted'", nLog.Type.Error);
                     return null;
                 }
                 else
                 {
-                    if (Debug) Log.Debug("Query to DB:\n" + command.CommandText);
-                    //qlog.Write($"{DateTime.Now} | Query: {command.CommandText}\n");
+
+                    //qlog.Write($"{DateTime.Now} | Query: SQL omitted\n");
                     using (MySqlConnection connection = new MySqlConnection(Connection))
                     {
                         connection.Open();
@@ -241,7 +236,7 @@ namespace Redage.SDK
             }
             catch (Exception e)
             {
-                Log.Write($"QueryRead({command.CommandText}) Exception: {e.ToString()}");
+                Log.Write($"QueryRead failed: {e.GetType().Name}", nLog.Type.Error);
                 return null;
             }
         }
@@ -272,13 +267,13 @@ namespace Redage.SDK
             {
                 if (command.CommandText.Length < 1)
                 {
-                    Log.Write($"BAD QueryReadAsync?: '{command.CommandText}'", nLog.Type.Error);
+                    Log.Write($"BAD QueryReadAsync?: 'SQL omitted'", nLog.Type.Error);
                     return null;
                 }
                 else
                 {
-                    if (Debug) Log.Debug("Query to DB:\n" + command.CommandText);
-                    //qlog.Write($"{DateTime.Now} | Query: {command.CommandText}\n");
+
+                    //qlog.Write($"{DateTime.Now} | Query: SQL omitted\n");
                     using (MySqlConnection connection = new MySqlConnection(Connection))
                     {
                         await connection.OpenAsync();
@@ -299,7 +294,7 @@ namespace Redage.SDK
             }
             catch (Exception e)
             {
-                Log.Write($"QueryReadAsync({command.CommandText}) Exception: {e.ToString()}");
+                Log.Write($"QueryReadAsync failed: {e.GetType().Name}", nLog.Type.Error);
                 return null;
             }
         }
@@ -328,13 +323,13 @@ namespace Redage.SDK
             {
                 if (command.CommandText.Length < 1)
                 {
-                    Log.Write($"BAD QueryRead?: '{command.CommandText}'", nLog.Type.Error);
+                    Log.Write($"BAD QueryRead?: 'SQL omitted'", nLog.Type.Error);
                     return 0;
                 }
                 else
                 {
-                    if (Debug) Log.Debug("Query to DB:\n" + command.CommandText);
-                    //qlog.Write($"{DateTime.Now} | Query: {command.CommandText}\n");
+
+                    //qlog.Write($"{DateTime.Now} | Query: SQL omitted\n");
                     using (MySqlConnection connection = new MySqlConnection(Connection))
                     {
                         connection.Open();
@@ -350,7 +345,7 @@ namespace Redage.SDK
             }
             catch (Exception e)
             {
-                Log.Write($"Insert({command.CommandText}) Exception: {e.ToString()}");
+                Log.Write($"Insert failed: {e.GetType().Name}", nLog.Type.Error);
                 return 0;
             }
         }

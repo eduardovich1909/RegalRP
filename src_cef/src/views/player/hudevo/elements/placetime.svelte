@@ -91,14 +91,14 @@
     <div class="placetime__buttons">
         <div class="playerinfo__box">
             <CustomKey bottom={true} keyCode={$keys[36]} nonactive={isMute || $isInputToggled}>
-                <span class="{micIcon} placetime__icon" class:active={microphone} class:polygon={polygon} class:mute={isMute} />
+                <span class="{micIcon} placetime__icon" class:active={microphone} class:polygon={polygon} class:mute={isMute}></span>
                 <div class="playerinfo__box_key">{keysName[$keys[36]]}</div>
             </CustomKey>
         </div>
         {#if $charFractionID > 0 || $charOrganizationID > 0}
             <div class="playerinfo__box">
                 <CustomKey bottom={true} keyCode={$keys[50]} nonactive={isMute || $isInputToggled}>
-                    <span class="hudevoicon-radio placetime__icon" class:active={radio} class:polygon={polygon} class:mute={isMute} />
+                    <span class="hudevoicon-radio placetime__icon" class:active={radio} class:polygon={polygon} class:mute={isMute}></span>
                     <div class="playerinfo__box_key">{keysName[$keys[50]]}</div>
                 </CustomKey>
             </div>
@@ -106,7 +106,7 @@
         {#if $isHelp}
             <div class="playerinfo__box">
                 <CustomKey bottom={true} keyCode={$keys[30]} nonactive={isMute || $isInputToggled}>
-                    <span class="hud__icon-phone placetime__icon" class:active={$isPhone} />
+                    <span class="hud__icon-phone placetime__icon" class:active={$isPhone}></span>
                     <div class="playerinfo__box_key">{keysName[$keys[30]]}</div>
                 </CustomKey>
             </div>

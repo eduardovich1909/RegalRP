@@ -125,17 +125,17 @@
                 <div class="arenda-header__title">{SellInfoByType[SellType].title}</div>
                 <div class="arenda-header__main-text">{SellInfoByType[SellType].text}</div>
             </div>
-            <span class="arendaicon-off" on:click={onExit} />
+            <span class="arendaicon-off" on:click={onExit}></span>
         </div>
         <div class="arenda-main">
             {#each ItemsInfoArray[SellType] as item, index}
                 <div class="arenda-main__element">
                     <div class="arenda-main__title">{window.getItem (viewData[1][index].ItemId).Name}</div>
                     <div class="arenda-main__price">
-                        <span class="arendaicon-money"/>
+                        <span class="arendaicon-money"></span>
                         ${viewData[1][index].Price} / шт.
                     </div>
-                    <div class="arenda-main__img" style="background-image: url('{item.png}')" />
+                    <div class="arenda-main__img" style="background-image: url('{item.png}')"></div>
                     <div class="arenda-main__amount_info">У вас есть: {window.getItemToCount (viewData[1][index].ItemId)} шт.</div>
                     <div class="arenda-main__button" on:click={() => SelectedItem = index}>
                         Продать
@@ -149,7 +149,7 @@
             <div class="arenda-customize" transition:fade={{duration: 200}}>
                 <div class="arenda-customize__title">Продажа</div>
                 <div class="arenda-customize__subtitle">{window.getItem (viewData[1][SelectedItem].ItemId).Name}</div>
-                <div class="arenda-customize__img" style="background-image: url('{ItemsInfoArray[SellType][SelectedItem].png}')" />
+                <div class="arenda-customize__img" style="background-image: url('{ItemsInfoArray[SellType][SelectedItem].png}')"></div>
                 <div class="arenda-customize__paragraph">Кол-во для продажи (шт.)</div>
                 <div class="arenda-customize__rangeslider">
                     <input type="text" id="sell_ore_amount" on:input={(event) => {

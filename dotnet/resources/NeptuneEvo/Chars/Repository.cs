@@ -37,6 +37,7 @@ using NeptuneEvo.Players.Popup.List.Models;
 using NeptuneEvo.Quests;
 using NeptuneEvo.VehicleData.LocalData;
 using NeptuneEvo.VehicleData.LocalData.Models;
+using NeptuneEvo.Database;
 
 
 namespace NeptuneEvo.Chars
@@ -1359,295 +1360,124 @@ namespace NeptuneEvo.Chars
                 Log.Write($"RouletteUpdateWallet Exception: {e.ToString()}");
             }
         }
-        public static void RouletteBuyCase(ExtPlayer player, int caseid, int count)
+        public static void RouletteBuyCase(ExtPlayer player,int caseid,int count)
         {
-            var characterData = player.GetCharacterData();
-            if (characterData == null) return;
-
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) return;
-
-            var accountData = player.GetAccountData();
-            if (accountData == null) return;
-            if (caseid >= RouletteCasesData.Count)
+            if(!player.IsCharacterData()||caseid<0||caseid>=RouletteCasesData.Count||count<=0||count>100)return;
+            var caseData=RouletteCasesData[caseid];
+            if(caseData.Price<=0||!BalanceRules.TryMultiply(caseData.Price,count,out int total))return;
+            var result=Database.Models.Money.BuyInventoryItem(player,total,false,caseData.ItemId,count,"","cases",caseid);
+            if(result?.Applied!=true)
             {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CaseNeDostupen), 3000);
-                return;
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Покупка кейсов не выполнена. Проверьте баланс и наличие места.",3000);return;
             }
-            RouletteCaseData caseData = RouletteCasesData[caseid];
-            if (caseData.Price == 0) return;
-            else if (!RouletteGetWallet(player, Donate.GetPrice(accountData.Unique, "cases", caseid, RouletteCasesData[caseid].Price * count), false)) return;
-
-            RouletteUpdateWallet(player, -(caseData.Price * count), false, caseid);
-
-            if (isFreeSlots(player, caseData.ItemId, count, send: false) != 0)
-            {
-                Chars.Repository.AddNewItemWarehouse(player, caseData.ItemId, count);
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CaseGetSklad), 3000);
-                return;
-            }     
-
-            AddNewItem(player, $"char_{characterData.UUID}", "inventory", caseData.ItemId, count);
-            Notify.Send(player, NotifyType.Success, NotifyPosition.Top, LangFunc.GetText(LangType.Ru, DataName.CaseGetInventory), 2000);
+            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.CaseGetSklad),3000);
         }
-        public static void RouletteOpenCase(ExtPlayer player, int caseid, int count, bool typeCurrency = false)
+        public static void RouletteOpenCase(ExtPlayer player,int caseid,int count,bool typeCurrency=false)
         {
-            try
+            if(typeCurrency||caseid<0||caseid>=RouletteCasesData.Count||count<=0||count>8||!FunctionsAccess.IsWorking("opencase"))return;
+            var session=player.GetSessionData();var character=player.GetCharacterData();var account=player.GetAccountData();
+            if(session==null||character==null||account==null||!session.IsConnect||!session.BalanceWritesOpen||session.DeathData.InDeath||session.CuffedData.Cuffed)return;
+            // Old pending outcomes default to take on expiry; recovery never rerolls them.
+            if(session.RouletteData.Any(r=>!r.Done&&r.CreateTime>DateTime.Now))return;
+            RouletteClose(player);
+            string name=$"char_{character.UUID}";bool started=false;
+            lock(InventoryDragGate)
+            lock(account)
+            lock(character)
             {
-                if (!FunctionsAccess.IsWorking("opencase"))
+                try
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FunctionOffByAdmins), 3000);
-                    return;
+                    if(!session.BalanceWritesOpen||InventoryAccess.IsBlocked(name))return;
+                    var data=RouletteCasesData[caseid];var aItem=isItem(player,"inventory",data.ItemId);
+                    if(aItem==null||aItem.Item.Count<count||!InventoryAccess.CanRead(player,"inventory",aItem.Index))
+                    {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.YouHaveNoCase),3000);return;}
+                    var current=ReadCommittedCacheSlot(name,"inventory",aItem.Index);
+                    if(current.ItemId!=data.ItemId||current.Count<count||current.SqlId<=0||current.Price!=0)return;
+                    var source=InventoryRow(name,"inventory",aItem.Index,current);
+                    int forced=session.CaseWin!=255&&session.CaseWin==caseid?session.CaseItemWin:-1;
+                    var results=RouletteCreate(player,caseid,data,forced,count,false);
+                    if(results==null)return;
+                    string round=Guid.NewGuid().ToString("N");foreach(var reward in results)reward.RoundId=round;
+                    using var db=new ServerBD("MainDB");started=true;
+                    if(!Database.Models.Items.CommitBatch(db,new[]{source},()=>CaseRewardStore.Open(db,account.Login,character.UUID,round,source,(int)data.ItemId,
+                        results.Select(r=>r.Prize).ToList(),DateTime.Now)))
+                    {Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Кейс не открыт. Проверьте незавершённые награды и повторите позже.",4000);return;}
+                    if(forced>=0){session.CaseWin=255;session.CaseItemWin=255;}
+                    session.RouletteData=results;
+                    foreach(var reward in results.Where(r=>r.Prize.Kind=="sim"))Players.Phone.Sim.Repository.Add(reward.Prize.Amount);
+                    var after=current.Count==count?null:new global::Database.ItemsData{AutoId=source.AutoId,DataId=source.DataId,Location=source.Location,
+                        SlotId=source.SlotId,ItemId=source.ItemId,ItemData=source.ItemData,ItemCount=source.ItemCount-count};
+                    PublishBatchSlot(player,new InventorySlotChange{Before=source,After=after},0);
+                    Trigger.ClientEvent(player,"client.roullete.start",JsonConvert.SerializeObject(results));
                 }
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                else if (caseid >= RouletteCasesData.Count)
+                catch(Exception e)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CaseNeDostupen), 3000);
-                    return;
+                    if(started){session.BalanceWritesOpen=false;InventoryAccess.Block(name);}
+                    Log.Write($"Case opening persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                    if(session.IsConnect)Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Результат открытия неизвестен. Не повторяйте открытие до проверки сохранённых наград.",5000);
                 }
-                /*else if (caseid == 0 && accountData.FreeCase[0] == 0)
-                {
-                    if (characterData.Time.TodayTime < 180) Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы должны отыграть 3 часа за сегодня, чтобы открыть кейс.", 3000);
-                    else Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы уже открывали этот кейс сегодня, приходите завтра!", 3000);
-                    return;
-                }
-                else if (caseid == 1 && accountData.FreeCase[1] == 0)
-                {
-                    if (characterData.Time.TodayTime < 300) Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы должны отыграть 5 часов за сегодня, чтобы открыть кейс.", 3000);
-                    else Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы уже открывали этот кейс сегодня, приходите завтра!", 3000);
-                    return;
-                }
-                else if (caseid == 2 && accountData.FreeCase[2] == 0)
-                {
-                    if (characterData.Time.TodayTime < 480) Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы должны отыграть 8 часов за сегодня, чтобы открыть кейс.", 3000);
-                    else Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы уже открывали этот кейс сегодня, приходите завтра!", 3000);
-                    return;
-                }
-                else if (!RouletteGetWallet(player, Donate.GetPrice(accountData.Unique, "cases", caseid, RouletteCasesData[caseid].Price * count), typeCurrency)) return;*/
-
-                RouletteCaseData caseData = RouletteCasesData[caseid];
-
-                ItemStruct aItem = Repository.isItem(player, "inventory", caseData.ItemId);
-                if (aItem == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouHaveNoCase), 3000);
-                    return;
-                }
-                else if (count > aItem.Item.Count)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru, DataName.YouHaveCases, aItem.Item.Count), 3000);
-                    return;
-                }
-
-
-                int itemIndex = -1;
-                if (sessionData.CaseWin != 255 && sessionData.CaseWin == caseid)
-                {
-                    sessionData.CaseWin = 255;
-                    itemIndex = sessionData.CaseItemWin;
-                    sessionData.CaseItemWin = 255;
-                }
-
-                List<RouletteData> returnPlayerData = RouletteCreate(player, caseid, caseData, itemIndex, count, typeCurrency);
-                if (returnPlayerData == null) return;
-                /*if (caseid == 0)
-                {
-                    accountData.FreeCase[0] -= 1;
-                    Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, $"У Вас осталось {accountData.FreeCase[0]} Free Common Case для открытия.", 3000);
-                    if (!characterData.Achievements[19])
-                    {
-                        characterData.Achievements[19] = true;
-                        Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, "Следующий раз получить этот кейс можно будет только завтра, отыграв 3 часа!", 3000);
-                    }
-                }
-                else if (caseid == 1)
-                {
-                    accountData.FreeCase[1] -= 1;
-                    Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, $"У Вас осталось {accountData.FreeCase[1]} Free Weapon Case для открытия.", 3000);
-                    if (!characterData.Achievements[25])
-                    {
-                        characterData.Achievements[25] = true;
-                        Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, "Следующий раз получить этот кейс можно будет только завтра, отыграв 5 часов!", 3000);
-                    }
-                }
-                else if (caseid == 2)
-                {
-                    accountData.FreeCase[2] -= 1;
-                    Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, $"У Вас осталось {accountData.FreeCase[2]} Free Vehicle Case для открытия.", 3000);
-                    if (!characterData.Achievements[26])
-                    {
-                        characterData.Achievements[26] = true;
-                        Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, "Следующий раз получить этот кейс можно будет только завтра, отыграв 8 часов!", 3000);
-                    }
-                }*/
-                Repository.RemoveIndex(player, aItem.Location, aItem.Index, count);
-
-                Trigger.ClientEvent(player, "client.roullete.start", JsonConvert.SerializeObject(returnPlayerData));
-                
-                BattlePass.Repository.UpdateReward(player, 50);
-                
-                //if (caseData.Price > 0) RouletteUpdateWallet(player, -(caseData.Price * count), typeCurrency, caseid);
             }
-            catch (Exception e)
-            {
-                Log.Write($"RouletteOpenCase Exception: {e.ToString()}");
-            }
+            // Existing BattlePass activity is ancillary, not a component of the paid outcome.
+            if(session.BalanceWritesOpen&&session.RouletteData.Count>0)BattlePass.Repository.UpdateReward(player,50);
         }
-        public static List<RouletteData> RouletteCreate(ExtPlayer player, int caseid, RouletteCaseData caseData, int indexItem, int count = 1, bool typeCurrency = false)
+        public static List<RouletteData> RouletteCreate(ExtPlayer player,int caseid,RouletteCaseData caseData,int indexItem,int count=1,bool typeCurrency=false)
         {
-            try
+            var character=player.GetCharacterData();var account=player.GetAccountData();
+            if(character==null||account==null||typeCurrency||count<1||count>8||caseData?.RouletteItemsData==null||caseData.RouletteItemsData.Count==0)return null;
+            var items=caseData.RouletteItemsData;var rand=new Random();var results=new List<RouletteData>();
+            if(indexItem>=items.Count||indexItem< -1||items.Any(i=>i.Count<0))return null;
+            int total=checked(items.Sum(i=>i.Count));if(total<=0)return null;
+            for(int i=0;i<count;i++)
             {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return null;
-
-                var accountData = player.GetAccountData();
-                if (accountData == null) return null;
-
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return null;
-
-                if (sessionData.RouletteData.Count > 0)
+                int selected=indexItem;indexItem=-1;
+                if(selected<0)
                 {
-                    if (sessionData.RouletteData[0].CreateTime < DateTime.Now) Events.RoulleteConfirm(player, false, -1);
-                    else
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.WaitTillNextTry), 3000);
-                        return null;
-                    }
+                    int draw=rand.Next(total),cumulative=0;
+                    for(int j=0;j<items.Count;j++){cumulative+=items[j].Count;if(draw<cumulative){selected=j;break;}}
                 }
-
-                List<RouletteData> _RoulettePlayerDatas = new List<RouletteData>();
-                Random rand = new Random();
-
-
-                for(int i = 0; i < count; i++)
+                if(selected<0||selected>=items.Count)return null;
+                var item=items[selected];
+                if(item.ValueMin<=0||item.ValueMax<item.ValueMin||item.ReturnRB<0)return null;
+                int amount=item.ValueMax==item.ValueMin?item.ValueMin:rand.Next(item.ValueMin,item.ValueMax);
+                var prize=new CasePrize{Amount=amount,Sell=item.ReturnRB,CaseId=caseid,ItemIndex=selected};bool take=true;
+                switch(item.Name)
                 {
-                    RouletteItemData randomItem = null;
-                    var itemIndex = 0;
-                    if (indexItem == -1/* || !caseData.RouletteItemsData.Contains(indexItem)*/)
-                    {
-
-                        int maxCount = 0;
-                        foreach (RouletteItemData items in caseData.RouletteItemsData)
+                    case "Игровая валюта":prize.Kind="cash";break;
+                    case "RedBucks":prize.Kind="rb";break;
+                    case "EXP":prize.Kind="exp";break;
+                    case "VIP Bronze":case "VIP Silver":case "VIP Gold":case "VIP Platinum":case "VIP Diamond":
+                        prize.Kind="vip";prize.Target=item.Name=="VIP Diamond"?4:item.Name=="VIP Platinum"?3:item.Name=="VIP Gold"?2:1;take=account.VipLvl<=prize.Target;break;
+                    case "Лицензия на вертолёт":case "Лицензия на самолёт":case "Лицензия парамедика":
+                        prize.Kind="license";prize.Target=item.Name=="Лицензия на вертолёт"?4:item.Name=="Лицензия на самолёт"?5:8;
+                        if(character.Licenses==null||character.Licenses.Count<=prize.Target)return null;take=!character.Licenses[prize.Target];break;
+                    case "Сим-карта":
+                        prize.Kind="sim";
+                        for(int attempt=0;attempt<32&& (Players.Phone.Sim.Repository.Contains(amount)||results.Any(r=>r.Prize.Kind=="sim"&&r.Prize.Amount==amount));attempt++)
+                            amount=rand.Next(item.ValueMin,item.ValueMax);
+                        if(Players.Phone.Sim.Repository.Contains(amount)||results.Any(r=>r.Prize.Kind=="sim"&&r.Prize.Amount==amount))return null;
+                        prize.Amount=amount;break;
+                    case "Маска":
+                        if(Customization.Masks.Count==0)return null;
+                        var mask=Customization.Masks[rand.Next(Customization.Masks.Count)];
+                        if(mask.Colors.Count==0)return null;
+                        prize.Kind="item";prize.Target=(int)ItemId.Mask;prize.Amount=1;prize.Data=$"{mask.Variation}_{mask.Colors[0]}_{character.Gender}";break;
+                    default:
+                        prize.Kind="item";
+                        if(item.ItemId!=ItemId.Debug){prize.Target=(int)item.ItemId;prize.Data=item.ItemData;}
+                        else
                         {
-                            maxCount += items.Count;
+                            var match=ItemsInfo.FirstOrDefault(x=>x.Value.Name==item.Name);
+                            if(match.Key!=ItemId.Debug){prize.Target=(int)match.Key;prize.Data=match.Key==ItemId.BodyArmor?"100":"DRoulette";}
+                            else if(BusinessManager.BusProductsData.ContainsKey(item.Name)){prize.Target=(int)ItemId.CarCoupon;prize.Amount=1;prize.Data=item.Name;}
+                            else {Log.Write($"Unresolved case reward definition: case {caseid}, item {selected}",nLog.Type.Error);return null;}
                         }
-
-                        int idItem = rand.Next(0, maxCount);
-
-                        maxCount = 0;
-                        foreach (RouletteItemData items in caseData.RouletteItemsData)
-                        {
-                            maxCount += items.Count;
-                            if (maxCount >= idItem)
-                            {
-                                randomItem = items;
-                                break;
-                            }
-
-                            itemIndex++;
-                        }
-                    }
-                    else
-                    {
-                        randomItem = caseData.RouletteItemsData[indexItem];
-                        indexItem = -1;
-                    }
-
-                    int randomAmount = randomItem.ValueMax == 0 ? randomItem.ValueMin : rand.Next(randomItem.ValueMin, randomItem.ValueMax);
-                    int price = randomItem.ReturnRB;
-                    bool btnTake = true;
-                    switch (randomItem.Name)
-                    {
-                        case "Сим-карта":
-                            price = randomItem.ReturnRB;
-                            var number = Players.Phone.Sim.Repository.GenerateSimCard(randomItem.ValueMin, randomItem.ValueMax);
-                            Players.Phone.Sim.Repository.Add(number);
-                            randomAmount = number;
-                            break;
-                        case "VIP Silver":
-                        case "VIP Gold":
-                        case "VIP Platinum":
-                        case "VIP Diamond":
-                            price = randomItem.ReturnRB;
-                            int rank = 0;
-                            switch (randomItem.Name)
-                            {
-                                case "VIP Silver":
-                                    rank = 1;
-                                    break;
-                                case "VIP Gold":
-                                    rank = 2;
-                                    break;
-                                case "VIP Platinum":
-                                    rank = 3;
-                                    break;
-                                case "VIP Diamond":
-                                    rank = 4;
-                                    break;
-                                default:
-                                    // Not supposed to end up here. 
-                                    break;
-                            }
-                            if (accountData.VipLvl > rank) btnTake = false;
-                            break;
-                        case "Лицензия на вертолёт":
-                            if (characterData.Licenses[4]) btnTake = false;
-                            break;
-                        case "Лицензия на самолёт":
-                            if (characterData.Licenses[5]) btnTake = false;
-                            break;
-                        case "Лицензия парамедика":
-                            if (characterData.Licenses[8]) btnTake = false;
-                            break;
-                        default:
-                            // Not supposed to end up here. 
-                            break;
-                            /*default:
-                                bool success = false;
-                                foreach (KeyValuePair<ItemId, ItemsInfo> itemData in ItemsInfo)
-                                {
-                                    if (itemData.Value.Name == randomItem.Name)
-                                    {
-                                        ItemId nameWeapon = itemData.Key;
-                                        if (btnTake && nameWeapon == ItemId.BodyArmor && isItem(player, "inventory", ItemId.BodyArmor) != null) btnTake = false;
-                                        if (btnTake && isFreeSlots(player, nameWeapon, send: false) != 0) btnTake = false;
-                                        success = true;
-                                        break;
-                                    }
-                                }
-                                if (!success && BusinessManager.ProductsOrderPrice.ContainsKey(randomItem.Name))
-                                {
-                                    int mycars = VehicleManager.getAllPlayerVehicles(player.Name).Count;
-                                    var house = HouseManager.GetHouse(player, true);
-                                    if (house != null)
-                                    {
-                                        var garage = house.GetGarageData();
-                                        if (mycars >= GarageManager.GarageTypes[garage.Type].MaxCars) btnTake = false;
-                                    }
-                                    else if (mycars >= GarageManager.MaxGarageCars) btnTake = false;
-                                }
-                                break;*/
-                    }
-                    RouletteData _ReturnPlayerData = new RouletteData(randomItem, itemIndex, rand.Next(10, 40), randomAmount, price, RouletteToItemsText(player, randomItem.Name, randomAmount, price, btnTake), btnTake, typeCurrency, DateTime.Now.AddSeconds(20), caseid, (byte)rand.Next(100));
-                    _ReturnPlayerData.IndexList = i;
-                    _RoulettePlayerDatas.Add(_ReturnPlayerData);
+                        break;
                 }
-                sessionData.RouletteData = _RoulettePlayerDatas;
-                return _RoulettePlayerDatas;
+                if(prize.Kind=="item"&&!ItemsInfo.ContainsKey((ItemId)prize.Target))return null;
+                byte bonus=(byte)rand.Next(100);prize.Bonus=caseid<freeOpenCaseToPer.Count&&bonus<=freeOpenCaseToPer[caseid];
+                results.Add(new RouletteData(item,selected,rand.Next(10,40),amount,item.ReturnRB,RouletteToItemsText(player,item.Name,amount,item.ReturnRB,take),take,false,DateTime.Now.AddSeconds(20),caseid,bonus){IndexList=i,Prize=prize});
             }
-            catch (Exception e)
-            {
-                Log.Write($"RouletteCreate Exception: {e.ToString()}");
-                return null;
-            }
+            return results;
         }
 
         private static List<int> freeOpenCaseToPer = new List<int>()
@@ -1734,7 +1564,8 @@ namespace NeptuneEvo.Chars
                             break;
                     }
                 }
-                if (bonuscase <= freeOpenCaseToPer[caseid]) FreeCaseWinBonus(player);
+                if(caseid<freeOpenCaseToPer.Count&&bonuscase<=freeOpenCaseToPer[caseid])
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.WinOneFreeCase),3000);
             }
             catch (Exception e)
             {
@@ -1757,249 +1588,38 @@ namespace NeptuneEvo.Chars
             }
         }
 
-        private static void FreeCaseWinBonus(ExtPlayer player)
+        public static void RouletteConfirmCase(ExtPlayer player,bool type,int listIndex,string round)
         {
-            try
+            var session=player.GetSessionData();var character=player.GetCharacterData();
+            if(session==null||character==null||string.IsNullOrEmpty(round)||listIndex<0||listIndex>=8)return;
+            var result=Database.Models.Money.ClaimCaseReward(player,round,listIndex,type);
+            if(result?.Applied!=true&&result?.Already!=true)
             {
-                var accountData = player.GetAccountData();
-
-                if (accountData == null) return;
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.WinOneFreeCase), 3000);
-                Commands.RPChat("sb", player, LangFunc.GetText(LangType.Ru, DataName.WonOneFreeCase));
-                AddNewItemWarehouse(player, ItemId.Case0, 1);
+                if(session.IsConnect){Trigger.ClientEvent(player,"client.roullete.claim",round,listIndex,false);Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,result?.Unknown==true?"Результат выдачи неизвестен. Проверьте награду после восстановления.":"Награда сохранена и ожидает выдачи. Не открывайте новый кейс до получения.",4000);}
+                return;
             }
-            catch (Exception e)
+            var active=session.RouletteData.FirstOrDefault(r=>r.RoundId==round&&r.IndexList==listIndex);
+            if(active!=null)active.Done = true;
+            if(session.RouletteData.All(r=>r.Done))session.RouletteData.Clear();
+            if(session.IsConnect)Trigger.ClientEvent(player,"client.roullete.claim",round,listIndex,true);
+            if(result.Applied&&session.IsConnect)
             {
-                Log.Write($"FreeCaseWinBonus Exception: {e.ToString()}");
+                if(active!=null)RouletteWinAnnounce(player,active.CaseID,active.Item,active.Amount,type,active.FreeCaseBonus);
+                if(result.CachePublished)Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Награда кейса получена. Предметы находятся на складе.",3000);
+                else Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Награда сохранена. Для отображения потребуется восстановление сервера.",4000);
             }
         }
-
-        public static void RouletteConfirmCase(ExtPlayer player, bool type, int listIndex)
+        public static void RouletteRecover(ExtPlayer player)
         {
+            var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(character==null||session==null||!session.BalanceWritesOpen)return;
             try
             {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                var sessionData = player.GetSessionData();
-                if (sessionData == null || sessionData.RouletteData.Count == 0) return;
-                else if (listIndex < 0 || sessionData.RouletteData.Count <= listIndex) return;
-                else if (sessionData.RouletteData[listIndex].Done) return;
-                RouletteData returnPlayerData = sessionData.RouletteData[listIndex];
-                returnPlayerData.Done = true;
-                bool isAllDone = true;
-                foreach (RouletteData playerData in sessionData.RouletteData)
-                {
-                    if (!playerData.Done)
-                        isAllDone = false;
-                }
-                if (isAllDone) sessionData.RouletteData.Clear();
-                RouletteWinAnnounce(player, returnPlayerData.CaseID, returnPlayerData.Item, returnPlayerData.Amount, type, returnPlayerData.FreeCaseBonus);
-                if (type)
-                {
-                    switch (returnPlayerData.Item.Name)
-                    {
-                        case "Игровая валюта":
-                            Wallet.Change(player, +returnPlayerData.Amount);
-                            GameLog.Money($"system", $"player({characterData.UUID})", returnPlayerData.Amount, $"caseWin");
-                            //PlayerStats(player);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouWonMoneyAmount, MoneySystem.Wallet.Format(returnPlayerData.Amount)), 3000);
-                            break;
-                        case "RedBucks":
-                            RouletteUpdateWallet(player, returnPlayerData.Amount, returnPlayerData.TypeCurrency);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouWonRbAmount, MoneySystem.Wallet.Format(returnPlayerData.Amount)), 3000);
-                            break;
-                        default:
-                            if (returnPlayerData.Item.Name == "Сим-карта")
-                                Players.Phone.Sim.Repository.Add(returnPlayerData.Amount);
-                            
-                            RouletteUpdateWallet(player, returnPlayerData.Price, returnPlayerData.TypeCurrency);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouWonItemRBAmount, returnPlayerData.Item.Name, MoneySystem.Wallet.Format(returnPlayerData.Price)), 3000);
-                            break;
-                    }
-                }
-                else
-                {
-                    switch (returnPlayerData.Item.Name)
-                    {
-                        case "Игровая валюта":
-                            Wallet.Change(player, +returnPlayerData.Amount);
-                            GameLog.Money($"system", $"player({characterData.UUID})", returnPlayerData.Amount, $"caseWin");
-                            //PlayerStats(player);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetMoneyAmount, MoneySystem.Wallet.Format(returnPlayerData.Amount)), 3000);
-                            break;
-                        case "EXP":
-                            UpdateData.Exp(player, returnPlayerData.Amount);
-                            GameLog.Money($"system", $"player({characterData.UUID})", 0, $"caseWinExp({returnPlayerData.Amount})");
-                            //PlayerStats(player);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetItemAmount, returnPlayerData.Item.Name, returnPlayerData.Amount), 3000);
-                            break;
-                        case "VIP Silver":
-                        case "VIP Gold":
-                        case "VIP Platinum":
-                        case "VIP Diamond":
-                            int rank = 0;
-                            switch (returnPlayerData.Item.Name)
-                            {
-                                case "VIP Silver":
-                                    rank = 1;
-                                    break;
-                                case "VIP Gold":
-                                    rank = 2;
-                                    break;
-                                case "VIP Platinum":
-                                    rank = 3;
-                                    break;
-                                case "VIP Diamond":
-                                    rank = 4;
-                                    break;
-                                default:
-                                    // Not supposed to end up here. 
-                                    break;
-                            }
-                            UpdateVipStatus(player, rank, returnPlayerData.Amount, true);
-
-                            GameLog.Money($"system", $"player({characterData.UUID})", 0, $"caseWinVIP({rank}lvl, {returnPlayerData.Amount}d, стало до {accountData.VipDate.ToString("s")})");
-                            //PlayerStats(player);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetVipAmount, returnPlayerData.Item.Name, returnPlayerData.Amount), 3000);
-                            break;
-                        case "RedBucks":
-                            RouletteUpdateWallet(player, returnPlayerData.Amount, returnPlayerData.TypeCurrency);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouWonRbAmount, MoneySystem.Wallet.Format(returnPlayerData.Amount)), 3000);
-                            break;
-                        case "Маска":
-                            Random rand = new Random();
-                            Clothes maskRand = Customization.Masks[rand.Next(0, Customization.Masks.Count)];
-                            //if (!ChangeAccessoriesItem(player, 1, $"{maskRand.Variation}_{maskRand.Colors[0]}_{characterData.Gender}"))
-                            if (AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Mask, 1, $"{maskRand.Variation}_{maskRand.Colors[0]}_{characterData.Gender}") == -1)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-                                RouletteUpdateWallet(player, returnPlayerData.Price, returnPlayerData.TypeCurrency);
-                                return;
-                            }
-                            GameLog.Money($"system", $"player({characterData.UUID})", 1, $"caseWinMask({maskRand.Variation})");
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetNewMask), 3000);
-                            break;
-                        case "Лицензия на вертолёт":
-                            if (characterData.Licenses[4])
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouAlreadyHaveLic), 3000);
-                                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouWonRbAmount, MoneySystem.Wallet.Format(returnPlayerData.Price)), 3000);
-                                RouletteUpdateWallet(player, returnPlayerData.Price, returnPlayerData.TypeCurrency);
-                                return;
-                            }
-                            GameLog.Money($"system", $"player({characterData.UUID})", 1, $"caseWinLic(4)");
-                            characterData.Licenses[4] = true;
-                            //PlayerStats(player);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouActivatedLicFly), 3000);
-                            break;
-                        case "Лицензия на самолёт":
-                            if (characterData.Licenses[5])
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouAlreadyHaveLic), 3000);
-                                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouWonRbAmount, MoneySystem.Wallet.Format(returnPlayerData.Price)), 3000);
-                                RouletteUpdateWallet(player, returnPlayerData.Price, returnPlayerData.TypeCurrency);
-                                return;
-                            }
-                            GameLog.Money($"system", $"player({characterData.UUID})", 1, $"caseWinLic(5)");
-                            characterData.Licenses[5] = true;
-                            //PlayerStats(player);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouActivatedLicSamolet), 3000);
-                            break;
-                        case "Лицензия парамедика":
-                            if (characterData.Licenses[8])
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouAlreadyHaveLic), 3000);
-                                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouWonRbAmount, MoneySystem.Wallet.Format(returnPlayerData.Price)), 3000);
-                                RouletteUpdateWallet(player, returnPlayerData.Price, returnPlayerData.TypeCurrency);
-                                return;
-                            }
-                            GameLog.Money($"system", $"player({characterData.UUID})", 1, $"caseWinLic(8)");
-                            characterData.Licenses[8] = true;
-                            //PlayerStats(player);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouActivatedPMLic), 3000);
-                            break;
-                        case "Сим-карта":
-                            AddNewItemWarehouse(player, ItemId.SimCard, 1, returnPlayerData.Amount.ToString());
-                            GameLog.Money($"system", $"player({characterData.UUID})", 1, $"caseWinItem({ItemId.SimCard},{returnPlayerData.Item.Name})");
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetSimCard, returnPlayerData.Amount), 3000);
-                            break;
-
-                        default:
-                            bool success = false;
-                            if (returnPlayerData.Item.ItemId != ItemId.Debug)
-                            {
-                                ItemId nameWeapon = returnPlayerData.Item.ItemId;
-                                success = true;
-                                AddNewItemWarehouse(player, nameWeapon, returnPlayerData.Amount, returnPlayerData.Item.ItemData);
-                                GameLog.Money($"system", $"player({characterData.UUID})", 1, $"caseWinItem({nameWeapon},{returnPlayerData.Item.Name})");
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetItemSclad, returnPlayerData.Item.Name), 3000);
-                            }
-                            else
-                            {
-                                foreach (KeyValuePair<ItemId, ItemsInfo> itemData in ItemsInfo)
-                                {
-                                    if (itemData.Value.Name == returnPlayerData.Item.Name)
-                                    {
-                                        ItemId nameWeapon = itemData.Key;
-                                        success = true;
-                                        AddNewItemWarehouse(player, nameWeapon, returnPlayerData.Amount, nameWeapon == ItemId.BodyArmor ? 100.ToString() : "DRoulette");
-                                        GameLog.Money($"system", $"player({characterData.UUID})", 1, $"caseWinItem({nameWeapon},{returnPlayerData.Item.Name})");
-                                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetItemSclad, returnPlayerData.Item.Name), 3000);
-                                        break;
-                                    }
-                                }
-                            }
-                            if (!success && BusinessManager.BusProductsData.ContainsKey(returnPlayerData.Item.Name))
-                            {
-                                ItemId nameWeapon = ItemId.CarCoupon;
-                                AddNewItemWarehouse(player, nameWeapon, 1, returnPlayerData.Item.Name);
-                                GameLog.Money($"system", $"player({characterData.UUID})", 1, $"caseWinItem({nameWeapon},{returnPlayerData.Item.Name})");
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetItemSclad, returnPlayerData.Item.Name), 3000);
-                            }
-                            /*if (!success && BusinessManager.ProductsOrderPrice.ContainsKey(returnPlayerData.Item.Name))
-                            {
-                                int mycars = VehicleManager.getAllPlayerVehicles(player.Name).Count;
-                                if (mycars >= GarageManager.MaxGarageCars)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас уже максимальное количество машин, приз будет продан в систему за {returnPlayerData.Price} RedBucks.", 6000);
-                                    RouletteUpdateWallet(player, returnPlayerData.Price, returnPlayerData.TypeCurrency);
-                                    return;
-                                }
-                                var house = HouseManager.GetHouse(player, true);
-                                if (house != null)
-                                {
-                                    var garage = house.GetGarageData();
-                                    if (mycars >= GarageManager.GarageTypes[garage.Type].MaxCars)
-                                    {
-                                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас уже максимальное количество машин в гараже, приз будет продан в систему за {returnPlayerData.Price} RedBucks.", 3000);
-                                        RouletteUpdateWallet(player, returnPlayerData.Price, returnPlayerData.TypeCurrency);
-                                        return;
-                                    }
-                                }
-                                string vNumber = VehicleManager.Create(player.Name, returnPlayerData.Item.Name, new Color(225, 225, 225), new Color(225, 225, 225));
-                                GameLog.Money($"system", $"player({characterData.UUID})", 1, $"caseWinCar({returnPlayerData.Item.Name}, {vNumber})");
-                                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы активировали {returnPlayerData.Item.Name} с номером {vNumber}", 3000);
-                                AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.CarKey, 1, $"{vNumber}_0");
-                                if (house != null)
-                                {
-                                    var garage = house.GetGarageData();
-                                    if (garage == null) return;
-                                    if (garage.Type != -1 && garage.Type != 6) garage.SpawnCar(vNumber);
-                                    else garage.GetVehicleFromGarage(vNumber);
-                                    Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"В скором времени она будет доставлена в Ваш гараж", 5000);
-                                }
-                            }*/
-                            break;
-
-                    }
-                }
+                using var db=new ServerBD("MainDB");
+                foreach(var pending in CaseRewardStore.Pending(db,character.UUID))
+                    RouletteConfirmCase(player,false,pending.Index,pending.RoundId);
             }
-            catch (Exception e)
-            {
-                Log.Write($"RouletteConfirmCase Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"Case reward recovery failed: {e.GetType().Name}",nLog.Type.Error);}
         }
         public static void UpdateVipStatus(ExtPlayer player, int rank, int days, bool force = false, bool logWrite = false, string logMessagePrefix = "RefVIP")
         {
@@ -2050,19 +1670,7 @@ namespace NeptuneEvo.Chars
                 Log.Write($"UpdateVipStatus Exception: {e.ToString()}");
             }
         }
-        public static void RouletteClose(ExtPlayer player)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData != null && sessionData.RouletteData.Count > 0)
-                    Events.RoulleteConfirm(player, false, -1);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RouletteClose Exception: {e.ToString()}");
-            }
-        }
+        public static void RouletteClose(ExtPlayer player)=>RouletteRecover(player);
 
         #endregion
 
@@ -2864,16 +2472,22 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 Name = Name.Split('_').Length > 0 ? Name.Split('_')[0] : Name;
                 OtherClose(player);
                 sessionData.InventoryOtherLocationName = locationName;
+                sessionData.InventoryOtherAnchor = new Vector3(player.Position.X,player.Position.Y,player.Position.Z);
+                sessionData.InventoryOtherDimension=UpdateData.GetPlayerDimension(player);
+                sessionData.InventoryOtherType=OtherId;
+                sessionData.InventoryOtherArmy=IsArmyCar;
                 if (!InventoryOtherPlayers.ContainsKey(locationName)) InventoryOtherPlayers.TryAdd(locationName, new List<ExtPlayer>());
                 if (!InventoryOtherPlayers[locationName].Contains(player)) InventoryOtherPlayers[locationName].Add(player);
                 if (Name != "warehouse")
                 {
                     Tuple<string, int> returnData = ClientEventLoadItemsData(locationName, Name, MaxSlots);
+                    sessionData.InventoryOtherMaxSlots=returnData.Item2;
                     Trigger.ClientEvent(player, "client.inventory.InitOtherData", OtherId, Id, returnData.Item1, returnData.Item2, selectItemId, IsArmyCar, isMyTent);
                 }
                 else
                 {
                     Tuple<string, int> returnData = ClientEventLoadWarehouseItemsData(locationName, MaxSlots);
+                    sessionData.InventoryOtherMaxSlots=returnData.Item2;
                     Trigger.ClientEvent(player, "client.inventory.InitOtherData", OtherId, Id, returnData.Item1, returnData.Item2, selectItemId, IsArmyCar, isMyTent);
                 }
             }
@@ -3091,6 +2705,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         }
         public static Tuple<string, int> ClientEventLoadWarehouseItemsData(string locationName, int MaxSlots)
         {
+            lock(WarehouseCache.Gate(locationName))
             try
             {
                 var Location = "warehouse";
@@ -3239,6 +2854,8 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         public static void InitItems()
         {
             OnSaveJsonItemsInfo();
+            using(var db=new ServerBD("MainDB"))
+                Log.Write($"Recovered abandoned trade items: {TradeStore.RecoverAbandoned(db)}");
             
             DateTime TestSpeedLoad = DateTime.Now;
             using MySqlCommand countSql = new MySqlCommand
@@ -3502,7 +3119,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         public static bool IsBeard(bool gender, InventoryItemData item) 
         { 
             int Variation = -1; 
-            if (item.ItemId == ItemId.Mask) Variation = Convert.ToInt32(item.Data.Split('_')[0]); 
+            if(item.ItemId==ItemId.Mask&&item.TryGetVariant(out int v,out _))Variation=v;
  
             var MaskData = Chars.ClothesComponents.ClothesComponentData[gender][Chars.ClothesComponent.Masks]; 
             if (Variation != -1 && MaskData.ContainsKey(Variation) && MaskData[Variation].Donate > 0) 
@@ -3720,56 +3337,6 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 Log.Write($"RemoveAllIllegalStuff Exception: {e.ToString()}");
             }
         }
-        public static void RemoveAllClothes(ExtPlayer player)
-        {
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-
-                string locationName = $"char_{characterData.UUID}";
-                InventoryItemData Bags = null;
-
-                List<ItemStruct> _Items = new List<ItemStruct>();
-                foreach (string Location in ItemsData[locationName].Keys)
-                {
-                    if (Location == "fastSlots") continue;
-                    foreach (var itemData in ItemsData[locationName][Location])
-                    {
-                        InventoryItemData item = itemData.Value;
-                        if (item.ItemId == ItemId.Bag) Bags = item;
-                        ItemsInfo ItemInfo = ItemsInfo[item.ItemId];
-                        if (ItemInfo.functionType == newItemType.Clothes && item.ItemId != ItemId.Bag &&
-                            (item.ItemId != ItemId.Mask || IsBeard(characterData.Gender, item)))
-                        {
-                            _Items.Add(new ItemStruct(Location, itemData.Key, item));
-                        }
-                    }
-                }
-                RemoveFix(player, locationName, _Items);
-                if (Bags != null && ItemsData.ContainsKey($"backpack_{Bags.SqlId}") && ItemsData[$"backpack_{Bags.SqlId}"].ContainsKey("backpack"))
-                {
-                    _Items = new List<ItemStruct>();
-                    foreach (var itemData in ItemsData[$"backpack_{Bags.SqlId}"]["backpack"])
-                    {
-                        InventoryItemData item = itemData.Value;
-                        ItemsInfo ItemInfo = ItemsInfo[item.ItemId];
-                        if (ItemInfo.functionType == newItemType.Clothes &&
-                            (item.ItemId != ItemId.Mask || IsBeard(characterData.Gender, item)))
-                        {
-                            _Items.Add(new ItemStruct("backpack", itemData.Key, item));
-                        }
-                    }
-                    RemoveFix(player, $"backpack_{Bags.SqlId}", _Items);
-                }
-                Trigger.ClientEvent(player, "removeAllWeapons");
-                player.RemoveAllWeapons();
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoveAllClothes Exception: {e.ToString()}");
-            }
-        }
         public static void RemoveAll(string locationName)
         {
             try
@@ -3838,37 +3405,30 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         {
             try
             {
-                if (!player.IsCharacterData()) return -1;
-                int success = -1;
-                AddInventoryArray(locationName, Location);
-                if (ItemsInfo[Item.ItemId].Stack > 1)
+                if(!player.IsCharacterData()||Item==null||Item.ItemId==ItemId.Debug||Item.Count<=0||
+                    !ItemsInfo.TryGetValue(Item.ItemId,out var definition)||definition.Stack<=0||MaxSlots<=0||MaxSlots>32768||
+                    InventoryAccess.IsBlocked(locationName))return -1;
+                if(Item.SqlId==0)return AddNewItem(player,locationName,Location,Item.ItemId,Item.Count,Item.Data,true,MaxSlots,price:Item.Price,addInWarehouse:isWarehouse);
+                if(Item.SqlId<0)return -1;
+                int success=-1;
+                AddInventoryArray(locationName,Location);
+                // Legacy callers still own the origin cleanup. Never destroy the
+                // source identity when only part of its stack fits.
+                if(definition.Stack>1)
                 {
-                    foreach (int SlotId in ItemsData[locationName][Location].Keys)
+                    foreach(int slot in ItemsData[locationName][Location].Keys.OrderBy(x=>x))
                     {
-                        InventoryItemData item = ItemsData[locationName][Location][SlotId];
-                        if (item.ItemId == Item.ItemId && ItemsInfo[Item.ItemId].Stack > item.Count)
-                        {
-                            if (item.Price != Item.Price) continue;
-
-                            if (ItemsInfo[Item.ItemId].Stack >= (item.Count + Item.Count))
-                            {
-                                item.Count += Item.Count;
-                                Item.Count = 0;
-                            }
-                            else
-                            {
-                                Item.Count = (item.Count + Item.Count) - ItemsInfo[Item.ItemId].Stack;
-                                item.Count = ItemsInfo[Item.ItemId].Stack;
-                            }
-                            ItemId ItemIdDell = Item.ItemId; 
-                            Item.ItemId = ItemId.Debug; 
-                            UpdateSqlItemData(locationName, Location, Item.Index, Item, ItemIdDell); 
-                            UpdateSqlItemData(locationName, Location, SlotId, item); 
-                            UpdatePlayerItemData(player, locationName, Location, SlotId, item); 
-                            ItemsOtherUpdate(player, locationName, Location, SlotId, item); 
-                            if (Item.Count == 0) return SlotId; 
-                            else success = SlotId; 
-                        }
+                        if(slot<0||slot>=MaxSlots)continue;
+                        var item=ItemsData[locationName][Location][slot];
+                        if(item.SqlId<=0||item.SqlId==Item.SqlId||item.ItemId!=Item.ItemId||item.Data!=Item.Data||item.Price!=Item.Price||
+                           item.Count<=0||(long)item.Count+Item.Count>definition.Stack)continue;
+                        item.Count+=Item.Count;
+                        var consumed=new InventoryItemData(Item.SqlId,ItemId.Debug,Item.Count,Item.Data,Item.Index);
+                        UpdateSqlItemData(locationName,Location,Item.Index,consumed,Item.ItemId);
+                        UpdateSqlItemData(locationName,Location,slot,item);
+                        UpdatePlayerItemData(player,locationName,Location,slot,item);
+                        ItemsOtherUpdate(player,locationName,Location,slot,item);
+                        return slot;
                     }
                 }
 
@@ -3877,6 +3437,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     if (!ItemsData[locationName][Location].ContainsKey(i) || ItemsData[locationName][Location][i].ItemId == ItemId.Debug)
                     {
                         if (Location == "fastSlots" && i == 4 && Item.ItemId != ItemId.Mask) continue;
+                        if(Item.Count>definition.Stack)continue;
                         if (isWarehouse && isFreeSlots(player, Item.ItemId, Item.Count, send: false) != 0) continue;
                         ItemsData[locationName][Location][i] = new InventoryItemData(Item.SqlId, Item.ItemId, Item.Count, Item.Data, i);
                         ItemsData[locationName][Location][i].Price = Item.Price;
@@ -3897,77 +3458,169 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 return -1;
             }
         }
+        private static ItemsData InventoryRow(string name,string location,int slot,InventoryItemData item)
+            =>item==null||item.ItemId==ItemId.Debug?null:new ItemsData{AutoId=item.SqlId,ItemId=(short)item.ItemId,ItemCount=item.Count,
+                ItemData=item.Data,DataId=name,Location=location,SlotId=(short)slot};
+
+        private static InventoryItemData ReadCommittedCacheSlot(string name,string location,int slot)
+        {
+            if(ItemsData.TryGetValue(name,out var locations)&&locations.TryGetValue(location,out var slots)&&slots.TryGetValue(slot,out var item))
+                return new InventoryItemData(item.SqlId,item.ItemId,item.Count,item.Data,slot){Price=item.Price};
+            return new InventoryItemData();
+        }
+
+        private static void PublishBatchSlot(ExtPlayer player,InventorySlotChange change,int price,bool info=false)
+        {
+            var slot=change.Slot;
+            var row=change.After;
+            var item=row==null?new InventoryItemData():new InventoryItemData(row.AutoId,(ItemId)row.ItemId.Value,row.ItemCount.Value,row.ItemData,slot.SlotId.Value){Price=price};
+            AddInventoryArray(slot.DataId,slot.Location);
+            if(row==null)ItemsData[slot.DataId][slot.Location].TryRemove(slot.SlotId.Value,out _);
+            else ItemsData[slot.DataId][slot.Location][slot.SlotId.Value]=item;
+            if(player!=null&&player.IsCharacterData())
+            {
+                if(slot.Location=="accessories"&&slot.DataId=="char_"+player.GetUUID())
+                    SetItemData(player,"accessories",slot.SlotId.Value,item,true,isSqlUpdate:false,isInfo:info);
+                else UpdatePlayerItemData(player,slot.DataId,slot.Location,slot.SlotId.Value,item,info);
+            }
+            ItemsOtherUpdate(player,slot.DataId,slot.Location,slot.SlotId.Value,item);
+        }
+
+        // A paid appearance entitlement and all changed equipped item identities
+        // commit under the same inventory writer and warehouse gates.
+        public static bool CompleteCreatorAppearance(ExtPlayer player,CreatorData creator,PlayerCustomization custom,
+            IReadOnlyList<(int slot,int id,string data)> starter,bool genderChanged)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||creator==null||custom==null)return false;
+            string name=$"char_{character.UUID}",warehouse=WarehouseStore.LocationName(character.UUID);
+            lock(InventoryDragGate)
+            lock(account)
+            lock(character)
+            lock(WarehouseCache.Gate(character.UUID))
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||session.CreatorData!=creator||!creator.Inside||!account.Chars.Contains(character.UUID)||session.ItemsTrade!=null||session.InventoryOtherLocationName!=null||
+                    InventoryAccess.IsBlocked(name)||InventoryAccess.IsBlocked(warehouse))return false;
+                bool started=false;bool committed=false;
+                try
+                {
+                    WardrobePlan plan=null;
+                    if(genderChanged)
+                    {
+                        var snapshot=new List<global::Database.ItemsData>();
+                        for(int slot=0;slot<InventoryMaxSlots["accessories"];slot++)
+                        {
+                            var item=ReadCommittedCacheSlot(name,"accessories",slot);
+                            if(item.ItemId==ItemId.Debug)continue;
+                            if(item.SqlId<=0||item.Price!=0||item.Count<=0)return false;
+                            snapshot.Add(InventoryRow(name,"accessories",slot,item));
+                        }
+                        plan=new WardrobePlan{Gender=custom.Gender==1,Equipped=snapshot,Starter=starter,Reserved=WarehouseCache.Reserved(character.UUID)};
+                    }
+                    using var db=new ServerBD("MainDB");started=true;
+                    committed=Database.Models.Items.CommitBatch(db,plan?.Equipped??Array.Empty<global::Database.ItemsData>(),()=>
+                        CreatorStore.Complete(db,account.Login,character.UUID,creator.Mode,Customization.CreatorAppearanceRow(character.UUID,custom),plan));
+                    if(!committed)return false;
+                    character.Gender=custom.Gender==1;player.SetCustomization(custom);
+                    if(plan!=null)
+                    {
+                        AddInventoryArray(name,"accessories");AddInventoryArray(warehouse,"warehouse");
+                        var equipped=ItemsData[name]["accessories"];var storage=ItemsData[warehouse]["warehouse"];
+                        foreach(var move in plan.Moves)
+                        {
+                            var before=move.Before;var after=move.After;
+                            if(!equipped.TryGetValue(before.SlotId.Value,out var cached)||cached.SqlId!=before.AutoId||
+                                !storage.TryAdd(after.SlotId.Value,new InventoryItemData(after.AutoId,(ItemId)after.ItemId.Value,after.ItemCount.Value,after.ItemData,after.SlotId.Value))||
+                                !equipped.TryRemove(before.SlotId.Value,out _))throw new InvalidOperationException("Committed wardrobe cache conflict.");
+                        }
+                        foreach(var item in plan.Grants)
+                            if(!equipped.TryAdd(item.SlotId.Value,new InventoryItemData(item.AutoId,(ItemId)item.ItemId.Value,item.ItemCount.Value,item.ItemData,item.SlotId.Value)))
+                                throw new InvalidOperationException("Committed starter cache conflict.");
+                        // The moved items retain SQL identity and notes; only starter items are new.
+                        foreach(var move in plan.Moves)try{GameLog.Items($"wardrobeMove({move.Before.AutoId})",warehouse,(int)move.After.ItemId.Value,move.After.ItemCount.Value,move.After.ItemData);}catch(Exception e){Log.Write($"Wardrobe move log failed: {e.GetType().Name}");}
+                        foreach(var item in plan.Grants)try{GameLog.Items($"newItem({item.AutoId})",name,(int)item.ItemId.Value,item.ItemCount.Value,item.ItemData);}catch(Exception e){Log.Write($"Wardrobe grant log failed: {e.GetType().Name}");}
+                    }
+                    return true;
+                }
+                catch(Exception e)
+                {
+                    if(started){character.CreatorStateUncertain=true;session.BalanceWritesOpen=false;InventoryAccess.Block(name);InventoryAccess.Block(warehouse);}
+                    Log.Write($"Creator wardrobe persistence failed (committed={committed}): {e.GetType().Name}",nLog.Type.Error);
+                    return false;
+                }
+            }
+        }
+
+        private static int CommitInventoryGrant(ExtPlayer player,string name,string location,ItemId id,int count,string data,bool stack,int maxSlots,bool info,int price,int? exactSlot=null)
+        {
+            if(id==ItemId.Debug||!ItemsInfo.TryGetValue(id,out var definition)||definition.Stack<=0||count<=0||price<0||
+               (data?.Length??0)>46||maxSlots<=0||maxSlots>32768||string.IsNullOrEmpty(name)||string.IsNullOrEmpty(location)||
+               (player!=null&&!player.IsCharacterData())||InventoryAccess.IsBlocked(name))return -1;
+            lock(InventoryDragGate)
+            lock(WarehouseCache.Gate(name))
+            {
+                bool started=false;
+                try
+                {
+                    if(InventoryAccess.IsBlocked(name))return -1;
+                    if(exactSlot.HasValue&&!InventoryMoveRules.Slot(exactSlot.Value,maxSlots))return -1;
+                    var slots=new List<(int slot,int capacity,bool empty)>();
+                    var old=new Dictionary<int,InventoryItemData>();
+                    foreach(int i in exactSlot.HasValue?new[]{exactSlot.Value}:Enumerable.Range(0,maxSlots))
+                    {
+                        if(location=="fastSlots"&&i==4&&id!=ItemId.Mask)continue;
+                        var item=ReadCommittedCacheSlot(name,location,i);
+                        old[i]=item;
+                        bool empty=item.ItemId==ItemId.Debug;
+                        bool match=stack&&!empty&&item.SqlId>0&&item.ItemId==id&&item.Data==data&&item.Price==price&&item.Count>0;
+                        slots.Add((i,empty?definition.Stack:match?Math.Max(0,definition.Stack-item.Count):0,empty));
+                    }
+                    if(!InventoryBatchPlanner.TryAllocate(slots,count,stack,out var plan))return -1;
+                    var changes=plan.Select(p=>{
+                        var item=old[p.slot];
+                        var before=InventoryRow(name,location,p.slot,item);
+                        var after=new ItemsData{AutoId=before?.AutoId??0,DataId=name,Location=location,SlotId=(short)p.slot,
+                            ItemId=(short)id,ItemData=data,ItemCount=(before?.ItemCount??0)+p.amount};
+                        return new InventorySlotChange{Before=before,After=after};
+                    }).ToList();
+                    using var db=new ServerBD("MainDB");
+                    started=true;
+                    if(!Database.Models.Items.CommitBatch(db,changes.Select(x=>x.Before),()=>
+                        NeptuneEvo.Database.InventoryBatchStore.Apply(db,changes,(int)id,data,count)))return -1;
+                    foreach(var change in changes)
+                    {
+                        PublishBatchSlot(player,change,price,info);
+                        if(change.Before==null)
+                        {
+                            OnAddItem(id,data);
+                            GameLog.Items($"newItem({change.After.AutoId})",name,(int)id,change.After.ItemCount.Value,data);
+                        }
+                    }
+                    return plan[plan.Count-1].slot;
+                }
+                catch(Exception e)
+                {
+                    if(started)InventoryAccess.Block(name);
+                    Log.Write($"Inventory grant persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                    return -1;
+                }
+            }
+        }
+
         public static int AddNewItem(ExtPlayer player, string locationName, string Location, ItemId ItemId, int count = 1, string ItemData = "", bool stack = true, int MaxSlots = MaxSlotsInventory, bool isInfo = true, int price = 0, bool addInWarehouse = false)
         {
-            try
+            int result=CommitInventoryGrant(player,locationName,Location,ItemId,count,ItemData,stack,MaxSlots,isInfo,price);
+            if(result<0&&addInWarehouse&&player!=null&&count>0&&!InventoryAccess.IsBlocked(locationName))
             {
-                if (player != null && !player.IsCharacterData()) return -1;
-                int success = -1;
-                AddInventoryArray(locationName, Location);
-
-                if (ItemsInfo[ItemId].Stack > 1 && stack)
-                {
-                    foreach (int SlotId in ItemsData[locationName][Location].Keys)
-                    {
-                        InventoryItemData item = ItemsData[locationName][Location][SlotId];
-                        if (item.ItemId == ItemId && ItemsInfo[ItemId].Stack > item.Count)
-                        {
-                            if (price != item.Price) continue;
-
-                            if (ItemsInfo[ItemId].Stack >= (item.Count + count))
-                            {
-                                item.Count += count;
-                                count = 0;
-                            }
-                            else
-                            {
-                                count = (item.Count + count) - ItemsInfo[ItemId].Stack;
-                                item.Count = ItemsInfo[ItemId].Stack;
-                            }
-                            UpdateSqlItemData(locationName, Location, SlotId, item);
-                            if (player != null) UpdatePlayerItemData(player, locationName, Location, SlotId, item, isInfo);
-                            else if (ItemId == ItemId.Bag) UpdatePlayerItemData(player, locationName, "backpack", SlotId, item, isInfo);
-                            ItemsOtherUpdate(player, locationName, Location, SlotId, item);
-                            if (count == 0) return SlotId;
-                            else success = SlotId;
-                        }
-                    }
-                }
-                for (int i = 0; i < MaxSlots; i++)
-                {
-                    if (!ItemsData[locationName][Location].ContainsKey(i) || ItemsData[locationName][Location][i].ItemId == ItemId.Debug)
-                    {
-                        if (count > ItemsInfo[ItemId].Stack)
-                        {
-                            AddSqlItem(player, locationName, Location, ItemId, i, ItemsInfo[ItemId].Stack, ItemData, price);
-                            count -= ItemsInfo[ItemId].Stack;
-                        }
-                        else
-                        {
-                            AddSqlItem(player, locationName, Location, ItemId, i, count, ItemData, price);
-                            count = 0;
-                        }
-                        if (count == 0) return i;
-                        else success = i;
-                    }
-                }
-
-                if (success == -1 && addInWarehouse)
-                {
-                    AddNewItemWarehouse(player, ItemId, count, ItemData);
-                    Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventoryThenSclad), 10000);
-                }
-                
-                return success;
+                using var db=new ServerBD("MainDB");
+                if(WarehouseCache.Grant(db,player.GetUUID(),ItemId,count,ItemData))
+                    Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoSpaceInventoryThenSclad),10000);
             }
-            catch (Exception e)
-            {
-                Log.Write($"AddNewItem Exception: {e.ToString()}");
-                return -1;
-            }
+            return result;
         }
         public static void AddItemWarehouse(ExtPlayer player, InventoryItemData Item, int MaxSlots = MaxSlotsInventory)
         {
+            lock(WarehouseCache.Gate(player?.GetUUID()??0))
             try
             {
                 var characterData = player.GetCharacterData();
@@ -4026,163 +3679,43 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 Log.Write($"AddItem Exception: {e.ToString()}");
             }
         }
-        public static void AddNewItemWarehouse(ExtPlayer player, ItemId ItemId, int count = 1, string ItemData = "")
+        public static void AddNewItemWarehouse(ExtPlayer player, ItemId ItemId, int count=1, string ItemData="")
         {
             try
             {
-                if (player == null)
+                if(player==null||player.GetUUID()<=0)return;
+                using var db=new ServerBD("MainDB");
+                if(!WarehouseCache.Grant(db,player.GetUUID(),ItemId,count,ItemData))
+                {
+                    Log.Write("Warehouse grant was not published. Check database and slot capacity.",nLog.Type.Error);
                     return;
-                
-                var uuid = player.GetUUID();
-                
-                OnAddItem(ItemId, ItemData);
-                
-                string locationName = $"warehouse_{uuid}";
-                string Location = "warehouse";
-                
-                short SlotId = (short)GetItemsDataLastId(locationName, Location);
-                
-                if (!ItemsData.ContainsKey(locationName)) 
-                    ItemsData.TryAdd(locationName, new ConcurrentDictionary<string, ConcurrentDictionary<int, InventoryItemData>>());
-                
-                if (!ItemsData[locationName].ContainsKey(Location)) 
-                    ItemsData[locationName].TryAdd(Location, new ConcurrentDictionary<int, InventoryItemData>());
-                
-                if (ItemsData[locationName][Location].ContainsKey(SlotId)) 
-                    ItemsData[locationName][Location].TryRemove(SlotId, out _);
-                
-                ItemsData[locationName][Location].TryAdd(SlotId, new InventoryItemData(-1, ItemId, count, ItemData, SlotId));
-                Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Warehouse, LangFunc.GetText(LangType.Ru, DataName.Posilka, Chars.Repository.ItemsInfo[ItemId].Name), DateTime.Now);
-                
-                Trigger.SetTask(() =>
-                {
-                    AddNewItemWarehouseThread(uuid, ItemId, count, ItemData, SlotId);
-                });
+                }
+                Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.Warehouse,
+                    LangFunc.GetText(LangType.Ru,DataName.Posilka,ItemsInfo[ItemId].Name),DateTime.Now);
             }
-            catch (Exception e)
-            {
-                Log.Write($"AddNewItemWarehouse Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"Warehouse grant failed: {e.GetType().Name}",nLog.Type.Error);}
         }
-        public static async void AddNewItemWarehouseThread(int uuid, ItemId ItemId, int count = 1, string ItemData = "", short SlotId = 0)
+        // Kept for legacy callers; allocate an actual free slot instead of blindly using 0.
+        public static void AddNewItemWarehouseThread(int uuid,ItemId ItemId,int count=1,string ItemData="",short SlotId=0)
         {
             try
             {
-                string locationName = $"warehouse_{uuid}";
-                string Location = "warehouse";
-
-                await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                int itemSqlID = await db.InsertWithInt32IdentityAsync(new ItemsData
-                {
-                    DataId = locationName,
-                    ItemId = (short)ItemId,
-                    ItemCount = (short)count,
-                    ItemData = ItemData,
-                    Location = Location,
-                    SlotId = SlotId,
-                });
-                ItemsData[locationName][Location][SlotId].SqlId = itemSqlID;
-                GameLog.Items($"newItem({itemSqlID})", locationName, (int)ItemId, count, ItemData);
+                using var db=new ServerBD("MainDB");
+                if(!WarehouseCache.Grant(db,uuid,ItemId,count,ItemData))Log.Write("Warehouse grant not published.",nLog.Type.Error);
             }
-            catch (Exception e)
-            {
-                Log.Write($"AddNewItemWarehouse Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"Warehouse grant failed: {e.GetType().Name}",nLog.Type.Error);}
         }
-
-        public static async void AddNewItemWarehouseThread(ServerBD db, int uuid, ItemId ItemId, int count = 1, string ItemData = "", short SlotId = 0)
+        public static void AddNewItemWarehouseThread(ServerBD db,int uuid,ItemId ItemId,int count=1,string ItemData="",short SlotId=0)
         {
             try
             {
-                string locationName = $"warehouse_{uuid}";
-                string Location = "warehouse";
-
-                int itemSqlID = await db.InsertWithInt32IdentityAsync(new ItemsData
-                {
-                    DataId = locationName,
-                    ItemId = (short)ItemId,
-                    ItemCount = (short)count,
-                    ItemData = ItemData,
-                    Location = Location,
-                    SlotId = SlotId,
-                });
-                ItemsData[locationName][Location][SlotId].SqlId = itemSqlID;
-                GameLog.Items($"newItem({itemSqlID})", locationName, (int)ItemId, count, ItemData);
+                if(!WarehouseCache.Grant(db,uuid,ItemId,count,ItemData))Log.Write("Warehouse grant not published.",nLog.Type.Error);
             }
-            catch (Exception e)
-            {
-                Log.Write($"AddNewItemWarehouse Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"Warehouse grant failed: {e.GetType().Name}",nLog.Type.Error);}
         }
-        public static void AddSqlItem(ExtPlayer player, string locationName, string Location, ItemId ItemId, int Index, int count = 1, string ItemData = "", int price = 0)//Переделать
-        {
-            try
-            {                
-                AddInventoryArray(locationName, Location);
-                OnAddItem(ItemId, ItemData);
-                
-                ItemsData[locationName][Location][Index] = new InventoryItemData(-1, ItemId, count, ItemData, Index);
-                ItemsData[locationName][Location][Index].Price = price;
-
-                Trigger.SetTask(() =>
-                {
-                    AddSqlItemThread(player, locationName, Location, ItemId, Index, count, ItemData);
-                });
-            }
-            catch (Exception e)
-            {
-                Log.Write($"AddSqlItem Exception: {e.ToString()}");
-            }
-        }
-        public static async void AddSqlItemThread(ExtPlayer player, string locationName, string Location, ItemId ItemId, int Index, int count = 1, string ItemData = "")
-        {
-            try
-            {
-
-                await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                int itemSqlID = await db.InsertWithInt32IdentityAsync(new ItemsData
-                {
-                    DataId = locationName,
-                    ItemId = (short)ItemId,
-                    ItemCount = (short)count,
-                    ItemData = ItemData,
-                    Location = Location,
-                    SlotId = (short)Index,
-                });
-                var itemData = ItemsData[locationName][Location][Index];
-                itemData.SqlId = itemSqlID;
-                GameLog.Items($"newItem({itemSqlID})", locationName, (int)ItemId, count, ItemData);
-                NAPI.Task.Run(() =>
-                {
-                    try
-                    {
-                        if (InventoryLocation.ContainsKey(Location) && player.IsCharacterData())
-                        {
-                            SetItemData(player, Location, Index, itemData, send: true, isSqlUpdate: false, isInfo: true);
-                        }
-                        else if (InventoryOtherPlayers.ContainsKey(locationName))
-                        {
-                            foreach (ExtPlayer foreachPlayer in InventoryOtherPlayers[locationName])
-                            {
-                                if (!foreachPlayer.IsCharacterData()) continue;
-                                //else if (otherPlayer.Value == player.Value) continue;
-                                UpdatePlayerItemData(foreachPlayer, locationName, Location, Index, itemData);
-                            }
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Log.Write($"AddSqlItem NAPI.Task.Run Exception: {e.ToString()}");
-                    }
-                });
-            }
-            catch (Exception e)
-            {
-                Log.Write($"AddSqlItem Exception: {e.ToString()}");
-            }
-        }
+        // Returns a confirmed SQL identity via the cache; never a -1 placeholder.
+        public static bool AddSqlItem(ExtPlayer player,string locationName,string Location,ItemId ItemId,int Index,int count=1,string ItemData="",int price=0)
+            =>Index>=0&&Index<=short.MaxValue&&CommitInventoryGrant(player,locationName,Location,ItemId,count,ItemData,false,Index+1,true,price,Index)>=0;
 
         public static ItemStruct isItem(ExtPlayer player, string Location, ItemId ItemId, string Data = null)
         {
@@ -4333,7 +3866,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             try
             {
                 var characterData = player.GetCharacterData();
-                if (characterData == null) return 0;
+                if(characterData==null||count<=0||!ItemsInfo.TryGetValue(ItemId,out var definition)||definition.Stack<=0||!InventoryMaxSlots.ContainsKey(Location))return -1;
                 string locationName = $"char_{characterData.UUID}";
                 AddInventoryArray(locationName, Location);
 
@@ -4378,14 +3911,14 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 }
                 else
                 {
-                    int allCount = 0;
+                    long allCount = 0;
                     foreach (var _Location in ItemsData[locationName])
                     {
                         if (_Location.Key == "trade") continue;
                         foreach (var itemData in _Location.Value)
                         {
                             if (itemData.Value.ItemId != ItemId) continue;
-                            allCount += itemData.Value.Count == 0 ? 1 : itemData.Value.Count;
+                            allCount += Math.Max(1,itemData.Value.Count);
                         }
                     }
 
@@ -4394,19 +3927,18 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                         
                     if (allCount > 0)
                     {
-                        if (maxStack == allCount)
+                        if (maxStack <= allCount)
                         {
                             if (send) Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyHaveItemStack, ItemsInfo[ItemId].Name, maxStack), 3000);
                             return -1;
                         }
-                        if (maxStack >= (allCount + count)) rData = 0;
-                        else rData = maxStack - allCount;
+                        rData=InventoryBatchPlanner.AllowedQuantity(count,(long)maxStack-allCount);
 
                     }
                     else
                     {
-                        if (count > maxStack) rData = count - maxStack;
-                        else if (ItemsData[locationName][Location].Count >= MaxSlotsInventory) rData = -1;
+                        if(ItemsData[locationName][Location].Count>=InventoryMaxSlots[Location])rData=-1;
+                        else rData=InventoryBatchPlanner.AllowedQuantity(count,maxStack);
                     }
                 }
                 if (send && rData == -1)
@@ -4433,8 +3965,8 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             }
             catch (Exception e)
             {
-                Log.Write($"isFreeSlots Exception: {e.ToString()}");
-                return 0;
+                Log.Write($"isFreeSlots Exception: {e.GetType().Name}");
+                return -1;
             }
         }
 
@@ -4844,99 +4376,87 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 Log.Write($"ItemsOtherUpdate Exception: {e.ToString()}");
             }
         }
-        public static void ItemsMoveStack(ExtPlayer player, string selectLocation, int selectSlotId, string hoverLocation, int hoverSlotId, int count)
+        private static readonly object InventoryDragGate=new object();
+        public static void ItemsMoveStack(ExtPlayer player,string selectLocation,int selectSlotId,string hoverLocation,int hoverSlotId,int count)
+            =>MoveInventory(player,selectLocation,selectSlotId,hoverLocation,hoverSlotId,count);
+        public static void ItemsMove(ExtPlayer player,string selectLocation,int selectSlotId,string hoverLocation,int hoverSlotId)
+            =>MoveInventory(player,selectLocation,selectSlotId,hoverLocation,hoverSlotId,null);
+
+        private static void MoveInventory(ExtPlayer player,string from,int source,string to,int destination,int? requested)
         {
-            try
+            lock(InventoryDragGate)
+            lock(WarehouseCache.MoveGate(player,from,to))
             {
-                if (!player.IsCharacterData()) return;
-                InventoryItemData _sItem = GetItemData(player, selectLocation, selectSlotId);
-                InventoryItemData _hItem = GetItemData(player, hoverLocation, hoverSlotId);
-                ItemsInfo _hInfoItem = ItemsInfo[_hItem.ItemId];
-                if (_sItem.ItemId == _hItem.ItemId || _hItem.ItemId == ItemId.Debug)
+                bool started=false;
+                string sourceName=null,targetName=null;
+                void Refresh()
                 {
-                    /*if (_sItem.Count == _hInfoItem.Stack)
+                    if(!InventoryAccess.CanRead(player,from,source)||!InventoryAccess.CanRead(player,to,destination))
+                    { ItemsClose(player,true);return; }
+                    UpdatePlayerItemData(player,GetLocationName(player,from),from=="other"?GetLocationName(player,from).Split('_')[0]:from,source,GetItemData(player,from,source));
+                    UpdatePlayerItemData(player,GetLocationName(player,to),to=="other"?GetLocationName(player,to).Split('_')[0]:to,destination,GetItemData(player,to,destination));
+                }
+                try
+                {
+                    if(!InventoryAccess.CanMove(player,from,source,to,destination)){Refresh();return;}
+                    if(requested.HasValue&&(from=="accessories"||from=="fastSlots"||to=="accessories"||to=="fastSlots"))
+                    {Refresh();return;}
+                    var a=GetItemData(player,from,source);var b=GetItemData(player,to,destination);
+                    sourceName=GetLocationName(player,from);targetName=GetLocationName(player,to);
+                    string sl=from=="other"?sourceName.Split('_')[0]:from,tl=to=="other"?targetName.Split('_')[0]:to;
+                    ItemsData Row(InventoryItemData item,string name,string location,int index)
+                        =>item.ItemId==ItemId.Debug?null:new ItemsData{AutoId=item.SqlId,ItemId=(short)item.ItemId,ItemCount=item.Count,
+                            ItemData=item.Data,DataId=name,Location=location,SlotId=(short)index};
+                    var oldA=Row(a,sourceName,sl,source);var oldB=Row(b,targetName,tl,destination);
+                    var limit=ItemsInfo[a.ItemId].Stack;
+                    bool compatible=b.ItemId==ItemId.Debug||(a.ItemId==b.ItemId&&a.Data==b.Data);
+                    InventoryItemData newA,newB;
+                    InventoryItemData Copy(InventoryItemData item,int count,int? id=null)=>count==0?new InventoryItemData():
+                        new InventoryItemData(id??item.SqlId,item.ItemId,count,item.Data,item.Index){Price=item.Price};
+                    if(requested.HasValue)
                     {
-                        SetItemData(player, hoverLocation, hoverSlotId, _sItem, true);
-                        SetItemData(player, selectLocation, selectSlotId, _hItem, true);
+                        int n=requested.Value;
+                        if(!InventoryMoveRules.CanSplit(a.Count,b.ItemId==ItemId.Debug?0:b.Count,n,limit,compatible))
+                        {Refresh();return;}
+                        newA=Copy(a,a.Count-n);
+                        newB=b.ItemId==ItemId.Debug?Copy(a,n,n==a.Count?a.SqlId:0):Copy(b,b.Count+n);
                     }
-                    else */
-                    if (_sItem.ItemId == _hItem.ItemId)
-                    {
-                        _hItem.Count += count;
-                        _sItem.Count -= count;
-                        SetItemData(player, hoverLocation, hoverSlotId, _hItem, true);
-                        SetItemData(player, selectLocation, selectSlotId, _sItem, true);
-                    }
+                    else if(InventoryMoveRules.Merge(a.Count,b.Count,limit,compatible&&b.ItemId!=ItemId.Debug,out int merged,out int remaining))
+                    {newB=Copy(a,merged);newA=Copy(b,remaining);}
                     else
                     {
-                        _sItem.Count -= count;
-                        SetItemData(player, selectLocation, selectSlotId, _sItem, true);
-
-                        string locationName = GetLocationName(player, hoverLocation);
-                        if (hoverLocation == "other") hoverLocation = locationName.Split('_')[0];
-
-                        AddSqlItem(player, locationName, hoverLocation, _sItem.ItemId, hoverSlotId, count, _sItem.Data);
+                        if(from=="accessories"&&source==7||to=="accessories"&&destination==7)
+                        {
+                            var s=player.GetSessionData();
+                            if(s.ArmorHealth!=-1&&player.Armor>s.ArmorHealth){WeaponRepository.PlayerKickAntiCheat(player,3,true);Refresh();return;}
+                            if(from=="accessories"&&source==7&&a.ItemId!=ItemId.Debug)a.Data=player.Armor.ToString();
+                            if(to=="accessories"&&destination==7&&b.ItemId!=ItemId.Debug)b.Data=player.Armor.ToString();
+                        }
+                        newA=b;newB=a;
                     }
+                    var nextA=Row(newA,sourceName,sl,source);var nextB=Row(newB,targetName,tl,destination);
+                    using var db=new ServerBD("MainDB");
+                    started=true;
+                    if(!Database.Models.Items.CommitMove(db,oldA,oldB,()=>NeptuneEvo.Database.InventoryMoveStore.Move(db,oldA,oldB,nextA,nextB,targetName,tl,(short)destination)))
+                    {started=false;Refresh();return;}
+                    if(nextA!=null)newA.SqlId=nextA.AutoId;
+                    if(nextB!=null)newB.SqlId=nextB.AutoId;
+                    // Committed identities only: no delayed single-slot INSERT,
+                    // no stale queued snapshot, no optimistic double-credit.
+                    SetItemData(player,to,destination,newB,true,isSqlUpdate:false);
+                    SetItemData(player,from,source,newA,true,isSqlUpdate:false);
+                    started=false;
                 }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ItemsMoveStack Exception: {e.ToString()}");
-            }
-        }
-        public static void ItemsMove(ExtPlayer player, string selectLocation, int selectSlotId, string hoverLocation, int hoverSlotId)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                /*if(hoverLocation == "backpack") // Не фиксит передачу в рюкзак, которого нет, хоть сообщение и выдаёт.
+                catch(Exception e)
                 {
-                    InventoryItemData _Item = GetItemData(player, "accessories", 8);
-                    if (_Item.ItemId != ItemId.Bag) 
+                    if(started)
                     {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас нет рюкзака", 1000);
-                        return;
+                        InventoryAccess.Block(sourceName);InventoryAccess.Block(targetName);
+                        Trigger.ClientEvent(player,"client.inventory.Close");
                     }
-                }*/
-                InventoryItemData _sItem = GetItemData(player, selectLocation, selectSlotId);
-                InventoryItemData _hItem = GetItemData(player, hoverLocation, hoverSlotId);
-                ItemsInfo _hInfoItem = ItemsInfo[_hItem.ItemId];
-                if (_sItem.ItemId == _hItem.ItemId && _hInfoItem.Stack > 1 && _hInfoItem.Stack > _sItem.Count && _hInfoItem.Stack > _hItem.Count)
-                {
-                    int count = _hItem.Count < 2 ? 1 : _hItem.Count;
-                    if (_hInfoItem.Stack >= (count + _sItem.Count))
-                    {
-                        _sItem.Count += count;
-                        _hItem = new InventoryItemData(_hItem.SqlId);
-                    }
-                    else
-                    {
-                        _hItem.Count = (count + _sItem.Count) - _hInfoItem.Stack;
-                        _sItem.Count = _hInfoItem.Stack;
-                    }
+                    else ItemsClose(player,true);
+                    Log.Write($"Inventory drag failed: {e.GetType().Name}",nLog.Type.Error);
                 }
-                
-                int slotUpdate = 0;
-                if (hoverLocation == "accessories" && hoverSlotId == 7)
-                {
-                    if (sessionData.ArmorHealth != -1 && player.Armor > sessionData.ArmorHealth) WeaponRepository.PlayerKickAntiCheat(player, 3, true);
-                    _hItem.Data = player.Armor.ToString();
-                    slotUpdate = 2;
-                }
-                else if (selectLocation == "accessories" && selectSlotId == 7)
-                {
-                    if (sessionData.ArmorHealth != -1 && player.Armor > sessionData.ArmorHealth) WeaponRepository.PlayerKickAntiCheat(player, 3, true);
-                    _sItem.Data = player.Armor.ToString();
-                    slotUpdate = 1;
-                }
-
-                SetItemData(player, hoverLocation, hoverSlotId, _sItem, slotUpdate == 1 ? true : false);
-                SetItemData(player, selectLocation, selectSlotId, _hItem, slotUpdate == 2 ? true : false);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ItemsMove Exception: {e.ToString()}");
             }
         }
         #region Одежда
@@ -5022,27 +4542,50 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     InventoryItemData _Item = GetItemData(player, "accessories", SlotId);
                     if (_Item.ItemId == ItemId.Debug)
                     {
-                        AddSqlItem(player, $"char_{characterData.UUID}", "accessories", ItemId, SlotId, 1, ItemData);
+                        if(!AddSqlItem(player,$"char_{characterData.UUID}","accessories",ItemId,SlotId,1,ItemData))return false;
                     }
                     else if (AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId, 1, ItemData) == -1) return false;
                 }
-                else
-                {
-                    InventoryItemData _Item = GetItemData(player, "accessories", SlotId);
-
-                    if (_Item.ItemId != ItemId.Debug)
-                    {
-                        int FreeSlotId = AddItem(player, $"char_{characterData.UUID}", "inventory", _Item);
-                        if (FreeSlotId == -1) return false;
-                    }
-                    AddSqlItem(player, $"char_{characterData.UUID}", "accessories", ItemId, SlotId, 1, ItemData);
-                }
+                else return CommitAccessoryReplacement(player,SlotId,ItemId,ItemData);
                 return true;
             }
-            catch (Exception e)
+            catch(Exception e)
             {
-                Log.Write($"ChangeAccessoriesItem Exception: {e.ToString()}");
-                return false;
+                Log.Write($"ChangeAccessoriesItem Exception: {e.GetType().Name}");return false;
+            }
+        }
+        private static bool CommitAccessoryReplacement(ExtPlayer player,int slot,ItemId id,string data)
+        {
+            string name="char_"+player.GetUUID();
+            if(!InventoryMoveRules.Slot(slot,InventoryMaxSlots["accessories"])||!ItemsInfo.ContainsKey(id)||id==ItemId.Debug||
+                InventoryAccess.IsBlocked(name)||(data?.Length??0)>46)return false;
+            lock(InventoryDragGate)
+            {
+                bool started=false;
+                try
+                {
+                    var existing=ReadCommittedCacheSlot(name,"accessories",slot);
+                    if(existing.ItemId==ItemId.Debug)return AddSqlItem(player,name,"accessories",id,slot,1,data);
+                    if(existing.SqlId<=0)return false;
+                    int free=Enumerable.Range(0,MaxSlotsInventory).Where(i=>ReadCommittedCacheSlot(name,"inventory",i).ItemId==ItemId.Debug).DefaultIfEmpty(-1).First();
+                    if(free<0)return false;
+                    var old=InventoryRow(name,"accessories",slot,existing);
+                    var moved=InventoryRow(name,"inventory",free,existing);
+                    var newRow=new ItemsData{DataId=name,Location="accessories",SlotId=(short)slot,ItemId=(short)id,ItemCount=1,ItemData=data};
+                    var changes=new List<InventorySlotChange>{new InventorySlotChange{Before=old,After=newRow},new InventorySlotChange{After=moved}};
+                    using var db=new ServerBD("MainDB");started=true;
+                    if(!Database.Models.Items.CommitBatch(db,new[]{old},()=>NeptuneEvo.Database.InventoryBatchStore.Apply(db,changes,(int)id,data,1)))return false;
+                    PublishBatchSlot(player,changes[1],existing.Price);
+                    PublishBatchSlot(player,changes[0],0,true);
+                    OnAddItem(id,data);
+                    GameLog.Items($"newItem({newRow.AutoId})",name,(int)id,1,data);
+                    return true;
+                }
+                catch(Exception e)
+                {
+                    if(started)InventoryAccess.Block(name);
+                    Log.Write($"Accessory replacement failed: {e.GetType().Name}",nLog.Type.Error);return false;
+                }
             }
         }
         public static void AccessoriesUse(ExtPlayer player, int SlotId, bool toggled = false, bool gender = true)
@@ -5270,31 +4813,9 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
 
                 if (ArrayName == "accessories")
                 {
-                    if (Index == 8 && (Item.ItemId == ItemId.BagWithDrill || Item.ItemId == ItemId.BagWithMoney))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantDoThisNow), 3000);
-                        return;
-                    }
-                    if (Item.ItemId == ItemId.BodyArmor) 
-                    {
-                        if (player.IsInVehicle)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantSnyatBronikInVeh), 3000);
-                            return;
-                        }
-
-                        if (sessionData.ArmorHealth != -1 && player.Armor > sessionData.ArmorHealth) WeaponRepository.PlayerKickAntiCheat(player, 3, true);
-                        Item.Data = player.Armor.ToString();
-                    }
-
-                    if (AddItem(player, $"char_{characterData.UUID}", "inventory", Item) == -1)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-                        return;
-                    }
-                    Sounds.PlayPlayer3d(player, "inventory/clothes");
-                    SetItemData(player, ArrayName, Index, new InventoryItemData(), true);
-                    return;
+                    int free=Enumerable.Range(0,MaxSlotsInventory).Where(slot=>GetItemData(player,"inventory",slot).ItemId==ItemId.Debug).DefaultIfEmpty(-1).First();
+                    if(free<0){Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoSpaceInventory),3000);return;}
+                    ItemsMove(player,"accessories",Index,"inventory",free);return;
                 }
                 else if (ArrayName == "fastSlots" && fastSlotsToggled)
                 {
@@ -5317,37 +4838,12 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
 
                 bool success = false;
 
-                if (ItemInfo.functionType == newItemType.Clothes/* && Item.ItemId != ItemId.BodyArmor && Item.ItemId != ItemId.Mask*/)
-                {                        
-                    if (Item.ItemId == ItemId.BodyArmor && player.IsInVehicle)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Невозможно надеть бронежилет находясь в транспорте.", 3000);
-                        return;
-                    }
-                    if (Item.ItemId != ItemId.Bag && Item.ItemId != ItemId.BodyArmor && Item.ItemId != ItemId.Mask && gender != Item.GetGender())
-                    {
-                        string error_gender = (Item.GetGender()) ? LangFunc.GetText(LangType.Ru, DataName.MansC) : LangFunc.GetText(LangType.Ru, DataName.WomansC);
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ErrorGender, error_gender), 3000);
-                        return;
-                    }
-                    foreach (KeyValuePair<int, ItemId> key in AccessoriesInfo)
-                    {
-                        if (key.Value == Item.ItemId)
-                        {
-                            InventoryItemData AccessoriesItem = GetItemData(player, "accessories", key.Key);
-                            if (key.Key == 8 && (AccessoriesItem.ItemId == ItemId.BagWithDrill || AccessoriesItem.ItemId == ItemId.BagWithMoney))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantDoThisNow), 3000);
-                                return;
-                            }
-                            if (AccessoriesItem.ItemId == ItemId.BodyArmor) AccessoriesItem.Data = player.Armor.ToString();
-                            Sounds.PlayPlayer3d(player, "inventory/clothes");
-                            if (AccessoriesItem.ItemId != ItemId.Debug) SetItemData(player, ArrayName, Index, AccessoriesItem, true);
-                            else SetItemData(player, ArrayName, Index, new InventoryItemData(), true);
-                            SetItemData(player, "accessories", key.Key, Item, true);
-                            return;
-                        }
-                    }
+                if(ItemInfo.functionType==newItemType.Clothes)
+                {
+                    if(!InventoryAccess.CanEquipClothing(player,Item))
+                    {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Одежда несовместима с персонажем или сейчас недоступна.",3000);return;}
+                    foreach(var key in AccessoriesInfo)
+                        if(key.Value==Item.ItemId){ItemsMove(player,ArrayName,Index,"accessories",key.Key);return;}
                 }
                 else if (ItemInfo.functionType == newItemType.Weapons || ItemInfo.functionType == newItemType.MeleeWeapons)
                 {
@@ -7214,8 +6710,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 var position = pos + itemInfo.PosOffset + new Vector3(xrnd, yrnd, 0);
                 var rotation = player.Rotation + itemInfo.RotOffset;
 
-                Inventory.Drop.Repository.PutToObject(player, Item, position.X, position.Y, position.Z, rotation.X, rotation.Y, rotation.Z);
-                return true;
+                return Inventory.Drop.Repository.PutToObject(player, Item, position.X, position.Y, position.Z, rotation.X, rotation.Y, rotation.Z);
             }
             catch (Exception e)
             {
@@ -7392,39 +6887,176 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
 
         #region Трейд
 
-        public static void StartTrade(ExtPlayer player, ExtPlayer target)
+        private static bool TradeAvailable(ExtPlayer player)
         {
+            var c=player?.GetCharacterData();var session=player?.GetSessionData();
+            return c!=null&&c.LVL>=1&&session!=null&&session.IsConnect&&session.BalanceWritesOpen&&!session.CuffedData.Cuffed&&!session.DeathData.InDeath;
+        }
+        private static bool TradeNearby(ExtPlayer a,ExtPlayer b)=>a!=null&&b!=null&&a!=b&&
+            UpdateData.GetPlayerDimension(a)==UpdateData.GetPlayerDimension(b)&&a.Position.DistanceTo(b.Position)<=5;
+        private static bool ReciprocalTrade(ExtPlayer player,ExtPlayer target,ItemsTrade trade)
+        {
+            if(trade==null||!TradeAvailable(player)||!TradeAvailable(target)||!TradeNearby(player,target))return false;
+            var other=target.GetSessionData().ItemsTrade;
+            return trade.Target==target&&other!=null&&other.Target==player&&other.Id==trade.Id&&
+                trade.OwnerUuid==player.GetUUID()&&trade.OtherUuid==target.GetUUID()&&
+                other.OwnerUuid==trade.OtherUuid&&other.OtherUuid==trade.OwnerUuid;
+        }
+
+        public static void StartTrade(ExtPlayer player,ExtPlayer target)
+        {
+            lock(InventoryDragGate)
             try
             {
-                if (!player.IsCharacterData() || !target.IsCharacterData()) return;
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                else if (sessionData.CuffedData.Cuffed || sessionData.DeathData.InDeath || characterData.LVL < 1)
+                if(!TradeAvailable(player)||!TradeAvailable(target)||!TradeNearby(player,target))return;
+                var a=player.GetSessionData();var b=target.GetSessionData();
+                foreach(var participant in new[]{player,target})
                 {
-                    Notify.Send(target, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantTrade, player.Value), 3000);
-                    return;
+                    var pending=participant.GetSessionData().ItemsTrade;
+                    if(pending==null)continue;
+                    if(pending.Status!=3||!CancelTrade(pending.Id,Math.Min(pending.OwnerUuid,pending.OtherUuid),Math.Max(pending.OwnerUuid,pending.OtherUuid)))return;
+                    CloseTradeSession(participant,pending.Id);
                 }
-                var targetSessionData = target.GetSessionData();
-                if (targetSessionData == null) return; 
-                var targetCharacterData = target.GetCharacterData();
-                if (targetCharacterData == null) return;
-                else if (targetSessionData.CuffedData.Cuffed || targetSessionData.DeathData.InDeath || targetCharacterData.LVL < 1)
+                int first=Math.Min(player.GetUUID(),target.GetUUID()),second=Math.Max(player.GetUUID(),target.GetUUID());
+                if(first<=0||first==second||InventoryAccess.IsBlocked("char_"+first)||InventoryAccess.IsBlocked("char_"+second))return;
+                // A failed/disconnected earlier session cannot provide inventory
+                // to a new counterparty. Return any still-open persisted offer first.
+                using(var db=new ServerBD("MainDB"))
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantTrade, player.Value), 3000);
-                    return;
+                    var previous=db.GetTable<InventoryTradeRow>().Where(r=>r.State==0&&(r.First==first||r.Second==first||r.First==second||r.Second==second)).ToList();
+                    foreach(var existing in previous)
+                        if(!CancelTrade(existing.Id,existing.First,existing.Second))return;
                 }
-                sessionData.ItemsTrade = new ItemsTrade(target);
-                targetSessionData.ItemsTrade = new ItemsTrade(player);
-                Trigger.ClientEvent(player, "client.inventory.InitTradeData", target.Name);
-                Trigger.ClientEvent(target, "client.inventory.InitTradeData", player.Name);
+                ItemsClose(player);ItemsClose(target);
+                string id=Guid.NewGuid().ToString("N");
+                using(var db=new ServerBD("MainDB"))
+                    if(!TradeStore.Open(db,id,first,second))
+                    {
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Обмен недоступен. Проверьте незавершённые сделки.",3000);return;
+                    }
+                a.ItemsTrade=new ItemsTrade(target,id,player.GetUUID(),target.GetUUID());
+                b.ItemsTrade=new ItemsTrade(player,id,target.GetUUID(),player.GetUUID());
+                Trigger.ClientEvent(player,"client.inventory.InitTradeData",target.Name,id);
+                Trigger.ClientEvent(target,"client.inventory.InitTradeData",player.Name,id);
             }
-            catch (Exception e)
+            catch(Exception e){Log.Write($"StartTrade failed: {e.GetType().Name}",nLog.Type.Error);}
+        }
+
+        private static List<ItemsData> ReadTradeOffer(int uuid)
+        {
+            string name="char_"+uuid;
+            if(!ItemsData.TryGetValue(name,out var locations)||!locations.TryGetValue("trade",out var slots))return new List<ItemsData>();
+            return slots.Where(x=>x.Value.ItemId!=ItemId.Debug).OrderBy(x=>x.Key)
+                .Select(x=>InventoryRow(name,"trade",x.Key,x.Value)).ToList();
+        }
+
+        private static bool CanAcceptTrade(ExtPlayer player,List<ItemsData> incoming)
+        {
+            if(incoming.Count==0)return true;
+            if(player==null||!player.IsCharacterData())return false;
+            var character=player.GetCharacterData();
+            string name="char_"+character.UUID;
+            if(incoming.Any(i=>!i.ItemId.HasValue||!ItemsInfo.TryGetValue((ItemId)i.ItemId.Value,out var info)||
+                !i.ItemCount.HasValue||i.ItemCount<=0||i.ItemCount>Math.Max(1,info.Stack)))return false;
+            var current=ItemsData.TryGetValue(name,out var locations)?locations.Where(x=>x.Key!="trade"&&x.Key!="with_trade")
+                .SelectMany(x=>x.Value.Values).Where(x=>x.ItemId!=ItemId.Debug).ToList():new List<InventoryItemData>();
+            foreach(var group in incoming.GroupBy(x=>(ItemId)x.ItemId.Value))
             {
-                Log.Write($"StartTrade Exception: {e.ToString()}");
+                long n=group.Sum(x=>(long)x.ItemCount.Value);
+                if(n>int.MaxValue||isFreeSlots(player,group.Key,(int)n,false)!=0)return false;
+                var id=group.Key;var info=ItemsInfo[id];
+                int existing=current.Count(i=>i.ItemId==id);
+                if(id==ItemId.BodyArmor&&existing+n>maxItemCount)return false;
+                if((info.functionType==newItemType.MeleeWeapons||id==ItemId.Bag||id==ItemId.KeyRing||id==ItemId.StunGun||id==ItemId.RayPistol)&&existing+n>1)return false;
+            }
+            var special=new[]{ItemId.BagWithDrill,ItemId.BagWithMoney};
+            if(current.Count(x=>special.Contains(x.ItemId))+incoming.Where(x=>special.Contains((ItemId)x.ItemId.Value)).Sum(x=>(long)x.ItemCount.Value)>1)return false;
+            foreach(var group in incoming.Where(x=>WeaponRepository.WeaponsAmmoTypes.ContainsKey((ItemId)x.ItemId.Value)&&
+                (ItemId)x.ItemId.Value!=ItemId.StunGun&&(ItemId)x.ItemId.Value!=ItemId.RayPistol)
+                .GroupBy(x=>WeaponRepository.WeaponsAmmoTypes[(ItemId)x.ItemId.Value]))
+            {
+                if(current.Count(x=>WeaponRepository.WeaponsAmmoTypes.TryGetValue(x.ItemId,out var ammo)&&ammo==group.Key)+
+                    group.Sum(x=>(long)x.ItemCount.Value)>maxItemCount)return false;
+            }
+            return true;
+        }
+
+        private static bool AddTradeLeg(List<InventorySlotChange> changes,List<ItemsData> offer,int recipient,ExtPlayer live,bool cancel)
+        {
+            if(offer.Count==0)return true;
+            if(offer.Any(x=>x==null||x.AutoId<=0||!x.SlotId.HasValue||x.SlotId<0||!x.ItemCount.HasValue||x.ItemCount<=0||!x.ItemId.HasValue))return false;
+            string name="char_"+recipient,warehouse="warehouse_"+recipient;
+            if(InventoryAccess.IsBlocked(name)||(cancel&&InventoryAccess.IsBlocked(warehouse)))return false;
+            var free=Enumerable.Range(0,MaxSlotsInventory).Where(i=>ReadCommittedCacheSlot(name,"inventory",i).ItemId==ItemId.Debug).ToList();
+            bool canCarry=CanAcceptTrade(live,offer);
+            if(!cancel&&(!canCarry||free.Count<offer.Count))return false;
+            var reserved=new HashSet<int>(WarehouseCache.Reserved(recipient));int warehouseSlot=0,used=0;
+            foreach(var item in offer)
+            {
+                string destName,destLocation;int destSlot;
+                if(canCarry&&used<free.Count){destName=name;destLocation="inventory";destSlot=free[used++];}
+                else
+                {
+                    if(!cancel)return false;
+                    while(warehouseSlot<=short.MaxValue&&reserved.Contains(warehouseSlot))warehouseSlot++;
+                    if(warehouseSlot>short.MaxValue)return false;
+                    destName=warehouse;destLocation="warehouse";destSlot=warehouseSlot;reserved.Add(warehouseSlot++);
+                }
+                changes.Add(new InventorySlotChange{Before=item});
+                changes.Add(new InventorySlotChange{After=new ItemsData{AutoId=item.AutoId,ItemId=item.ItemId,ItemData=item.ItemData,ItemCount=item.ItemCount,
+                    DataId=destName,Location=destLocation,SlotId=(short)destSlot}});
+            }
+            return true;
+        }
+
+        private static void PublishTradeChanges(List<InventorySlotChange> changes,ExtPlayer first,ExtPlayer second)
+        {
+            foreach(var change in changes)
+            {
+                string name=change.Slot.DataId;
+                ExtPlayer owner=first!=null&&(name=="char_"+first.GetUUID()||name=="warehouse_"+first.GetUUID())?first:
+                    second!=null&&(name=="char_"+second.GetUUID()||name=="warehouse_"+second.GetUUID())?second:null;
+                PublishBatchSlot(owner,change,0);
             }
         }
+        private static void CloseTradeSession(ExtPlayer player,string id)
+        {
+            var s=player?.GetSessionData();
+            if(s?.ItemsTrade?.Id!=id)return;
+            s.ItemsTrade=null;
+            Trigger.ClientEvent(player,"client.inventory.Close");
+        }
+
+        private static bool CancelTrade(string id,int first,int second)
+        {
+            lock(InventoryDragGate)
+            lock(WarehouseCache.Gate((uint)first%257<=(uint)second%257?first:second))
+            lock(WarehouseCache.Gate((uint)first%257<=(uint)second%257?second:first))
+            {
+                var a=Main.GetPlayerByUUID(first);var b=Main.GetPlayerByUUID(second);
+                bool started=false;
+                try
+                {
+                    if(first<=0||second<=first||InventoryAccess.IsBlocked("char_"+first)||InventoryAccess.IsBlocked("char_"+second))return false;
+                    var changes=new List<InventorySlotChange>();
+                    if(!AddTradeLeg(changes,ReadTradeOffer(first),first,a,true)||!AddTradeLeg(changes,ReadTradeOffer(second),second,b,true))return false;
+                    using var db=new ServerBD("MainDB");started=true;
+                    if(!Database.Models.Items.CommitBatch(db,changes.Select(x=>x.Before),()=>TradeStore.Cancel(db,id,first,second,changes)))return false;
+                    PublishTradeChanges(changes,a,b);
+                    CloseTradeSession(a,id);CloseTradeSession(b,id);
+                    return true;
+                }
+                catch(Exception e)
+                {
+                    if(started)
+                    {
+                        foreach(string name in new[]{"char_"+first,"char_"+second,"warehouse_"+first,"warehouse_"+second})InventoryAccess.Block(name);
+                    }
+                    Log.Write($"Trade cancellation failed: {e.GetType().Name}",nLog.Type.Error);return false;
+                }
+            }
+        }
+
         public static void OtherClose(ExtPlayer player)
         {
             try
@@ -7443,6 +7075,9 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                         InventoryOtherPlayers.TryRemove(locationName, out _);
 
                     sessionData.InventoryOtherLocationName = null;
+                    sessionData.InventoryOtherMaxSlots=0;
+                    sessionData.InventoryOtherAnchor=null;
+                    sessionData.InventoryTentData=null;
                 }
             }
             catch (Exception e)
@@ -7467,47 +7102,23 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     var vehicle = (ExtVehicle) sessionData.SelectData.SelectedVeh;
                     var vehicleLocalData = vehicle.GetVehicleLocalData();
                     if (vehicleLocalData != null) vehicleLocalData.BagInUse = false;
+                    sessionData.SelectData.SelectedVeh=null;
                 }
 
                 OtherClose(player);
-                if (sessionData.ItemsTrade != null)
+                if(sessionData.ItemsTrade!=null)
                 {
-                    ItemsTrade TradeData = sessionData.ItemsTrade;
-
-                    ExtPlayer target = TradeData.Target;
-                    var targetSessionData = target.GetSessionData();
-                    if (targetSessionData == null) return; 
-                    var targetCharacterData = target.GetCharacterData();
-                    if (targetCharacterData == null) return;
-                    sessionData.ItemsTrade = null;
-
-                    string locationName = GetLocationName(player, "trade");
-
-                    if (ItemsData.ContainsKey(locationName) && ItemsData[locationName].ContainsKey("trade"))
+                    var trade=sessionData.ItemsTrade;
+                    trade.Status=3; // no additional offered items or cash can change during recovery
+                    var other=trade.Target?.GetSessionData()?.ItemsTrade;
+                    if(other?.Id==trade.Id)other.Status=3;
+                    if(!CancelTrade(trade.Id,Math.Min(trade.OwnerUuid,trade.OtherUuid),Math.Max(trade.OwnerUuid,trade.OtherUuid)))
                     {
-                        foreach (var item in ItemsData[locationName]["trade"])
-                        {
-                            if (item.Value.ItemId != ItemId.Debug) AddItem(player, $"char_{characterData.UUID}", "inventory", item.Value, isWarehouse: true);
-                        }
-                        ItemsData[locationName].TryRemove("trade", out _);
+                        Trigger.ClientEvent(player,"client.inventory.Close");
+                        if(trade.Target!=null&&other?.Id==trade.Id)Trigger.ClientEvent(trade.Target,"client.inventory.Close");
+                        Log.Write("Trade cancellation pending; escrow items retained.",nLog.Type.Error);
                     }
-
-                    locationName = GetLocationName(target, "trade");
-
-                    if (ItemsData.ContainsKey(locationName) && ItemsData[locationName].ContainsKey("trade"))
-                    {
-                        foreach (var item in ItemsData[locationName]["trade"])
-                        {
-                            if (item.Value.ItemId != ItemId.Debug) AddItem(target, $"char_{targetCharacterData.UUID}", "inventory", item.Value, isWarehouse: true);
-                        }
-                        ItemsData[locationName].TryRemove("trade", out _);
-                    }
-
-                    if (targetSessionData != null)
-                    {
-                        Trigger.ClientEvent(target, "client.inventory.Close");
-                        targetSessionData.ItemsTrade = null;
-                    }
+                    else {CloseTradeSession(player,trade.Id);CloseTradeSession(trade.Target,trade.Id);}
                 }
                 if (sessionData.LookingStats)
                 {
@@ -7538,326 +7149,131 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 Log.Write($"ItemsAllClose Exception: {e.ToString()}");
             }
         }
-        public static void ItemsTrade(ExtPlayer player, int status)
+        public static void ItemsTrade(ExtPlayer player,int status)
         {
+            lock(InventoryDragGate)
             try
             {
-                if (!player.IsCharacterData()) return;
-                var sessionData = player.GetSessionData();
-                if (sessionData.ItemsTrade == null)
+                if(status<0||status>2)return;
+                var trade=player.GetSessionData()?.ItemsTrade;
+                var target=trade?.Target;
+                if(!ReciprocalTrade(player,target,trade)){ItemsClose(player,true);return;}
+                var other=target.GetSessionData().ItemsTrade;
+                if(trade.Status==3||other.Status==3){ItemsClose(player,true);return;}
+                if(status==0)
                 {
-                    ItemsClose(player, true);
-                    return;
+                    trade.Status=0;if(other.Status==2)other.Status=1;
+                    Trigger.ClientEvent(target,"client.inventory.TradeUpdate",0,trade.Id);return;
                 }
-                ItemsTrade TradeData = sessionData.ItemsTrade;
-                ExtPlayer target = TradeData.Target;
-                if (!target.IsCharacterData())
+                if(status==1)
                 {
-                    ItemsClose(player, true);
-                    return;
-                }
-                var targetSessionData = target.GetSessionData();
-                if (targetSessionData.ItemsTrade == null)
-                {
-                    ItemsClose(player, true);
-                    return;
-                }
-                if (status == 1 && targetSessionData.ItemsTrade.Status == 1)
-                {
-                    string locationName = GetLocationName(player, "trade");
-                    string tLocationName = GetLocationName(target, "trade");
-
-                    int myCount = ItemsData.ContainsKey(locationName) && ItemsData[locationName].ContainsKey("trade") ? ItemsData[locationName]["trade"].Count : 0;
-                    int tCount = ItemsData.ContainsKey(tLocationName) && ItemsData[tLocationName].ContainsKey("trade") ? ItemsData[tLocationName]["trade"].Count : 0;
-                    if (myCount < 1 && TradeData.Money < 1 &&
-                        tCount < 1 && targetSessionData.ItemsTrade.Money < 1)
+                    if(trade.Status!=0)return;
+                    if(other.Status==1&&trade.Money==0&&other.Money==0&&ReadTradeOffer(trade.OwnerUuid).Count==0&&ReadTradeOffer(other.OwnerUuid).Count==0)
                     {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NobodyVibral, target.Name), 3000);
-                        return;
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NobodyVibral,target.Name),3000);return;
                     }
-
-                    int myInvCount = ItemsData.ContainsKey(locationName) && ItemsData[locationName].ContainsKey("inventory") ? ItemsData[locationName]["inventory"].Count : 0;
-                    int tInvCount = ItemsData.ContainsKey(tLocationName) && ItemsData[tLocationName].ContainsKey("inventory") ? ItemsData[tLocationName]["inventory"].Count : 0;
-                    if (myCount > (InventoryMaxSlots["inventory"] - tInvCount))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetMestaTrade, target.Name), 3000);
-                        return;
-                    }
-                    else if (tCount > (InventoryMaxSlots["inventory"] - myInvCount))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouNetMestaTrade, target.Name), 3000);
-                        return;
-                    }
+                    trade.Status=1;Trigger.ClientEvent(player,"client.inventory.TradeUpdate",-1,trade.Id);
+                    Trigger.ClientEvent(target,"client.inventory.TradeUpdate",1,trade.Id);return;
                 }
-                if (status == 2)
-                {
-                    string locationName = GetLocationName(target, "trade");
-                    if (ItemsData.ContainsKey(locationName) && ItemsData[locationName].ContainsKey("trade") && ItemsData[locationName]["trade"].Count > 0)
-                    {
-                        foreach (var item in ItemsData[locationName]["trade"])
-                        {
-                            if (item.Value.ItemId != ItemId.Debug && isFreeSlots(player, item.Value.ItemId, item.Value.Count) != 0) return;
-                        }
-                    }
-                }
-
-                TradeData.Status = status;
-                if (status == 1) Trigger.ClientEvent(player, "client.inventory.TradeUpdate", -1);
-                else if (status == 2) Trigger.ClientEvent(player, "client.inventory.TradeUpdate", -2);
-                if (status == 0 && targetSessionData.ItemsTrade.Status == 2) targetSessionData.ItemsTrade.Status = 1;
-                Trigger.ClientEvent(target, "client.inventory.TradeUpdate", status);
-                if (status == 2 && targetSessionData.ItemsTrade.Status == 2) ConfirmTrade(player);
+                if(trade.Status!=1||(other.Status!=1&&other.Status!=2))return;
+                trade.Status=2;Trigger.ClientEvent(player,"client.inventory.TradeUpdate",-2,trade.Id);
+                Trigger.ClientEvent(target,"client.inventory.TradeUpdate",2,trade.Id);
+                if(other.Status==2)ConfirmTrade(player);
             }
-            catch (Exception e)
-            {
-                Log.Write($"ItemsTrade Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"Trade status failed: {e.GetType().Name}");}
         }
-        public static void ItemsTradeMoney(ExtPlayer player, int value)
+
+        public static void ItemsTradeMoney(ExtPlayer player,int value)
         {
-            try
+            lock(InventoryDragGate)
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.ItemsTrade == null)
+                var trade=player.GetSessionData()?.ItemsTrade;
+                var target=trade?.Target;
+                if(!ReciprocalTrade(player,target,trade)){ItemsClose(player,true);return;}
+                var other=target.GetSessionData().ItemsTrade;
+                if(value<0||value>9_999_999||trade.Status!=0||other.Status!=0||player.GetCharacterData().Money<value)
                 {
-                    ItemsClose(player, true);
-                    return;
+                    Trigger.ClientEvent(player,"client.inventory.tradeMoney","YourMoney",trade.Money,trade.Id);return;
                 }
-                ItemsTrade TradeData = sessionData.ItemsTrade;
-                ExtPlayer target = TradeData.Target;
-                if (!target.IsCharacterData())
-                {
-                    ItemsClose(player, true);
-                    return;
-                }
-                var targetSessionData = target.GetSessionData();
-                if (targetSessionData == null || targetSessionData.ItemsTrade == null)
-                {
-                    ItemsClose(player, true);
-                    return;
-                }
-                else if (TradeData.Status != 0)
-                {
-                    Trigger.ClientEvent(player, "client.inventory.tradeMoney", "YourMoney", TradeData.Money);
-                    return;
-                }
-                else if (characterData.Money < value)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                    TradeData.Money = (int)characterData.Money;
-                    Trigger.ClientEvent(target, "client.inventory.tradeMoney", "WithMoney", TradeData.Money);
-                    Trigger.ClientEvent(player, "client.inventory.tradeMoney", "YourMoney", TradeData.Money);
-                    return;
-                }
-                TradeData.Money = value;
-                Trigger.ClientEvent(target, "client.inventory.tradeMoney", "WithMoney", TradeData.Money);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ItemsTradeMoney Exception: {e.ToString()}");
+                trade.Money=value;
+                Trigger.ClientEvent(target,"client.inventory.tradeMoney","WithMoney",value,trade.Id);
             }
         }
+
+        private static void TradeReward(ExtPlayer player,ItemsData item)
+        {
+            int task;
+            switch((ItemId)item.ItemId.Value)
+            {
+                case ItemId.LoveNote:task=36;break;case ItemId.Rose:task=75;break;case ItemId.Pizza:task=52;break;
+                case ItemId.HotDog:task=122;break;case ItemId.Beer:task=37;break;case ItemId.eCola:task=141;break;
+                case ItemId.Sprunk:task=142;break;case ItemId.Burger:task=143;break;case ItemId.Sandwich:task=144;break;
+                case ItemId.HealthKit:task=145;break;case ItemId.Note:task=146;break;case ItemId.Revolver:task=41;break;
+                case ItemId.Drugs:task=54;break;case ItemId.Case0:task=123;break;case ItemId.Wrench:task=133;break;
+                default:return;
+            }
+            BattlePass.Repository.UpdateReward(player,task);
+        }
+
         public static void ConfirmTrade(ExtPlayer player)
         {
-            try
+            lock(InventoryDragGate)
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.ItemsTrade == null)
+                var trade=player.GetSessionData()?.ItemsTrade;
+                var target=trade?.Target;
+                if(!ReciprocalTrade(player,target,trade)){ItemsClose(player,true);return;}
+                var other=target.GetSessionData().ItemsTrade;
+                if(trade.Status!=2||other.Status!=2)return;
+                ExtPlayer first=trade.OwnerUuid<other.OwnerUuid?player:target,second=first==player?target:player;
+                var a=first.GetSessionData().ItemsTrade;var b=second.GetSessionData().ItemsTrade;
+                int firstId=first.GetUUID(),secondId=second.GetUUID();
+                bool started=false,committed=false;
+                try
                 {
-                    ItemsClose(player, true);
-                    return;
-                }
-
-                ItemsTrade TradeData = sessionData.ItemsTrade;
-                ExtPlayer target = TradeData.Target;
-
-                sessionData.ItemsTrade = null;
-                if (!target.IsCharacterData())
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Обмен отменён", 3000);
-                    ItemsClose(player, true);
-                    return;
-                }
-                var targetSessionData = target.GetSessionData();
-                var targetCharacterData = target.GetCharacterData();
-                if (targetSessionData == null || targetCharacterData == null || targetSessionData.ItemsTrade == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TradeCancelled), 3000);
-                    ItemsClose(player, true);
-                    return;
-                }
-                else if (UpdateData.CanIChange(player, TradeData.Money) != 255)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                    Notify.Send(target, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DoesntHaveMoney, player.Name), 3000);
-                    ItemsClose(player, true);
-                    return;
-                }
-                else if (UpdateData.CanIChange(target, targetSessionData.ItemsTrade.Money) != 255)
-                {
-                    Notify.Send(target, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DoesntHaveMoney, target.Name), 3000);
-                    ItemsClose(target, true);
-                    return;
-                }
-                /*else if (Main.ServerNumber != 0 && (characterData.AdminLVL >= 1 && characterData.AdminLVL <= 6))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AdminTransferRestricted), 3000);
-                    return;
-                }
-                else if (Main.ServerNumber != 0 && (targetCharacterData.AdminLVL >= 1 && targetCharacterData.AdminLVL <= 6))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AdminTransferRestricted), 3000);
-                    return;
-                }*/
-
-                string locationName = GetLocationName(player, "trade");
-
-                if (ItemsData.ContainsKey(locationName) && ItemsData[locationName].ContainsKey("trade") && ItemsData[locationName]["trade"].Count > 0)
-                {
-                    foreach (var item in ItemsData[locationName]["trade"])
+                    var firstOffer=ReadTradeOffer(firstId);var secondOffer=ReadTradeOffer(secondId);
+                    var changes=new List<InventorySlotChange>();
+                    if(!AddTradeLeg(changes,firstOffer,secondId,second,false)||!AddTradeLeg(changes,secondOffer,firstId,first,false))
                     {
-                        if (item.Value.ItemId != ItemId.Debug)
+                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Обмен отменён: недостаточно места.",3000);
+                        ItemsClose(player,true);return;
+                    }
+                    started=true;
+                    committed=NeptuneEvo.Database.Models.Money.CommitTrade(first,second,a.Money,b.Money,
+                        (db,cashA,cashB)=>Database.Models.Items.CommitBatch(db,changes.Select(x=>x.Before),()=>
+                            TradeStore.Settle(db,a.Id,firstId,secondId,cashA,cashB,a.Money,b.Money,changes)));
+                    if(!committed){ItemsClose(player,true);return;}
+                    PublishTradeChanges(changes,first,second);
+                    CloseTradeSession(first,a.Id);CloseTradeSession(second,a.Id);
+                    foreach(var i in firstOffer)TradeReward(first,i);
+                    foreach(var i in secondOffer)TradeReward(second,i);
+                    if(a.Money>0)
+                    {
+                        GameLog.Money($"player({firstId})",$"player({secondId})",a.Money,"trade");
+                        Commands.RPChat("sme",first,"передал"+(first.GetCharacterData().Gender?"":"а")+$" {Wallet.Format(a.Money)}$ "+"{name}",second);
+                    }
+                    if(b.Money>0)
+                    {
+                        GameLog.Money($"player({secondId})",$"player({firstId})",b.Money,"trade");
+                        Commands.RPChat("sme",second,"передал"+(second.GetCharacterData().Gender?"":"а")+$" {Wallet.Format(b.Money)}$ "+"{name}",first);
+                    }
+                    Notify.Send(first,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.DealSuccess),3000);
+                    Notify.Send(second,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.DealSuccess),3000);
+                    BattlePass.Repository.UpdateReward(first,72);BattlePass.Repository.UpdateReward(second,72);
+                }
+                catch(Exception e)
+                {
+                    if(started)
+                    {
+                        InventoryAccess.Block("char_"+firstId);InventoryAccess.Block("char_"+secondId);
+                        if(committed){CloseTradeSession(first,a.Id);CloseTradeSession(second,a.Id);}
+                        else
                         {
-                            if (item.Value.ItemId == ItemId.LoveNote) 
-                                BattlePass.Repository.UpdateReward(player, 36);
-                            else if (item.Value.ItemId == ItemId.Rose) 
-                                BattlePass.Repository.UpdateReward(player, 75);
-                            else if (item.Value.ItemId == ItemId.Pizza) 
-                                BattlePass.Repository.UpdateReward(player, 52);
-                            else if (item.Value.ItemId == ItemId.HotDog) 
-                                BattlePass.Repository.UpdateReward(player, 122);
-                            else if (item.Value.ItemId == ItemId.Beer) 
-                                BattlePass.Repository.UpdateReward(player, 37);                                                               
-                            else if (item.Value.ItemId == ItemId.eCola) 
-                                BattlePass.Repository.UpdateReward(player, 141);   
-                            else if (item.Value.ItemId == ItemId.Sprunk) 
-                                BattlePass.Repository.UpdateReward(player, 142);
-                            else if (item.Value.ItemId == ItemId.Burger) 
-                                BattlePass.Repository.UpdateReward(player, 143);   
-                            else if (item.Value.ItemId == ItemId.Sandwich) 
-                                BattlePass.Repository.UpdateReward(player, 144);        
-                            else if (item.Value.ItemId == ItemId.HealthKit) 
-                                BattlePass.Repository.UpdateReward(player, 145);
-                            else if (item.Value.ItemId == ItemId.Note) 
-                                BattlePass.Repository.UpdateReward(player, 146);
-                            else if (item.Value.ItemId == ItemId.Revolver) 
-                                BattlePass.Repository.UpdateReward(player, 41); 
-                            else if (item.Value.ItemId == ItemId.Drugs) 
-                                BattlePass.Repository.UpdateReward(player, 54);
-                            else if (item.Value.ItemId == ItemId.Case0) 
-                                BattlePass.Repository.UpdateReward(player, 123);
-                            else if (item.Value.ItemId == ItemId.Wrench) 
-                                BattlePass.Repository.UpdateReward(player, 133);  
-                            
-                            AddItem(target, $"char_{targetCharacterData.UUID}", "inventory", item.Value, isWarehouse: true);                                                                                                                                                                        
+                            a.Status=3;b.Status=3;
+                            Trigger.ClientEvent(first,"client.inventory.Close");Trigger.ClientEvent(second,"client.inventory.Close");
                         }
                     }
-                    ItemsData[locationName].TryRemove("trade", out _);
+                    Log.Write($"Trade settlement failed: {e.GetType().Name}",nLog.Type.Error);
                 }
-                if (TradeData.Money > 0)
-                {
-                    Wallet.Change(player, -TradeData.Money);
-                    Wallet.Change(target, TradeData.Money);
-                    GameLog.Money($"player({characterData.UUID})", $"player({targetCharacterData.UUID})", TradeData.Money, $"trade");
-                    Commands.RPChat("sme", player, "передал" + (characterData.Gender ? "" : "а") + $" {Wallet.Format(TradeData.Money)}$ " + "{name}", target);
-                    
-                    // if (TradeData.Money >= 1000000)
-                    //     Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {target.Name}({target.Value}) получил {TradeData.Money}$ единой операцией от {player.Name}({player.Value}) (ConfirmTrade-1 - Обмен)", 1, "#FF0000");
-                    //
-                    // if (TradeData.Money >= 10000 && targetSessionData.LastCashOperationSum == TradeData.Money)
-                    // {
-                    //     Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {target.Name}({target.Value}) два раза подряд получил по {TradeData.Money}$ от {player.Name}({player.Value}) (ConfirmTrade-1 - Обмен)", 1, "#FF0000");
-                    //     targetSessionData.LastCashOperationSum = 0;
-                    // }
-                    // else
-                    // {
-                    //     targetSessionData.LastCashOperationSum = TradeData.Money;
-                    // }
-                }
-                Notify.Send(target, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DealSuccess), 3000);
-
-                locationName = GetLocationName(target, "trade");
-                TradeData = targetSessionData.ItemsTrade;
-                targetSessionData.ItemsTrade = null;
-                if (ItemsData.ContainsKey(locationName) && ItemsData[locationName].ContainsKey("trade") && ItemsData[locationName]["trade"].Count > 0)
-                {
-                    foreach (var item in ItemsData[locationName]["trade"])
-                    {
-                        if (item.Value.ItemId != ItemId.Debug)
-                        {
-                            if (item.Value.ItemId == ItemId.LoveNote) 
-                                BattlePass.Repository.UpdateReward(target, 36);
-                            else if (item.Value.ItemId == ItemId.Rose) 
-                                BattlePass.Repository.UpdateReward(target, 75);
-                            else if (item.Value.ItemId == ItemId.Pizza) 
-                                BattlePass.Repository.UpdateReward(target, 52);
-                            else if (item.Value.ItemId == ItemId.HotDog) 
-                                BattlePass.Repository.UpdateReward(target, 122);
-                            else if (item.Value.ItemId == ItemId.Beer) 
-                                BattlePass.Repository.UpdateReward(target, 37);                                                               
-                            else if (item.Value.ItemId == ItemId.eCola) 
-                                BattlePass.Repository.UpdateReward(target, 141);   
-                            else if (item.Value.ItemId == ItemId.Sprunk) 
-                                BattlePass.Repository.UpdateReward(target, 142);
-                            else if (item.Value.ItemId == ItemId.Burger) 
-                                BattlePass.Repository.UpdateReward(target, 143);   
-                            else if (item.Value.ItemId == ItemId.Sandwich) 
-                                BattlePass.Repository.UpdateReward(target, 144);        
-                            else if (item.Value.ItemId == ItemId.HealthKit) 
-                                BattlePass.Repository.UpdateReward(target, 145);
-                            else if (item.Value.ItemId == ItemId.Note) 
-                                BattlePass.Repository.UpdateReward(target, 146); 
-                            else if (item.Value.ItemId == ItemId.Revolver) 
-                                BattlePass.Repository.UpdateReward(target, 41); 
-                            else if (item.Value.ItemId == ItemId.Drugs) 
-                                BattlePass.Repository.UpdateReward(target, 54); 
-                            else if (item.Value.ItemId == ItemId.Case0) 
-                                BattlePass.Repository.UpdateReward(target, 123);
-                            else if (item.Value.ItemId == ItemId.Wrench) 
-                                BattlePass.Repository.UpdateReward(target, 133); 
-                            
-                            AddItem(player, $"char_{characterData.UUID}", "inventory", item.Value, isWarehouse: true);                                        
-
-                        }
-                    }
-                    ItemsData[locationName].TryRemove("trade", out _);
-                }
-                if (TradeData.Money > 0)
-                {
-                    Wallet.Change(target, -TradeData.Money);
-                    Wallet.Change(player, TradeData.Money);
-                    GameLog.Money($"player({targetCharacterData.UUID})", $"player({characterData.UUID})", TradeData.Money, $"trade");
-                    Commands.RPChat("sme", target, "передал" + (targetCharacterData.Gender ? "" : "а") + $" {Wallet.Format(TradeData.Money)}$ " + "{name}", player);
-                    
-                    // if (TradeData.Money >= 1000000)
-                    //     Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {player.Name}({player.Value}) получил {TradeData.Money}$ единой операцией от {target.Name}({target.Value}) (ConfirmTrade-1 - Обмен)", 1, "#FF0000");
-                    //
-                    // if (TradeData.Money >= 10000 && targetSessionData.LastCashOperationSum == TradeData.Money)
-                    // {
-                    //     Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {target.Name}({target.Value}) два раза подряд получил по {TradeData.Money}$ от {player.Name}({player.Value}) (ConfirmTrade-1 - Обмен)", 1, "#FF0000");
-                    //     targetSessionData.LastCashOperationSum = 0;
-                    // }
-                    // else
-                    // {
-                    //     targetSessionData.LastCashOperationSum = TradeData.Money;
-                    // }
-                }
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DealSuccess), 3000);
-                BattlePass.Repository.UpdateReward(player, 72);
-                BattlePass.Repository.UpdateReward(target, 72);
-                ItemsClose(player, true);
-                ItemsClose(target, true);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ConfirmTrade Exception: {e.ToString()}");
             }
         }
         #endregion
@@ -8138,194 +7554,155 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
 
 
         #endregion
-        public static void ItemBuy(ExtPlayer player, string ArrayName, int Index, int Value)
+        private static bool CommitQuickInventoryMove(ExtPlayer player,string from,int index,int action,int count,int listingPrice=0,ExtPlayer seller=null)
         {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) return;
-
-            var characterData = player.GetCharacterData();
-            if (characterData == null) return;
-
-            InventoryItemData Item = GetItemData(player, ArrayName, Index);
-
-            if (Item.ItemId == ItemId.Debug) return;
-            else if (Item.Price == 0) return;
-            else if (Item.Count < Value) return;
-            else if (isFreeSlots(player, Item.ItemId, Value) != 0) return;
-
-            if (Value == 0) Value = 1;
-
-            int price = Item.Price * Value;
-
-            string locationName = null;
-
-            if (ArrayName == "other" && sessionData.InventoryOtherLocationName != null) locationName = sessionData.InventoryOtherLocationName;
-
-            if (locationName != null)
+            bool isBuy=seller!=null;
+            lock(InventoryDragGate)
+            lock(WarehouseCache.MoveGate(player,from,action==0?from:"other"))
             {
-                int index = Convert.ToInt32(locationName.Split('_')[1]);
-
-                index = Inventory.Tent.Repository.GetUUIDToIndex(index);
-
-                if (!Inventory.Tent.Repository.TentsData.ContainsKey(index)) return;
-
-                var tentData = Inventory.Tent.Repository.TentsData[index];
-
-                var target = tentData.player;
-                var targetCharacterData = target.GetCharacterData();
-                if (targetCharacterData == null) return;
-
-                if (UpdateData.CanIChange(player, price, true) != 255) return;
-
-                //GameLog.Money($"player({characterData.UUID})", $"tent({index})", price, "itemTent");
-
-                MoneySystem.Wallet.Change(player, -price);
-
-                MoneySystem.Wallet.Change(target, +price);
-
-                GameLog.Money($"player({characterData.UUID})", $"player({targetCharacterData.UUID})", price, $"itemTent");
-
-                //Notify.Send(target, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouItemBuyed, ItemsInfo[Item.ItemId].Name, price), 10000);
-                
-                Players.Phone.Messages.Repository.AddSystemMessage(target, (int)DefaultNumber.Tent, LangFunc.GetText(LangType.Ru, DataName.YouItemBuyed, ItemsInfo[Item.ItemId].Name, price), DateTime.Now);  
-
-                BattlePass.Repository.UpdateReward(player, 48);
-                
-                ItemStack(player, ArrayName, Index, 2, Value, isBuy: true);
+                string sourceName=null,targetName=null;bool started=false;
+                try
+                {
+                    if((action!=0&&action!=2)||!InventoryAccess.CanStack(player,from,index,action,count,isBuy))return false;
+                    var session=player.GetSessionData();var character=player.GetCharacterData();
+                    var item=GetItemData(player,from,index);
+                    var info=ItemsInfo[item.ItemId];
+                    string to=action==0?from:from=="other"||from=="backpack"||from=="trade"?"inventory":
+                        session.InventoryOtherLocationName!=null?"other":session.ItemsTrade!=null?"trade":"backpack";
+                    sourceName=GetLocationName(player,from);targetName=GetLocationName(player,to);
+                    string sl=from=="other"?sourceName.Split('_')[0]:from,tl=to=="other"?targetName.Split('_')[0]:to;
+                    bool market=to=="other"&&session.InventoryOtherType==11;
+                    if(market&&(listingPrice<=0||targetName!="tent_"+character.UUID)||!market&&listingPrice!=0)return false;
+                    if(isBuy&&(from!="other"||sl!="tent"||item.Price<=0||seller.GetUUID()<=0||
+                        sourceName!="tent_"+seller.GetUUID()||seller==player||(long)item.Price*count>int.MaxValue))return false;
+                    if(action==2&&to=="inventory"&&isFreeSlots(player,item.ItemId,count)!=0)return false;
+                    if((sl=="vehicle"||tl=="vehicle")&&new[]{ItemId.Coal,ItemId.Iron,ItemId.Gold,ItemId.Sulfur,ItemId.Emerald,ItemId.Ruby}.Contains(item.ItemId))return false;
+                    int capacity=to=="other"?session.InventoryOtherMaxSlots:GetMaxSlots(player,to);
+                    if(capacity<=0||capacity>32768)return false;
+                    int price=action==0?item.Price:listingPrice;
+                    var snapshots=new Dictionary<int,InventoryItemData>();
+                    var slots=new List<(int slot,int capacity,bool empty)>();
+                    var offered=new InventoryItemData(item.SqlId,item.ItemId,count,item.Data,index){Price=price};
+                    for(int slot=0;slot<capacity;slot++)
+                    {
+                        if(sourceName==targetName&&sl==tl&&slot==index)continue;
+                        if(!InventoryAccess.CanRead(player,to,slot)||(!market&&!InventoryAccess.CanPlace(player,to,slot,offered,from)))continue;
+                        var candidate=GetItemData(player,to,slot);
+                        bool empty=candidate.ItemId==ItemId.Debug;
+                        bool compatible=action==2&&!empty&&candidate.SqlId>0&&candidate.SqlId!=item.SqlId&&candidate.ItemId==item.ItemId&&
+                            candidate.Data==item.Data&&candidate.Price==price&&candidate.Count>0;
+                        snapshots[slot]=candidate;
+                        slots.Add((slot,empty?info.Stack:compatible?Math.Max(0,info.Stack-candidate.Count):0,empty));
+                    }
+                    if(!InventoryBatchPlanner.TryAllocate(slots,count,action==2,out var plan))return false;
+                    var old=InventoryRow(sourceName,sl,index,item);
+                    if(old==null||old.AutoId<=0)return false;
+                    int remaining=item.Count-count;
+                    var nextSource=remaining==0?null:InventoryRow(sourceName,sl,index,new InventoryItemData(item.SqlId,item.ItemId,remaining,item.Data,index));
+                    var changes=new List<InventorySlotChange>{new InventorySlotChange{Before=old,After=nextSource}};
+                    // If the whole original stack moves into an empty slot, retain its
+                    // identity, including notes, keychains, attachments and backpack contents.
+                    bool identityAvailable=remaining==0;
+                    foreach(var part in plan)
+                    {
+                        var before=InventoryRow(targetName,tl,part.slot,snapshots[part.slot]);
+                        int id=before?.AutoId??0;
+                        if(before==null&&identityAvailable){id=item.SqlId;identityAvailable=false;}
+                        var after=new ItemsData{AutoId=id,DataId=targetName,Location=tl,SlotId=(short)part.slot,
+                            ItemId=(short)item.ItemId,ItemData=item.Data,ItemCount=(before?.ItemCount??0)+part.amount};
+                        changes.Add(new InventorySlotChange{Before=before,After=after});
+                    }
+                    bool Commit(ServerBD db,Func<bool> settlement)=>Database.Models.Items.CommitBatch(db,changes.Select(x=>x.Before),
+                        ()=>NeptuneEvo.Database.InventoryBatchStore.Apply(db,changes,sideEffect:settlement));
+                    started=true;
+                    if(isBuy)
+                    {
+                        if(!NeptuneEvo.Database.Models.Money.CommitInventoryPurchase(player,seller,checked(item.Price*count),Commit))return false;
+                    }
+                    else
+                    {
+                        using var db=new ServerBD("MainDB");
+                        if(!Commit(db,null))return false;
+                    }
+                    PublishBatchSlot(player,changes[0],item.Price);
+                    foreach(var change in changes.Skip(1))PublishBatchSlot(player,change,price,true);
+                    return true;
+                }
+                catch(Exception e)
+                {
+                    if(started){InventoryAccess.Block(sourceName);InventoryAccess.Block(targetName);}
+                    Log.Write($"Quick inventory transaction failed: {e.GetType().Name}",nLog.Type.Error);
+                    return false;
+                }
             }
         }
-        public static void ItemStack(ExtPlayer player, string ArrayName, int Index, int Id, int Value, bool isBuy = false)
+
+        public static bool ListTentItem(ExtPlayer player,string from,int index,int count,int price)
+            =>price>0&&price<=99_999_999&&CommitQuickInventoryMove(player,from,index,2,count,price);
+
+        public static void ItemBuy(ExtPlayer player,string ArrayName,int Index,int Value)
+        {
+            var session=player.GetSessionData();var character=player.GetCharacterData();
+            if(session==null||character==null||ArrayName!="other"||session.InventoryOtherType!=11||
+                !InventoryAccess.CanStack(player,ArrayName,Index,2,Value,true))return;
+            var item=GetItemData(player,ArrayName,Index);
+            if(item.Price<=0||Value<=0||(long)item.Price*Value>int.MaxValue)return;
+            int uuid=int.Parse(session.InventoryOtherLocationName.Split('_')[1]);
+            int tentIndex=Inventory.Tent.Repository.GetUUIDToIndex(uuid);
+            if(!Inventory.Tent.Repository.TentsData.TryGetValue(tentIndex,out var tent)||tent.player==null||tent.player==player)return;
+            var target=tent.player;var seller=target.GetCharacterData();
+            if(seller==null||seller.UUID!=uuid)return;
+            int price=checked(item.Price*Value);
+            if(!CommitQuickInventoryMove(player,ArrayName,Index,2,Value,seller:target))
+            {
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Покупка не выполнена. Проверьте сумму и свободное место.",3000);return;
+            }
+            GameLog.Money($"player({character.UUID})",$"player({seller.UUID})",price,"itemTent");
+            Players.Phone.Messages.Repository.AddSystemMessage(target,(int)DefaultNumber.Tent,
+                LangFunc.GetText(LangType.Ru,DataName.YouItemBuyed,ItemsInfo[item.ItemId].Name,price),DateTime.Now);
+            BattlePass.Repository.UpdateReward(player,48);
+            EventSys.SendCoolMsg(player,"Рынок","Покупка предмета",LangFunc.GetText(LangType.Ru,DataName.YouBuy,ItemsInfo[item.ItemId].Name,price),"",5000);
+        }
+
+        public static void ItemStack(ExtPlayer player,string ArrayName,int Index,int Id,int Value,bool isBuy=false)
         {
             try
             {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-
-                var Item = GetItemData(player, ArrayName, Index);
-
-                if (Item.ItemId == ItemId.Debug) return;
-                string locationName = null;
-                if (ArrayName == "other" && sessionData.InventoryOtherLocationName != null) locationName = sessionData.InventoryOtherLocationName;
-                else if (ArrayName != "other" && ArrayName != "backpack") locationName = $"char_{characterData.UUID}";
-                else if (ArrayName == "backpack") locationName = $"backpack_{GetItemData(player, "accessories", 8).SqlId}";
-
-                if (locationName == null) return;
-                string Location = "inventory";
-                if (ArrayName == "other") Location = locationName.Split('_')[0];
-                else if (ArrayName == "backpack") Location = "backpack";
-                else if (ArrayName == "trade") Location = "trade";
-
-                var itemInfo = ItemsInfo[Item.ItemId];
-                
-                if (Item.ItemId == ItemId.Coal || Item.ItemId == ItemId.Iron || Item.ItemId == ItemId.Gold || Item.ItemId == ItemId.Sulfur || Item.ItemId == ItemId.Emerald || Item.ItemId == ItemId.Ruby)
+                var session=player.GetSessionData();var character=player.GetCharacterData();
+                if(session==null||character==null||isBuy||!InventoryAccess.CanStack(player,ArrayName,Index,Id,Value))return;
+                var item=GetItemData(player,ArrayName,Index);
+                var info=ItemsInfo[item.ItemId];
+                if(Id==1)
                 {
-                    if (locationName == "vehicle" || Location == "vehicle")
+                    if(player.IsInVehicle||DateTime.Now<session.TimingsData.NextDropItem)return;
+                    if(Value==item.Count)
                     {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantMoveItem), 3000);
-                        return;
+                        if(!ItemsDrop(player,item))return;
+                        SetItemData(player,ArrayName,Index,new InventoryItemData(),true,isSqlUpdate:false);
                     }
-                }
-
-                if (Value < 1 || ((Id == 0 && Item.Count <= Value) || (Id != 0 && Item.Count < Value)))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SomethingWrong), 3000);
+                    else
+                    {
+                        if(!ItemsDrop(player,new InventoryItemData(0,item.ItemId,Value,item.Data)))return;
+                        RemoveIndex(player,ArrayName,Index,Value);
+                    }
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.SuccDrop,info.Name),3000);
                     return;
                 }
-                if (Id == 0)
+                if(Id==2&&ArrayName=="inventory"&&session.InventoryOtherType==11&&session.InventoryOtherLocationName=="tent_"+character.UUID)
                 {
-                    if (AddNewItem(player, locationName, Location, Item.ItemId, Value, Item.Data, false, MaxSlots: GetMaxSlots(player, Location)) == -1)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-                        return;
-                    }
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SuccSplit, itemInfo.Name), 3000);
+                    if(session.TentIndex==-1)return;
+                    session.InventoryTentData=new InventoryTentData{ArrayName=ArrayName,Index=Index,Value=Value,SqlId=item.SqlId,Container=session.InventoryOtherLocationName,Buy=false};
+                    Trigger.ClientEvent(player,"openInput",LangFunc.GetText(LangType.Ru,DataName.ItemSell),LangFunc.GetText(LangType.Ru,DataName.ItemSellInput),8,"sell_tent");
+                    return;
                 }
-                else if (Id == 1)
+                if(!CommitQuickInventoryMove(player,ArrayName,Index,Id,Value))
                 {
-                    /*if (DateTime.Now < sessionData.TimingsData.NextDropItem)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Drop1secOnly), 3000);
-                        return;
-                    }
-                    else */if (player.IsInVehicle)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoDropFromCar), 3000);
-                        return;
-                    }
-                    if (!ItemsDrop(player, new InventoryItemData(0, Item.ItemId, Value, Item.Data))) return;
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SuccDrop, itemInfo.Name), 3000);
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoSpaceInventory),3000);return;
                 }
-                else
-                {
-                    locationName = null;
-
-                    if (ArrayName == "other" || ArrayName == "backpack" || ArrayName == "trade") locationName = $"char_{characterData.UUID}";
-                    else if (sessionData.InventoryOtherLocationName != null) locationName = sessionData.InventoryOtherLocationName;
-                    else if (sessionData.InventoryOtherLocationName == null && sessionData.ItemsTrade != null) locationName = $"char_{characterData.UUID}";
-                    else if (sessionData.InventoryOtherLocationName == null && isBackpackItemsData(player) != 0) locationName = $"backpack_{isBackpackItemsData(player)}";
-
-                    if (locationName == null) return;
-
-                    Location = null;
-
-                    if (ArrayName == "other" || ArrayName == "backpack" || ArrayName == "trade") Location = "inventory";
-                    else if (sessionData.InventoryOtherLocationName != null) Location = locationName.Split('_')[0];
-                    else if (sessionData.InventoryOtherLocationName == null && sessionData.ItemsTrade != null) Location = "trade";
-                    else if (sessionData.InventoryOtherLocationName == null && isBackpackItemsData(player) != 0) Location = "backpack";
-                    if (Location == null) return;
-
-                    if (Location == "tent")
-                    {
-                        if (sessionData.TentIndex == -1) return;
-                       
-                        sessionData.InventoryTentData = new InventoryTentData
-                        {
-                            ArrayName = ArrayName,
-                            Index = Index,
-                            Value = Value
-                        };
-                        Trigger.ClientEvent(player, "openInput", LangFunc.GetText(LangType.Ru, DataName.ItemSell), LangFunc.GetText(LangType.Ru, DataName.ItemSellInput), 8, "sell_tent");
-                        return;
-                    }
-                    else if (Location == "inventory" && isFreeSlots(player, Item.ItemId, Value) != 0) return;
-
-                    var itemPrice = Item.Price;
-                    Item.Price = 0;
-
-                    if (Value == Item.Count)
-                    {
-                        if (!InventoryMaxSlots.ContainsKey(Location) || AddItem(player, locationName, Location, Item, MaxSlots: GetMaxSlots(player, Location)) == -1)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-                            return;
-                        }
-                        SetItemData(player, ArrayName, Index, new InventoryItemData(), true);
-                        if (isBuy) EventSys.SendCoolMsg(player,"Рынок", "Покупка предмета", LangFunc.GetText(LangType.Ru, DataName.YouBuy, itemInfo.Name, itemPrice), "", 5000);
-                            //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBuy, itemInfo.Name), 3000);
-                        else if (ArrayName != "other" && ArrayName != "backpack" && ArrayName != "trade") Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouSuccGive, itemInfo.Name), 3000);
-                        else Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetItem, itemInfo.Name), 3000);
-                        return;
-                    }
-
-                    if (AddNewItem(player, locationName, Location, Item.ItemId, Value, Item.Data, MaxSlots: GetMaxSlots(player, Location)) == -1)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-                        return;
-                    }
-                    if (isBuy) EventSys.SendCoolMsg(player,"Рынок", "Покупка предмета", LangFunc.GetText(LangType.Ru, DataName.YouBuy, itemInfo.Name, itemPrice), "", 5000);
-                        //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBuy, itemInfo.Name), 3000);
-                    else if (ArrayName != "other" && ArrayName != "backpack" && ArrayName != "trade") Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouSuccGive, itemInfo.Name), 3000);
-                    else Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetItem, itemInfo.Name), 3000);
-                }
-                RemoveIndex(player, ArrayName, Index, Value);
+                var message=Id==0?DataName.SuccSplit:ArrayName=="other"||ArrayName=="backpack"||ArrayName=="trade"?DataName.YouGetItem:DataName.YouSuccGive;
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,message,info.Name),3000);
             }
-            catch (Exception e)
-            {
-                Log.Write($"ItemStack Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"ItemStack failed: {e.GetType().Name}",nLog.Type.Error);}
         }
 
         public static void ItemsToput(ExtPlayer player, string ArrayName, int Index)
@@ -8349,108 +7726,75 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
 
 
         #region Донат сапер
+        [RemoteEvent("server.sapper.view")]
+        public static void SapperView(ExtPlayer player) => SapperAction(player,"view",null,0,0,0);
+
         [RemoteEvent("server.sapper.bet")]
-        public static void SappeGame(ExtPlayer player, int amount)
+        public static void SappeGame(ExtPlayer player,int amount,string previousRoundId) => SapperAction(player,"start",previousRoundId,0,0,amount);
+
+        [RemoteEvent("server.sapper.pick")]
+        public static void SapperPick(ExtPlayer player,string roundId,int row,int column) =>
+            SapperAction(player,"pick",roundId,row,column,0);
+
+        [RemoteEvent("server.sapper.cashout")]
+        public static void SapperCashout(ExtPlayer player,string roundId) =>
+            SapperAction(player,"cashout",roundId,0,0,0);
+
+        // Deprecated untrusted outcome messages can never settle a round.
+        [RemoteEvent("server.sapper.end")]
+        public static void SappeEnd(ExtPlayer player,int type) { }
+
+        private static void SapperAction(ExtPlayer player,string action,string id,int row,int column,int stake)
         {
+            var session=player.GetSessionData();
+            var account=player.GetAccountData();
+            if(session==null||account==null||!session.IsConnect||!player.IsCharacterData())return;
+            if((action=="start"&&(!NeptuneEvo.MoneySystem.SapperRules.ValidStake(stake)||(id!=null&&id.Length>32)))||
+                ((action=="pick"||action=="cashout")&&(id==null||id.Length!=32||!Guid.TryParseExact(id,"N",out _)))||
+                (action=="pick"&&(row<0||row>=7||column<0||column>=5)))
+            {
+                Trigger.ClientEvent(player,"client.sapper.error","Недопустимый запрос.");
+                return;
+            }
+            if(!NeptuneEvo.Accounts.AttemptLimiter.TryAcquire("sapper",session.Address,account.Login,DateTime.UtcNow,60))
+            {
+                Trigger.ClientEvent(player,"client.sapper.error","Слишком много запросов. Попробуйте позже.");
+                return;
+            }
+            if(!session.SapperRequests.TryEnter(0))return;
             try
             {
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                if (sessionData.SappeData != -1) return;
-                else if (accountData.RedBucks < amount)
+                var result=NeptuneEvo.Database.Models.Money.Sapper(player,action,id,row,column,stake);
+                if(result==null)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
+                    Trigger.ClientEvent(player,"client.sapper.error","Сапёр: операция не подтверждена. При необходимости перезайдите в игру.");
                     return;
                 }
-                UpdateData.RedBucks(player, -amount, msg: "Мини - игра «Сапёр»");
-                sessionData.SappeData = amount;
-                Trigger.ClientEvent(player, "client.sapper.game", amount);
-
-            }
-            catch (Exception e)
-            {
-                Log.Write($"SappeGame Exception: {e.ToString()}");
-            }
-        }
-        private static List<float> SappeCoef = new List<float>()
-        {
-            1.1f,
-            1.2f,
-            1.4f,
-            1.6f,
-            2.0f,
-            2.5f,
-            3.0f,
-        };
-
-        [RemoteEvent("server.sapper.end")]
-        public static void SappeEnd(ExtPlayer player, int type)
-        {
-            var accountData = player.GetAccountData();
-            if (accountData == null) return;
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) return;
-            BattlePass.Repository.UpdateReward(player, 3);
-            try
-            {
-                if (sessionData.SappeData == -1) return;
-                if (type != -2)
+                Trigger.ClientEvent(player,"client.sapper.state",JsonConvert.SerializeObject(result));
+                if(result.Applied&&result.State.Settled)
                 {
-                    if (type <= 0 || type > SappeCoef.Count) UpdateData.RedBucks(player, sessionData.SappeData, msg: LangFunc.GetText(LangType.Ru, DataName.SapperGame));
-                    else 
-                    {
-                        int winrb = Convert.ToInt32(sessionData.SappeData * SappeCoef[type - 1]);
-                        UpdateData.RedBucks(player, winrb, msg: LangFunc.GetText(LangType.Ru, DataName.SapperGameWin));
-                        Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RedAge, LangFunc.GetText(LangType.Ru, DataName.SappWin, winrb), DateTime.Now);
-                    }
+                    BattlePass.Repository.UpdateReward(player,3);
+                    GameLog.AccountLog(player.GetAccountData().Login,player.GetAccountData().HWID,player.GetAccountData().IP,
+                        player.GetAccountData().SocialClub,$"Сапёр: раунд {result.State.Id}, ставка {result.State.Stake}, выплата {result.State.Payout}");
                 }
-                sessionData.SappeData = -1;
             }
-            catch (Exception e)
-            {
-                sessionData.SappeData = -1;
-                Log.Write($"SappeEnd Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"Sapper action failed: {e.GetType().Name}");Trigger.ClientEvent(player,"client.sapper.error","Не удалось получить состояние раунда.");}
+            finally{session.SapperRequests.Exit(0);}
         }
 
         [ServerEvent(Event.PlayerDeath)]
         public static void OnPlayerDeath(ExtPlayer player, ExtPlayer killer, uint reason)
         {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                else if (sessionData.SappeData == -1) return;
-                SappeEnd(player, -1);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"OnPlayerDeath Exception: {e.ToString()}");
-            }
+            var session=player.GetSessionData();
+            if(session!=null&&!string.IsNullOrEmpty(session.SapperRoundId))
+                SapperAction(player,"cashout",session.SapperRoundId,0,0,0);
         }
+
         public static void Sappe_PlayerDisconnected(ExtPlayer player)
         {
-            try
-            {
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-
-                if (sessionData.SappeData != -1)
-                {
-                    UpdateData.RedBucks(player, sessionData.SappeData, msg: LangFunc.GetText(LangType.Ru, DataName.SapperGameGetBack));
-                    sessionData.SappeData = -1;
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"Event_PlayerDisconnected Exception: {e.ToString()}");
-            }
+            var session=player.GetSessionData();
+            if(session!=null&&!string.IsNullOrEmpty(session.SapperRoundId))
+                NeptuneEvo.Database.Models.Money.Sapper(player,"cashout",session.SapperRoundId,0,0,0,true);
         }
         #endregion
     }

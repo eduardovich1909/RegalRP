@@ -1,7 +1,7 @@
 <script>
     import { translateText } from 'lang'
     export let popupData;
-    import { onDestroy } from 'svelte';
+    import { onDestroy, tick } from 'svelte';
     import {executeClient, executeClientAsync} from 'api/rage'
     import './main.sass';
 
@@ -76,13 +76,23 @@
         selectCaseToItems = [];
 
     let isConfirm = false;
-    const Confirm = (data) => {
-        if (isConfirm)
+    let roundId = null;
+    let destroyed = false;
+    const Confirm = async (data) => {
+        if (isConfirm || !isLoad || !Array.isArray(data) || data.length<1 || data.length>maxCount || !data[0]?.RoundId || data.some(i => i.RoundId!==data[0].RoundId || i.CaseID!==caseData.index || !selectCaseToItems[i.ItemIndex]))
             return;
 
+        roundId = data[0].RoundId;
         isConfirm = true;
+        currentCount = data.length;
+        await tick();
+        if (destroyed) return;
         data.forEach((caseItem, caseindex) => {
             const elemWidth = document.querySelector(`#popuponate__roulette .newdonate__roulette-main:nth-child(${caseindex + 1}) .newdonate__roulette-element:first-child`);
+            if (!elemWidth) {
+                casesData[caseindex] = {...casesData[caseindex], winBlock: caseItem, Done: false, fixСarousel: true};
+                return;
+            }
             let newItems = casesData [caseindex].startRandomBlocks;
             let randToIndex;
             for (let index = newItems.length; index < 50; index++) {
@@ -108,14 +118,17 @@
                 fixСarousel: false,
                 //carousel: (elemWidth.clientWidth * (caseItem.Index - 1) + randomCarousel),
                 winBlock: caseItem,
+                Done: false,
                 randomBlocks: newItems,
                 startRandomBlocks: newItems.slice(caseItem.Index - 3, caseItem.Index + 6),
                 carouselStart: randomCarousel
             }
             setTimeout(() => {
+                if (destroyed) return;
                 const first = document.querySelector(`#popuponate__roulette .newdonate__roulette-main:nth-child(${caseindex + 1}) .newdonate__roulette-element:nth-child(4)`);
                 const realCarousel = document.querySelector(`#popuponate__roulette .newdonate__roulette-main:nth-child(${caseindex + 1}) .newdonate__roulette-element:nth-child(${caseItem.Index + 1})`);
                 
+                if (!first || !realCarousel) { casesData[caseindex].fixСarousel = true; openPopup(); return; }
                 casesData [caseindex].carousel = (realCarousel.getBoundingClientRect().x - first.getBoundingClientRect().x + randomCarousel);
 
                 if (!toggledFast) {
@@ -135,6 +148,7 @@
                 }
             }, 0)
         });
+        openPopup();
         return;
     }
 
@@ -142,7 +156,7 @@
         let toggled = false;
         
         casesData.forEach((caseItem) => {
-            if (!caseItem.fixСarousel && caseItem.winBlock && caseItem.winBlock.Item) {
+            if (!caseItem.fixСarousel && caseItem.winBlock?.RoundId === roundId) {
                 toggled = true;
             }
         })
@@ -154,14 +168,15 @@
     window.events.addEvent("cef.roullete.confirm", Confirm);
 
     onDestroy(() => {
+        destroyed=true;
         for(let i = 0; i < maxCount; i++) {
-            if (casesData [i].IntervalId !== null) {
+            if (casesData [i]?.IntervalId != null) {
                 clearInterval (casesData [i].IntervalId);
                 casesData [i].IntervalId = null;
             }
         }
         window.events.removeEvent("cef.roullete.confirm", Confirm);
-        executeClient ("client.roullete.confirm", false, -1);      
+        if (roundId) executeClient ("client.roullete.confirm", false, -1, roundId);
     });
 
     const onOpen = (_toggledFast = false) => {
@@ -192,6 +207,7 @@
             if (!isPopup && isConfirm) {                
                 for(let i = 0; i < maxCount; i++) {
                     casesData [i].winBlock = {};
+                    casesData [i].Done = false;
                 }
                 isConfirm = false;
             }
@@ -230,11 +246,11 @@
         {#each casesData as caseData, indexCase}
         {#if currentCount > indexCase}
         <div class="newdonate__roulette-main">
-            <div class="newdonate__roulette-main-line"/>
+            <div class="newdonate__roulette-main-line"></div>
             <div class="newdonate__roulette-elements" style={`transition: ${caseData.fixСarousel ? "none" : "all 10000ms cubic-bezier(0.32, 0.64, 0.45, 1) 0s"};transform: translate3d(${caseData.fixСarousel ? (0 - caseData.carouselStart) : (0 - caseData.carousel)}px, 0px, 0px)`}>
                 {#each (!caseData.fixСarousel ? caseData.randomBlocks : caseData.startRandomBlocks) as item, index}
                 <div class="newdonate__roulette-element margin-22 {item.color}" tooltip={item.title}>
-                    <div class="roulette-element__img" style="background-image: url({document.cloud + `img/roulette/${item.image}.png`})" />
+                    <div class="roulette-element__img" style="background-image: url({document.cloud + `img/roulette/${item.image}.png`})"></div>
                 </div>
                 {/each}
             </div>
@@ -258,7 +274,7 @@
         <div class="newdonate__roulette-items">        
             {#each caseData.items as value, index}
             <div class="newdonate__roulette-element {value.color}" tooltip={value.title}>
-                <div class="roulette-element__img" style="background-image: url({document.cloud + `img/roulette/${value.image}.png`})" />
+                <div class="roulette-element__img" style="background-image: url({document.cloud + `img/roulette/${value.image}.png`})"></div>
             </div>
             {/each}
         </div>

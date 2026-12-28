@@ -1,5 +1,6 @@
 <script>
     import { translateText } from 'lang'
+    import { onDestroy } from 'svelte';
     export let SetPopup;
     export let popupData;
     import { format } from 'api/formatter'
@@ -16,23 +17,30 @@
 
     let selectWin = 0;
     
-    const Take = (index, IndexList) => {
-        if (IndexList !== -1) {
-            popupData[index].Done = true;
-            ClosePopup ();
-        } else 
-            SetPopup ()
-        executeClient ("client.roullete.confirm", false, IndexList);
-    }
-
-    const Sell = (index, IndexList) => {
-        if (IndexList !== -1) {
-            popupData[index].Done = true;
-            ClosePopup ();
-        } else 
-            SetPopup ()
-        executeClient ("client.roullete.confirm", true, IndexList);
-    }
+    const round = () => popupData.find(item => item.winBlock?.RoundId)?.winBlock.RoundId;
+    const pending = new Map();
+    const Request = (sell, IndexList) => {
+        const roundId = round();
+        if (!roundId) return;
+        const indices = IndexList === -1 ? popupData.filter(i => !i.Done && i.winBlock?.RoundId === roundId).map(i => i.winBlock.IndexList) : [IndexList];
+        if (!indices.length || indices.some(i => pending.has(i))) return;
+        indices.forEach(i => pending.set(i,setTimeout(() => pending.delete(i),5000)));
+        executeClient("client.roullete.confirm", sell, IndexList, roundId);
+    };
+    const Take = (index, IndexList) => Request(false, IndexList);
+    const Sell = (index, IndexList) => Request(true, IndexList);
+    const Claimed = (roundId,index,ok) => {
+        if (roundId !== round()) return;
+        clearTimeout(pending.get(index)); pending.delete(index);
+        if (ok !== true) return;
+        const item = popupData.find(i => i.winBlock?.RoundId === roundId && i.winBlock.IndexList === index);
+        if (!item) return;
+        item.Done = true;
+        popupData = [...popupData];
+        ClosePopup();
+    };
+    window.events.addEvent("cef.roullete.claim", Claimed);
+    onDestroy(() => { window.events.removeEvent("cef.roullete.claim", Claimed); pending.forEach(clearTimeout); pending.clear(); });
 
     const ClosePopup = () => {
         let isDone = true;
@@ -66,12 +74,12 @@
                 <div class="newdonate__prise-main-element" on:mouseenter={() => selectWin = index}>
                     <div class="prise-main-buttons">
                         {#if item.winBlock.Price}
-                            <div class="prise-main-button-img sell-item-img" tooltip={`Продать за: ${format("money", item.winBlock.Price)} RB`} on:click={() => Sell(index, item.winBlock.IndexList)} />
+                            <div class="prise-main-button-img sell-item-img" tooltip={`Продать за: ${format("money", item.winBlock.Price)} RB`} on:click={() => Sell(index, item.winBlock.IndexList)}></div>
                         {/if}
-                        <div class="prise-main-button-img take-item-img" tooltip="Оставить предмет" on:click={() => Take(index, item.winBlock.IndexList)}/>
+                        <div class="prise-main-button-img take-item-img" tooltip="Оставить предмет" on:click={() => Take(index, item.winBlock.IndexList)}></div>
                     </div>
                     <div class="newdonate__prise-element {caseData.items[item.winBlock.ItemIndex].color}">
-                        <div class="prise-img" style={`background-image: url(${document.cloud + `img/roulette/${caseData.items[item.winBlock.ItemIndex].image}.png`}`}/>
+                        <div class="prise-img" style={`background-image: url(${document.cloud + `img/roulette/${caseData.items[item.winBlock.ItemIndex].image}.png`}`}></div>
                     </div>
                 </div>
                 {/if}
@@ -92,7 +100,7 @@
     </div>
     <div class="newdonate__escape">
         <div class="box-flex">
-            <span class="donateicons-esc"/>
+            <span class="donateicons-esc"></span>
             <div class="newdonate__escape-title">ESC</div>
         </div>
         <div class="newdonate__escape-text">

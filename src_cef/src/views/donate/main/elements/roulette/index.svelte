@@ -79,7 +79,7 @@
         <div class="newdonate__roulette-items">        
             {#each caseData.items as value, index}
             <div class="newdonate__roulette-element {value.color}" tooltip={value.title}>
-                <div class="roulette-element__img" style="background-image: url({document.cloud + `img/roulette/${value.image}.png`})" />
+                <div class="roulette-element__img" style="background-image: url({document.cloud + `img/roulette/${value.image}.png`})"></div>
             </div>
             {/each}
         </div>

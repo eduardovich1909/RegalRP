@@ -200,7 +200,7 @@
     {#if DragonDropData != "" && ($coords.x !== clientX || $coords.y !== clientY) && DragonDropData.split("_") && DragonDropData.split("_").length}
         <div class="animations__dragondrop" style={`top:${$coords.y - offsetInElementY}px;left:${$coords.x - offsetInElementX}px;`}>  
             <div class="animations__dragondrop_block">
-                <div class="animations__element_preview" />
+                <div class="animations__element_preview"></div>
             </div>
         </div>  
     {/if}
@@ -235,7 +235,7 @@
                             <span class="orange">{item.count}</span> {translateText('player', 'анимаций')}
                         </div>
                     </div>
-                    <div class="animations__categories_img" />
+                    <div class="animations__categories_img"></div>
                 </div>
                 {/each}
             </div>

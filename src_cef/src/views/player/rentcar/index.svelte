@@ -109,17 +109,17 @@
                 <div class="arenda-header__title">Аренда</div>
                 <div class="arenda-header__main-text">Необходимо транспортное средство для перемещения? По всему штату с помощью GPS можно найти похожие места, которые предоставляют разный транспорт в аренду: от лодок и мотоциклов до элитных автомобилей в любых цветах! Управлять арендой можно через телефон, при выхода со штата аренда не сбросится, если у Вас ещё осталось оплаченное время.</div>
             </div>
-            <span class="arendaicon-off"  on:click={onExit} />
+            <span class="arendaicon-off"  on:click={onExit}></span>
         </div>
         <div class="arenda-main">
             {#each VehicleArray as item, index}
             <div class="arenda-main__element">
                 <div class="arenda-main__title">{item.Model}</div>
                 <div class="arenda-main__price">
-                    <span class="arendaicon-money"/>
+                    <span class="arendaicon-money"></span>
                     ${format("money", GetRentCarCash (item.Price))} / час
                 </div>
-                <div class="arenda-main__img" style="background-image: url({document.cloud}inventoryItems/vehicle/{item.Model.toLowerCase()}.png)" />
+                <div class="arenda-main__img" style="background-image: url({document.cloud}inventoryItems/vehicle/{item.Model.toLowerCase()}.png)"></div>
                 <div class="arenda-main__button" on:click={() => SelectVehicle = index}>
                     Арендовать
                 </div>
@@ -132,7 +132,7 @@
         <div class="arenda-customize" transition:fade={{duration: 200}}>
             <div class="arenda-customize__title">Аренда</div>
             <div class="arenda-customize__subtitle">{VehicleArray [SelectVehicle].Model}</div>
-            <div class="arenda-customize__img" style="background-image: url({document.cloud}inventoryItems/vehicle/{VehicleArray [SelectVehicle].Model.toLowerCase()}.png)" />
+            <div class="arenda-customize__img" style="background-image: url({document.cloud}inventoryItems/vehicle/{VehicleArray [SelectVehicle].Model.toLowerCase()}.png)"></div>
             {#if !VehicleArray [SelectVehicle].IsJob}
             <div class="arenda-customize__paragraph">Срок аренды / час</div>
             <div class="arenda-customize__rangeslider">
@@ -147,7 +147,7 @@
             <div class="arenda-customize__paragraph">Цвет авто</div>
             <div class="adrenda-customize__radio-buttons">
                 {#each authColors as value, index}
-                    <i key={index} class="color" class:active={colorId === index} on:click={() => setColor (index)} style="background: {value}" />
+                    <i key={index} class="color" class:active={colorId === index} on:click={() => setColor (index)} style="background: {value}"></i>
                 {/each}
             </div>
             <div class="arenda-customize__button" on:click={onBuy}>

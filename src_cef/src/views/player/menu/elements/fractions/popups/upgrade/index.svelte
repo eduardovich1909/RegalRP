@@ -43,7 +43,7 @@
     <div class="popup__newhud">
         <div class="popup__newhud_box">
             <div class="popup__newhud_title">
-                <span class="popup__newhud_icon hud__icon-inventory"/> {translateText('popups', 'Улучшения')}
+                <span class="popup__newhud_icon hud__icon-inventory"></span> {translateText('popups', 'Улучшения')}
             </div>
             <div class="popup__newhud_text">Вы действительно хотите купить '{selectItem.name}' за {!selectItem.isRb ? `$${format("money", selectItem.price)}` : `${format("money", selectItem.price)} RB`}?</div>
 
@@ -58,7 +58,7 @@
     <div id="popup__newhud_upgrade">
         <div class="popup__newhud_box">
             <div class="popup__newhud_title">
-                <span class="hud__icon-inventory popup__newhud_icon"/> {translateText('popups', 'Улучшения')}
+                <span class="hud__icon-inventory popup__newhud_icon"></span> {translateText('popups', 'Улучшения')}
             </div>
             <div class="popup__newhud_grid">
                 {#each upgrate as item, index}

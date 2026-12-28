@@ -1,4 +1,4 @@
-using GTANetworkAPI;
+﻿using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using Redage.SDK;
 using Database;
@@ -509,6 +509,12 @@ namespace NeptuneEvo
         [ServerEvent(Event.ResourceStart)]
         public void onResourceStart()
         {
+            ResourceReady = false;
+            if (!IsStartGameMode)
+            {
+                Log.Write("REGAL startup aborted: required startup checks failed.", nLog.Type.Error);
+                return;
+            }
             try
             {
                 //if (ServerSettings.MoneyMultiplier >= 2) NAPI.Server.SetServerName($"{ServerName} | X{ServerSettings.MoneyMultiplier}"); // NOT WORKING AT 0.3.7
@@ -755,6 +761,10 @@ namespace NeptuneEvo
                 }
                 
                 
+                // Pending case SIM numbers remain reserved across a process restart.
+                using(var caseDb=new ServerBD("MainDB"))
+                    foreach(var number in caseDb.GetTable<CaseRewardRow>().Where(r=>!r.Claimed&&r.Sim.HasValue).Select(r=>r.Sim.Value).ToList())
+                        Players.Phone.Sim.Repository.Add(number);
                 foreach (var number in Enum.GetValues(typeof(Players.Phone.Messages.Models.DefaultNumber)))
                     Players.Phone.Sim.Repository.Add((int)number);
                 
@@ -862,6 +872,8 @@ namespace NeptuneEvo
                 World.Weather.Repository.Init(weatherId, dateTime.Hour, dateTime.Minute);
                 
                 MoneySystem.Donations.Start();
+                ResourceReady = true;
+                Log.Write("REGAL synchronous startup checks passed.", nLog.Type.Success);
             }
             catch (Exception e)
             {
@@ -1963,17 +1975,15 @@ namespace NeptuneEvo
                         var tentData = Inventory.Tent.Repository.TentsData[index];
 
                         var inventoryTentData = sessionData.InventoryTentData;
+                        sessionData.InventoryTentData=null;
+                        if(inventoryTentData==null||inventoryTentData.Buy||tentData.player!=player||
+                            inventoryTentData.Container!=sessionData.InventoryOtherLocationName||
+                            !Chars.InventoryAccess.CanStack(player,inventoryTentData.ArrayName,inventoryTentData.Index,2,inventoryTentData.Value))return;
 
                         InventoryItemData Item = Chars.Repository.GetItemData(player, inventoryTentData.ArrayName, inventoryTentData.Index);
 
-                        if (Item.ItemId == ItemId.Debug) return;
+                        if (Item.ItemId == ItemId.Debug||Item.SqlId!=inventoryTentData.SqlId||Item.Price!=0||inventoryTentData.Value>Item.Count) return;
 
-                        var Location = "tent";
-                        var locationName = $"{Location}_{characterData.UUID}";
-                        int slotId = -1;
-
-                        Item.Price = limit;
-                        
                         ItemsInfo ItemInfo = Chars.Repository.ItemsInfo[Item.ItemId];
                         if (tentData.isBlack == true && Item.ItemId != ItemId.BodyArmor && Item.ItemId != ItemId.Drugs && Item.ItemId != ItemId.Material && ItemInfo.functionType != newItemType.Weapons && ItemInfo.functionType != newItemType.MeleeWeapons && ItemInfo.functionType != newItemType.Ammo)
                         {
@@ -1981,29 +1991,11 @@ namespace NeptuneEvo
                             return;
                         }
 
-                        if (inventoryTentData.Value == Item.Count)
+                        if(!Chars.Repository.ListTentItem(player,inventoryTentData.ArrayName,inventoryTentData.Index,inventoryTentData.Value,limit))
                         {
-                            if (!Chars.Repository.InventoryMaxSlots.ContainsKey(Location) || (slotId = Chars.Repository.AddItem(player, locationName, Location, Item, MaxSlots: Chars.Repository.GetMaxSlots(player, Location))) == -1)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-                                return;
-                            }
-                            //tentData.slotToPrice[slotId] = limit;
-                            //Trigger.ClientEvent(player, "client.inventory.SlotToPrice", JsonConvert.SerializeObject(tentData.slotToPrice));
-                            Chars.Repository.SetItemData(player, inventoryTentData.ArrayName, inventoryTentData.Index, new InventoryItemData(), true);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SellItemTent, Chars.Repository.ItemsInfo[Item.ItemId].Name, limit), 10000);
-                            return;
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoSpaceInventory),3000);return;
                         }
-
-                        if ((slotId = Chars.Repository.AddNewItem(player, locationName, Location, Item.ItemId, inventoryTentData.Value, Item.Data, MaxSlots: Chars.Repository.GetMaxSlots(player, Location), price: limit)) == -1)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-                            return;
-                        }
-                        //tentData.slotToPrice[slotId] = limit;
-                        //Trigger.ClientEvent(player, "client.inventory.SlotToPrice", JsonConvert.SerializeObject(tentData.slotToPrice));
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SellItemTent, Chars.Repository.ItemsInfo[Item.ItemId].Name, limit), 10000);
-                        Chars.Repository.RemoveIndex(player, inventoryTentData.ArrayName, inventoryTentData.Index, inventoryTentData.Value);
+                        Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.SellItemTent,ItemInfo.Name,limit),10000);
                         break;
                     case "make_ped_name":
                         if (string.IsNullOrEmpty(text))
@@ -2855,7 +2847,11 @@ namespace NeptuneEvo
                         case "buy_tent":
 
                             var inventoryTentData = sessionData.InventoryTentData;
-                            if (inventoryTentData == null) return;
+                            sessionData.InventoryTentData=null;
+                            if(inventoryTentData==null||!inventoryTentData.Buy||inventoryTentData.Container!=sessionData.InventoryOtherLocationName||
+                                !Chars.InventoryAccess.CanStack(player,inventoryTentData.ArrayName,inventoryTentData.Index,2,inventoryTentData.Value,true))return;
+                            var offeredItem=Chars.Repository.GetItemData(player,inventoryTentData.ArrayName,inventoryTentData.Index);
+                            if(offeredItem.SqlId!=inventoryTentData.SqlId||offeredItem.Price!=inventoryTentData.Price)return;
 
                             Chars.Repository.ItemBuy(player, inventoryTentData.ArrayName, inventoryTentData.Index, inventoryTentData.Value);
                             return;
@@ -3119,7 +3115,9 @@ namespace NeptuneEvo
         }
         #endregion
 
-        private static bool IsStartGameMode = false;
+        private static volatile bool IsStartGameMode = false;
+        private static volatile bool ResourceReady = false;
+        public static bool IsReady => IsStartGameMode && ResourceReady;
         private static int GetTime(int addDay = 0, bool isRealTime = false)
         {
             var dateTime = DateTime.Now;
@@ -3204,8 +3202,10 @@ namespace NeptuneEvo
                 Timers.StartOnceTask(0, BackupSql.Backup);
 
                 MySQL.Init();
+                if (!MySQL.Test())
+                    throw new InvalidOperationException("Main DB connection check failed.");
 
-                MySQL.Query("SET GLOBAL max_connections = 500;"); //500
+                // max_connections is managed by the database administrator, not the game account.
                 
                 
                 //Console.WriteLine(JsonConvert.SerializeObject(configMySQL));
@@ -3225,8 +3225,7 @@ namespace NeptuneEvo
                     mainDB.User,
                     mainDB.Password,
                     $"{mainDB.DataBase}config"));
-                
-                //connectionStrings.Add(new ConnectionInfo("WebSiteBD", "145.239.90.140", "redage_dev", "Do5Hy1Cu4", "website"));
+
 
                 foreach (var otherDB in mainDB.OtherList)
                 {
@@ -3239,28 +3238,7 @@ namespace NeptuneEvo
                 #endregion
 
                 DataConnection.DefaultSettings = new DatabaseSettings(connectionStrings.ToArray());
-                DataConnection.TurnTraceSwitchOn();
-                DataConnection.WriteTraceLine = (message, category, level) =>
-                {
-                    if (IsStartGameMode && Thread.CurrentThread.Name == "Main")
-                    {                
-                        try
-                        {
-                            using (var save = new StreamWriter("mainDB.txt", true, Encoding.UTF8))
-                            {
-                                save.Write($"[{DateTime.Now}] 1-----------------1\r\n");
-                                save.Write($"{message}\r\n");
-                                save.Write($"[{DateTime.Now}] 2-----------------2\r\n\n");
-                                save.Close();
-                            }
-                        }
-                        catch (Exception e)
-                        {
-                            Timers.Log.Write($"SaveMainDB Exception: {e.ToString()}");
-                        }
-                    }
-                };
-                
+                // Do not write ORM SQL with credentials/PII to mainDB.txt.
                 using (var db = new ServerBD("MainDB"))//Test connection
                 {
                     try
@@ -3270,7 +3248,7 @@ namespace NeptuneEvo
                     }
                     catch
                     {
-                        Log.Write($"No Connect To Main DataBase");
+                        throw new InvalidOperationException("Main DB schema check failed.");
                     }
                 }
 
@@ -3298,7 +3276,7 @@ namespace NeptuneEvo
                     }
                     catch
                     {
-                        Log.Write($"No Connect To Main Config");
+                        throw new InvalidOperationException("Config DB schema check failed.");
                     }
                 }
                 
@@ -3344,7 +3322,8 @@ namespace NeptuneEvo
                 }
                 */
                 
-                Utils.Redis.Repository.Init();
+                if (!Utils.Redis.Repository.Init())
+                    throw new InvalidOperationException("Redis connection check failed.");
                 
                 Timers.Init();
 
@@ -3404,7 +3383,7 @@ namespace NeptuneEvo
             }
             catch (Exception e)
             {
-                Log.Write($"Main Exception: {e.ToString()}");
+                Log.Write($"Main Exception: {e.GetType().Name}", nLog.Type.Error);
             }
         }
         private void GarbageCollector()
@@ -3462,60 +3441,35 @@ namespace NeptuneEvo
         [RemoteEvent("IsCompensation")]
         public static void Compensation(ExtPlayer player)
         {
-            Trigger.SetTask(async () =>
+            try
             {
-                try
+                var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+                if(account==null||character==null||session==null||!session.IsConnect||
+                   !Accounts.AttemptLimiter.TryAcquire("compensation",session.Address,account.Login,DateTime.UtcNow))return;
+                var result=NeptuneEvo.Database.Models.Money.ClaimCompensation(player);
+                if(result==null)
                 {
-                    var accountData = player.GetAccountData();
-                    if (accountData == null) 
-                        return;
-
-                    var characterData = player.GetCharacterData();
-                    if (characterData == null) 
-                        return;
-
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    var compensation = await db.Compensation
-                        .Where(bc => bc.UUID == characterData.UUID || bc.Login.ToLower() == accountData.Login.ToLower())
-                        .Where(bc => bc.Toggled == true)
-                        .FirstOrDefaultAsync();
-
-                    if (compensation != null)
-                    {
-                        await db.Compensation
-                            .Where(bc => bc.AutoId == compensation.AutoId)
-                            .Set(bc => bc.Toggled, false)
-                            .UpdateAsync();
-
-                        if (compensation.Money > 0)
-                        {
-                            GameLog.Money("system", $"player({characterData.UUID})", compensation.Money, $"Compensation({compensation.AutoId})");
-                            MoneySystem.Wallet.Change(player, compensation.Money);
-                        }
-                        if (compensation.Donate > 0)
-                        {
-                            UpdateData.RedBucks(player, compensation.Donate, msg: $"получил компенсацию в виде ({compensation.Donate})");
-                            GameLog.Money("system", $"player({characterData.UUID})", compensation.Donate, "CompensationDonate");
-                        }
-                        if (compensation.ItemID != (int)ItemId.Debug)
-                        {
-                            Chars.Repository.AddNewItemWarehouse(player, (ItemId)compensation.ItemID, 1, compensation.Data);
-                            GameLog.Money("system", $"player({characterData.UUID})", 1, $"CompensationItem({compensation.ItemID},{compensation.Data})");
-                        }
-                        Dictionary<string, object> _NoteData = new Dictionary<string, object>();
-                        _NoteData.Add("Type", 0);
-                        _NoteData.Add("Name", compensation.Title);
-                        _NoteData.Add("Text", compensation.Text);
-
-                        Trigger.ClientEvent(player, "client.note.open", JsonConvert.SerializeObject(_NoteData));
-                    }
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Не удалось подтвердить компенсацию. Попробуйте позже или перезайдите.",4000);
+                    return;
                 }
-                catch (Exception e)
+                if(result.Status==NeptuneEvo.Database.CompensationStatus.None)return;
+                if(result.Status!=NeptuneEvo.Database.CompensationStatus.Claimed)
                 {
-                    Log.Write($"Compensation Exception: {e.ToString()}");
+                    Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Компенсация сохранена. Проверьте вместимость баланса и обратитесь в поддержку при необходимости.",4000);
+                    return;
                 }
-            });
+                var reward=result.Reward;
+                if(reward.Money>0)GameLog.Money("system",$"player({character.UUID})",reward.Money,$"Compensation({reward.AutoId})");
+                if(reward.Donate>0)GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"Компенсация {reward.AutoId}: {reward.Donate} RB");
+                if(result.Item!=null)
+                {
+                    if(result.ItemPublished)Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.Warehouse,
+                        LangFunc.GetText(LangType.Ru,DataName.Posilka,Chars.Repository.ItemsInfo[(ItemId)result.Item.ItemId.Value].Name),DateTime.Now);
+                    else Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Предмет сохранён в БД; если он не отображается на складе, обратитесь в поддержку.",5000);
+                }
+                Trigger.ClientEvent(player,"client.note.open",JsonConvert.SerializeObject(new {Type=0,Name=reward.Title,Text=reward.Text}));
+            }
+            catch(Exception e){Log.Write($"Compensation Exception: {e.GetType().Name}",nLog.Type.Error);}
         }
         private static void OnlineReward(ExtPlayer player, byte hours, int redbuckses)
         {
@@ -3817,7 +3771,7 @@ namespace NeptuneEvo
                 Time.TodayTime = 0;
                 if (accountData != null)
                 {
-                    accountData.Unique = Donate.SetUnique(null);
+                    lock(accountData) if(!accountData.PurchaseStateUncertain)accountData.Unique = Donate.SetUnique(null);
                     Trigger.ClientEvent(player, "client.accountStore.Unique", accountData.Unique, true);
                     
                     BattlePass.Repository.UpdateDay(player);
@@ -4040,283 +3994,34 @@ namespace NeptuneEvo
                 if (characterData == null) 
                     return;
 
-                if (accountData.PromoCodes[0] != "noref" && !accountData.PresentGet)
+                string promo=accountData.PromoCodes?.FirstOrDefault()??"noref";
+                if(promo!="noref"&&!accountData.PresentGet)
                 {
-                    string promo = accountData.PromoCodes[0];
-                    if (PromoCodes.ContainsKey(promo))
+                    var reward=NeptuneEvo.Database.Models.Money.ClaimPromo(player,promo);
+                    if(reward?.Status==RewardStatus.Applied)
                     {
-                        lock (PromoCodes)
-                        {
-                            accountData.PresentGet = true;
-                            PromoCodesData pcdata = PromoCodes[promo];
-                            if (pcdata.RewardLimit == 0 || pcdata.RewardReceived < pcdata.RewardLimit)
-                            {
-                                GameLog.Money($"server", $"player({characterData.UUID})", pcdata.RewardMoney, $"PromoReward({promo})");
-                                if (pcdata.RewardLimit != 0)
-                                {
-                                    pcdata.RewardReceived++;
-                                    
-                                    Trigger.SetTask(async () =>
-                                    {
-                                        try
-                                        {
-                                            await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                                            await db.PromocodesNew
-                                                .Where(v => v.Promo == promo)
-                                                .Set(v => v.Rewardreceived, pcdata.RewardReceived)
-                                                .UpdateAsync();
-                                        }
-                                        catch (Exception e)
-                                        {
-                                            Debugs.Repository.Exception(e);
-                                        }
-                                    });
-                                }
-                                if (pcdata.RewardMoney != 0) MoneySystem.Wallet.Change(player, (int)pcdata.RewardMoney);
-                                if (pcdata.RewardVipLvl != 0)
-                                {
-                                    if (accountData.VipLvl == 0)
-                                    {
-                                        accountData.VipLvl = pcdata.RewardVipLvl;
-                                        accountData.VipDate = DateTime.Now.AddDays(pcdata.RewardVipDays);
-                                        GameLog.Money($"system", $"player({characterData.UUID})", 0, $"promoCodeVIP({accountData.VipLvl}lvl, {pcdata.RewardVipDays}d, стало до {accountData.VipDate.ToString("s")})");
-                                    }
-                                    else if (accountData.VipLvl == pcdata.RewardVipLvl)
-                                    {
-                                        accountData.VipDate = accountData.VipDate.AddDays(pcdata.RewardVipDays);
-                                        GameLog.Money($"system", $"player({characterData.UUID})", 0, $"promoCodeVIP({accountData.VipLvl}lvl, {pcdata.RewardVipDays}d, стало до {accountData.VipDate.ToString("s")})");
-                                    }
-                                    else
-                                    {
-                                        uint days = 0;
-                                        switch (pcdata.RewardVipDays)
-                                        {
-                                            case 1:
-                                            case 2:
-                                            case 3:
-                                                days = 1;
-                                                break;
-                                            case 4:
-                                            case 5:
-                                                days = 2;
-                                                break;
-                                            case 6:
-                                            case 7:
-                                                days = 3;
-                                                break;
-                                            default:
-                                                days = 5;
-                                                break;
-                                        }
-                                        accountData.VipDate = accountData.VipDate.AddDays(days);
-                                        GameLog.Money($"system", $"player({characterData.UUID})", 0, $"promoCodeVIP({accountData.VipLvl}lvl, {days}d, стало до {accountData.VipDate.ToString("s")})");
-                                        Trigger.SendChatMessage(player, $"Так как у Вас уже был VIP статус, то вместо его замены Вам было начислено дополнительно {days} дней использования!");
-                                    }
-                                    //if (sendstats) Chars.Repository.PlayerStats(player);
-                                }
-                                if (pcdata.RewardItems.Count != 0)
-                                {
-                                    foreach (InventoryItemData item in pcdata.RewardItems)
-                                    {
-                                        try
-                                        {
-                                            WeaponRepository.GiveWeapon(player, item.ItemId, item.Data, item.Count);
-                                        }
-                                        catch (Exception e)
-                                        {
-                                            Log.Write($"CheckMyPromoCode Foreach #1 Exception: {e.ToString()}");
-                                        }
-                                    }
-                                }
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, pcdata.RewardMessage, 15000);
-                                if (pcdata.CreatorUUID != 0)
-                                {
-                                    GameLog.Money($"server", $"player({pcdata.CreatorUUID})", 500, $"PromoOwnerReward({promo})");
-                                    bool isGiven = false;
-                                    ExtPlayer target = GetPlayerByUUID((int)pcdata.CreatorUUID);
-                                    if (target != null)
-                                    {
-                                        MoneySystem.Wallet.Change(target, 500);
-                                        Notify.Send(target, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NagradaLvlPromo, player.Name), 5000);
-                                        isGiven = true;
-                                    }
-                                    if (!isGiven) 
-                                        Character.Save.Repository.AddMoney((int) pcdata.CreatorUUID, 500);
-                                    
-                                }
-                            }
-                            else if (pcdata.RewardLimit != 0 && pcdata.RewardReceived >= pcdata.RewardLimit) 
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BonusEnd, pcdata.RewardLimit), 3000);
-                        }
+                        if(PromoCodes.TryGetValue(promo.ToLowerInvariant(),out var cached))cached.RewardReceived=reward.Received;
+                        string message=string.IsNullOrWhiteSpace(reward.Message)?"Награда за промокод начислена.":reward.Message;
+                        if(reward.Items.Count>0)message+=" Предметы находятся на складе посылок.";
+                        Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,message,15000);
                     }
-                    else
-                    {
-                        accountData.PromoCodes[0] = "noref";
-                        Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BonusOver), 7000);
-                    }
+                    else if(reward?.Status==RewardStatus.Exhausted)
+                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.BonusEnd,reward.Limit),3000);
+                    else if(reward?.Status==RewardStatus.Missing)
+                        Notify.Send(player,NotifyType.Alert,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.BonusOver),7000);
+                    else if(reward?.Status==RewardStatus.Ambiguous)
+                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Награда промокода требует сверки. Обратитесь в поддержку.",5000);
                 }
 
                 if (accountData.RefferalId != 0 && !accountData.RefPresentGet)
                 {
-                    if (characterData.LVL >= 3)
-                    {
-                        GameLog.Money($"server", $"player({characterData.UUID})", 5000, $"RefReward({accountData.RefferalId})");
-                        accountData.RefPresentGet = true;
-                        MoneySystem.Wallet.Change(player, 1500);
-                        Chars.Repository.AddNewItemWarehouse(player, ItemId.Case0, 1);
-                        Chars.Repository.AddNewItemWarehouse(player, ItemId.Case1, 1);
-                        Chars.Repository.AddNewItemWarehouse(player, ItemId.Case2, 1);
-                        UpdateData.RedBucks(player, 100, msg:"Подарок за ввод реф-кода");
-                        Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RefBonus, characterData.LVL), 15000);
-                        ExtPlayer target = GetPlayerByUUID(accountData.RefferalId);
-
-                        Trigger.SetTask(async () =>
-                        {
-                            try
-                            {
-                                await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                                var count = await db.Refferals
-                                    .Where(v => v.Uuidref == accountData.RefferalId && v.Success == true)
-                                    .CountAsync();
-                                
-                                
-                                RefferalData refferalData = null;
-                                for (int i = 0; i < Chars.Repository.RefferalsData.Length; i++)
-                                {
-                                    if (Chars.Repository.RefferalsData[i].Count <= count) 
-                                        refferalData = Chars.Repository.RefferalsData[i];
-                                }
-                                if (refferalData == null) 
-                                    return;
-                                
-                                GameLog.Money($"server", $"player({accountData.RefferalId})", refferalData.Money, $"RefOwnerReward({count})");
-                                var targetAccountData = target.GetAccountData();
-                                if (targetAccountData != null)
-                                {
-                                    var successText = LangFunc.GetText(LangType.Ru, DataName.RefBonusGet, sessionData.Name);
-                                    if (refferalData.VipId > 0)
-                                    {
-                                        successText += $" {Group.GroupNames[refferalData.VipId]} ({refferalData.VipDays} Дней);";
-                                        Chars.Repository.UpdateVipStatus(target, refferalData.VipId, refferalData.VipDays, false, true, "RefVIP");
-                                    }
-
-                                    if (refferalData.FreeCoin)
-                                    {
-                                        successText += $" Бесплатная прокрутка;";
-                                        Chars.Repository.AddNewItemWarehouse(target, ItemId.Case0, 1);
-                                        Trigger.ClientEvent(target, "client.roullete.updateCase", 1);
-                                    }
-                                    if (refferalData.Money > 0)
-                                    {
-                                        successText += $" Игровая валюта (+{MoneySystem.Wallet.Format(refferalData.Money)}$);";
-                                        MoneySystem.Wallet.Change(target, +refferalData.Money);
-                                    }
-                                    if (refferalData.RB > 0)
-                                    {
-                                        successText += $" RedBucks (+{MoneySystem.Wallet.Format(refferalData.RB)}RB);";
-                                        UpdateData.RedBucks(target, refferalData.RB, msg:"Бонус за рефферала.");
-                                    }
-                                    //Chars.Repository.PlayerStats(RefferalClient);
-
-                                    Notify.Send(target, NotifyType.Success, NotifyPosition.BottomCenter, successText, 5000);
-
-                                    await db.Refferals
-                                        .Where(r => r.Uuid == characterData.UUID)
-                                        .Set(r => r.Success, true)
-                                        .Set(r => r.Successdate, DateTime.Now)
-                                        .UpdateAsync();
-                                }
-                                else
-                                {
-                                    string login = GetLoginFromUUID(accountData.RefferalId);
-
-                                    if (login == null) 
-                                        return;
-
-                                    var account = await db.Accounts
-                                        .Select(a => new
-                                        {
-                                            a.Login,
-                                            a.Redbucks,
-                                            a.Viplvl,
-                                            a.Vipdate,
-                                            a.RefferalId
-                                        })
-                                        .Where(a => a.Login.ToLower() == login.ToLower())
-                                        .FirstOrDefaultAsync();
-                                    
-                                    if (account == null)
-                                        return;
-                                    
-                                    var vipLvl = Convert.ToInt32(account.Viplvl);
-                                    var vipDate = account.Vipdate;
-                                    var refferalId = Convert.ToInt32(account.RefferalId);
-                                    if (refferalData.VipId > 0)
-                                    {
-                                        if (accountData.VipLvl > 0)
-                                        {
-                                            double unixTime = TimeSpan.FromTicks(vipDate.Ticks - DateTime.Now.Ticks).TotalSeconds;
-                                            if (vipLvl < refferalData.VipId)
-                                            {
-                                                double addTime = unixTime / ((refferalData.VipId + 1) - vipLvl);
-                                                vipDate = DateTime.Now.AddSeconds((refferalData.VipDays * 86400) + addTime);
-                                                vipLvl = refferalData.VipId;
-                                            }
-                                            else if (vipLvl > refferalData.VipId)
-                                            {
-                                                double addTime = unixTime / (vipLvl - (refferalData.VipId - 1));
-                                                vipDate = DateTime.Now.AddSeconds((refferalData.VipDays * 86400) + addTime);
-                                                vipLvl = refferalData.VipId;
-                                            }
-                                            else vipDate = vipDate.AddDays(refferalData.VipDays);
-                                        }
-                                        else
-                                        {
-                                            vipLvl = refferalData.VipId;
-                                            vipDate = DateTime.Now.AddDays(refferalData.VipDays);
-                                        }
-
-                                        GameLog.Money($"server", $"player({refferalId})", 1, $"RefVIP({vipLvl}lvl, стало до: {vipDate.ToString("s")})");
-                                    }
-                                    
-                                    await db.Refferals
-                                        .Where(r => r.Uuid == characterData.UUID)
-                                        .Set(r => r.Success, true)
-                                        .Set(r => r.Successdate, DateTime.Now)
-                                        .UpdateAsync();
-                                    
-                                    await db.Accounts
-                                        .Where(a => a.Login.ToLower() == login.ToLower())
-                                        .Set(a => a.Redbucks, account.Redbucks + refferalData.RB)
-                                        .Set(a => a.Viplvl, vipLvl)
-                                        .Set(a => a.Vipdate, vipDate)
-                                        .UpdateAsync();
-
-                                    var character = await db.Characters
-                                        .Select(c => new {c.Uuid, c.Money})
-                                        .Where(c => c.Uuid == accountData.RefferalId)
-                                        .FirstOrDefaultAsync();
-
-                                    if (character != null)
-                                    {
-                                        await db.Characters
-                                            .Where(c => c.Uuid == character.Uuid)
-                                            .Set(c => c.Money, character.Money + refferalData.Money)
-                                            .UpdateAsync();
-                                    }
-                                }
-                            }
-                            catch (Exception e)
-                            {
-                                Debugs.Repository.Exception(e);
-                            }
-                        });
-                    }
+                    if(characterData.LVL>=3&&NeptuneEvo.Database.Models.Money.ClaimReferral(player))
+                        Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.RefBonus,characterData.LVL),15000);
                 }
-                
-                if (accountData.PromoCodes[0] == "noref" && accountData.RefferalId == 0 && !accountData.PresentGet && !accountData.RefPresentGet) 
+                if(NeptuneEvo.Database.Models.Money.ClaimReferralOwner(player))
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Награда за приглашённого игрока начислена.",5000);
+
+                if ((accountData.PromoCodes?.FirstOrDefault()??"noref") == "noref" && accountData.RefferalId == 0 && !accountData.PresentGet && !accountData.RefPresentGet)
                     Trigger.SendChatMessage(player, "~r~Вы не указывали промокод или реф.код при регистрации, но всё еще можете активировать любой из промокодов через телефон (M -> Подарок).");
             }
             catch (Exception e)
@@ -4334,51 +4039,7 @@ namespace NeptuneEvo
                 {
                     try
                     {
-                        if (MoneySystem.Lottery.Price == 0) 
-                            NAPI.Chat.SendChatMessageToAll(LangFunc.GetText(LangType.Ru, DataName.LotteryAnnouncer));
-                        else
-                        {
-                            // Конец этой игры
-                            int winnumb = rnd.Next(1, MoneySystem.Lottery.LotteryBought.Count() + 1);
-                            int winuuid = MoneySystem.Lottery.LotteryBought[(uint)winnumb];
-                            if (PlayerNames.ContainsKey(winuuid)) // Если персонаж победителя еще существует
-                            {
-                                var target = GetPlayerByUUID(winuuid);
-                                if (target != null)
-                                {
-                                    MoneySystem.Wallet.Change(target, (int)MoneySystem.Lottery.Price);
-                                    Notify.Send(target, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.LotteryWinner), 5000);
-                                }
-                                else
-                                    Character.Save.Repository.AddMoney(winuuid, (int) MoneySystem.Lottery.Price);
-                                
-                                GameLog.Money($"server", $"player({winuuid})", MoneySystem.Lottery.Price, $"LotteryWin({MoneySystem.Lottery.ID})");
-
-                                NAPI.Chat.SendChatMessageToAll($"~g~[ЛОТЕРЕЯ] {PlayerNames[winuuid]} сорвал джекпот в размере {MoneySystem.Wallet.Format(MoneySystem.Lottery.Price)}$ с шансом {(MoneySystem.Lottery.LotteryBought.Where(p => p.Value == winuuid).Count() * 100.0 / MoneySystem.Lottery.LotteryBought.Count()).ToString("0.##")}%.");
-                                NAPI.Chat.SendChatMessageToAll(LangFunc.GetText(LangType.Ru, DataName.LotteryTicketSold, MoneySystem.Lottery.LotteryBought.Count(), winnumb));
-
-                                // Старт следующей игры
-                                MoneySystem.Lottery.ID += 1;
-                                MoneySystem.Lottery.Price = 0;
-                                MoneySystem.Lottery.LotteryBought = new Dictionary<uint, int>();
-                                Trigger.SetTask(async () =>
-                                {
-                                    try
-                                    {
-                                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                                        await db.Lottery
-                                            .Set(v => v.Number, MoneySystem.Lottery.ID)
-                                            .UpdateAsync();
-                                    }
-                                    catch (Exception e)
-                                    {
-                                        Debugs.Repository.Exception(e);
-                                    }
-                                });
-                            }
-                            else NAPI.Chat.SendChatMessageToAll("~g~[ЛОТЕРЕЯ] Из-за технической ошибки, розыгрыш будет проведён через час.");
-                        }
+                        MoneySystem.Lottery.Draw();
                     }
                     catch (Exception e)
                     {
@@ -4980,9 +4641,8 @@ namespace NeptuneEvo
         }
         public static ExtPlayer GetPlayerByID(int id)
         {
-            if (PlayerIdToEntity.ContainsKey(id))
+            if (PlayerIdToEntity.TryGetValue(id, out var target))
             {
-                ExtPlayer target = PlayerIdToEntity[id];
                 if (target.IsCharacterData())
                     return target;
             }
@@ -4997,9 +4657,10 @@ namespace NeptuneEvo
         }
         public static ExtPlayer GetPlayerByUUID(int UUID)
         {
-            if (PlayerUUIDToPlayerId.ContainsKey(UUID))
+            if (PlayerUUIDToPlayerId.TryGetValue(UUID, out var playerId))
             {
-                return GetPlayerByID(PlayerUUIDToPlayerId[UUID]);
+                var player = GetPlayerByID(playerId);
+                if (player.GetCharacterData()?.UUID == UUID) return player;
             }
             return null;
         }

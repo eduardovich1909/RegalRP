@@ -25,7 +25,7 @@
 		
 		<div class="desc-bl">
 		
-			<div class="ava" style="background-image: url({gender === "Мужской" ? Male : Female})"/>
+			<div class="ava" style="background-image: url({gender === "Мужской" ? Male : Female})"></div>
 			
 			<div class="pl1">				
 				<div class="desc">

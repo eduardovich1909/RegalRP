@@ -2,7 +2,7 @@
     import { translateText } from 'lang'
     import { executeClientToGroup, executeClientAsyncToGroup } from "api/rage";
     import copy from 'copy-to-clipboard';
-    import { isFraction } from "@/views/player/menu/elements/fractions/index.svelte";
+    import { isFraction } from "@/views/player/menu/elements/fractions/data";
     import {setPopup} from "../../../data";
     import { TimeFormat } from 'api/moment'
     import { format } from 'api/formatter'

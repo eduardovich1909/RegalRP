@@ -65,8 +65,8 @@
     }
 
     const onKeyBan = (e) => {
-        if (event.key === 'Enter') {
-            event.preventDefault();
+        if (e.key === 'Enter') {
+            e.preventDefault();
         }
     }
 </script>
@@ -126,7 +126,7 @@
                 <div class="answertoquestion">
                     <div class="textquestion">
                         <form action="javascript:void(0);">
-                            <textarea class="user" onKeyPress={e => onKeyBan(e)} ref="answerBox" bind:value={answer} placeholder="Введите ответ на вопрос..."  wrap="soft" cols="30" rows="5"></textarea>
+                            <textarea class="user" on:keypress={e => onKeyBan(e)} ref="answerBox" bind:value={answer} placeholder="Введите ответ на вопрос..."  wrap="soft" cols="30" rows="5"></textarea>
                         </form>
                     </div>
                     <div class="buttonquestion">

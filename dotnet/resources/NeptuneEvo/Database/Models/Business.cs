@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Database;
 using Redage.SDK;
 
@@ -10,17 +11,20 @@ namespace NeptuneEvo.Database.Models
     {
         private static readonly nLog Log = new nLog("Database.Business");
                 
+        private static volatile bool IsFlushing;
+        public static bool HasPending => IsFlushing || Businesses.History.Repository.IsCountInsertHistory() || Core.BusinessManager.BizList.Values.Any(b => b.IsSave);
         public static void Start()
         {
-            var thread = new Thread(Worker);
+            var thread = new Thread(() => Worker().GetAwaiter().GetResult());
             thread.IsBackground = true;
             thread.Name = "BusinessSave";
             thread.Start();
         }
-        private static async void Worker()
+        private static async Task Worker()
         {
             while (true)
             {
+                IsFlushing = true;
                 try
                 {
                     var businessId = Core.BusinessManager.BizList
@@ -43,7 +47,8 @@ namespace NeptuneEvo.Database.Models
                     Debugs.Repository.Exception(e);
                 }
 
-                Thread.Sleep(1000 * 30);
+                finally { IsFlushing = false; }
+                await Task.Delay(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
             }
         }
     }

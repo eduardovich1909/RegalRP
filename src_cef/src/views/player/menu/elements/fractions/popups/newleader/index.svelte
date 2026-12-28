@@ -35,7 +35,7 @@
     <div class="popup__newhud">
         <div class="popup__newhud_box">
             <div class="popup__newhud_title">
-                <span class="popup__newhud_icon hud__icon-inventory"/> Передача власти
+                <span class="popup__newhud_icon hud__icon-inventory"></span> Передача власти
             </div>
             <div class="popup__newhud_text">Вы действительно хотите сделать лидером {selectItem.name}?</div>
 
@@ -50,7 +50,7 @@
 <div class="popup__newhud_boxinput">
     <div class="popup__newhud_box">
         <div class="popup__newhud_title">
-            <span class="popup__newhud_icon fractionsicon-members"/> Передача власти
+            <span class="popup__newhud_icon fractionsicon-members"></span> Передача власти
         </div>
 
         <div class="popup__newhud_subtitle">

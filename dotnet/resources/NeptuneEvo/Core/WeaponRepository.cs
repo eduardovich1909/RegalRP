@@ -807,19 +807,26 @@ namespace NeptuneEvo.Core
                 if (characterData == null) return;
                 if (characterData.DemorganTime >= 1 || sessionData.DeathData.InDeath || sessionData.AntiAnimDown) return;
                 key--;
-                InventoryItemData Item = Chars.Repository.GetItemData(player, "fastSlots", key);
-                if (Item.ItemId == ItemId.Debug && key != 4) return;
-                ItemsInfo ItemInfo = Chars.Repository.ItemsInfo[Item.ItemId];
-                if (key == 4)
+                if(key<0||key>=5||!Chars.InventoryAccess.CanRead(player,"fastSlots",key))return;
+                InventoryItemData Item=Chars.Repository.GetItemData(player,"fastSlots",key);
+                if(key==4)
                 {
-                    InventoryItemData _hItem = Chars.Repository.GetItemData(player, "accessories", 1);
-                    if (Item.ItemId != ItemId.Mask && _hItem.ItemId != ItemId.Mask) return;
-                    if (Item.ItemId == ItemId.Mask) Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouPutOnMask), 3000);
-                    else Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouPutOffMask), 3000);
-                    Chars.Repository.SetItemData(player, "accessories", 1, Item, true);
-                    Chars.Repository.SetItemData(player, "fastSlots", 4, _hItem, true);
+                    var worn=Chars.Repository.GetItemData(player,"accessories",1);
+                    if(Item.ItemId==ItemId.Mask&&Chars.InventoryAccess.CanEquipClothing(player,Item))
+                    {
+                        Chars.Repository.ItemsMove(player,"fastSlots",4,"accessories",1);
+                        if(Chars.Repository.GetItemData(player,"accessories",1).SqlId==Item.SqlId)
+                            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.YouPutOnMask),3000);
+                    }
+                    else if(Item.ItemId==ItemId.Debug&&worn.ItemId==ItemId.Mask)
+                    {
+                        Chars.Repository.ItemsMove(player,"accessories",1,"fastSlots",4);
+                        if(Chars.Repository.GetItemData(player,"fastSlots",4).SqlId==worn.SqlId)
+                            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.YouPutOffMask),3000);
+                    }
                     return;
                 }
+                if(Item.ItemId==ItemId.Debug||!Chars.Repository.ItemsInfo.TryGetValue(Item.ItemId,out var ItemInfo))return;
                 int isUseItem = 1;
                 if (ItemInfo.functionType == newItemType.Weapons || ItemInfo.functionType == newItemType.MeleeWeapons)
                 {

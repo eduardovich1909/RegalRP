@@ -34,11 +34,11 @@
 
 {#if getPosition}
     <div class="newphone__maps_wrapper" in:fade>
-        <div class="phoneicons-locator newphone__maps_icon" />
+        <div class="phoneicons-locator newphone__maps_icon"></div>
 
         <div class="newphone__maps_container" style="top: {-posYToMap}px; left: {-posXToMap}px;">
             {#await loadAwaitImage(mapImage) then _}
-                <div class="newphone__maps_image" style="background-image: url({mapImage})"/>
+                <div class="newphone__maps_image" style="background-image: url({mapImage})"></div>
             {/await}
         </div>
     </div>

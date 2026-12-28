@@ -593,8 +593,6 @@ namespace NeptuneEvo.Functions
             AdminCommands.Restart,
             AdminCommands.Stt
         };
-        
-        public static string[] LoginsDirector = new string[3] { "source1488", "sokolyansky", "qwelpy" };
 
         [ServerEvent(Event.ResourceStart)]
         public void Event_ResourceStart()
@@ -691,7 +689,7 @@ namespace NeptuneEvo.Functions
 
             if (AdminAccess.ContainsKey(cmd) && characterData.AdminLVL >= AdminAccess[cmd]) return true;
             if (VipAccess.ContainsKey(cmd) && accountData.VipLvl >= VipAccess[cmd]) return true;
-            if (LoginAccess.Contains(cmd) && (LoginsDirector.Contains(accountData.Login) || Main.ServerNumber == 0)) return true;
+            if (LoginAccess.Contains(cmd) && characterData.AdminLVL == (int)AdminLevel.Director) return true;
 
             Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Недостаточно прав", 3000);
             return false;
@@ -699,14 +697,13 @@ namespace NeptuneEvo.Functions
         [Command("tvv")]
         public void tests(ExtPlayer player, int id)
         {
-            if (!player.IsCharacterData()) return;
+            if (!DeveloperAccess.CanUse(player)) return;
             Trigger.ClientEvent(player, "startTestV", id);
         }
         [Command("cams")]
         public void cam(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             var characterData = player.GetCharacterData();
             if (characterData == null)
                 return;
@@ -715,8 +712,7 @@ namespace NeptuneEvo.Functions
         [Command("tests")]
         public void testss(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             
             
             Trigger.ClientEvent(player, "StartDangerButtonSound_client", "sounds/panic.mp3");
@@ -724,8 +720,7 @@ namespace NeptuneEvo.Functions
         [Command("camtype")]
         public void camtype(ExtPlayer player, string name)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Task.Run(() =>
             {
                 var characterData = player.GetCharacterData();
@@ -808,8 +803,7 @@ namespace NeptuneEvo.Functions
         public void camtypev(ExtPlayer player, int Variation, int Texture)
         {
             
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Task.Run(() =>
             {
                 Trigger.ClientEvent(player, "startVariationCam", 3);
@@ -820,8 +814,7 @@ namespace NeptuneEvo.Functions
         public void camtypes(ExtPlayer player, int slot, int Variation, int Texture)
         {
             
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Task.Run(() =>
             {
                 Trigger.ClientEvent(player, "startVariationCam", slot);
@@ -831,8 +824,7 @@ namespace NeptuneEvo.Functions
         [Command("camtypeid")]
         public void camtypeid(ExtPlayer player, string name, int startid, int count)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Task.Run(() =>
             {
                 var characterData = player.GetCharacterData();
@@ -923,8 +915,7 @@ namespace NeptuneEvo.Functions
         [Command("camv")]
         public void camv(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             var characterData = player.GetCharacterData();
             if (characterData == null)
                 return;
@@ -933,8 +924,7 @@ namespace NeptuneEvo.Functions
         [Command("camveh")]
         public void camveh(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Task.Run(() =>
             {
                 var vehs = new List<string>()
@@ -956,23 +946,20 @@ namespace NeptuneEvo.Functions
         [Command("pcam")]
         public void pcam(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Trigger.ClientEvent(player, "__client_smartphone_camera", false, true);
         }
         [Command("testsp")]
         public void testsp(ExtPlayer player, int prop, int max)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             if (!player.IsCharacterData()) return;
             Trigger.ClientEvent(player, "startProp", prop, max);
         }
         [Command("camo")]
         public void camo(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             var characterData = player.GetCharacterData();
             if (characterData == null)
                 return;
@@ -981,8 +968,7 @@ namespace NeptuneEvo.Functions
         [Command("camobj")]
         public void camobj(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Task.Run(() =>
             {
                 var objList = new List<uint>()
@@ -1052,8 +1038,7 @@ namespace NeptuneEvo.Functions
         public void objecteditor(ExtPlayer player, string model)
         {
             
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Trigger.ClientEvent(player, "objecteditor", model);
         }
     }

@@ -3,16 +3,15 @@
 <head>
 	<meta charset='utf8'>
 	<meta name='viewport' content='width=device-width'>
-    <title><%= htmlWebpackPlugin.options.title %></title>
+    <title>REGAL RP</title>
     <script>
 		if(window.mp === undefined)
 			window.mp = {trigger:()=>{}}
 	</script>
-	<link rel="stylesheet" type="text/css" href="build/bundle.css">
+	<link rel="stylesheet" type="text/css" href="__REGAL_BUILD_DIR__/bundle.css">
 </head>
 <body>
-	<% htmlWebpackPlugin.files.js.forEach(function(file){%>
-	<script type="application/javascript" src="<%= file %>"></script><%})%>
+	<script type="application/javascript" src="__REGAL_BUILD_DIR__/bundle.js"></script>
 	<!-- Global site tag (gtag.js) - Google Ads: 00000000 -->
 	<!-- <script async src="https://www.googletagmanager.com/gtag/js?id=AW-00000000"></script> -->
 </body>

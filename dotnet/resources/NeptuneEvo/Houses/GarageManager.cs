@@ -279,14 +279,16 @@ namespace NeptuneEvo.Houses
             {
                 IsSave = false;
                 
-                await db.Garages
+                int affected = await db.Garages
                     .Where(g => g.Id == Id)
                     .Set(g => g.Upgraded, Upgraded ? Type : -1)
                     .Set(g => g.CarSlots, JsonConvert.SerializeObject(CarSlots))
                     .UpdateAsync();
+                if (affected != 1) IsSave = true;
             }
             catch (Exception e)
             {
+                IsSave = true;
                 GarageManager.Log.Write($"Save Exception: {e.ToString()}");
             }
         }

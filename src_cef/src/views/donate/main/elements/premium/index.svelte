@@ -67,7 +67,7 @@
 <div id="newdonate__premium">
     {#each vipLists as item, index}
     <div class="newdonate__premium-element {item.class}">
-        <div class="star-img" style="background-image: url({document.cloud + `donate/premium/${item.img}.svg`})" />
+        <div class="star-img" style="background-image: url({document.cloud + `donate/premium/${item.img}.svg`})"></div>
         <div class="newdonate__premium-title">{item.name}</div>
         <div class="newdonate__premium-text">
             {#each item.list as text, index}

@@ -1915,34 +1915,29 @@ namespace NeptuneEvo.Core
             return myvehcustom;
         }
 
-        public static bool takeProd(int bizid, int amount, string prodname, int addMoney)
+        public static bool takeProd(int bizid,int amount,string prodname,int addMoney)
         {
             try
             {
-                if (!BizList.ContainsKey(bizid)) return false;
-                if (addMoney < 0) return false;
-                Business biz = BizList[bizid];
-                foreach (Product p in biz.Products)
+                if(amount<=0||addMoney<0||!BizList.TryGetValue(bizid,out var biz))return false;
+                lock(biz)
                 {
-                    if (p.Name != prodname) continue;
-                    if (p.Lefts - amount < 0) return false;
-                    p.Lefts -= amount;
-                    if (!biz.IsOwner()) break;
-                    Bank.Data bData = Bank.Get(Main.PlayerBankAccs[biz.Owner]);
-                    if (bData.ID == 0) return false;
-                    if (!Bank.Change(bData.ID, addMoney, false)) return false;
-                    GameLog.Money($"biz({bizid})", $"bank({bData.ID})", addMoney, "bizProfit");
-                    break;
+                    var p=biz.Products.FirstOrDefault(x=>x.Name==prodname);
+                    if(p==null||p.Lefts<amount)return false;
+                    int bankId=0;
+                    if(biz.IsOwner()&&(!Main.PlayerBankAccs.TryGetValue(biz.Owner,out bankId)||!Bank.Change(bankId,addMoney,false)))return false;
+                    p.Lefts-=amount;biz.IsSave=true;
+                    if(bankId>0)
+                    {
+                        try{GameLog.Money($"biz({bizid})",$"bank({bankId})",addMoney,"bizProfit");}
+                        catch(Exception e){Log.Write($"Business profit log failed: {e.GetType().Name}");}
+                    }
+                    return true;
                 }
-                return true;
             }
-            catch (Exception e)
-            {
-                Log.Write($"takeProd Exception: {e.ToString()}");
-                return false;
-            }
+            catch(Exception e){Log.Write($"takeProd Exception: {e.GetType().Name}");return false;}
         }
-        
+
         public static Vector3 getNearestBiz(ExtPlayer player, int type)
         {
             try
@@ -3437,7 +3432,7 @@ namespace NeptuneEvo.Core
                     var busProductData = BusProductsData[p.Name];
                     if (busProductData.ItemId != ItemId.Debug) jsonData.Add(new Fractions.Manager.FracMatsData(index, Chars.Repository.ItemsInfo[busProductData.ItemId].Name, Chars.Repository.ItemsInfo[busProductData.ItemId].Icon, $"{p.Price}$", (int)busProductData.ItemId));
                     else if (p.Name == "Сим-карта") jsonData.Add(new Fractions.Manager.FracMatsData(index, "Сим-карта", "sm-icon-sim", $"{p.Price}$"));
-                    else if (p.Name == "Лотерейный билет") jsonData.Add(new Fractions.Manager.FracMatsData(index, "Лотерейный билет", "sm-icon-lotary", $"{p.Price}$"));
+                    else if (p.Name == "Лотерейный билет") jsonData.Add(new Fractions.Manager.FracMatsData(index, "Лотерейный билет", "sm-icon-lotary", $"{NeptuneEvo.Database.LotteryStore.TicketPrice}$"));
                     index++;
                 }
                 Trigger.ClientEvent(player, "client.sm.openShop", JsonConvert.SerializeObject(jsonData));
@@ -3458,9 +3453,10 @@ namespace NeptuneEvo.Core
                 if (characterData == null) return;
                 if (sessionData.BizID == -1 || !BizList.ContainsKey(sessionData.BizID)) return;
                 var biz = BizList[sessionData.BizID];
+                if(index<0||index>=biz.Products.Count)return;
                 var prod = biz.Products[index];
                 
-                if (UpdateData.CanIChange(player, prod.Price, true) != 255) return;
+                if (UpdateData.CanIChange(player, prod.Name=="Лотерейный билет"?NeptuneEvo.Database.LotteryStore.TicketPrice:prod.Price, true) != 255) return;
                 
                 if (prod.Name == "Сим-карта")
                 {
@@ -3485,64 +3481,18 @@ namespace NeptuneEvo.Core
                 }
                 else if (prod.Name == "Лотерейный билет")
                 {
-
-                    uint mynumb = (uint)Lottery.LotteryBought.Count() + 1;
-                    if (!Lottery.LotteryBought.ContainsKey(mynumb))
+                    var ticket=Lottery.Purchase(player,biz,prod);
+                    if(ticket==null)
                     {
-                        if (!takeProd(biz.ID, 1, prod.Name, prod.Price))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                            return;
-                        }
-                        Lottery.LotteryBought.Add(mynumb, characterData.UUID);
-                        Lottery.Price = 350 * mynumb;
-                        switch (mynumb)
-                        {
-                            case 51:
-                            case 101:
-                            case 201:
-                            case 501:
-                            case 1001:
-                            case 1501:
-                            case 2001:
-                            case 2501:
-                            case 3001:
-                            case 5001:
-                                NAPI.Chat.SendChatMessageToAll($"~g~[ЛОТЕРЕЯ] Продано более {mynumb - 1} лотерейных билетов. Сумма джекпота: {Wallet.Format(Lottery.Price)}$!");
-                                NAPI.Chat.SendChatMessageToAll($"~g~[ЛОТЕРЕЯ] Билеты продаются во всех магазинах 24/7.");
-                                break;
-                            default:
-                                break;
-                        }
-
-                        biz.BuyItemBusiness(characterData.UUID, "Лотерейный билет", 500);
-                        Wallet.Change(player, -500);
-                        GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", prod.Price, $"buyLottery({Lottery.ID} | {mynumb})");
-                        BattlePass.Repository.UpdateReward(player, 6);
-                        
-                        Trigger.SetTask(async () =>
-                        {
-                            try
-                            {
-                                await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                                await db.InsertAsync(new LotteryPlayers
-                                {
-                                    Number = Lottery.ID,
-                                    Ticket = mynumb,
-                                    Player = characterData.UUID
-                                });
-                            }
-                            catch (Exception e)
-                            {
-                                Debugs.Repository.Exception(e);
-                            }
-                        });
-                        
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили лотерейный билет #{mynumb}. Дополнительная информация: /lottery", 7000);
-                        qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage29, 1, isUpdateHud: true);
-                        qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage29, true);
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Лотерейный билет не подтверждён: проверьте баланс и наличие.",3000);
+                        return;
                     }
+                    biz.BuyItemBusiness(characterData.UUID,"Лотерейный билет",NeptuneEvo.Database.LotteryStore.TicketPrice);
+                    GameLog.Money($"player({characterData.UUID})",$"biz({biz.ID})",NeptuneEvo.Database.LotteryStore.TicketPrice,$"buyLottery({ticket.Ticket})");
+                    BattlePass.Repository.UpdateReward(player,6);
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы купили лотерейный билет #{ticket.Ticket}. Дополнительная информация: /lottery",7000);
+                    qMain.UpdateQuestsStage(player,Zdobich.QuestName,(int)zdobich_quests.Stage29,1,isUpdateHud:true);
+                    qMain.UpdateQuestsComplete(player,Zdobich.QuestName,(int)zdobich_quests.Stage29,true);
                 }
                 else
                 {
@@ -4129,15 +4079,17 @@ namespace NeptuneEvo.Core
             }
         }
 
-        public async Task Save(ServerBD db)
+        public Task Save(ServerBD db)
         {
+            lock(this)
             try
             {
+                if(Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,ID))return Task.CompletedTask;
                 IsSave = false;
                 
                 Bank.SetSave(BankID);
 
-                await db.Businesses
+                int affected = db.Businesses
                     .Where(b => b.Id == ID)
                     .Set(b => b.Owner, Owner)
                     .Set(b => b.Sellprice, SellPrice)
@@ -4145,13 +4097,16 @@ namespace NeptuneEvo.Core
                     .Set(b => b.Money, BankID)
                     .Set(b => b.Mafia, Mafia)
                     .Set(b => b.Orders, JsonConvert.SerializeObject(Orders))
-                    .UpdateAsync();
+                    .Update();
+                if (affected != 1) IsSave = true;
                 
             }
             catch (Exception e)
             {
+                IsSave = true;
                 Debugs.Repository.Exception(e);
             }
+            return Task.CompletedTask;
         }
 
         public void BuyItemBusiness(int uuid, string itemName, int cost)
@@ -4162,16 +4117,12 @@ namespace NeptuneEvo.Core
 
         public void SetOwner(string name)
         {
-            Owner = name;
-            UpdateLabel();
-            IsSave = true;
+            lock(this){Owner=name;UpdateLabel();IsSave=true;}
         }
         
         public void ClearOwner()
         {
-            Owner = "Государство";
-            UpdateLabel();
-            IsSave = true;
+            lock(this){Owner="Государство";UpdateLabel();IsSave=true;}
         }
 
         public bool IsOwner() => Owner != "Государство";

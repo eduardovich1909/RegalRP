@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using global::Database;
+using LinqToDB;
+using LinqToDB.Data;
+
+namespace NeptuneEvo.Database
+{
+    public sealed class PurchaseResult
+    {
+        public bool Applied;
+        public int Cash,Rb,Price,VipRank,Slot=-1,Warns=-1;
+        public string Unique;
+        public DateTime VipDate;
+        public List<ItemsData> Items=new List<ItemsData>();
+    }
+
+    public static class PurchaseStore
+    {
+        public static bool TryPrice(string unique,string category,int index,int basePrice,out int price,out string nextUnique)
+        {
+            price=0;nextUnique=unique;
+            if(basePrice<=0||index<0)return false;
+            price=basePrice;
+            if(string.IsNullOrEmpty(category))return true;
+            if(category!="cases"&&category!="packages")return false;
+            var parts=(unique??"").Split('_');
+            if(parts.Length==3&&parts[0]==category&&int.TryParse(parts[1],out int selected)&&selected==index&&parts[2]=="0")
+            {
+                price=Math.Max(1,(int)Math.Round(basePrice*0.7m,MidpointRounding.AwayFromZero));
+                nextUnique=$"{category}_{index}_1";
+            }
+            return true;
+        }
+
+        public static bool ValidPlate(string plate)=>plate!=null&&plate.Length>=1&&plate.Length<=8&&plate[0]!='0'&&
+            plate.All(c=>(c>='A'&&c<='Z')||(c>='0'&&c<='9'));
+        public static int PlateTier(string number)
+        {
+            if(!ValidPlate(number)||number.Length!=5||number[0]<'A'||number[0]>'Z'||number[4]<'A'||number[4]>'Z'||
+                !number.Substring(1,3).All(c=>c>='0'&&c<='9'))return 5;
+            int same=0;
+            for(int i=1;i<4;i++)for(int j=i+1;j<4;j++)if(number[i]==number[j])same++;
+            int offset=number[0]==number[4]?1:0;
+            return offset+(same==0?0:same==3?3:number[1]==number[3]?2:1);
+        }
+        internal static string ExactAccount(ServerBD db,string login)=>string.IsNullOrWhiteSpace(login)||login.Length>50?null:ReferralStore.ResolveLogin(db,login.ToLowerInvariant());
+        internal static bool LockIdentifier(ServerBD db,int itemId,string data)
+        {
+            const int simId=271,plateId=272;
+            if(itemId!=simId&&itemId!=plateId)return true;
+            string kind=itemId==simId?"sim":"plate";
+            int sim=0;
+            if(itemId==simId&&(!int.TryParse(data,out sim)||sim<1||sim>999_999_999||data!=sim.ToString())||
+                itemId==plateId&&!ValidPlate(data))return false;
+            // A stable row serializes all paid attempts at the same identifier;
+            // occupancy is checked in the actual game tables, so old releases
+            // can be reused when no vehicle/character/item owns the value.
+            db.Execute("INSERT INTO purchase_identifier_locks(kind,`value`) VALUES (@k,@v) ON DUPLICATE KEY UPDATE `value`=`value`",
+                new DataParameter("k",kind),new DataParameter("v",data));
+            if(itemId==simId)return !db.Characters.Any(c=>c.Sim==sim)&&
+                !db.ItemsData.Any(i=>i.ItemId==simId&&i.ItemData==data)&&
+                !db.GetTable<CaseRewardRow>().Any(r=>!r.Claimed&&r.Sim==sim);
+            return !db.Vehicles.Any(v=>v.Number.ToUpper()==data)&&
+                !db.ItemsData.Any(i=>i.ItemId==plateId&&i.ItemData.ToUpper()==data);
+        }
+
+        public static PurchaseResult BuyItem(ServerBD db,string login,int uuid,int cash,int rb,string expectedUnique,string category,int index,
+            int basePrice,bool cashPayment,int itemId,int count,int stack,string data,IEnumerable<int> reserved)
+        {
+            var result=new PurchaseResult{Cash=cash,Rb=rb};
+            if(uuid<=0||cash<0||rb<0||itemId==0||itemId<short.MinValue||itemId>short.MaxValue||count<=0||count>32767||stack<=0||
+                (data?.Length??0)>46||((itemId==271||itemId==272)&&count!=1)||
+                (cashPayment&&!string.IsNullOrEmpty(category)))return result;
+            var exact=ExactAccount(db,login);if(exact==null)return result;
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+            var accounts=db.Accounts.Where(a=>a.Login==exact);
+            if(accounts.Set(a=>a.Redbucks,a=>a.Redbucks).Update()!=1)return result;
+            var account=accounts.Single();
+            if(!CompensationStore.Owns(account,uuid)||account.Redbucks!=rb||
+                (!string.IsNullOrEmpty(category)&&account.Unique!=expectedUnique)||
+                !TryPrice(account.Unique,category,index,basePrice,out int price,out string nextUnique))return result;
+            int nextRb=rb,nextCash=cash;
+            if(cashPayment){if(cash<price)return result;nextCash-=price;}
+            else{if(rb<price)return result;nextRb-=price;}
+            var chars=db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete);
+            if(chars.Set(c=>c.Money,c=>c.Money).Update()!=1||chars.Single().Money!=cash||
+                !LockIdentifier(db,itemId,data))return result;
+            int left=count;
+            while(left>0)
+            {
+                if(result.Items.Count>=512)return result;
+                int take=Math.Min(left,Math.Min(stack,short.MaxValue));
+                var item=WarehouseStore.Insert(db,uuid,itemId,take,data,reserved);
+                if(item==null)return result;
+                result.Items.Add(item);left-=take;
+            }
+            if(chars.Where(c=>c.Money==cash).Set(c=>c.Money,nextCash).Update()!=1||
+                accounts.Where(a=>a.Redbucks==rb&&a.Unique==account.Unique).Set(a=>a.Redbucks,nextRb).Set(a=>a.Unique,nextUnique).Update()!=1)
+                throw new InvalidOperationException("Purchased item debit changed.");
+            tx.Commit();result.Applied=true;result.Cash=nextCash;result.Rb=nextRb;result.Price=price;result.Unique=nextUnique;return result;
+        }
+
+        public static PurchaseResult BuySlot(ServerBD db,string login,int slot,bool merger,int rb,int price,int vipRank,DateTime vipDate,DateTime now)
+        {
+            var result=new PurchaseResult{Rb=rb,VipRank=vipRank,VipDate=vipDate};
+            if(slot<0||slot>=9||(!merger&&slot>=3)||rb<price||price<=0||vipRank<0||vipRank>5)return result;
+            var exact=ExactAccount(db,login);if(exact==null)return result;
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+            var accounts=db.Accounts.Where(a=>a.Login==exact);
+            if(accounts.Set(a=>a.Redbucks,a=>a.Redbucks).Update()!=1)return result;
+            var account=accounts.Single();if(account.Redbucks!=rb)return result;
+            List<int> extra=null;
+            int existing;
+            if(slot==0)existing=account.Character1;
+            else if(slot==1)existing=account.Character2;
+            else if(slot==2)existing=account.Character3;
+            else
+            {
+                try{extra=JsonSerializer.Deserialize<List<int>>(account.Characters);}
+                catch(JsonException){return result;}
+                if(extra==null||extra.Count!=6)return result;
+                existing=extra[slot-3];
+            }
+            if(existing!=-2)return result;
+            int rank=vipRank<=3?3:vipRank;
+            DateTime date=(vipRank<=0||vipDate<=now?now:vipDate).AddDays(vipRank<=3?30:7);
+            var update=accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,rb-price).Set(a=>a.Viplvl,rank).Set(a=>a.Vipdate,date);
+            if(slot==0)update=update.Set(a=>a.Character1,-1);
+            else if(slot==1)update=update.Set(a=>a.Character2,-1);
+            else if(slot==2)update=update.Set(a=>a.Character3,-1);
+            else{extra[slot-3]=-1;update=update.Set(a=>a.Characters,JsonSerializer.Serialize(extra));}
+            if(update.Update()!=1)throw new InvalidOperationException("Character slot purchase changed.");
+            tx.Commit();result.Applied=true;result.Slot=slot;result.Rb=rb-price;result.Price=price;result.VipRank=rank;result.VipDate=date;return result;
+        }
+
+        public static PurchaseResult RemoveWarn(ServerBD db,string login,int uuid,int rb,int price,int warns)
+        {
+            var result=new PurchaseResult{Rb=rb,Warns=warns};
+            if(uuid<=0||price<=0||rb<price||warns<=0)return result;
+            var exact=ExactAccount(db,login);if(exact==null)return result;
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+            var accounts=db.Accounts.Where(a=>a.Login==exact);
+            if(accounts.Set(a=>a.Redbucks,a=>a.Redbucks).Update()!=1)return result;
+            var account=accounts.Single();if(account.Redbucks!=rb||!CompensationStore.Owns(account,uuid))return result;
+            if(db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete&&c.Warns==warns).Set(c=>c.Warns,warns-1).Update()!=1)return result;
+            if(accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,rb-price).Update()!=1)throw new InvalidOperationException("Warn purchase changed.");
+            tx.Commit();result.Applied=true;result.Rb=rb-price;result.Price=price;result.Warns=warns-1;return result;
+        }
+
+        // Compatibility path for callers still awaiting an atomic package grant;
+        // it must not consume a discount on an unsuccessful virtual-currency debit.
+        public static PurchaseResult Debit(ServerBD db,string login,int rb,string expectedUnique,string category,int index,int basePrice)
+        {
+            var result=new PurchaseResult{Rb=rb};
+            var exact=ExactAccount(db,login);if(exact==null||rb<0)return result;
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+            var accounts=db.Accounts.Where(a=>a.Login==exact);
+            if(accounts.Set(a=>a.Redbucks,a=>a.Redbucks).Update()!=1)return result;
+            var account=accounts.Single();
+            if(account.Redbucks!=rb||account.Unique!=expectedUnique||
+                !TryPrice(account.Unique,category,index,basePrice,out int price,out string nextUnique)||rb<price)return result;
+            if(accounts.Where(a=>a.Redbucks==rb&&a.Unique==expectedUnique).Set(a=>a.Redbucks,rb-price).Set(a=>a.Unique,nextUnique).Update()!=1)return result;
+            tx.Commit();result.Applied=true;result.Rb=rb-price;result.Price=price;result.Unique=nextUnique;return result;
+        }
+    }
+}

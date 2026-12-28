@@ -19,7 +19,7 @@ const defaultData = {
 const maxSlots = 3;//Максимальное колличество чаров
 
 let selectIndex = 0;//Выбранный чар
-const customizations = new Array (maxSlots).fill (defaultData);//Локальные данные
+const customizations = Array.from({length:maxSlots},()=>({gender:true,false:{},true:{}}));//Локальные данные
 
 let init = false;
 
@@ -165,7 +165,7 @@ window.initCustomizations = async () => {
             updateIndex (i);
             CreateNewCustomization (false);
             CreateNewCustomization (true);
-            updateGender (true);
+            await updateGender(i,true);
         }
     }
     
@@ -184,7 +184,17 @@ window.initCustomizations = async () => {
 
     await window.wait(100);
     
-    updateGender (true);
+    await updateGender(selectIndex,true);
 
     executeClient("client.characters.initChars");
 }
+// Paid/admin/resumed editor is a fresh single preview, not a selected account slot.
+export const initExistingCreator = async () => {
+    selectIndex = 0;
+    customizations[0] = {gender:true,false:{},true:{}};
+    init = true;
+    executeClient("client.characters.customization.updateIndex",0);
+    CreateNewCustomization(false);
+    CreateNewCustomization(true);
+    await updateGender(0,true);
+};

@@ -37,15 +37,15 @@
     <div class="newdonate__change-block" on:mouseenter on:mouseleave>
         <div class="newdonate__change-top">
             <div class="newdonate__change-element">
-                <div class="newdonate__change-img redbucks"/>
+                <div class="newdonate__change-img redbucks"></div>
                 <input class="newdonate__change-input" bind:value={changeRbBtn} on:input={(event) => onHandleInputTransfer (event.target.value, true)} placeholder="10">
             </div>
             <div class="newdonate__change-element">
-                <div class="newdonate__change-img progress"/>
+                <div class="newdonate__change-img progress"></div>
                 <div class="newdonate__change-curs">1 RB к ${Math.round (10 * $serverDonateDoubleConvert)}</div>
             </div>
             <div class="newdonate__change-element">
-                <div class="newdonate__change-img money"/>
+                <div class="newdonate__change-img money"></div>
                 <input class="newdonate__change-input" bind:value={changeCashBtn} on:input={(event) => onHandleInputTransfer (event.target.value)} placeholder="10">
             </div>
         </div>
@@ -57,7 +57,7 @@
     </div>
     <div class="newdonate__escape">
         <div class="box-flex">
-            <span class="donateicons-esc"/>
+            <span class="donateicons-esc"></span>
             <div class="newdonate__escape-title">ESC</div>
         </div>
         <div class="newdonate__escape-text">

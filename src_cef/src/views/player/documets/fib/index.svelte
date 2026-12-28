@@ -19,7 +19,7 @@
 						<div>FIB</div>
 						<div>FEDERAL INVESTIGATION BUREAU</div>
 					</div>							
-					<div class="ava" style="background-image: url({gender === "Мужской" ? Male : Female})"/>							
+					<div class="ava" style="background-image: url({gender === "Мужской" ? Male : Female})"></div>
 				</div>				
 				<div class="pl2">
 					<div class="t1">SPECIAL  AGENT</div>

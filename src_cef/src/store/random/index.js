@@ -7,7 +7,7 @@ import characteristics from '@/views/player/newauthentication/chars/create/eleme
 import clothes from '@/views/player/newauthentication/chars/create/elements/clothes/clothes.js';
 
 const randomHelper = (min, max) => { // min and max included 
-    return Math.floor(Math.random() * ((max - 1) - min + 1) + min);
+    return Math.floor(Math.random() * (max - min + 1) + min);
 }
 
 const getShapeMix = (gender, newgeneration) => {
@@ -20,13 +20,13 @@ const getShapeMix = (gender, newgeneration) => {
 const CreateNewCustomization = (gender, newgeneration = false) => {
     data.updateParents(gender, randomHelper(0, parents[false].length - 1), randomHelper(0, parents[true].length - 1));
 
-    //data.updateShapeMix(gender, getShapeMix(gender, newgeneration) / 10);
-    //data.updateSkinTone(gender, (newgeneration ? randomHelper(0, 10) : 5) / 10);
+    data.updateShapeMix(gender, getShapeMix(gender, newgeneration) / 10);
+    data.updateSkinTone(gender, (newgeneration ? randomHelper(0, 10) : 5) / 10);
 
     let characteristicsList = ["brow", "eyes", "nose", "noseprofile", "nosetip", "nosetip", "cbones", "cheeks", "lips", "jaw", "chinprofile", "chinform"];
     for (let i = 0; i < characteristicsList.length; i++) {
         let key = characteristicsList[i];
-        let preset = newgeneration ? randomHelper(0, 3) : 0;
+        let preset = newgeneration ? randomHelper(0, characteristics[key].length - 1) : 0;
 
         data.updateCharacteristic(gender, key, preset, characteristics[key][preset].x, characteristics[key][preset].y); 
     }
@@ -82,9 +82,9 @@ const CreateNewCustomization = (gender, newgeneration = false) => {
             const appearance = Array.isArray(appearances[key]) ? appearances[key] : appearances[key][gender];
             
             if (key === "hair" || key === "eyebrows" || key === "facialhair" || key === "molesfreckles" || key === "eyescolor")
-                id = randomHelper(0, appearance.length);
+                id = randomHelper(0, appearance.length - 1);
     
-            data.updateAppearance(gender, key, id, 0, 100);
+            data.updateAppearance(gender, key, id, 0, 1);
         }
     })
 

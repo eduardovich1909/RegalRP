@@ -89,7 +89,7 @@
 <div class="auth__sliders">
     {#if !isLine}
     <div class="auth__square_range" on:mousedown={onMouseDown} bind:this={gridElement}>
-        <div class="slider" style={"left:" + (x * fixToPoint + (fixToPoint * 0.9)) + "px;top:" + (y * fixToPoint + (fixToPoint * 0.9)) + "px" } bind:this={pointElement} />
+        <div class="slider" style={"left:" + (x * fixToPoint + (fixToPoint * 0.9)) + "px;top:" + (y * fixToPoint + (fixToPoint * 0.9)) + "px" } bind:this={pointElement}></div>
         <div class="top">{yTopName}</div>
         <div class="left">{xLeftName}</div>
         <div class="right">{xRightName}</div>
@@ -98,7 +98,7 @@
     {:else}
     <div class="auth__slider_text slider-left">{xLeftName}</div>
     <div class="auth__long_range" on:mousedown={onMouseDown} bind:this={gridElement}>
-        <div class="slider" style={"left:" + (x * fixToPoint + (fixToPoint)) + "px;top:" + (gridHeight - pointHeight) / 2 + "px" } bind:this={pointElement} />
+        <div class="slider" style={"left:" + (x * fixToPoint + (fixToPoint)) + "px;top:" + (gridHeight - pointHeight) / 2 + "px" } bind:this={pointElement}></div>
     </div>
     <div class="auth__slider_text slider-right">{xRightName}</div>
     {/if}

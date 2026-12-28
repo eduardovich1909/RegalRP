@@ -473,8 +473,7 @@ namespace NeptuneEvo.Events
         [Command("trl")]
         public static void Test(ExtPlayer player, int type, int value)
         {
-            if (Main.ServerNumber != 0)
-                return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             
             var accountData = player.GetAccountData();
             if (accountData == null) 

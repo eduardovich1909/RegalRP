@@ -26,7 +26,7 @@
     <div class="popup__newhud_box">
         {#if popupData.headerTitle && popupData.headerTitle.length > 0}
             <div class="popup__newhud_title">
-                <span class="popup__newhud_icon {popupData.headerIcon}"/> {popupData.headerTitle}
+                <span class="popup__newhud_icon {popupData.headerIcon}"></span> {popupData.headerTitle}
             </div>
         {/if}
 

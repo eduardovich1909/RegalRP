@@ -1,4 +1,4 @@
-using GTANetworkAPI;
+﻿using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using Newtonsoft.Json;
 using System;
@@ -422,15 +422,17 @@ namespace NeptuneEvo.Houses
                 Log.Write($"Create Exception: {e.ToString()}");
             }
         }
-        public async Task Save(ServerBD db)
+        public Task Save(ServerBD db)
         {
+            lock(this)
             try
             {
+                if(Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,ID))return Task.CompletedTask;
                 IsSave = false;
                 
                 MoneySystem.Bank.SetSave(BankID);
 
-                await db.Houses
+                int affected = db.Houses
                     .Where(h => h.Id == ID.ToString())
                     .Set(h => h.Owner, Owner)
                     .Set(h => h.Type, Type)
@@ -442,13 +444,16 @@ namespace NeptuneEvo.Houses
                     .Set(h => h.Healkit, Convert.ToSByte(Healkit))
                     .Set(h => h.Roommates, JsonConvert.SerializeObject(Roommates))
                     .Set(h => h.Alarm, Convert.ToSByte(Alarm))
-                    .UpdateAsync();
+                    .Update();
+                if (affected != 1) IsSave = true;
 
             }
             catch (Exception e)
             {
+                IsSave = true;
                 Log.Write($"Save Exception: {e.ToString()}");
             }
+            return Task.CompletedTask;
         }
         public void Destroy()
         {
@@ -476,6 +481,11 @@ namespace NeptuneEvo.Houses
                 Log.Write($"Destroy Exception: {e.ToString()}");
             }
         }
+        // Ownership was already committed by AuctionStore; publish it immediately.
+        public void ApplyCommittedAuctionOwner(string name,bool auction)
+        {
+            lock(this){Owner=name;IsAuction=auction;if(auction)Roommates.Clear();UpdateLabel();IsSave=true;}
+        }
         public void SetLock(bool locked)
         {
             Locked = locked;
@@ -485,6 +495,7 @@ namespace NeptuneEvo.Houses
         {
             Trigger.SetMainTask(() =>
             {
+                lock(this)
                 try
                 {
                     
@@ -563,6 +574,7 @@ namespace NeptuneEvo.Houses
         {
             Trigger.SetMainTask(() =>
             {
+                lock(this)
                 try
                 {
                     var player = (ExtPlayer) NAPI.Player.GetPlayerFromName(name);
@@ -733,9 +745,7 @@ namespace NeptuneEvo.Houses
 
         public void changeOwner(string newName)
         {
-            Owner = newName;
-            UpdateLabel();
-            IsSave = true;
+            lock(this){Owner=newName;UpdateLabel();IsSave=true;}
         }
     }
     #endregion

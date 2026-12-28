@@ -29,134 +29,66 @@ namespace NeptuneEvo.Players.Phone.Messages.PromoCode
             if (accountData == null)
                 return String.Empty;
 
+            if(string.IsNullOrWhiteSpace(text)||text.Length>64)return LangFunc.GetText(LangType.Ru,DataName.NoCodeThisServ);
             var uuid = 0;
-            if (!int.TryParse(text, out uuid))
+            text=text.Trim().ToLowerInvariant();
+            if(!int.TryParse(text,out uuid))
             {
-                text = text.ToLower();
-
-                if (Main.PromoCodes.ContainsKey(text))
+                lock(accountData)
                 {
-                    if (accountData.PromoCodes[0] == "noref")
-                    {
-                        accountData.PromoCodes[0] = text;
-                        Main.PromoCodes[text].UsedTimes++;
-                        
-                        Trigger.SetTask(async () =>
-                        {
-                            try
-                            {
-                                await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                                await db.PromocodesNew
-                                    .Where(v => v.Promo == text)
-                                    .Set(v => v.Used, Main.PromoCodes[text].UsedTimes)
-                                    .UpdateAsync();
-                            }
-                            catch (Exception e)
-                            {
-                                Debugs.Repository.Exception(e);
-                            }
-                        });
-                        
-                        return LangFunc.GetText(LangType.Ru, DataName.PromoAddedToAcc);
-                    }
-
-                    return LangFunc.GetText(LangType.Ru, DataName.AlreadyPromoEntered);
-                }
-                else if (Main.RefCodes.ContainsKey(text))
-                {
-                    if (accountData.RefferalId == 0)
-                    {
-                        uuid = Main.RefCodes[text];
-                        if (accountData.Chars[0] == uuid || accountData.Chars[1] == uuid || accountData.Chars[2] == uuid)
-                        {
-                            return LangFunc.GetText(LangType.Ru, DataName.CantEnterPromoPersa);
-                        }
-                        accountData.RefferalId = uuid;
-                        
-                        Trigger.SetTask(async () =>
-                        {
-                            try
-                            {
-                                await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                                await db.Accounts
-                                    .Where(v => v.Login == accountData.Login)
-                                    .Set(v => v.RefferalId, uuid)
-                                    .UpdateAsync();
-
-                                await db.InsertAsync(new Refferals
-                                {
-                                    Uuid = characterData.UUID,
-                                    Name = sessionData.Name,
-                                    Uuidref = uuid,
-                                    Success = false,
-                                    Cost = 0,
-                                    Createdate = DateTime.Now,
-                                    Successdate = DateTime.MinValue,
-                                    Refcode = text
-                                });
-                            }
-                            catch (Exception e)
-                            {
-                                Debugs.Repository.Exception(e);
-                            }
-                        });
-                        
-                        return LangFunc.GetText(LangType.Ru, DataName.RefCodeUsed, text);
-                    }
-
-                    return LangFunc.GetText(LangType.Ru, DataName.RefCodeAlreadyUsed);
-                }
-                
-                return LangFunc.GetText(LangType.Ru, DataName.NoCodeThisServ);
-            }
-            if (accountData.RefferalId == 0)
-            {
-                if (!Main.UUIDs.Contains(uuid))
-                {
-                    return LangFunc.GetText(LangType.Ru, DataName.NoCodeThisServ);
-                }
-                if (accountData.Chars[0] == uuid || accountData.Chars[1] == uuid || accountData.Chars[2] == uuid)
-                {
-                    return LangFunc.GetText(LangType.Ru, DataName.CantEnterPromoPersa);
-                }
-                accountData.RefferalId = uuid;
-                
-                Trigger.SetTask(async () =>
-                {
+                    if(!sessionData.IsConnect||!sessionData.BalanceWritesOpen)return String.Empty;
                     try
                     {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        await db.Accounts
-                            .Where(v => v.Login == accountData.Login)
-                            .Set(v => v.RefferalId, uuid)
-                            .UpdateAsync();
-
-                        await db.InsertAsync(new Refferals
+                        using var db=new ServerBD("MainDB");
+                        var result=NeptuneEvo.Database.RewardStore.SelectPromo(db,accountData.Login,characterData.UUID,text);
+                        if(result.Status==NeptuneEvo.Database.RewardStatus.Applied)
                         {
-                            Uuid = characterData.UUID,
-                            Name = sessionData.Name,
-                            Uuidref = uuid,
-                            Success = false,
-                            Cost = 0,
-                            Createdate = DateTime.Now,
-                            Successdate = DateTime.MinValue,
-                            Refcode = text
-                        });
+                            accountData.PromoCodes=result.Codes;
+                            if(Main.PromoCodes.TryGetValue(text,out var cached))cached.UsedTimes=result.Used;
+                            return LangFunc.GetText(LangType.Ru,DataName.PromoAddedToAcc);
+                        }
+                        if(result.Status==NeptuneEvo.Database.RewardStatus.Already)return LangFunc.GetText(LangType.Ru,DataName.AlreadyPromoEntered);
+                        if(result.Status==NeptuneEvo.Database.RewardStatus.Exhausted)return "Лимит наград промокода исчерпан.";
+                        if(result.Status!=NeptuneEvo.Database.RewardStatus.Missing&&text.Length<=50)return "Не удалось активировать промокод.";
                     }
-                    catch (Exception e)
+                    catch(Exception e)
                     {
                         Debugs.Repository.Exception(e);
+                        return "Не удалось подтвердить промокод. Перезайдите и проверьте его статус.";
                     }
-                });
-                
-                return LangFunc.GetText(LangType.Ru, DataName.RefCodeUsed, uuid);
+                }
+                if(Main.RefCodes.TryGetValue(text,out uuid))return RegisterReferral(player,uuid,text);
+                return LangFunc.GetText(LangType.Ru,DataName.NoCodeThisServ);
             }
-
-            return LangFunc.GetText(LangType.Ru, DataName.RefCodeAlreadyUsed);
+            return RegisterReferral(player,uuid,text);
         }
-        
+
+        private static string RegisterReferral(ExtPlayer player,int uuid,string text)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null)return String.Empty;
+            lock(account)
+            {
+                if(account.RefferalId!=0||account.RefPresentGet)
+                    return LangFunc.GetText(LangType.Ru,DataName.RefCodeAlreadyUsed);
+                if(uuid<=0||!Main.UUIDs.Contains(uuid))
+                    return LangFunc.GetText(LangType.Ru,DataName.NoCodeThisServ);
+                if(account.Chars.Contains(uuid))
+                    return LangFunc.GetText(LangType.Ru,DataName.CantEnterPromoPersa);
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!NeptuneEvo.Database.ReferralStore.Register(db,account.Login,character.UUID,Main.GetLoginFromUUID(uuid),uuid,session.Name,text,DateTime.Now))
+                        return "Не удалось активировать реферальный код. Проверьте код или повторите позже.";
+                    account.RefferalId=uuid;
+                    return LangFunc.GetText(LangType.Ru,DataName.RefCodeUsed,text);
+                }
+                catch(Exception e)
+                {
+                    Debugs.Repository.Exception(e);
+                    return "Не удалось подтвердить реферальный код. Перезайдите и проверьте его статус.";
+                }
+            }
+        }
     }
 }

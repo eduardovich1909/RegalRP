@@ -591,7 +591,12 @@
 
     import { validate } from 'api/validation';
 
-    let confirmEmain = $accountData.Email;
+    let confirmEmain = $accountData.Email || "";
+    let emailPassword = "", emailCode = "";
+    const verifyEmail = () => {
+        if (/^\d{8}$/.test(emailCode)) executeClient("client.email.verify", emailCode);
+        emailCode = "";
+    };
 
     const onConfirmEmain = () => {
         let check;
@@ -606,7 +611,9 @@
         if (!window.loaderData.delay ("onConfirmEmain", 1.5))
             return;
 
-        executeClient("client.email.confirm", confirmEmain);
+        if (!emailPassword) return;
+        executeClient("client.email.confirm", confirmEmain, emailPassword);
+        emailPassword = "";
 
     }
 
@@ -647,18 +654,19 @@
                         </label>
                     </div>
                 </div>
-                {#if !/[0-9]{8,11}[.][0-9]{8,11}/i.test($accountData.Ga)}
+                {#if $accountData.Login}
                 <div class="sound__element">
                     <div class="sound__description">
-                        <div class="sound__title">{translateText('settings', 'Подтверждение почты')}</div>
+                        <div class="sound__title">{$accountData.EmailVerified ? 'Почта подтверждена / сменить адрес' : 'Подтверждение почты'}</div>
                         <div class="sound__text_small">{translateText('settings', 'Подтвердите почту, чтобы всегда иметь возможность восстановить пароль от аккаунта.')}</div>
                     </div>
                     <div class="sound__input-block box-center">
                         <div class="box-flex box-center">
                             <InputCustom placeholder="Введите почту.." type="text" settingsClass={true} settingsMargin={true} setValue={(value) => confirmEmain = value} value={confirmEmain}/>
-                            <div class="main__button_square box-center" on:click={onConfirmEmain}>
-                                <span class="auth-arrow"/>
-                            </div>
+                            <InputCustom placeholder="Текущий пароль" type="password" settingsClass={true} settingsMargin={true} setValue={value => emailPassword = value} value={emailPassword}/>
+                            <button type="button" class="main__button_square box-center" on:click={onConfirmEmain} aria-label="Отправить код"><span class="auth-arrow"></span></button>
+                            <InputCustom placeholder="Код из письма (8 цифр)" type="text" settingsClass={true} settingsMargin={true} setValue={value => emailCode = value} value={emailCode}/>
+                            <button type="button" class="main__button_square box-center" on:click={verifyEmail} aria-label="Подтвердить почту"><span class="auth-arrow"></span></button>
                         </div>
                     </div>
                 </div>

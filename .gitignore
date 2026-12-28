@@ -2,6 +2,8 @@ fakecars.txt
 install.txt
 mainDB.txt
 package-lock.json
+!src_client/package-lock.json
+!src_cef/package-lock.json
 
 backups/*.sql
 database/serverconfigured.sql
@@ -22,3 +24,9 @@ client_packages/main.js
 
 dlcpacks/*
 client_packages/DISABLE_ENCRYPTION_LIST
+
+# REGAL regression outputs
+/tests/**/bin/
+/tests/**/obj/
+/tests/**/__pycache__/
+/backups/editor/

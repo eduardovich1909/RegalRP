@@ -26,6 +26,15 @@ namespace Redage.SDK
                 r.Close();
             }
 
+            if (config is Models.MysqlSettings mysql)
+            {
+                mysql.Server = System.Environment.GetEnvironmentVariable("REGAL_DB_HOST") ?? mysql.Server;
+                mysql.User = System.Environment.GetEnvironmentVariable("REGAL_DB_USER") ?? mysql.User;
+                mysql.DataBase = System.Environment.GetEnvironmentVariable("REGAL_DB_NAME") ?? mysql.DataBase;
+                mysql.Password = System.Environment.GetEnvironmentVariable("REGAL_DB_PASSWORD");
+                if (string.IsNullOrEmpty(mysql.Password))
+                    throw new System.InvalidOperationException("Set REGAL_DB_PASSWORD in the server environment.");
+            }
             return config;
         }
         public static void Save<T>(string filePath, T config)

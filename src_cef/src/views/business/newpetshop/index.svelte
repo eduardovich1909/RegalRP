@@ -538,7 +538,7 @@
         <div class="newpetshop__animals_height">
             {#each Pets as pet, index}
                 <div class="newpetshop__animal" class:active={pet === Select} on:click={() => OnSelectPet (pet, index)} id="scroll{index}">
-                    <div class="newpetshop__animal_img" style="background-image: url({document.cloud}img/pets/{pet.image}.png)"/>
+                    <div class="newpetshop__animal_img" style="background-image: url({document.cloud}img/pets/{pet.image}.png)"></div>
                 </div>
             {/each}
         </div>

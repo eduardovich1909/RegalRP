@@ -18,7 +18,7 @@
 <div class="popup__newhud_boxinput">
     <div class="popup__newhud_box">
         <div class="popup__newhud_title">
-            <span class="hud__icon-info popup__newhud_icon"/> Информация
+            <span class="hud__icon-info popup__newhud_icon"></span> Информация
         </div>
         <div class="popup__newhud_info mt-10">
             <div class="gray">Владелец:</div>

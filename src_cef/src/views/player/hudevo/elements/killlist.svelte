@@ -35,9 +35,9 @@
                 <div class="killlist_absolute" style="background: {item.victimColor}"></div>
                 <div class="hudevo__killlist_sprite">
                     {#if item.Icon.length > 2}
-                        <div class="{item.Icon}"/>
+                        <div class="{item.Icon}"></div>
                     {:else}
-                        <div class="hudevoicon-skull"/>
+                        <div class="hudevoicon-skull"></div>
                     {/if}
                 </div>
             </div>

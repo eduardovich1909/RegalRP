@@ -348,18 +348,18 @@
     {#each missionsArray as mission, index}
         <div class="battlepass__missions_element position{index+1}" class:closed={mission.status === statusData.closed && !isActiveBox (index)} class:active={mission.status === statusData.closed && isActiveBox (index)} class:done={mission.status === statusData.done} class:selected={mission.status === statusData.selected}>
             {#if (mission.status === statusData.closed && isActiveBox (index)) || (hoverMission.status == statusData.selected && hoverMission.isDone)}
-                <div class="battlepass__missions_element_progress" id="progressBarKey{index}" />
+                <div class="battlepass__missions_element_progress" id="progressBarKey{index}"></div>
                 <div class="battlepass__missions_element_info"
                      on:mousedown={() => CreateProgressBar (index, mission.id)}
                      on:mouseenter={(e) => handleFavoriteSlotMouseEnter (e, index)}
-                     on:mouseleave={handleFavoriteSlotMouseLeave} />
+                     on:mouseleave={handleFavoriteSlotMouseLeave}></div>
             {:else}
                 <div class="battlepass__missions_element_info"
                      on:mouseenter={(e) => handleFavoriteSlotMouseEnter (e, index)}
-                     on:mouseleave={handleFavoriteSlotMouseLeave} />
+                     on:mouseleave={handleFavoriteSlotMouseLeave}></div>
             {/if}
         </div>
-        <div class="{lineData [index]} battlepass__line_{index+1}" class:active={isActiveLine (index, missionsArray)} />
+        <div class="{lineData [index]} battlepass__line_{index+1}" class:active={isActiveLine (index, missionsArray)}></div>
     {/each}
     <div class="battlepass__missions_bot">
         <div><span class="red">{translateText('player', 'Пройдено')}</span> {missionsArray.filter((mission) => isStatusActive (mission.status)).length}/{missionsArray.length}</div>

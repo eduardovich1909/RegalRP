@@ -1147,10 +1147,10 @@ class SitClass {
     }
 }
 
-const sitData = new SitClass ();
+const sitController = new SitClass ();
 
 gm.events.add(global.renderName ["5s"], () => {
-    sitData.start ();
+    sitController.start ();
 });
 
 class UtilsClass {

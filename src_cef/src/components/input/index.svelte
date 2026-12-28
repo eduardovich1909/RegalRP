@@ -9,12 +9,13 @@
     export let updateLang;
     export let settingsClass;
     export let settingsMargin;
+    import { onDestroy } from 'svelte';
     import { isInput } from '@/views/player/newauthentication/store.js';
 
     let TextInput;
 
     $: {
-        if (isFocus) {
+        if (isFocus && TextInput) {
             TextInput.focus();
         }
     }
@@ -35,6 +36,8 @@
         isInput.set(false);
     }
 
+    onDestroy(() => { if (focusInput) isInput.set(false); });
+
     const enLower = 'abcdefghijklmnopqrstuvwxyz'
     const rusLower = 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя'
 
@@ -49,7 +52,7 @@
 
 <div class="main__input" on:click={OnClick} class:hover={focusInput} class:settings={settingsClass} class:m-0={settingsMargin}>
     {#if icon}
-        <span class="main__input_icon {icon}" />
+        <span class="main__input_icon {icon}"></span>
     {/if}
     {#if type === "password"}
     <input
@@ -58,6 +61,7 @@
         bind:this={TextInput}
         on:input={(event) => {if (setValue) setValue (event.target.value)}}
         placeholder={placeholder}
+        aria-label={placeholder}
         class="main__input_text" 
         on:focus={ onFuncFocus }
         on:blur={ onFuncBlur } />
@@ -68,6 +72,7 @@
         bind:this={TextInput}
         on:input={(event) => {if (setValue) setValue (event.target.value)}}
         placeholder={placeholder}
+        aria-label={placeholder}
         class="main__input_text" 
         on:focus={ onFuncFocus }
         on:blur={ onFuncBlur } />

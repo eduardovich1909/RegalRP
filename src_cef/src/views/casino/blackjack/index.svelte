@@ -137,7 +137,7 @@
         {translateText('casino', 'Показать/Скрыть курсор')}
     </div>
     <div class="bet-block">
-        <div class="icon-dollar"/>
+        <div class="icon-dollar"></div>
         <div class="info-area">
             <div class="gray-color">{translateText('casino', 'Баланс')}:</div>
             <div class="balance-money">${format("money", $charMoney)}</div> 
@@ -148,7 +148,7 @@
             <div class="balance-money">${format("money", betWin)}</div> 
         </div>
         {:else}
-        <div class="e-win info-area" />
+        <div class="e-win info-area"></div>
         {/if}
         <div class="text">BLACKJACK</div>
         <div class="bet-list">
@@ -161,12 +161,12 @@
         <input placeholder="Кол-во для ставки" maxLength="6" class="e-input" bind:value={value} on:input={(event) => onHandleInput (event.target.value)} disabled={!isBet} />
         <div class="bet-button" on:click={onSetBet} style="opacity: {isBet ? 1 : '0.65'}">{translateText('casino', 'Сделать ставку')}</div>
         <div class="bet-button black" on:click={onExit} style="opacity: {btnExit ? 1 : '0.65'}">{translateText('casino', 'Выйти')}</div>
-        <div class="bottom-line"/>
+        <div class="bottom-line"></div>
     </div>
     <div class="info-block">
-        <div class="bottom-line line-top"/>
+        <div class="bottom-line line-top"></div>
         <div class="bet-money">
-            <div class="icon-dollar"/>
+            <div class="icon-dollar"></div>
             <div class="info-area">
                 <div class="gray-color">{translateText('casino', 'Размер ставки')}:</div>
                 <div class="balance-money">${format("money", bet)}</div> 
@@ -178,7 +178,7 @@
             <div class="balance-money margin-5">{time} {translateText('casino', 'секунд')}.</div>
         </div>
         {:else}
-        <div class="info-area" />
+        <div class="info-area"></div>
         {/if}
         {#if isBtn === 1}
         <div class="info-buttons">

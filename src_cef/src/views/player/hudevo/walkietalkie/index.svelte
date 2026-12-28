@@ -234,12 +234,12 @@
             <div class="walkietalkie__display_top">
                 <div class="walkietalkie__channel_name">{channel_name}</div>
                 <div class="box-flex">
-                    <span class="walkie-persons"/>
+                    <span class="walkie-persons"></span>
                     {#if muteStatus === true}
-                        <span class="walkie-nosound"/>
+                        <span class="walkie-nosound"></span>
                     {/if}
                 </div>
-                <span class="walkie-battery"/>
+                <span class="walkie-battery"></span>
             </div>
             <div class="walkietalkie__display_bottom">
                 {#each playersData as item, index}
@@ -255,7 +255,7 @@
             </div>
             <div class="walkietalkie__button blue">
                 <div class="walkitetalkie__button_small" on:click={() => muteWalkieTalkieVoice()}>
-                    <span class="walkie-nosound"/>
+                    <span class="walkie-nosound"></span>
                 </div>
             </div>
         </div>

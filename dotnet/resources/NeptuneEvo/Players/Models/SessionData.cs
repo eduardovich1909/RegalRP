@@ -11,14 +11,16 @@ namespace NeptuneEvo.Players.Models
 {
     public class SessionData
     {
+        public readonly NeptuneEvo.Functions.RequestGate<int> AuthRequests = new NeptuneEvo.Functions.RequestGate<int>();
+        public readonly NeptuneEvo.Functions.RequestGate<int> CharacterLoadRequests = new NeptuneEvo.Functions.RequestGate<int>();
         public int Value { get; set; } = -1;
         public uint Dimension { get; set; } = 0;
         public string Name { get; set; } = "";
         public bool IsSession { get; set; } = false;
         public bool IsSessionOneTime { get; set; } = false;
         public AuntificationData AuntificationData { get; set; } = new AuntificationData();
-        public string RecoveryCode { get; set; } = null;
         public bool IsConnect { get; set; } = true;
+        public volatile bool BalanceWritesOpen = true;
         public bool LoggedIn { get; set; } = false;
         public WorkData WorkData { get; set; } = new WorkData();
         public AdminData AdminData { get; set; } = new AdminData();
@@ -99,7 +101,8 @@ namespace NeptuneEvo.Players.Models
         public TradePropertyData TradePropertyData { get; set; } = null;
         public List<RouletteData> RouletteData { get; set; } = new List<RouletteData>();
         public ChangeAutoNumber ChangeAutoNumber { get; set; } = null;
-        public int SappeData { get; set; } = -1;
+        public string SapperRoundId { get; set; }
+        public readonly NeptuneEvo.Functions.RequestGate<int> SapperRequests = new NeptuneEvo.Functions.RequestGate<int>();
         public string AnimationUse { get; set; } = null;
         public KilledData KilledData { get; set; } = new KilledData();
         public ItemsTrade ItemsTrade { get; set; } = null;
@@ -118,10 +121,16 @@ namespace NeptuneEvo.Players.Models
         public int CurrentBankTransferSumAccBankInfo { get; set; } = 0;
         public int CurrentBankTransferBankInfo { get; set; } = 0;
         public int CurrentBankTransferSum { get; set; } = 0;
+        public DateTime CurrentBankTransferExpiresUtc { get; set; } = DateTime.MinValue;
         public byte IsCalledGovMember { get; set; } = 0;
         public bool WasOnStartCapture { get; set; } = false;
         public int IsInBoomboxShape { get; set; } = -1;
         public string InventoryOtherLocationName { get; set; } = null;
+        public Vector3 InventoryOtherAnchor { get; set; }
+        public uint InventoryOtherDimension { get; set; }
+        public int InventoryOtherMaxSlots { get; set; }
+        public int InventoryOtherType { get; set; }
+        public bool InventoryOtherArmy { get; set; }
         public InventoryTentData InventoryTentData { get; set; } = null;
         public int TentIndex { get; set; } = -1;
         public ExtPed MyPed { get; set; } = null;

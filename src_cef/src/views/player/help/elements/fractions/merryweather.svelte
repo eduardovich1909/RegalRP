@@ -14,6 +14,6 @@
 	<div style="display: flex; flex-direction: column;"><img src={image} alt="mws" class="contentImg"/><img src={image2} alt="mws" class="contentImg"/></div>
 	
     <div class="button aligncenter">
-        <div class="btn" on:click={onWayPoint}>Показать на карте <span class="icon map"/></div>
+        <div class="btn" on:click={onWayPoint}>Показать на карте <span class="icon map"></span></div>
     </div>
 </div>

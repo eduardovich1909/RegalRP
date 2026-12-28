@@ -45,27 +45,19 @@ namespace NeptuneEvo.Character.Save
                 await Players.Phone.Repository.SaveSettings(db, player, characterData.UUID);
                 
 
-                await db.Characters
+                bool balanceSaved = await NeptuneEvo.Database.Models.Money.FlushWallet(db, characterData.UUID);
+                int saved = await db.Characters
                     .Where(v => v.Uuid == characterData.UUID)
-                    .Set(v => v.Firstname, characterData.FirstName)
-                    .Set(v => v.Lastname, characterData.LastName)
                     .Set(v => v.Pos, JsonConvert.SerializeObject(characterData.CurPosition))
-                    .Set(v => v.Gender, Convert.ToSByte(characterData.Gender))
                     .Set(v => v.Health, characterData.Health)
                     .Set(v => v.Armor, characterData.Armor)
-                    .Set(v => v.Lvl, characterData.LVL)
-                    .Set(v => v.Exp, characterData.EXP)
-                    .Set(v => v.Money, Convert.ToInt32(characterData.Money))
                     .Set(v => v.Bank, characterData.Bank)
                     .Set(v => v.Work, characterData.WorkID)
                     .Set(v => v.Drugaddi, characterData.DrugsAddiction)
                     .Set(v => v.Arrest, characterData.ArrestTime)
                     .Set(v => v.Wanted, JsonConvert.SerializeObject(characterData.WantedLVL))
-                    .Set(v => v.Biz, JsonConvert.SerializeObject(characterData.BizIDs))
-                    .Set(v => v.Licenses, JsonConvert.SerializeObject(characterData.Licenses))
                     .Set(v => v.Unwarn, characterData.Unwarn)
                     .Set(v => v.Unmute, characterData.Unmute)
-                    .Set(v => v.Warns, characterData.Warns)
                     .Set(v => v.Hotel, characterData.HotelID)
                     .Set(v => v.Hotelleft, characterData.HotelLeft)
                     .Set(v => v.Onduty, characterData.OnDutyName)
@@ -80,14 +72,12 @@ namespace NeptuneEvo.Character.Save
                     .Set(v => v.Time, JsonConvert.SerializeObject(characterData.Time))
                     .Set(v => v.Deaths, characterData.Deaths)
                     .Set(v => v.Kills, characterData.Kills)
-                    .Set(v => v.Earnedmoney, characterData.EarnedMoney)
                     .Set(v => v.Eattimes, characterData.EatTimes)
                     .Set(v => v.Revived, characterData.Revived)
                     .Set(v => v.Handshaked, characterData.Handshaked)
                     .Set(v => v.Jobskills, JsonConvert.SerializeObject(characterData.JobSkills))
                     .Set(v => v.Refcode, characterData.RefCode)
                     .Set(v => v.WeddingUUID, characterData.WeddingUUID)
-                    .Set(v => v.WeddingName, characterData.WeddingName)
                     .Set(v => v.IsBannedMP, characterData.IsBannedMP)
                     .Set(v => v.BanMPReason, characterData.BanMPReason)
                     .Set(v => v.IsBannedCrime, characterData.IsBannedCrime)
@@ -98,6 +88,25 @@ namespace NeptuneEvo.Character.Save
                     .Set(v => v.FractionTasksData, JsonConvert.SerializeObject(player.FractionTasksData))
                     .Set(v => v.IsLucky, characterData.IsLucky)
                     .UpdateAsync();
+                // Ownership writes coordinate with the auction's live character lock;
+                // never include a stale Biz snapshot in the earlier asynchronous save.
+                lock(NeptuneEvo.Character.Change.Repository.Gate)
+                lock(characterData)
+                {
+                    var current=db.Characters.Where(v=>v.Uuid==characterData.UUID).Set(v=>v.Biz,JsonConvert.SerializeObject(characterData.BizIDs));
+                    if(characterData.WeddingUUID>0&&Main.PlayerNames.TryGetValue(characterData.WeddingUUID,out var spouseName))characterData.WeddingName=spouseName;
+                    current=current.Set(v=>v.WeddingName,characterData.WeddingName);
+                    if(!characterData.CreatorStateUncertain)current=current.Set(v=>v.Gender,Convert.ToSByte(characterData.Gender));
+                    if(!characterData.PurchaseWarnUncertain)
+                        current=current.Set(v=>v.Warns,characterData.Warns);
+                    if(!characterData.PurchaseProgressUncertain)
+                        current=current.Set(v=>v.Lvl,characterData.LVL).Set(v=>v.Exp,characterData.EXP)
+                            .Set(v=>v.Licenses,JsonConvert.SerializeObject(characterData.Licenses)).Set(v=>v.Earnedmoney,characterData.EarnedMoney);
+                    if(current.Update()!=1)
+                        throw new InvalidOperationException("Business ownership save incomplete.");
+                }
+                if (saved != 1 || !balanceSaved)
+                    throw new InvalidOperationException("Character save incomplete.");
                 
                 if (Admin.IsServerStoping)
                     player.IsRestartSaveCharacterData = true;
@@ -110,7 +119,7 @@ namespace NeptuneEvo.Character.Save
         
         public static void SaveBiz(ExtPlayer player)
         {
-            Trigger.SetTask(async () =>
+            Trigger.SetTask(() =>
             {
                 try
                 {
@@ -118,56 +127,15 @@ namespace NeptuneEvo.Character.Save
                     if (characterData == null) 
                         return;
                 
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
+                    using var db = new ServerBD("MainDB");//В отдельном потоке
 
-                    await db.Characters
+                    lock(characterData)
+                    {
+                        db.Characters
                         .Where(v => v.Uuid == characterData.UUID)
                         .Set(v => v.Biz, JsonConvert.SerializeObject(characterData.BizIDs))
-                        .UpdateAsync();
-                }
-                catch (Exception e)
-                {
-                    Debugs.Repository.Exception(e);
-                }
-            });
-        }
-        public static void SaveName(ExtPlayer player)
-        {
-            Trigger.SetTask(async () =>
-            {
-                try
-                {
-                    var characterData = player.GetCharacterData();
-                    if (characterData == null) 
-                        return;
-                
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    await db.Characters
-                        .Where(v => v.Uuid == characterData.UUID)
-                        .Set(v => v.Firstname, characterData.FirstName)
-                        .Set(v => v.Lastname, characterData.LastName)
-                        .UpdateAsync();
-                }
-                catch (Exception e)
-                {
-                    Debugs.Repository.Exception(e);
-                }
-            });
-        }
-        public static void SaveName(int uuid, string firstName, string lastName)
-        {
-            Trigger.SetTask(async () =>
-            {
-                try
-                {
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    await db.Characters
-                        .Where(v => v.Uuid == uuid)
-                        .Set(v => v.Firstname, firstName)
-                        .Set(v => v.Lastname, lastName)
-                        .UpdateAsync();
+                        .Update();
+                    }
                 }
                 catch (Exception e)
                 {

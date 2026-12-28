@@ -48,14 +48,14 @@
                 <div class="arenda-header__title">{translateText('vehicle', 'Покупка воздушного транспорта')}</div>
                 <div class="arenda-header__main-text">{translateText('vehicle', 'Приехали за своим личным воздушным транспортным средством? Как ни странно - вы по адресу! Если Вы владеете личным вертолетом или самолетом - вы можете заспавнить его тут.')}</div>
             </div>
-            <span class="arendaicon-off"  on:click={onExit} />
+            <span class="arendaicon-off"  on:click={onExit}></span>
         </div>
         <div class="arenda-main">
             {#each VehicleArray as item, index}
             <div class="arenda-main__element">
                 <div class="arenda-main__title">{item.Model}</div>
                 <div class="arenda-main__price">{item.IsSpawn ? "Вызван" : ""}</div>
-                <div class="arenda-main__img" style="background-image: url({document.cloud}inventoryItems/vehicle/{item.Model.toLowerCase()}.png)" />
+                <div class="arenda-main__img" style="background-image: url({document.cloud}inventoryItems/vehicle/{item.Model.toLowerCase()}.png)"></div>
                 <div class="arenda-main__button" on:click={() => SelectVehicle = index}>
                     {translateText('vehicle', 'Действие')}
                 </div>
@@ -68,7 +68,7 @@
         <div class="arenda-customize" transition:fade={{duration: 200}}>
             <div class="arenda-customize__title">{translateText('vehicle', 'Действие')}</div>
             <div class="arenda-customize__subtitle">{VehicleArray [SelectVehicle].Model}</div>
-            <div class="arenda-customize__img" style="background-image: url({document.cloud}inventoryItems/vehicle/{VehicleArray [SelectVehicle].Model.toLowerCase()}.png)" />
+            <div class="arenda-customize__img" style="background-image: url({document.cloud}inventoryItems/vehicle/{VehicleArray [SelectVehicle].Model.toLowerCase()}.png)"></div>
             {#if !VehicleArray [SelectVehicle].IsSpawn}
                 <div class="arenda-customize__button" on:click={() => onAction (VehicleArray [SelectVehicle].Number, "spawn")}>
                     {translateText('vehicle', 'Вызвать')}

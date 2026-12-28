@@ -51,7 +51,7 @@
     </div>
     <div class="popup__newhud_box">
         <div class="popup__newhud_title">
-            <span class="hud__icon-info popup__newhud_icon"/> {title}
+            <span class="hud__icon-info popup__newhud_icon"></span> {title}
         </div>  
         <div class="popup__select_elements">
             {#each elements as item, index}

@@ -132,7 +132,7 @@
                     
                     {#if items[activeCategory][index]}
                         <div class="box"><div class="item-title"><div>{items[activeCategory][index].Name}</div><div></div></div>
-                        <span class={"item-img " + items[activeCategory][index].Icon} />
+                        <span class={"item-img " + items[activeCategory][index].Icon}></span>
                         <div class={true ? 'price': 'disabled'}>{format("money", items[activeCategory][index].Mats)} <span>{translateText('fractions', 'мат')}</span></div></div>
                     {:else}
                         <div>{translateText('fractions', 'Пусто')}</div>

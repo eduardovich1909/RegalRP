@@ -48,7 +48,7 @@
 <div class="newphone__dial_popup" in:fade>
     <div class="newphone__dial_popupback">
         <div class="box-between">
-            <div />
+            <div></div>
             <div class="phoneicons-add1" on:click={closePopup}></div>
         </div>
         <div class="newphone__addcontact_element mt-15">

@@ -61,7 +61,7 @@
 {#if !viewData.Text}
     <div class="valentine__mail_img">
         <input class="valentine__input" placeholder="Кому" bind:value={nameValue} on:focus={ onFuncFocus } on:blur={ onFuncBlur }/>
-        <textarea class="valentine__input_big" placeholder="Написать текст" bind:value={textValue} on:focus={ onFuncFocus } on:blur={ onFuncBlur } />
+        <textarea class="valentine__input_big" placeholder="Написать текст" bind:value={textValue} on:focus={ onFuncFocus } on:blur={ onFuncBlur }></textarea>
     </div>
     <div class="box-flex">
         <div class="box-KeyAnimation margin-right-35" on:click={onSend}>

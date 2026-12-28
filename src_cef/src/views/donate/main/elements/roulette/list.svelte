@@ -60,7 +60,7 @@
     <div class="shop-elements">
         {#each caseData as item}
             <div class="shop-element" on:click={() => onOpenCase (item.index)}>
-                <div class="star-img" style="background-image: url({document.cloud + `img/roulette/${item.image}.png`})" />
+                <div class="star-img" style="background-image: url({document.cloud + `img/roulette/${item.image}.png`})"></div>
                 <div class="shop-element__info">
                     <!--<div class="shop-element__condition">До 3 уровня</div>-->
                     <div class="shop-element__title">{item.name}</div>
@@ -80,11 +80,11 @@
         <div class="shop-categorie__element" class:active={selectIndex === index} on:click={() => onSelectCases (index)}>
             <div class="shop-categorie__info">
                 <div class="shop-categorie__checkbox">
-                    <div class="shop-categorie__checkbox_active"/>
+                    <div class="shop-categorie__checkbox_active"></div>
                 </div>
                 <div class="shop-element__title">{item.title}</div>
             </div>
-            <div class="star-img" style="background-image: url({document.cloud + `img/roulette/${item.image}.png`})"/>
+            <div class="star-img" style="background-image: url({document.cloud + `img/roulette/${item.image}.png`})"></div>
         </div>
         {/each}
     </div>

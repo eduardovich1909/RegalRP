@@ -140,7 +140,7 @@
 
     <div class="rightColumn animated fadeInRight">
         <div class="userBlock">
-            <div class="dollarImg"/>
+            <div class="dollarImg"></div>
             <div class="text">{translateText('casino', 'Баланс')} : <span>${format("money", $charMoney)}</span></div>
         </div>
 

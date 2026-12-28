@@ -1,0 +1,136 @@
+# Run after building CEF and starting npm run preview (localhost).
+# Requires Python Playwright and a locally installed Chromium-compatible browser.
+import os
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+ browser=p.chromium.launch(executable_path=os.environ.get('REGAL_CHROMIUM_PATH'),headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+ page=browser.new_page(viewport={'width':1920,'height':1080})
+ errors=[]
+ page.on('pageerror', lambda e: errors.append(str(e)))
+ page.route('**/*',lambda route: route.continue_() if route.request.url.startswith('http://127.0.0.1:8888/') or route.request.url.startswith('data:') else route.abort())
+ page.add_init_script("""window.__regalCalls=[]; window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>window.__regalCalls.push(args),invoke:()=>{}};""")
+ page.goto('http://127.0.0.1:8888/',wait_until='domcontentloaded',timeout=60000)
+ page.wait_for_timeout(2000)
+ print('page errors:',errors[:10])
+ print('router',page.evaluate("typeof window.router"),'auth',page.locator('#newauthentication').count(),'buttons',page.locator('button').count())
+ if page.evaluate('typeof window.router')!='object': raise RuntimeError('router did not initialize')
+ page.evaluate("window.FadeScreen(false, 0); window.accountStore.accountLogin('preview_user'); window.router.setView('PlayerAuthentication')")
+ page.locator('#newauthentication input').first.wait_for(timeout=10000)
+ # Real keyboard events in the isolated mock, not direct handler invocation.
+ nav=page.locator('#newauthentication .header__element[role=button]')
+ assert nav.count()>=2
+ nav.nth(0).focus(); page.keyboard.press('Space'); page.wait_for_timeout(100)
+ assert nav.nth(0).get_attribute('aria-pressed')=='true'
+ nav.nth(1).focus(); page.keyboard.press('Enter'); page.wait_for_timeout(100)
+ assert nav.nth(1).get_attribute('aria-pressed')=='true'
+ print('PASS keyboard news/authentication navigation with explicit pressed state')
+ print('visible inputs:',page.locator('#newauthentication input').count())
+ page.locator('#newauthentication input').nth(0).fill('preview_user')
+ page.locator('#newauthentication input').nth(1).fill('Test12345678')
+ page.locator('#newauthentication input').nth(1).press('Enter')
+ page.wait_for_timeout(200)
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client:OnSignInv2').length")==1,'login submission'
+ print('PASS enter dispatches exactly one login')
+ page.locator('button.main__button_restore').click()
+ page.wait_for_timeout(200)
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client:OnSignInv2').length")==1,'restore submitted login'
+ print('PASS restore navigation does not submit login')
+ page.get_by_label('Логин',exact=True).fill('preview_user')
+ page.locator('#newauthentication form button[type=submit]').click()
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='restorepass'&&x[1]===0&&x[2]==='preview_user')")
+ page.evaluate("window.events.callEvent('cef.authentication.restoreStep',1)")
+ page.get_by_label('Код из письма (8 цифр)').fill('12345678')
+ page.get_by_label('Новый пароль',exact=True).fill('NewSecret12345')
+ page.get_by_label('Повторите пароль',exact=True).fill('NewSecret12345')
+ page.locator('#newauthentication form button[type=submit]').click()
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='restorepass'&&x[1]===1&&x[2]==='12345678'&&x[3]==='NewSecret12345')")
+ print('PASS recovery dispatches code and new password together')
+ page.evaluate("window.events.callEvent('cef.authentication.restoreStep',3)")
+ page.wait_for_timeout(200)
+
+ page.evaluate("window.accountStore.accountLogin(-1)")
+ page.wait_for_timeout(200)
+ print('registration inputs',page.locator('#newauthentication input').count())
+ assert page.locator('#newauthentication input').count()==5
+ for i,v in enumerate(['sample_login','sample@example.invalid','Test12345678','Test12345678','']):
+  page.locator('#newauthentication input').nth(i).fill(v)
+ page.locator('#newauthentication input').nth(3).press('Enter')
+ page.wait_for_timeout(200)
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client:OnSignUpv2').length")==1
+ print('PASS registration form dispatches exactly once')
+ page.evaluate("window.listernEvent('isSendEmailMessage', true)")
+ page.get_by_label('Код из письма',exact=True).fill('12345678')
+ page.locator('.newauthentication__popup button[type=submit]').click()
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.registration.verify'&&x[1]==='12345678')")
+ print('PASS registration confirmation dispatches eight-digit code')
+ page.evaluate("window.listernEvent('isSendEmailMessage', false)")
+
+ page.evaluate("window.router.setView('PlayerAtm',{number:'123',holder:'Preview User'})")
+ page.wait_for_timeout(200)
+ assert page.locator('.module_atm').count()==1
+ print('PASS ATM route renders')
+ page.evaluate('''window.accountStore.accountLogin("preview_user");
+ window.accountStore.accountData(JSON.stringify({Login:"preview_user",LastSelectCharUUID:0,charsSlot:[777,-1,-2],chars:{777:{Data:{UUID:777,DeleteData:"-",FirstName:"Preview",LastName:"Player",LVL:1,EXP:0,FractionID:0,OrganizationID:0,houseId:"+",Money:100,BankMoney:100},ban:false}}}));
+ window.router.setView("PlayerAuthentication");''')
+ page.wait_for_timeout(300)
+ page.evaluate("window.events.callEvent('cef.authentication.setView','Chars')")
+ page.locator('.auth__spawn_element').first.wait_for(timeout=10000)
+ assert page.locator('.auth__spawn_element').count()==2
+ page.locator('body').press('ArrowRight')
+ assert page.locator('.auth__spawn_element[aria-pressed=true]').inner_text().startswith('Дома')
+ page.locator('body').press('ArrowLeft')
+ assert page.locator('.auth__spawn_element[aria-pressed=true]').inner_text().startswith('Место выхода')
+ print('PASS spawn keyboard reaches house and returns')
+ page.evaluate("window.accountStore.accountRedbucks(10000); window.router.setView('DonateSapper')")
+ page.locator('#sapper .playZone .items li').first.wait_for(timeout=10000)
+ assert page.locator('#sapper .playZone .items li').count()==35
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.view')")
+ page.evaluate("window.events.callEvent('cef.sapper.state',JSON.stringify({Applied:false,Balance:10000,State:null}))")
+ page.locator('#sapper input.rate').fill('100')
+ page.locator('#sapper .input .btn').click()
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.bet'&&x[1]===100&&x[2]==='')")
+ page.evaluate("window.events.callEvent('cef.sapper.state',JSON.stringify({Applied:true,Balance:9900,State:{Id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',Stake:100,Progress:0,Settled:false,LostRow:-1,Payout:0,Available:100,Revealed:[]}}))")
+ assert page.locator('#sapper .items li.mine').count()==0
+ page.locator('#sapper .playZone .items li').nth(2).click()
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.pick'&&x[1]==='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'&&x[2]===0&&x[3]===2)")
+ page.evaluate("window.events.callEvent('cef.sapper.state',JSON.stringify({Applied:true,Balance:9900,State:{Id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',Stake:100,Progress:1,Settled:false,LostRow:-1,Payout:0,Available:110,Revealed:[1]}}))")
+ assert page.locator('#sapper .items li.mine').count()==1
+ page.locator('#sapper .input .btn').click()
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.cashout'&&x[1]==='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')")
+ page.evaluate("window.events.callEvent('cef.sapper.state',JSON.stringify({Applied:true,Balance:10010,State:{Id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',Stake:100,Progress:1,Settled:true,LostRow:-1,Payout:110,Available:110,Revealed:[1]}}))")
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.end')")
+ print('PASS Sapper preview sends only scoped choices and displays server revealed rows')
+ page.evaluate("window.events.callEvent('cef.sapper.state',JSON.stringify({Applied:false,Balance:10000,State:{Id:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',Stake:100,Progress:2,Settled:false,LostRow:-1,Payout:0,Available:120,Revealed:[1,3]}}))")
+ page.evaluate("window.router.setHud()")
+ page.wait_for_timeout(200)
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.cashout'&&x[1]==='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')")
+ print('PASS closing active Sapper view requests scoped settlement only')
+
+
+ page.evaluate("window.router.setHud()")
+ page.wait_for_timeout(200)
+ page.evaluate("""window.charStore.charMoney(1000);
+ window.router.updateStatic("PlayerGameMenu"); window.gameMenuView("Inventory");
+ window.events.callEvent("cef.inventory.InitTradeData","Preview Trader","cccccccccccccccccccccccccccccccc");""")
+ trade=page.locator('.box-other-trade')
+ trade.wait_for(timeout=10000)
+ money=trade.locator('input').first
+ money.fill('125')
+ page.evaluate("""window.__regalCalls=[];
+ window.events.callEvent("cef.inventory.tradeMoney","YourMoney",125,"cccccccccccccccccccccccccccccccc");
+ window.events.callEvent("cef.inventory.tradeMoney","YourMoney",999,"dddddddddddddddddddddddddddddddd");""")
+ assert money.input_value()=='125','stale trade money ignored'
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.gamemenu.inventory.tradeMoney')"),'server echo must not trigger remote again'
+ page.evaluate('window.events.callEvent("cef.inventory.TradeUpdate",1,"cccccccccccccccccccccccccccccccc")')
+ trade.locator('.btn-box-trade .btn-trade').first.click()
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.gamemenu.inventory.trade'&&x[1]===1&&x[2]==='cccccccccccccccccccccccccccccccc')"),'cash-only selection scoped'
+ page.evaluate('window.events.callEvent("cef.inventory.TradeUpdate",-1,"cccccccccccccccccccccccccccccccc")')
+ page.evaluate('window.events.callEvent("cef.inventory.TradeUpdate",0,"dddddddddddddddddddddddddddddddd")')
+ trade.locator('.btn-box-trade .btn-trade').first.click()
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.gamemenu.inventory.trade'&&x[1]===2&&x[2]==='cccccccccccccccccccccccccccccccc')"),'confirmation scoped, stale status ignored'
+ print('PASS cash-only trade uses the correct receipt, ignores stale events and avoids echo loop')
+ page.evaluate("window.router.setHud()")
+ page.wait_for_timeout(200)
+ print('page errors:',errors[:10])
+ assert not errors,errors
+ browser.close()

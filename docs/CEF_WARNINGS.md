@@ -1,0 +1,75 @@
+# CEF warning audit — 2026-12-28 (stage 23)
+
+Rebuilt the production CEF source of the stage-22 candidate, using Svelte 5.63.0 with the legacy component API retained for the existing screens; webpack 5.114.4 completed with **4,863 warnings and 0 errors**. These are compiler/build diagnostics, not 4,863 independent gameplay bugs. Multiple warnings can refer to the same component or element. No GTA client and no live deployment.
+
+| Category | Warning entries | Action |
+|---|---:|---|
+| Svelte legacy/deprecation | 2,116 | Migrate in small verified batches; preserve event behavior, props and reactivity. |
+| Accessibility | 1,852 | Prioritize actual clickable controls and keyboard focus; choose native button semantics where feasible, not blanket `role=presentation`. |
+| Sass deprecations/warnings | 476 | Migrate SCSS/Sass syntax preserving CSS/layout. |
+| HTML syntax | 404 | Correct non-void self-closing tags and implicit closing; check rendered DOM. |
+| Unused exported property | 12 | Review callers before removing. |
+| Bundle performance | 3 | Measure CEF startup, split only where compatible with native CEF resource loading. |
+| **Total** | **4,863** | Do not suppress warning classes. |
+
+## Exact diagnostic counts
+
+- `event_directive_deprecated`: 1404
+- `a11y_no_static_element_interactions`: 911
+- `a11y_click_events_have_key_events`: 886
+- `element_invalid_self_closing_tag`: 400
+- `sass_deprecation`: 387
+- `legacy_mode_deprecated`: 367
+- `class_directive_deprecated`: 268
+- `sass_warning`: 89
+- `svelte_component_deprecated`: 46
+- `a11y_no_noninteractive_element_interactions`: 43
+- `action_deprecated`: 26
+- `export_let_unused`: 12
+- `a11y_consider_explicit_label`: 8
+- `slot_element_deprecated`: 4
+- `element_implicitly_closed`: 4
+- `a11y_missing_attribute`: 3
+- `options_deprecated_component_api`: 1
+- `a11y_autoplay`: 1
+- `asset_size`: 1
+- `entrypoint_size`: 1
+- `no_async_chunks`: 1
+
+## Largest component warning counts
+
+- `./src/views/player/menu/elements/inventory/inventory.svelte`: 197
+- `./src/views/player/menu/elements/stats.svelte`: 79
+- `./src/views/player/hudevo/walkietalkie/index.svelte`: 65
+- `./src/views/business/autoshop/index.svelte`: 56
+- `./src/views/player/clothesEditor/index.svelte`: 51
+- `./src/views/player/menu/elements/fractions/index.svelte`: 48
+- `./src/views/business/clothes/index.svelte`: 44
+- `./src/views/games/other/lobby/index.svelte`: 44
+
+## Remediation order
+
+1. HTML syntax and invalid DOM; run compile/isolated UI smoke after changes.
+2. Accessibility and keyboard activation for high-value flows (auth, inventory, HUD, shops, phone); check that UI remains compatible with its game input bridge.
+3. Event directives and deprecated bindings, component API updates, and Sass; staged per component family with regression tests.
+4. Review unused exports and measure actual bundle load.
+
+A clean build does not prove real game behavior. Reproduce the baseline and compare exact warning codes with `python tests/cef-warning-summary.py <webpack-log>` after each remediation chunk. The parser fails if the count does not match the final webpack footer.
+
+## Stage 24 — invalid HTML and first keyboard-accessibility batch
+
+Production CEF rebuilt after correcting the exact **404** HTML diagnostics across **163** components. The diagnostic-directed Svelte AST tool (`tests/fix-cef-html.mjs`) validated all 404 locations (400 empty non-void tags and four implicit closings), explicitly closed those elements, and verified parsed component structure before/after. Six pre-existing trailing blanks on changed lines were cleaned. No HTML warning filters, component or SVG self-closing changes, or blanket warning suppression.
+
+The first authentication/character selection batch also made 19 previously mouse-only controls keyboard reachable with labeled button semantics, visible focus, correct Enter/Space activation on key release (no duplicate global game shortcut), and selected/disabled state where applicable. Existing spawn selection received the same keyup-safe behavior. Seven small auth components migrated their existing event handlers to the modern Svelte event syntax; hover-only container warnings remain for separate semantic review.
+
+| Category | Stage 23 | Stage 24 | Removed |
+|---|---:|---:|---:|
+| HTML syntax | 404 | **0** | 404 |
+| Accessibility | 1,852 | 1,814 | 38 |
+| Svelte legacy/deprecation | 2,116 | 2,068 | 48 |
+| Sass | 476 | 476 | 0 |
+| Unused | 12 | 12 | 0 |
+| Performance | 3 | 3 | 0 |
+| **Total** | **4,863** | **4,373** | **490** |
+
+Final webpack: **0 errors**, 4,373 warnings (10.08% reduction). Exact remaining codes include 1,356 deprecated event directives, 892 static-element interaction warnings, 867 click/key warning entries, 367 legacy-mode, 268 class directive, 387 Sass deprecation and 89 Sass warning entries. HTML warning classes are absent. Reproduced by `tests/cef-warning-summary.py` on the final webpack log and a second production build after the final keyboard-handler changes. 11 isolated Chromium flows passed without page exceptions, including actual keyboard navigation and spawn selection; no GTA test. Next address real interactive leaf controls and focus across character selection, inventory, HUD and other high-value screens, then Sass and remaining Svelte migration. Do not paper over passive hover containers with fake interactivity.

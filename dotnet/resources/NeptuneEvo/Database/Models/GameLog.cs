@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Threading;
+using System.Threading.Tasks;
 using Database;
 using Redage.SDK;
 
@@ -11,19 +12,19 @@ namespace NeptuneEvo.Database.Models
                 
         public static void Start()
         {
-            var thread = new Thread(Worker);
+            var thread = new Thread(() => Worker().GetAwaiter().GetResult());
             thread.IsBackground = true;
             thread.Name = "GameLog";
             thread.Start();
         }
-        private static async void Worker()
+        private static async Task Worker()
         {
             while (true)
             {
                 
                 await Core.GameLog.Save();
                 
-                Thread.Sleep(1000 * 30);
+                await Task.Delay(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
             }
         }
     }

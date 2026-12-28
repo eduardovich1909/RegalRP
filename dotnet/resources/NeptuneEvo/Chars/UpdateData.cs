@@ -22,25 +22,27 @@ namespace NeptuneEvo.Chars
         /// Логгер
         /// </summary>
         private static readonly nLog Log = new nLog("Chars.UpdateData");
-        public static void RedBucks(ExtPlayer player, int value, string msg)
+        public static bool RedBucks(ExtPlayer player, int value, string msg)
         {
+            var accountData = player.GetAccountData();
+            if (accountData == null) return false;
+            int updated;
+            lock (accountData)
+            {
+                if (player.GetSessionData()?.BalanceWritesOpen != true ||
+                    (value < 0 && Admin.IsServerStoping) ||
+                    !MoneySystem.BalanceRules.TryChange(accountData.RedBucks, value, out var next)) return false;
+                updated = accountData.RedBucks = (int)next;
+                Database.Models.Money.AddDonateUpdate(accountData.Login, updated);
+            }
             try
             {
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                accountData.RedBucks += value;
-                
-                Database.Models.Money.AddDonateUpdate(accountData.Login, accountData.RedBucks);
-                
-                Trigger.ClientEvent(player, "client.accountStore.Redbucks", accountData.RedBucks); 
-                
-                if (msg != String.Empty)
+                Trigger.ClientEvent(player, "client.accountStore.Redbucks", updated);
+                if (!string.IsNullOrEmpty(msg))
                     GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, $"{msg} ({value} RedBucks)");
             }
-            catch (Exception e)
-            {
-                Log.Write($"RedBucks Exception: {e.ToString()}");
-            }
+            catch (Exception e) { Log.Write($"RedBucks notification failed: {e.GetType().Name}"); }
+            return true;
         }
         public static byte CanIChange(ExtPlayer player, int value, bool errortext = false)
         {
@@ -109,9 +111,13 @@ namespace NeptuneEvo.Chars
             {
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
-                characterData.LVL += value;
-                if (characterData.LVL == 1) Trigger.DamageDisable(player, false);
-                else if (characterData.LVL == 0) Trigger.DamageDisable(player, true);
+                lock(characterData)
+                {
+                    if(characterData.PurchaseProgressUncertain)return;
+                    characterData.LVL += value;
+                    if (characterData.LVL == 1) Trigger.DamageDisable(player, false);
+                    else if (characterData.LVL == 0) Trigger.DamageDisable(player, true);
+                }
             }
             catch (Exception e)
             {
@@ -130,6 +136,9 @@ namespace NeptuneEvo.Chars
                 if (characterData == null) 
                     return;
                 
+                lock(characterData)
+                {
+                if(characterData.PurchaseProgressUncertain)return;
                 //int wasexp = characterData.EXP;
                 characterData.EXP += value;
                 if (characterData.EXP >= 3 + characterData.LVL * 3)
@@ -145,6 +154,7 @@ namespace NeptuneEvo.Chars
                 } 
                 //else Trigger.ClientEvent(player, "payday", wasexp, characterData.EXP, characterData.LVL, (3 + characterData.LVL * 3));
                 Trigger.ClientEvent(player, "payday", characterData.EXP, characterData.LVL, salary);
+                }
             }
             catch (Exception e)
             {

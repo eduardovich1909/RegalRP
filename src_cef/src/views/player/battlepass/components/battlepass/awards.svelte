@@ -126,9 +126,9 @@
                     </div>
                 {/if}
                 {#if item.usual.png && item.usual.png.length > 5}
-                    <div class="battlepass__prise_image free" style="background-image: url({item.usual.png})" />
+                    <div class="battlepass__prise_image free" style="background-image: url({item.usual.png})"></div>
                 {:else}
-                    <div class="battlepass__prise_image free" />
+                    <div class="battlepass__prise_image free"></div>
                 {/if}
                 {#if typeof item.usual.name === "string" && item.usual.name.length > 1}
                     <div class="battlepass__prise_name">{item.usual.name}</div>
@@ -142,9 +142,9 @@
                     </div>
                 {/if}
                 {#if item.premium.png && item.premium.png.length > 5}
-                    <div class="battlepass__prise_image prime" style="background-image: url({item.premium.png})" />
+                    <div class="battlepass__prise_image prime" style="background-image: url({item.premium.png})"></div>
                 {:else}
-                    <div class="battlepass__prise_image prime" />
+                    <div class="battlepass__prise_image prime"></div>
                 {/if}
                 {#if typeof item.premium.name === "string" && item.premium.name.length > 1}
                     <div class="battlepass__prise_name">{item.premium.name}</div>

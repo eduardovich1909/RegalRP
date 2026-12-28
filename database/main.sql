@@ -19,6 +19,8 @@
 CREATE TABLE IF NOT EXISTS `accounts` (
   `login` varchar(50) NOT NULL,
   `email` varchar(100) NOT NULL,
+  `email_verified` tinyint(1) NOT NULL DEFAULT 0,
+  `verified_email_key` varchar(100) COLLATE utf8mb4_general_ci GENERATED ALWAYS AS (IF(`email_verified` = 1, LOWER(`email`), NULL)) STORED,
   `password` varchar(256) NOT NULL,
   `hwid` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `ip` varchar(256) NOT NULL,
@@ -47,7 +49,8 @@ CREATE TABLE IF NOT EXISTS `accounts` (
   `LastSelectCharUUID` int(11) NOT NULL DEFAULT 0,
   `ExitDate` datetime NOT NULL DEFAULT curtime(),
   `ga` varchar(25) NOT NULL DEFAULT '',
-  PRIMARY KEY (`login`)
+  PRIMARY KEY (`login`),
+  UNIQUE KEY `uk_accounts_verified_email` (`verified_email_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- Экспортируемые данные не выделены.
@@ -330,6 +333,7 @@ CREATE TABLE IF NOT EXISTS `auctions` (
   `lastPrice` int(11) NOT NULL,
   `betsData` text NOT NULL,
   `isEnd` tinyint(1) NOT NULL DEFAULT 0,
+  `escrow_holder` varchar(256) NOT NULL DEFAULT '',
   PRIMARY KEY (`autoId`)
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
@@ -6651,7 +6655,8 @@ CREATE TABLE IF NOT EXISTS `items_data` (
   `item_data` varchar(46) DEFAULT NULL,
   `location` varchar(24) DEFAULT NULL,
   `slotId` smallint(6) DEFAULT NULL,
-  PRIMARY KEY (`auto_id`) USING BTREE
+  PRIMARY KEY (`auto_id`) USING BTREE,
+  KEY `idx_warehouse_slots` (`data_id`,`location`,`slotId`)
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- Экспортируемые данные не выделены.
@@ -14599,3 +14604,86 @@ CREATE TABLE IF NOT EXISTS `weapons` (
 /*!40014 SET FOREIGN_KEY_CHECKS=IFNULL(@OLD_FOREIGN_KEY_CHECKS, 1) */;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40111 SET SQL_NOTES=IFNULL(@OLD_SQL_NOTES, 1) */;
+-- Add before deploying the server-owned Sapper protocol. No old CEF state is trusted.
+CREATE TABLE IF NOT EXISTS `sapper_rounds` (
+    `login` varchar(50) NOT NULL,
+    `round_id` char(32) NOT NULL,
+    `stake` int NOT NULL,
+    `mines` char(7) NOT NULL,
+    `progress` int NOT NULL DEFAULT 0,
+    `settled` tinyint(1) NOT NULL DEFAULT 0,
+    `lost_row` int NOT NULL DEFAULT -1,
+    `payout` int NOT NULL DEFAULT 0,
+    PRIMARY KEY (`login`),
+    UNIQUE KEY `uk_sapper_round` (`round_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS `system_payouts` (
+    `source` varchar(150) NOT NULL,
+    `uuid` int NOT NULL,
+    `amount` int NOT NULL,
+    `prefer_bank` tinyint(1) NOT NULL DEFAULT 0,
+    `detail` varchar(120) NOT NULL DEFAULT '',
+    `settled` tinyint(1) NOT NULL DEFAULT 0,
+    `paid_bank` int NOT NULL DEFAULT 0,
+    `created` datetime NOT NULL,
+    `settled_at` datetime NULL,
+    PRIMARY KEY (`source`),
+    KEY `idx_system_payout_pending` (`settled`,`source`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+-- The legacy lottery schema has no initial row on a fresh install.
+INSERT INTO `lottery` (`number`) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM `lottery`) AND NOT EXISTS (SELECT 1 FROM `lottery_players`);
+CREATE INDEX IF NOT EXISTS idx_lottery_round_ticket ON lottery_players (number,ticket);
+CREATE TABLE IF NOT EXISTS `referral_rewards` (
+  `source_login` varchar(50) NOT NULL,
+  `owner_login` varchar(50) NOT NULL,
+  `owner_uuid` int NOT NULL,
+  `cash` int NOT NULL,
+  `rb` int NOT NULL,
+  `vip_rank` int NOT NULL,
+  `vip_days` int NOT NULL,
+  `free_case` tinyint(1) NOT NULL,
+  `settled` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`source_login`),
+  KEY `idx_referral_pending` (`owner_uuid`,`settled`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE IF NOT EXISTS `inventory_trades` (
+  `trade_id` char(32) NOT NULL,
+  `first_uuid` int NOT NULL,
+  `second_uuid` int NOT NULL,
+  `state` tinyint NOT NULL DEFAULT 0,
+  `first_cash` int NOT NULL DEFAULT 0,
+  `second_cash` int NOT NULL DEFAULT 0,
+  PRIMARY KEY (`trade_id`),
+  KEY `idx_inventory_trade_first` (`first_uuid`,`state`),
+  KEY `idx_inventory_trade_second` (`second_uuid`,`state`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS `purchase_identifier_locks` (
+  `kind` varchar(16) NOT NULL,
+  `value` varchar(46) NOT NULL,
+  PRIMARY KEY (`kind`,`value`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+-- Durable, server-selected virtual case outcomes. No live migration executed.
+CREATE TABLE IF NOT EXISTS `case_rewards` (
+  `round_id` varchar(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `reward_index` int NOT NULL,
+  `uuid` int NOT NULL,
+  `payload` text NOT NULL,
+  `sim` int NULL,
+  `claimed` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`round_id`,`reward_index`),
+  KEY `case_rewards_pending` (`uuid`,`claimed`),
+  KEY `case_rewards_sim` (`sim`,`claimed`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+-- One outstanding paid appearance edit per character. Name mutex shared with creation/rename.
+CREATE TABLE IF NOT EXISTS `creator_entitlements` (
+  `uuid` int NOT NULL,
+  `login` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `pending` tinyint(1) NOT NULL,
+  `purchased_at` datetime NOT NULL,
+  PRIMARY KEY (`uuid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS `character_name_locks` (
+  `name` varchar(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY (`name`)
+) ENGINE=InnoDB;

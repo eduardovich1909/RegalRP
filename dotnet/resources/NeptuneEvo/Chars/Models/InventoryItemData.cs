@@ -54,24 +54,20 @@ namespace NeptuneEvo.Chars.Models
             this.Index = Index;
         }
 
-        public Dictionary<string, int> GetData()
+        public bool TryGetVariant(out int variation,out int texture)
         {
-            if (this.Data == null || this.Data.Split('_').Length < 2) return new Dictionary<string, int>()
-            {
-                { "Variation", -1 },
-                { "Texture", -1 }
-            };
-            return new Dictionary<string, int>()
-            {
-                { "Variation", Convert.ToInt32(this.Data.Split('_')[0]) },
-                { "Texture", Convert.ToInt32(this.Data.Split('_')[1]) }
-            };
+            variation=texture=-1;var parts=Data?.Split('_');
+            return parts!=null&&parts.Length>=2&&int.TryParse(parts[0],out variation)&&int.TryParse(parts[1],out texture)&&variation>=0&&texture>=0;
         }
-
-        public bool GetGender()
+        public Dictionary<string,int> GetData()
         {
-            if (this.Data == null || this.Data.Split('_').Length >= 2) return Convert.ToBoolean(this.Data.Split('_')[2]);
-            return false;
+            if(!TryGetVariant(out int variation,out int texture)){variation=-1;texture=-1;}
+            return new Dictionary<string,int>{{"Variation",variation},{"Texture",texture}};
         }
+        public bool TryGetGender(out bool gender)
+        {
+            gender=false;var parts=Data?.Split('_');return parts!=null&&parts.Length>=3&&bool.TryParse(parts[2],out gender);
+        }
+        public bool GetGender()=>TryGetGender(out bool gender)&&gender;
     }
 }

@@ -47,7 +47,7 @@
             isSelector={false}
             clsScroll="w-399 h-480" />
     {:else}
-        <div class="fractions__main_scroll w-399 h-480" />
+        <div class="fractions__main_scroll w-399 h-480"></div>
     {/if}
 
 </div>

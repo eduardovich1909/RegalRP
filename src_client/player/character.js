@@ -423,6 +423,7 @@ let crushStartCharacterCustomization = 0;
 const StartCharacterCustomization = async (isCreate) => {
     try {
         crushStartCharacterCustomization = 1;
+        if (isCreate) selectIndex = 0;
         await global.wait(100);
         global.localplayer.setVisible(false, false);
         global.localplayer.setAlpha(0);
@@ -908,7 +909,7 @@ const UpdateClothesChange = (gender, key) => {
 
 gm.events.add('client.characters.create.error', async (text) => {
     global.FadeScreen (false, 500);
-    mp.gui.emmit(`window.events.callEvent("cef.customization.error",  '${text}')`);
+    mp.gui.emmit(`window.events.callEvent("cef.customization.error", ${JSON.stringify(text)})`);
 });
 
 gm.events.add('client.characters.customization.create', async (slot, firstName, lastName, gender) => {

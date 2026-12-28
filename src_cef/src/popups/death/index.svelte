@@ -27,5 +27,5 @@
         <div class="popup__death_button" in:fly={{ y: 50, duration: 500 }} on:click={() => executeClient ('client:OnHospitalDialogCallback', 2)}>{translateText('popups', 'Вызвать EMS (10 мин)')}</div>
         <div class="popup__death_button" in:fly={{ y: 50, duration: 750 }} on:click={() => executeClient ('client:OnHospitalDialogCallback', 3)}>{translateText('popups', 'В больницу (1 мин)')}</div>
     </div>
-    <span class="hud__icon-skull popup__death_icon"/>
+    <span class="hud__icon-skull popup__death_icon"></span>
 </div>

@@ -2173,7 +2173,7 @@ namespace NeptuneEvo.Core
                     }
                     if (Admin.SendCreatorQueue.ContainsKey(target)) Admin.SendCreatorQueue.Remove(target);
                     Character.Friend.Repository.ClearFriends(target, target.Name);
-                    Customization.SendToCreator(target);
+                    Customization.SendToCreator(target,2);
                 }
                 else
                 {
@@ -2279,187 +2279,48 @@ namespace NeptuneEvo.Core
         }
         */
         [Command(AdminCommands.Setname, GreedyArg = true)]
-        public static void CMD_changeNamebyId(ExtPlayer player, int id, string newName)
+        public static void CMD_changeNamebyId(ExtPlayer player,int id,string newName)
         {
-            try
-            {
-                if (!CommandsAccess.CanUseCmd(player, AdminCommands.Setname)) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                ExtPlayer target = Main.GetPlayerByID(id);
-                var targetCharacterData = target.GetCharacterData();
-                if (targetCharacterData == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantFindPlayerWithId), 3000);
-                    return;
-                }
-                if (!newName.Contains('_') || newName.Contains(' '))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Неверный ввод нового имени, отсутствует нужный символ!", 3000);
-                    return;
-                }
-                if (Main.PlayerNames.Values.Contains(newName))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NameExists), 3000);
-                    return;
-                }
-                string[] split = newName.Split("_");
-                if (split[0].Length < 3 || split[1].Length < 3)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Слишком маленькое имя или фамилия!", 3000);
-                    return;
-                }
-                Regex rg = new Regex(@"^[a-z]+$", RegexOptions.IgnoreCase);
-                if (!rg.IsMatch(split[0]))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Неверный ввод нового имени!", 3000);
-                    return;
-                }
-                if (!rg.IsMatch(split[1]))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Неверный ввод новой фамилии!", 3000);
-                    return;
-                }
-                string curient = target.Name;
-                if (characterData.AdminLVL >= 5 || (Admin.ChangeNameQueue.ContainsKey(curient) && Admin.ChangeNameQueue[curient].Item1 == newName))
-                {
-                    if (targetCharacterData.AdminLVL >= characterData.AdminLVL && target != player)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Нельзя изменить ник администратора, который выше уровнем!", 3000);
-                        return;
-                    }
-                    if (characterData.AdminLVL >= 5)
-                    {
-                        Admin.AdminsLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) изменил имя {curient} на {newName}");
-                        GameLog.Admin($"{player.Name}", $"changeName({newName})", $"{curient}");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "Ник изменен!", 3000);
-                    }
-                    else
-                    {
-                        if (!Admin.ChangeNameQueue.ContainsKey(curient)) return;
-                        if (Admin.ChangeNameQueue[curient].Item2 == player.Name)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Подтвердить может только другой администратор!", 3000);
-                            return;
-                        }
-                        Admin.AdminsLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) подтвердил запрос изменения администратора {Admin.ChangeNameQueue[curient].Item2}");
-                        Admin.AdminsLog(Admin.ChangeNameQueue[curient].Item3, $"{Admin.ChangeNameQueue[curient].Item2} изменил имя {curient} на {newName}");
-                        GameLog.Admin($"{player.Name}", $"changeNameAccept", $"{Admin.ChangeNameQueue[curient].Item2}");
-                        GameLog.Admin($"{Admin.ChangeNameQueue[curient].Item2}", $"changeName({newName})", $"{curient}");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "Вы подтвердили запрос на изменение имени!", 3000);
-                    }
-
-                    if (Admin.ChangeNameQueue.ContainsKey(curient)) 
-                        Admin.ChangeNameQueue.Remove(curient);
-
-                    Character.Change.Repository.ChangeName(target, newName);
-                }
-                else
-                {
-                    if (Admin.ChangeNameQueue.ContainsKey(curient) && Admin.ChangeNameQueue[curient].Item1 != newName)
-                    {
-                        Admin.ChangeNameQueue.Remove(curient);
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Старый запрос на изменение ника для этого персонажа удалён", 3000);
-                    }
-                    Admin.ChangeNameQueue.Add(curient, (newName, player.Name, characterData.AdminLVL));
-                    Trigger.SendToAdmins(2, $"{ChatColors.StrongOrange}[A] Запрос от {player.Name} ({player.Value}) на смену имени {curient} -> {newName}. Чтобы подтвердить действие - введите: /setname {curient} {newName}");
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"CMD_changeNamebyId Exception: {e.ToString()}");
-            }
+            if(!CommandsAccess.CanUseCmd(player,AdminCommands.Setname))return;
+            var target=Main.GetPlayerByID(id);
+            if(target?.GetCharacterData()==null){Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Персонаж не найден",3000);return;}
+            RenameAdmin(player,target.Name,newName,target,false);
         }
-
-        [Command(AdminCommands.Setnameoff, GreedyArg = true)]
-        public static void CMD_changeName(ExtPlayer player, string curient, string newName)
+        [Command(AdminCommands.Setnameoff,GreedyArg=true)]
+        public static void CMD_changeName(ExtPlayer player,string curient,string newName)
+        {
+            if(!CommandsAccess.CanUseCmd(player,AdminCommands.Setnameoff))return;
+            if(string.IsNullOrEmpty(curient)||!Main.PlayerUUIDs.TryGetValue(curient,out int uuid))return;
+            RenameAdmin(player,curient,newName,Main.GetPlayerByUUID(uuid),true);
+        }
+        private static void RenameAdmin(ExtPlayer player,string oldName,string newName,ExtPlayer target,bool offline)
         {
             try
             {
-                if (!CommandsAccess.CanUseCmd(player, AdminCommands.Setnameoff)) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (!Main.PlayerNames.Values.Contains(curient)) return;
-                if (!newName.Contains('_') || newName.Contains(' '))
+                var admin=player.GetCharacterData();if(admin==null||!NeptuneEvo.Database.RenameStore.ValidName(newName))
+                {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Неверный формат имени",3000);return;}
+                if(target!=null&&target!=player&&target.GetCharacterData()?.AdminLVL>=admin.AdminLVL)
+                {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Нельзя изменить ник администратора выше уровнем",3000);return;}
+                int immediate=offline?6:5;
+                if(!Main.PlayerUUIDs.TryGetValue(oldName,out int targetUuid)||targetUuid<=0)return;
+                bool approved=Admin.ChangeNameQueue.TryGetValue(oldName,out var request)&&request.newName==newName&&request.targetUuid==targetUuid&&request.offline==offline;
+                if(admin.AdminLVL<immediate&&!approved)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Неверный ввод нового имени, отсутствует нужный символ!", 3000);
-                    return;
+                    Admin.ChangeNameQueue[oldName]=(newName,player.Name,admin.AdminLVL,admin.UUID,targetUuid,offline);
+                    Trigger.SendToAdmins(2,$"{ChatColors.StrongOrange}[A] Запрос от {player.Name} ({player.Value}) на смену имени {oldName} -> {newName}. Подтвердите запрос командой смены имени.");return;
                 }
-                if (Main.PlayerNames.Values.Contains(newName))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NameExists), 3000);
-                    return;
-                }
-                string[] split = newName.Split("_");
-                if (split[0].Length < 3 || split[1].Length < 3)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Неверный ввод нового имени!", 3000);
-                    return;
-                }
-                Regex rg = new Regex(@"^[a-z]+$", RegexOptions.IgnoreCase);
-                if (!rg.IsMatch(split[0]))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Неверный ввод нового имени!", 3000);
-                    return;
-                }
-                if (!rg.IsMatch(split[1]))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Неверный ввод новой фамилии!", 3000);
-                    return;
-                }
-                if (characterData.AdminLVL >= 6 || (Admin.ChangeNameQueue.ContainsKey(curient) && Admin.ChangeNameQueue[curient].Item1 == newName))
-                {
-                    ExtPlayer target = (ExtPlayer) NAPI.Player.GetPlayerFromName(curient);
-                    var targetCharacterData = target.GetCharacterData();
-                    if (targetCharacterData != null && targetCharacterData.AdminLVL >= characterData.AdminLVL && target != player)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Нельзя изменить ник администратора, который выше уровнем!", 3000);
-                        return;
-                    }
-                    if (characterData.AdminLVL >= 6)
-                    {
-                        Admin.AdminsLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) изменил имя {curient} на {newName} в оффлайне");
-                        GameLog.Admin($"{player.Name}", $"changeName({newName})", $"{curient}");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "Ник изменен!", 3000);
-                    }
-                    else
-                    {
-                        if (!Admin.ChangeNameQueue.ContainsKey(curient)) return;
-                        if (Admin.ChangeNameQueue[curient].Item2 == player.Name)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Подтвердить может только другой администратор!", 3000);
-                            return;
-                        }
-                        Admin.AdminsLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) подтвердил запрос изменения администратора {Admin.ChangeNameQueue[curient].Item2}");
-                        Admin.AdminsLog(Admin.ChangeNameQueue[curient].Item3, $"{Admin.ChangeNameQueue[curient].Item2} изменил имя {curient} на {newName} в оффлайне");
-                        GameLog.Admin($"{player.Name}", $"changeNameAccept", $"{Admin.ChangeNameQueue[curient].Item2}");
-                        GameLog.Admin($"{Admin.ChangeNameQueue[curient].Item2}", $"changeName({newName})", $"{curient}");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "Вы подтвердили запрос на изменение имени!", 3000);
-                    }
-
-                    if (Admin.ChangeNameQueue.ContainsKey(curient)) 
-                        Admin.ChangeNameQueue.Remove(curient);
-
-                    if (target == null) Character.Change.Repository.ChangeNameOffline(curient, newName);
-                    else Character.Change.Repository.ChangeName(target, newName);
-                    
-                    return;
-                }
-                else
-                {
-                    if (Admin.ChangeNameQueue.ContainsKey(curient) && Admin.ChangeNameQueue[curient].Item1 != newName)
-                    {
-                        Admin.ChangeNameQueue.Remove(curient);
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Старый запрос на изменение ника для этого персонажа удалён", 3000);
-                    }
-                    Admin.ChangeNameQueue.Add(curient, (newName, player.Name, characterData.AdminLVL));
-                    Trigger.SendToAdmins(2, $"{ChatColors.StrongOrange}[A] Запрос от {player.Name} ({player.Value}) на смену имени {curient} -> {newName}. Чтобы подтвердить действие - введите: /setnameoff {curient} {newName}");
-                }
+                if(admin.AdminLVL<immediate&&request.requesterUuid==admin.UUID)
+                {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Подтвердить может только другой администратор!",3000);return;}
+                bool changed=target!=null?Character.Change.Repository.ChangeName(target,newName,admin.AdminLVL,admin.UUID):
+                    Character.Change.Repository.ChangeNameOffline(oldName,newName,admin.AdminLVL,admin.UUID);
+                if(!changed){Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Смена имени не подтверждена",3000);return;}
+                Admin.ChangeNameQueue.Remove(oldName);
+                if(admin.AdminLVL<immediate)
+                {Admin.AdminsLog(admin.AdminLVL,$"{player.Name} подтвердил запрос {request.Item2}: {oldName} -> {newName}");GameLog.Admin(player.Name,"changeNameAccept",request.Item2);GameLog.Admin(request.Item2,$"changeName({newName})",oldName);}
+                else {Admin.AdminsLog(admin.AdminLVL,$"{player.Name} ({player.Value}) изменил имя {oldName} на {newName}");GameLog.Admin(player.Name,$"changeName({newName})",oldName);}
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Ник сохранён",3000);
             }
-            catch (Exception e)
-            {
-                Log.Write($"CMD_changeName Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"RenameAdmin Exception: {e.GetType().Name}");}
         }
         [Command(AdminCommands.Startmatwars)]
         public static void CMD_startMatWars(ExtPlayer player)
@@ -5306,50 +5167,23 @@ namespace NeptuneEvo.Core
             try
             {
                 if (!CommandsAccess.CanUseCmd(player, AdminCommands.offgivereds)) return;
-                name = name.ToLower();
-                ExtPlayer target = Accounts.Repository.GetPlayerToLogin(name);
-                if (target != null)
-                {
-                    Admin.sendRedbucks(player, Main.GetPlayerByID(target.Value), (int)amount);
-                    Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, "Игрок был онлайн, поэтому offgivereds был заменён на givereds", 3000);
-                    return;
-                }
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы успешно выдали {amount} RedBucks игроку с логином {name}", 3000);
-		
+                if (string.IsNullOrWhiteSpace(name) || name.Length>50 || amount==0) return;
+                name=name.ToLowerInvariant();
+                var target=Accounts.Repository.GetPlayerToLogin(name);
+                if (target != null) { Admin.sendRedbucks(player,target,amount); return; }
+                string adminName=player.Name;
                 Trigger.SetTask(async () =>
                 {
-                    try
+                    if (!await NeptuneEvo.Database.OfflineBalances.ChangeDonate(name,amount))
                     {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-                        var account = await db.Accounts
-                            .Select(c => new
-                            {
-                                c.Login,
-                                c.Redbucks,
-                            })
-                            .Where(v => v.Login == name)
-                            .FirstOrDefaultAsync();
-
-                        if (account != null)
-                        {
-                            await db.Accounts
-                                .Where(c => c.Login == name)
-                                .Set(c => c.Redbucks, Convert.ToInt32(account.Redbucks + amount))
-                                .UpdateAsync();
-                        }
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Изменение RB не выполнено: проверьте сумму, аккаунт или повторите после его выхода.",4000);
+                        return;
                     }
-                    catch (Exception e)
-                    {
-                        Log.Write($"offgivereds SetTask Exception: {e.ToString()}");
-                    }
-                }); 
-
-                GameLog.Admin(player.Name, $"offgivereds({amount})", name);
+                    GameLog.Admin(adminName,$"offgivereds({amount})",name);
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Баланс RB аккаунта {name} изменён на {amount}.",3000);
+                });
             }
-            catch (Exception e)
-            {
-                Log.Write($"CMD_offredbaks Exception: {e.ToString()}");
-            }
+            catch (Exception e) { Log.Write($"CMD_offredbaks Exception: {e.GetType().Name}"); }
         }
         [Command(AdminCommands.TakeMask)]
         public static void CMD_takeMask(ExtPlayer player, int id)
@@ -6106,25 +5940,35 @@ namespace NeptuneEvo.Core
 
 
 
-        [Command("password")]
-        public static void CMD_ResetPassword(ExtPlayer player, string new_password)
+        [Command("password", SensitiveInfo = true)]
+        public static void CMD_ResetPassword(ExtPlayer player, string current_password, string new_password)
         {
+            var session = player.GetSessionData();
+            var account = player.GetAccountData();
+            if (!player.IsCharacterData() || session == null || account == null ||
+                !Accounts.AttemptLimiter.TryAcquire("change-password", session.Address, account.Login, DateTime.UtcNow) ||
+                !session.AuthRequests.TryEnter(0)) return;
             try
             {
-                if (!player.IsCharacterData()) return;
-                Regex rg = new Regex(@"^[a-z0-9]+$", RegexOptions.IgnoreCase);
-                if (!rg.IsMatch(new_password))
+                Trigger.SetTask(async () =>
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PassRestrcSymbols), 3000);
-                    return;
-                }
-                Accounts.NewPassword.Repository.changePassword(player, new_password);
-                Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PassChanged), 3000);
+                    try
+                    {
+                        if (!await Accounts.NewPassword.Repository.ChangePassword(player, current_password, new_password))
+                        {
+                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Неверный текущий пароль или новый пароль не соответствует требованиям (10–128 символов).", 3000);
+                            return;
+                        }
+                        Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PassChanged), 3000);
+                    }
+                    catch (Exception)
+                    {
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Не удалось изменить пароль. Повторите позже.", 3000);
+                    }
+                    finally { session.AuthRequests.Exit(0); }
+                });
             }
-            catch (Exception e)
-            {
-                Log.Write($"CMD_ResetPassword Exception: {e.ToString()}");
-            }
+            catch { session.AuthRequests.Exit(0); }
         }
 
         [Command("time")]

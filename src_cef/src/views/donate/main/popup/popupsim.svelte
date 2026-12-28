@@ -5,35 +5,11 @@
     import { charWanted, charMoney, charBankMoney } from 'store/chars'
     import {executeClient} from "api/rage";
     import {validate} from "api/validation";
-    import {numberValue} from "@/views/player/hudevo/phonenew/components/calls/addContact.svelte";
+
 
     let number = "";
 
-    const getPrice = (text) => {
-        text = Number(text);
-
-        const length = text.toString().length;
-        if (length == 1)
-            return [50000, "RB", "Люкс"];
-        else if (length == 2)
-            return [40000, "RB", "Люкс"];
-        else if (length == 3)
-            return [30000, "RB", "Люкс"];
-        else if (length == 4)
-            return [20000, "RB", "Редкий"];
-        else if (length == 5)
-            return [15000, "RB", "Редкий"];
-        else if (length == 6)
-            return [10000, "RB", "Уникальный"];
-        else if (length == 7)
-            return [7500, "RB", "Уникальный"];
-        else if (length == 8)
-            return [5000, "RB", "Уникальный"];
-        else if (length == 9)
-            return [2500, "RB", "Обычный"];
-
-        return [0, "RB", "Обычный"];
-    }
+    import { simPrice as getPrice } from "./premium-prices.mjs";
 
     let confirm = false;
     const onBuy = () => {
@@ -67,7 +43,7 @@
 <div class="newdonate__info ">
     <div class="newdonate__info-block" on:mouseenter on:mouseleave>
         <div class="newdonate__info-sim">
-            <input type="text" class="newdonate__number_input" placeholder="420" bind:value={number} maxLength={9}>
+            <input type="text" class="newdonate__number_input" placeholder="420" bind:value={number} maxLength={9} on:input={() => confirm = false}>
         </div>
         <div class="newdonate__info-info">
             <div class="box-flex">
@@ -100,7 +76,7 @@
     </div>
     <div class="newdonate__escape">
         <div class="box-flex">
-            <span class="donateicons-esc"/>
+            <span class="donateicons-esc"></span>
             <div class="newdonate__escape-title">ESC</div>
         </div>
         <div class="newdonate__escape-text">

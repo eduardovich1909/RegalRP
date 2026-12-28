@@ -40,11 +40,12 @@ namespace NeptuneEvo.Character.Load
                 if (player.IsCharacterData()) 
                     return;
 
-                if (GameLog.OnlineQueue.ContainsKey(uuid))
+                if (!sessionData.IsConnect || !Functions.SecurityRules.ValidCharacterSelection(uuid, spawnid) ||
+                    !accountData.Chars.Contains(uuid) || Main.GetPlayerByUUID(uuid) != null ||
+                    Players.Disconnect.Repository.SavingAccounts.IsActive(accountData.Login.ToLowerInvariant()))
                 {
-                    //Notify.Send(player, NotifyType.Alert, NotifyPosition.Bottom, "Подождите несколько секунд и повторите еще раз.", 3000);
-                    GameLog.Disconnected(uuid, player.Value, "Удаление старого подключения (Баг)", accountData.Login);       
-                    //return;
+                    Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, "Персонаж ещё занят или сохраняется. Повторите позже.", 3000);
+                    return;
                 }
 
                 await using var db = new ServerBD("MainDB");//В отдельном потоке
@@ -58,6 +59,11 @@ namespace NeptuneEvo.Character.Load
                     return;
                 }
                 
+                if (!await NeptuneEvo.Database.Models.Money.FlushWallet(db, uuid))
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Сохранение баланса ещё не завершено. Попробуйте позже.", 4000);
+                    return;
+                }
                 var character = await db.Characters
                     .Where(v => v.Uuid == uuid)
                     .FirstOrDefaultAsync();
@@ -150,7 +156,7 @@ namespace NeptuneEvo.Character.Load
                     }
                     try
                     {
-                        characterData.BizIDs = JsonConvert.DeserializeObject<List<int>>(character.Biz);
+                        characterData.BizIDs = NeptuneEvo.Core.BusinessManager.BizList.Values.Where(b=>b.Owner==fullname).Select(b=>b.ID).ToList();
                     }
                     catch
                     {
@@ -269,8 +275,16 @@ namespace NeptuneEvo.Character.Load
                     var fractionTasksData = JsonConvert.DeserializeObject<TableTaskPlayerData[]>(character.FractionTasksData);
                     
 
-                    player.SetCharacterData(characterData);
-                    player.SetUUID(characterData.UUID);
+                    lock(NeptuneEvo.Character.Change.Repository.Gate)
+                    {
+                        if(!sessionData.IsConnect||player.GetSessionData()!=sessionData||player.IsCharacterData()||Main.GetPlayerByUUID(uuid)!=null)return;
+                        var identity=db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete).Select(c=>new{c.Firstname,c.Lastname}).SingleOrDefault();
+                        if(NeptuneEvo.Character.Change.Repository.IsBlocked(uuid)||identity==null||identity.Firstname!=characterData.FirstName||identity.Lastname!=characterData.LastName)
+                        {Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Имя персонажа изменилось. Повторите выбор после обновления.",3000);return;}
+                        player.SetCharacterData(characterData);
+                        Main.PlayerUUIDToPlayerId[characterData.UUID]=player.Value;
+                        accountData.LastSelectCharUUID=uuid;player.SetUUID(characterData.UUID);
+                    }
 
                     if (NeptuneEvo.Character.Repository.LoginsBlck.Contains(accountData.Login))
                         GameLog.Connected(fullname, characterData.UUID, sessionData.RealSocialClub,
@@ -334,7 +348,7 @@ namespace NeptuneEvo.Character.Load
 
                             //
 
-                            Main.PlayerUUIDToPlayerId[characterData.UUID] = player.Value;
+
 
                             //
 
@@ -379,17 +393,17 @@ namespace NeptuneEvo.Character.Load
 
                             //
 
+                            if (!sessionData.IsConnect || player.GetSessionData() != sessionData) return;
+                            Trigger.ClientEvent(player, "client.character.selection.accepted");
                             Spawn.Repository.Spawn(player);
+                            Chars.Repository.RouletteRecover(player);
 
                             //
-                            if (customPlayerData != null)
-                            {
-                                Main.ClientEvent_Spawn(player, spawnid);
-                            }
-                            else
-                            {
-                                Customization.SendToCreator(player);
-                            }
+                            bool pendingEdit;
+                            using(var creatorDb=new ServerBD("MainDB"))pendingEdit=NeptuneEvo.Database.CreatorStore.HasPending(creatorDb,accountData.Login,characterData.UUID);
+                            if(pendingEdit)Customization.SendToCreator(player,1);
+                            else if(customPlayerData!=null)Main.ClientEvent_Spawn(player,spawnid);
+                            else Customization.SendToCreator(player,0);
                         }
                         catch (Exception e)
                         {
@@ -414,12 +428,7 @@ namespace NeptuneEvo.Character.Load
                 if (customizationPlayer == null)
                     return null;
                 
-                if (customizationPlayer.Iscreated == 0)
-                {
-                    db.Customization
-                            .Where(c => c.Uuid == uuid)
-                            .Delete();
-                }
+                if(customizationPlayer.Iscreated==0)return null;
                 else
                 {
                     return new PlayerCustomization
@@ -436,9 +445,7 @@ namespace NeptuneEvo.Character.Load
             }
             catch (Exception e)
             {
-                db.Customization
-                        .Where(c => c.Uuid == uuid)
-                        .Delete();
+                // Keep the original row for recovery; do not erase it on parse failure.
                 Log.Write($"Load({uuid}) Custom Exception: {e.ToString()}");
             }
             return null;

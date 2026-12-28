@@ -38,7 +38,7 @@
     <div class="donatelist-elements">
         {#each shopList as item, index}
         <div class="donatelist-element">
-            <div class="star-img" style="background-image: url({document.cloud + `donate/personal/${item.id + 1}.png`})" />
+            <div class="star-img" style="background-image: url({document.cloud + `donate/personal/${item.id + 1}.png`})"></div>
             <div class="donatelist-element__info">
                 <div class="donatelist-element__title">{item.name}</div>
                 <div class="donatelist-element__paragraph">{item.desc}</div>

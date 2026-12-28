@@ -191,7 +191,7 @@
         {/if}
     {/each}
 </div>
-<div class="auth__scroll" />
+<div class="auth__scroll"></div>
 
 <div class="auth__customization_elements">
     {#if componentsDataToGender[activeItem].opacitySelector}
@@ -220,7 +220,7 @@
                 key={index}
                 class="auth__customization_color" class:active={$customization[componentsDataToGender[activeItem].dataname].color === color.id}
                 on:click={() => updateAppearance($gender, componentsDataToGender[activeItem].dataname, $customization[componentsDataToGender[activeItem].dataname].id, color.id, $customization[componentsDataToGender[activeItem].dataname].opacity)}
-                style="background: {color.hexcolor}" />
+                style="background: {color.hexcolor}"></div>
         {/each}
         </div>
     </div>

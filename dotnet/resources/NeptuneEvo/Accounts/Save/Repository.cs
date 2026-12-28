@@ -23,38 +23,29 @@ namespace NeptuneEvo.Accounts.Save
                 var accountData = player.GetAccountData();
                 if (accountData == null) return;
 
-                await Players.Session.Repository.SaveSession(db, player);
+                bool balanceSaved = await NeptuneEvo.Database.Models.Money.FlushDonate(db, accountData.Login);
                 
+                int saved;
+                lock(accountData)
+                {
                 var accountSave = db.Accounts
                     .Where(v => v.Login == accountData.Login)
-                    .Set(v => v.Password, accountData.Password)
-                    .Set(v => v.Email, accountData.Email)
                     .Set(v => v.Socialclub, accountData.SocialClub)
-                    .Set(v => v.Redbucks, accountData.RedBucks)
-                    .Set(v => v.Viplvl, accountData.VipLvl)
                     .Set(v => v.Hwid, accountData.HWID)
                     .Set(v => v.Ip, accountData.IP)
-                    .Set(v => v.Vipdate, accountData.VipDate)
-                    .Set(v => v.Promocodes, JsonConvert.SerializeObject(accountData.PromoCodes))
                     .Set(v => v.Bonuscodes, JsonConvert.SerializeObject(accountData.BonusCodes))
-                    .Set(v => v.Character1, accountData.Chars[0])
-                    .Set(v => v.Character2, accountData.Chars[1])
-                    .Set(v => v.Character3, accountData.Chars[2])
-                    .Set(v => v.Present, Convert.ToSByte(accountData.PresentGet))
-                    .Set(v => v.Refpresent, Convert.ToSByte(accountData.RefPresentGet))
                     .Set(v => v.@case, JsonConvert.SerializeObject(accountData.FreeCase))
-                    .Set(v => v.IsSubscribe, accountData.isSubscribe)
-                    .Set(v => v.SubscribeEndTime, accountData.SubscribeEndTime)
-                    .Set(v => v.SubscribeTime, accountData.SubscribeTime)
                     .Set(v => v.CollectionGifts, JsonConvert.SerializeObject(accountData.CollectionGifts))
                     .Set(v => v.ReceivedAward, JsonConvert.SerializeObject(accountData.ReceivedAward))
                     .Set(v => v.ReceivedAwardWeek, accountData.ReceivedAwardWeek)
                     .Set(v => v.ReceivedAwardDonate, accountData.ReceivedAwardDonate)
-                    .Set(v => v.Unique, accountData.Unique)
                     .Set(v => v.LastSelectCharUUID, accountData.LastSelectCharUUID)
                     .Set(v => v.ExitDate, DateTime.Now);
 
-                if (Main.ServerSettings.IsMerger)
+                if(!accountData.PurchaseStateUncertain)
+                    accountSave=accountSave.Set(v=>v.Character1,accountData.Chars[0]).Set(v=>v.Character2,accountData.Chars[1])
+                        .Set(v=>v.Character3,accountData.Chars[2]).Set(v=>v.Unique,accountData.Unique);
+                if (!accountData.PurchaseStateUncertain&&Main.ServerSettings.IsMerger)
                     accountSave = accountSave
                         .Set(v => v.Characters,
                             JsonConvert.SerializeObject(new List<int>()
@@ -64,8 +55,12 @@ namespace NeptuneEvo.Accounts.Save
                             }));
                     
                     
-                await accountSave
-                    .UpdateAsync();
+                if(!accountData.ReferralVipUncertain)
+                    accountSave=accountSave.Set(v=>v.Viplvl,accountData.VipLvl).Set(v=>v.Vipdate,accountData.VipDate);
+                saved=accountSave.Update();
+                }
+                if (saved != 1 || !balanceSaved)
+                    throw new InvalidOperationException("Account save incomplete.");
 
                 if (Admin.IsServerStoping && player != null)
                     player.IsRestartSaveAccountData = true;

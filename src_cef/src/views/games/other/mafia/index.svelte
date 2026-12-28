@@ -251,7 +251,7 @@
             {#each playersList as p, index}
                 <li>
                     {#if timesday}
-                        <div class={"games-mafia-icon " + ((p.mute || !p.life) ? "mute" : "unmute")}/>
+                        <div class={"games-mafia-icon " + ((p.mute || !p.life) ? "mute" : "unmute")}></div>
                     {/if}
                     <div class="games-mafia-list-title">Игрок {p.id}</div>
                     <div class="games-mafia-list-subtitle">{p.name}</div>
@@ -280,7 +280,7 @@
         </ul>
 
         <div class="games-mafia-help">
-            <div class="games-mafia-icon stars"/>
+            <div class="games-mafia-icon stars"></div>
                 <div class="games-mafia-flex-column">
                     <div class="games-mafia-help-head">{translateText('games', 'Подсказка')} №{helpID + 1}</div>
                     <div class="games-mafia-help-title">{helpArr[helpID].title}</div>
@@ -295,7 +295,7 @@
                     <div class="popup-mafia__time">{((Math.floor(standby_screen_seconds / 60) < 10 ? '0' : '') + Math.floor(standby_screen_seconds / 60) + ':' + (standby_screen_seconds % 60 < 10 ? '0' : '') + standby_screen_seconds % 60)}</div>
                 </div>
                 <div class="popup-mafia-title">{translateText('games', 'Подсказка')} №{main_hint_id + 1}</div>
-                <div class="popup-mafia-subtitle" contenteditable="false" bind:innerHTML={main_hint_texts[main_hint_id]} />
+                <div class="popup-mafia-subtitle" contenteditable="false" bind:innerHTML={main_hint_texts[main_hint_id]}></div>
                 <div class="box-flex">
                     <div class="popup-mafia__slider active" id="main_hint_slider_0"></div>
                     <div class="popup-mafia__slider" id="main_hint_slider_1"></div>

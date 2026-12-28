@@ -56,7 +56,7 @@
 
         <div class="tinder--cards">
             <div class="tinder--card" use:createHammer={updateTinder}>
-				<div class="tindimage" style="background-image: url({list[0].avatar})" />
+				<div class="tindimage" style="background-image: url({list[0].avatar})"></div>
 				<div class="tinder__name newphone__project_padding16">{list[0].name}</div>
 				<div class="tinder__line"></div>
 				<div class="tinder__descr newphone__project_padding16">{list[0].text}</div>

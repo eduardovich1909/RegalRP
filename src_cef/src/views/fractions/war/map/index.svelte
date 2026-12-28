@@ -761,7 +761,7 @@
                 </div>
             {/each}
             {#await loadAwaitImage(mapImage) then _}
-                <div class="war__maps_image" on:mousedown={handleGlobalMouseDown} style="background-image: url({mapImage})"/>
+                <div class="war__maps_image" on:mousedown={handleGlobalMouseDown} style="background-image: url({mapImage})"></div>
             {/await}
         </div>
     </div>

@@ -120,6 +120,9 @@ namespace NeptuneEvo.Character.Models
         /// 
         /// </summary>
         public int Warns { get; set; } = 0;
+        public bool PurchaseWarnUncertain {get;set;}=false;
+        public bool PurchaseProgressUncertain {get;set;}=false;
+        public bool CreatorStateUncertain {get;set;}=false;
         /// <summary>
         /// 
         /// </summary>

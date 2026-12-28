@@ -58,9 +58,9 @@
 <div class="main-menu__header-element" class:isBuy={isBuy}>
     <div class="main-menu__star-block">
         {#if $accountUnique.split("_")[0] === "cases"}
-        <div class="star-img" style="background-image: url({document.cloud + `img/roulette/${selectListId.image}.png`})"/>
+        <div class="star-img" style="background-image: url({document.cloud + `img/roulette/${selectListId.image}.png`})"></div>
         {:else}
-        <div class="star-img" style="background-image: url({document.cloud + `donate/personal/${selectListId.id + 1}.png`})"/>
+        <div class="star-img" style="background-image: url({document.cloud + `donate/personal/${selectListId.id + 1}.png`})"></div>
         {/if}
     </div>
     <div class="main-menu__element-info">

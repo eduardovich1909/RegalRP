@@ -1,6 +1,6 @@
 const path = require('path');
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
-const HtmlWebpackPlugin = require('html-webpack-plugin');
+const RegalHtmlPlugin = require('./regal-html-plugin');
 
 const mode = process.env.NODE_ENV || 'development';
 const prod = mode === 'production';
@@ -12,8 +12,9 @@ module.exports = {
         main: './src/main.js'
     },
     resolve: {
+        conditionNames: ["svelte", "..."],
         alias: {
-            "svelte": path.resolve('node_modules', 'svelte'),
+
             "@": path.resolve(__dirname, './src'),
             "api": path.resolve(__dirname, './src/api'),
             "store": path.resolve(__dirname, './src/store'),
@@ -28,14 +29,10 @@ module.exports = {
         path: path.resolve(__dirname, "./../client_packages/interface"),
 		filename: `buildru/bundle.js`,
         libraryTarget: "umd",
+        hashFunction: "xxhash64",
     },
     plugins: [
-        new HtmlWebpackPlugin({
-            template: "./src/index.html",
-            title: `RedAge - ${new Date()}`,
-            filename: './index.html',
-            inject: false,
-        }),
+        new RegalHtmlPlugin(),
         new MiniCssExtractPlugin({ 
             filename: `buildru/bundle.css`
         })
@@ -47,7 +44,8 @@ module.exports = {
 				use: {
 					loader: 'svelte-loader',
 					options: {
-						hotReload: true
+						hotReload: false,
+                        compilerOptions: { compatibility: { componentApi: 4 } }
 					}
 				}
             },
@@ -61,11 +59,10 @@ module.exports = {
                             publicPath: '../', // опускаемся из build директории
                         }
                     },
-                    "css-loader", { // 3 Turns css into javascript
+                    { loader: "css-loader", options: { esModule: false } }, { // 3 Turns css into javascript
                         loader: "postcss-loader", //2. Runs Autoprefixer
                         options: {
-                            ident: "postcss",
-                            plugins: [require("autoprefixer")]
+                            postcssOptions: { plugins: [require("autoprefixer")] }
                         }
                     },
                     "sass-loader" // 1. Turns sass into css
@@ -97,11 +94,5 @@ module.exports = {
         ]
     },
     mode,
-    devtool: prod ? false: 'source-map',
-    devServer: {
-        contentBase: path.join(__dirname, 'dist'),
-		inline: true,
-        compress: true,
-        port: 8888
-    }
+    devtool: prod ? false: 'source-map'
 }

@@ -151,16 +151,16 @@
                 
                 <div class="box-money">
                     {#if quest.Reward && quest.Reward.Money}
-                    <span class="questsnewdialogicon-money"/> {format("money", quest.Reward.Money)}
+                    <span class="questsnewdialogicon-money"></span> {format("money", quest.Reward.Money)}
                     {:else}
-                    <span class="questsnewdialogicon-money"/> 0
+                    <span class="questsnewdialogicon-money"></span> 0
                     {/if}
                 </div>
                 <div class="box-exp">
                     {#if quest.Reward && quest.Reward.Exp}
-                        <span class="questsnewdialogicon-exp"/> {quest.Reward.Exp}
+                        <span class="questsnewdialogicon-exp"></span> {quest.Reward.Exp}
                     {:else}
-                    <span class="questsnewdialogicon-exp"/> 0
+                    <span class="questsnewdialogicon-exp"></span> 0
                     {/if}
                 </div>
                 {#if quest.Reward.Items}
@@ -169,10 +169,10 @@
                     {#each new Array(4) as _, index}
                         {#if quest.Reward.Items[index] && window.getItem (quest.Reward.Items[index])}
                             <div class="questsnewlist-grid__item">
-                                <span class="{window.getItem (quest.Reward.Items[index]).Icon} questsnewlist-grid__item_icon"/>
+                                <span class="{window.getItem (quest.Reward.Items[index]).Icon} questsnewlist-grid__item_icon"></span>
                             </div>
                         {:else}
-                            <div class="questsnewlist-grid__item" />
+                            <div class="questsnewlist-grid__item"></div>
                         {/if}
                     {/each}
                     </div>

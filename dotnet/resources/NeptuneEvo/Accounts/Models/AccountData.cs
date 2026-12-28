@@ -14,6 +14,7 @@ namespace NeptuneEvo.Accounts.Models
         /// Почта
         /// </summary>
         public string Email { get; set; }
+        public bool EmailVerified { get; set; }
         /// <summary>
         /// Пароль
         /// </summary>
@@ -66,6 +67,8 @@ namespace NeptuneEvo.Accounts.Models
         /// 
         /// </summary>
         public bool RefPresentGet { get; set; } = false;
+        public bool ReferralVipUncertain { get; set; } = false;
+        public bool PurchaseStateUncertain {get;set;}=false;
         /// <summary>
         /// 
         /// </summary>

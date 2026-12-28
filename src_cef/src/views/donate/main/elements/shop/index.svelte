@@ -536,10 +536,10 @@
         <div class="shop-element">
             {#if item.icon}
             <div class="shop-element__icon">
-                <span class="{item.icon} element__icon" />
+                <span class="{item.icon} element__icon"></span>
             </div>
             {:else}
-            <div class="star-img" style="background-image: url({item.img})" />
+            <div class="star-img" style="background-image: url({item.img})"></div>
             {/if}
             <div class="shop-element__info">
                 <!--<div class="shop-element__condition">До 3 уровня</div>-->
@@ -569,12 +569,12 @@
         <div class="shop-categorie__element" class:active={selectIndex === index} on:click={() => selectIndex = index}>
             <div class="shop-categorie__info">
                 <div class="shop-categorie__checkbox">
-                    <div class="shop-categorie__checkbox_active"/>
+                    <div class="shop-categorie__checkbox_active"></div>
                 </div>
                 <div class="shop-element__title">{item.title}</div>
                 <div class="shop-element__paragraph">{item.desc}</div>
             </div>
-            <div class="star-img" style="background-image: url({item.img})"/>
+            <div class="star-img" style="background-image: url({item.img})"></div>
         </div>
         {/each}
     </div>

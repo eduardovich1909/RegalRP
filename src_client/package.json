@@ -7,9 +7,12 @@
     "build": "webpack-cli --config ./webpack.config.js --mode=production"
   },
   "dependencies": {
-    "webpack-cli": "^4.9.1"
+    "webpack-cli": "4.10.0"
   },
   "devDependencies": {
-    "webpack": "^5.66.0"
+    "webpack": "5.114.4"
+  },
+  "engines": {
+    "node": ">=20 <25"
   }
 }

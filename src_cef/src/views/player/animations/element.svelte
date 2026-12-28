@@ -36,14 +36,14 @@
     {/if}
     {#if duration > 0}
     <div class="animations__progress">
-        <div class="animations__progress_current" style="width: {currentTime * 100 / duration}%" />
+        <div class="animations__progress_current" style="width: {currentTime * 100 / duration}%"></div>
     </div>
     {/if}
     {#if !isBind}
         {#if isFavorite}
-        <div class="animationsicon-star animations__element_star active" on:click={(e) => dellFavorite(e, use)} />
+        <div class="animationsicon-star animations__element_star active" on:click={(e) => dellFavorite(e, use)}></div>
         {:else}
-        <div class="animationsicon-star animations__element_star" on:click={(e) => addFavorite(e, use)} />
+        <div class="animationsicon-star animations__element_star" on:click={(e) => addFavorite(e, use)}></div>
         {/if}
     {:else}
     <div class="animations__dell" on:click={() => onDell(use)}>
@@ -52,13 +52,13 @@
     {/if}
     {:else}
     {#if use.length > 1}
-    <div class="animations__element_preview" />
+    <div class="animations__element_preview"></div>
     {/if}
     {#if !isBind}
         {#if isFavorite}
-        <div class="animationsicon-star animations__element_star active" on:click={(e) => dellFavorite(e, use)} />
+        <div class="animationsicon-star animations__element_star active" on:click={(e) => dellFavorite(e, use)}></div>
         {:else}
-        <div class="animationsicon-star animations__element_star" on:click={(e) => addFavorite(e, use)} />
+        <div class="animationsicon-star animations__element_star" on:click={(e) => addFavorite(e, use)}></div>
         {/if}
     <div class="animations__element_title">{title}</div>
     {/if}

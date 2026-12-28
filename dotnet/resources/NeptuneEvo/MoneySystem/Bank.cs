@@ -29,6 +29,8 @@ namespace NeptuneEvo.MoneySystem
     {
         public static readonly nLog Log = new nLog("MoneySystem.Bank");
         private static Random Rnd = new Random();
+        internal static readonly object BalanceLock = new object();
+        private static readonly HashSet<int> FrozenPayoutBanks=new HashSet<int>();
 
         public static ConcurrentDictionary<int, Data> Accounts = new ConcurrentDictionary<int, Data>();
 
@@ -78,119 +80,190 @@ namespace NeptuneEvo.MoneySystem
         #region Changing account balance
         public static bool Change(int bankId, long amount, bool notify = true)
         {
+            Data bank;
+            lock (BalanceLock)
+            {
+                if (FrozenPayoutBanks.Contains(bankId) || !Accounts.TryGetValue(bankId, out bank) || (amount < 0 && Admin.IsServerStoping) ||
+                    !BalanceRules.TryChange(bank.Balance, amount, out var updated)) return false;
+                bank.Balance = updated;
+                bank.IsSave = true;
+            }
+            NotifyBalance(bank, amount, notify);
+            return true;
+        }
+
+        internal static bool CanCredit(int bankId,int amount)
+        {
+            lock(BalanceLock)
+                return !FrozenPayoutBanks.Contains(bankId)&&Accounts.TryGetValue(bankId,out var bank)&&
+                    BalanceRules.TryChange(bank.Balance,amount,out _);
+        }
+        internal static NeptuneEvo.Database.AuctionBidResult PlaceAuctionBid(int id,int previousBidder,int previousPrice,int buyer,int bankId,int price,out bool uncertain)
+        {
+            uncertain=false;
+            Data bank;NeptuneEvo.Database.AuctionBidResult result;
+            lock(BalanceLock)
+            {
+                if(FrozenPayoutBanks.Contains(bankId)||!Accounts.TryGetValue(bankId,out bank)||bank.Type!=1||
+                    bank.Balance<0||bank.Balance>int.MaxValue||!BalanceRules.TryAuctionCharge(price,out int charge)||bank.Balance<charge)return null;
+                bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(bank.IsSave){Save(db,bankId).GetAwaiter().GetResult();if(bank.IsSave)return null;}
+                    started=true;
+                    result=NeptuneEvo.Database.AuctionStore.PlaceBid(db,id,previousBidder,previousPrice,buyer,bankId,(int)bank.Balance,price,DateTime.Now);
+                    if(result==null)return null;
+                    bank.Balance=result.Balance;
+                }
+                catch(Exception e)
+                {
+                    uncertain=started;
+                    if(started)ReconcileAuctionBank(bankId);
+                    Log.Write($"Auction debit failed: {e.GetType().Name}",nLog.Type.Error);return null;
+                }
+            }
+            NotifyBalance(bank,-result.Charge);return result;
+        }
+        internal static bool CanResetAuctionBank(int id,int type)
+        {
+            lock(BalanceLock)return !FrozenPayoutBanks.Contains(id)&&Accounts.TryGetValue(id,out var bank)&&bank.Type==type;
+        }
+        internal static void PublishAuctionBank(int id,int balance)
+        {
+            lock(BalanceLock)
+            {
+                if(!Accounts.TryGetValue(id,out var bank)||FrozenPayoutBanks.Contains(id))return;
+                bank.Balance=balance;bank.IsSave=bank.IsSaveHolder;
+            }
+        }
+        internal static void ReconcileAuctionBank(int id)
+        {
+            lock(BalanceLock)
+            {
+                if(!Accounts.TryGetValue(id,out var bank))return;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    int balance=db.Money.Where(m=>m.Id==id).Select(m=>m.Balance).Single();
+                    FrozenPayoutBanks.Remove(id);bank.Balance=balance;bank.IsSave=bank.IsSaveHolder;
+                }
+                catch{FrozenPayoutBanks.Add(id);}
+            }
+        }
+        internal static bool SettlePayout(NeptuneEvo.Database.PayoutRow row,int bankId)
+        {
+            Data bank;
+            lock(BalanceLock)
+            {
+                if(FrozenPayoutBanks.Contains(bankId)||!Accounts.TryGetValue(bankId,out bank)||bank.Type!=1||
+                    !BalanceRules.TryChange(bank.Balance,row.Amount,out _))return false;
+                bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(bank.IsSave){Save(db,bankId).GetAwaiter().GetResult();if(bank.IsSave)return false;}
+                    started=true;
+                    var result=NeptuneEvo.Database.PayoutStore.SettleBank(db,row.Source,row.Uuid,bankId,(int)bank.Balance);
+                    if(!result.Applied)return false;
+                    bank.Balance=result.Balance;
+                }
+                catch(Exception e)
+                {
+                    if(started)
+                    {
+                        try
+                        {
+                            using var recovery=new ServerBD("MainDB");
+                            bank.Balance=recovery.Money.Where(m=>m.Id==bankId).Select(m=>m.Balance).Single();
+                        }
+                        catch{FrozenPayoutBanks.Add(bankId);}
+                    }
+                    Log.Write($"Bank payout failed: {e.GetType().Name}",nLog.Type.Error);return false;
+                }
+            }
+            NotifyBalance(bank,row.Amount);return true;
+        }
+
+        private static void NotifyBalance(Data bank, long amount, bool notify = true)
+        {
             try
             {
-                if (!Accounts.ContainsKey(bankId)) 
-                    return false;
-                
-                var bank = Accounts[bankId];
-                if (bank.Balance + amount < 0)
-                    return false;
-                
-                if (amount < 0 && Admin.IsServerStoping)
-                    return false;
-                
-                bank.Balance += amount;
-
-                if (bank.Type == 1 && amount >= 10000)
-                    bank.IsSave = true;
-                else if (bank.Type != 1)
-                    bank.IsSave = true;
-
-                if (bank.Type == 1)
-                {
-                    var target = (ExtPlayer) NAPI.Player.GetPlayerFromName(bank.Holder);
-                    if (target != null)
-                    {
-                        if (notify)
-                        {
-                            if (amount > 0) BankNotify(target, BankNotifyType.PayIn, amount.ToString());
-                            else BankNotify(target, BankNotifyType.PayOut, amount.ToString());
-                        }
-                        Trigger.ClientEvent(target, "client.charStore.BankMoney", bank.Balance);
-                    }
-                    else
-                        bank.IsSave = true;
-                }
-                return true;
+                if (bank.Type != 1) return;
+                var target = (ExtPlayer)NAPI.Player.GetPlayerFromName(bank.Holder);
+                if (target == null) return;
+                if (notify && amount != 0)
+                    BankNotify(target, amount > 0 ? BankNotifyType.PayIn : BankNotifyType.PayOut, amount.ToString());
+                Trigger.ClientEvent(target, "client.charStore.BankMoney", bank.Balance);
             }
-            catch (Exception e)
-            {
-                Log.Write($"Change Exception: {e.ToString()}");
-                return false;
-            }
+            catch (Exception e) { Log.Write($"NotifyBalance failed: {e.GetType().Name}", nLog.Type.Error); }
         }
         #endregion Changing account balance
         #region Transfer money from 1-Acc to 2-Acc
         public static bool Transfer(int firstAccID, int lastAccID, long amount)
         {
-            try
+            if (firstAccID <= 0 || lastAccID <= 0 || firstAccID == lastAccID || amount <= 0 || Admin.IsServerStoping) return false;
+            Data source, destination;
+            lock (BalanceLock)
             {
-                if (firstAccID == 0 || lastAccID == 0)
+                if (FrozenPayoutBanks.Contains(firstAccID)||FrozenPayoutBanks.Contains(lastAccID)||!Accounts.TryGetValue(firstAccID, out source) || !Accounts.TryGetValue(lastAccID, out destination) ||
+                    !BalanceRules.TryTransfer(source.Balance, destination.Balance, amount, out var sourceAfter, out var destinationAfter))
+                    return false;
+                try
                 {
-                    Log.Write($"Account ID error [{firstAccID}->{lastAccID}]", nLog.Type.Error);
+                    using var db = new ServerBD("MainDB");
+                    if (!NeptuneEvo.Database.TransactionPersistence.Transfer(db, firstAccID, lastAccID, (int)sourceAfter, (int)destinationAfter))
+                        return false;
+                    source.Balance = sourceAfter;
+                    destination.Balance = destinationAfter;
+                    source.IsSave = source.IsSaveHolder;
+                    destination.IsSave = destination.IsSaveHolder;
+                }
+                catch (Exception e)
+                {
+                    Log.Write($"Transfer failed: {e.GetType().Name}", nLog.Type.Error);
                     return false;
                 }
-                Data firstAcc = Accounts[firstAccID];
-                if (!Accounts.ContainsKey(lastAccID))
-                {
-                    if (firstAcc.Type == 1)
-                        BankNotify((ExtPlayer) NAPI.Player.GetPlayerFromName(firstAcc.Holder), BankNotifyType.InputError, "Такого счета не существует!");
-                    Log.Write($"Transfer with error. Account does not exist! [{firstAccID.ToString()}->{lastAccID.ToString()}:{amount.ToString()}]", nLog.Type.Warn);
-                    return false;
-                }
-                if (!Change(firstAccID, -amount))
-                {
-                    if (firstAcc.Type == 1)
-                        BankNotify((ExtPlayer) NAPI.Player.GetPlayerFromName(firstAcc.Holder), BankNotifyType.PayError, "Недостаточно средств!");
-                    Log.Write($"Transfer with error. Insufficient funds! [{firstAccID.ToString()}->{lastAccID.ToString()}:{amount.ToString()}]", nLog.Type.Warn);
-                    return false;
-                }
-                Change(lastAccID, amount);
-                ExtPlayer target = (ExtPlayer) NAPI.Player.GetPlayerFromName(Accounts[lastAccID].Holder);
-                if (target != null) target.Eval($"mp.game.audio.playSoundFrontend(-1, \"LOCAL_PLYR_CASH_COUNTER_COMPLETE\", \"DLC_HEISTS_GENERAL_FRONTEND_SOUNDS\", true);");
-                
-                GameLog.Money($"bank({firstAccID})", $"bank({lastAccID})", amount, "bankTransfer");
-                return true;
             }
-            catch (Exception e)
-            {
-                Log.Write($"Transfer Exception: {e.ToString()}");
-                return false;
-            }
+            NotifyBalance(source, -amount);
+            NotifyBalance(destination, amount);
+            try { GameLog.Money($"bank({firstAccID})", $"bank({lastAccID})", amount, "bankTransfer"); }
+            catch (Exception e) { Log.Write($"Transfer log failed: {e.GetType().Name}"); }
+            return true;
         }
         #endregion Transfer money from 1-Acc to 2-Acc
         #region Save Acc
         
+        internal static void FreezeRenameBanks(IEnumerable<int> ids)
+        {
+            lock(BalanceLock)foreach(var id in ids)FrozenPayoutBanks.Add(id);
+        }
+        internal static bool RenameBanksAvailable(IEnumerable<int> ids)
+        {
+            lock(BalanceLock)return ids.All(id=>Accounts.ContainsKey(id)&&!FrozenPayoutBanks.Contains(id));
+        }
         public static void SetSave(int bankId)
         {
-            if (Accounts.ContainsKey(bankId))
-                Accounts[bankId].IsSave = true;
+            lock (BalanceLock)
+                if (Accounts.TryGetValue(bankId, out var data)) data.IsSave = true;
         }
-        public static async Task Save(ServerBD db, int bankId)
+        public static Task Save(ServerBD db, int bankId)
         {
-            try
+            lock (BalanceLock)
             {
-                if (!Accounts.ContainsKey(bankId)) return;
-
-                var bank = Accounts[bankId];
-                bank.IsSave = false;
-                    
-                var updateBank = db.Money
-                    .Where(m => m.Id == bankId)
-                    .Set(m => m.Balance, Convert.ToInt32(bank.Balance));
-
-                if (bank.IsSaveHolder)
-                    updateBank = updateBank.Set(b => b.Holder, bank.Holder);
-                
-                bank.IsSaveHolder = false;
-                        
-                await updateBank
-                    .UpdateAsync();
-            }
-            catch (Exception e)
-            {
-                Log.Write($"Save Exception: {e.ToString()}");
+                if (FrozenPayoutBanks.Contains(bankId)||!Accounts.TryGetValue(bankId, out var bank)) return Task.CompletedTask;
+                try
+                {
+                    var update = db.Money.Where(m => m.Id == bankId).Set(m => m.Balance, checked((int)bank.Balance));
+                    if (bank.IsSaveHolder) update = update.Set(m => m.Holder, bank.Holder);
+                    if (update.Update() == 1) { bank.IsSave = false; bank.IsSaveHolder = false; }
+                }
+                catch (Exception e)
+                {
+                    bank.IsSave = true;
+                    Log.Write($"Bank save failed: {e.GetType().Name}", nLog.Type.Error);
+                }
+                return Task.CompletedTask;
             }
         }
         #endregion Save Acc
@@ -265,7 +338,7 @@ namespace NeptuneEvo.MoneySystem
             {
                 if (!Accounts.ContainsKey(bankId))
                     return;
-                Accounts.TryRemove(bankId, out _);
+                lock (BalanceLock) Accounts.TryRemove(bankId, out _);
                 
                 Database.Models.Bank.OnDell(bankId);
                 
@@ -319,7 +392,8 @@ namespace NeptuneEvo.MoneySystem
             public int ID { get; set; }
             public int Type { get; set; }
             public string Holder { get; set; }
-            public long Balance { get; set; }
+            private long balance;
+            public long Balance { get { lock (BalanceLock) return balance; } set { lock (BalanceLock) { if(FrozenPayoutBanks.Contains(ID))throw new InvalidOperationException("Bank requires reconciliation."); balance = value; } } }
             public bool IsSave { get; set; }
             public bool IsSaveHolder { get; set; }
         }
@@ -720,6 +794,7 @@ namespace NeptuneEvo.MoneySystem
                         sessionData.CurrentBankTransferSumAccBankInfo = characterData.Bank;
                         sessionData.CurrentBankTransferBankInfo = bank;
                         sessionData.CurrentBankTransferSum = myamount;
+                        sessionData.CurrentBankTransferExpiresUtc = DateTime.UtcNow.AddSeconds(30);
 
                         Trigger.ClientEvent(player, "closeatm");
                         Trigger.StopAnimation(player);
@@ -740,41 +815,24 @@ namespace NeptuneEvo.MoneySystem
         }
         public static void AcceptTransfer(ExtPlayer player)
         {
-            try
+            var sessionData = player.GetSessionData();
+            var character = player.GetCharacterData();
+            if (sessionData == null || character == null) return;
+            int source, destination, amount;
+            lock (sessionData)
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                if (sessionData.CurrentBankTransferSumAccBankInfo == 0 || sessionData.CurrentBankTransferBankInfo == 0 || sessionData.CurrentBankTransferSum <= 0) return;
-                Bank.Transfer(sessionData.CurrentBankTransferSumAccBankInfo, sessionData.CurrentBankTransferBankInfo, sessionData.CurrentBankTransferSum);
-                
-                Bank.Data targetAcc = Bank.Accounts[sessionData.CurrentBankTransferBankInfo];
-                if (!Bank.Accounts.ContainsKey(sessionData.CurrentBankTransferBankInfo)) return;
-                
-                // ExtPlayer target = (ExtPlayer) NAPI.Player.GetPlayerFromName(targetAcc.Holder);
-                // if (target.IsCharacterData())
-                // {
-                //     var targetSessionData = target.GetSessionData();
-                //     if (targetSessionData != null)
-                //     {
-                //         if (sessionData.CurrentBankTransferSum >= 1000000)
-                //             Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {target.Name}({target.Value}) получил на банковский счет {sessionData.CurrentBankTransferSum}$ от {player.Name}({player.Value})", 1, "#FF0000");
-                //
-                //         if (sessionData.CurrentBankTransferSum >= 10000 && targetSessionData.LastBankOperationSum == sessionData.CurrentBankTransferSum)
-                //         {
-                //             Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {target.Name}({target.Value}) два раза подряд получил на банковский счет по {sessionData.CurrentBankTransferSum}$ от {player.Name}({player.Value})", 1, "#FF0000");
-                //             targetSessionData.LastBankOperationSum = 0;
-                //         }
-                //         else
-                //         {
-                //             targetSessionData.LastBankOperationSum = sessionData.CurrentBankTransferSum;
-                //         }
-                //     }
-                // }
+                source = sessionData.CurrentBankTransferSumAccBankInfo;
+                destination = sessionData.CurrentBankTransferBankInfo;
+                amount = sessionData.CurrentBankTransferSum;
+                bool expired = sessionData.CurrentBankTransferExpiresUtc < DateTime.UtcNow;
+                sessionData.CurrentBankTransferSumAccBankInfo = 0;
+                sessionData.CurrentBankTransferBankInfo = 0;
+                sessionData.CurrentBankTransferSum = 0;
+                sessionData.CurrentBankTransferExpiresUtc = DateTime.MinValue;
+                if (expired || source != character.Bank || source <= 0 || destination <= 0 || amount <= 0) return;
             }
-            catch (Exception e)
-            {
-                Bank.Log.Write($"AcceptTransfer Exception: {e.ToString()}");
-            }
+            if (!Bank.Transfer(source, destination, amount))
+                Bank.BankNotify(player, Bank.BankNotifyType.PayError, "");
         }
         [RemoteEvent("atmDP")]
         public static void ClientEvent_ATMDupe(ExtPlayer player)

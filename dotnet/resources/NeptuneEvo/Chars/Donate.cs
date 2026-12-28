@@ -18,6 +18,7 @@ using Newtonsoft.Json;
 using Redage.SDK;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using GTANetworkMethods;
 using Localization;
@@ -53,52 +54,11 @@ namespace NeptuneEvo.Chars
             return Unique;
         }
 
-        public static int GetPrice(string Unique, string category, int index, int price)
-        {
-            try
-            {
-                if (Unique != null && Unique.Split('_').Length > 1 && Unique.Split("_")[0] == category &&
-                    Convert.ToInt32(Unique.Split("_")[1]) == index && Convert.ToInt32(Unique.Split("_")[2]) == 0)
-                {
-                    price = Convert.ToInt32(price * 0.7);
-                }
+        public static int GetPrice(string Unique,string category,int index,int price)
+            =>NeptuneEvo.Database.PurchaseStore.TryPrice(Unique,category,index,price,out int calculated,out _)?calculated:price;
 
-                return price;
-            }
-            catch (Exception e)
-            {
-                Log.Write($"GetPrice Exception: {e.ToString()}");
-                return price;
-            }
-        }
-
-        public static void UpdatePrice(ExtPlayer player, string category, int index, int price)
-        {
-            try
-            {
-
-                var accountData = player.GetAccountData();
-
-                if (accountData == null) return;
-
-                if (accountData.Unique != null && accountData.Unique.Split('_').Length > 1 &&
-                    accountData.Unique.Split("_")[0] == category &&
-                    Convert.ToInt32(accountData.Unique.Split("_")[1]) == index &&
-                    Convert.ToInt32(accountData.Unique.Split("_")[2]) == 0)
-                {
-                    accountData.Unique = $"{accountData.Unique.Split("_")[0]}_{accountData.Unique.Split("_")[1]}_1";
-                    Trigger.ClientEvent(player, "client.accountStore.Unique", accountData.Unique, true);
-                    price = Convert.ToInt32(price * 0.7);
-                }
-
-                UpdateData.RedBucks(player, price, LangFunc.GetText(LangType.Ru, DataName.DonShopBought));
-            }
-            catch (Exception e)
-            {
-                Log.Write($"GetPrice Exception: {e.ToString()}");
-                return;
-            }
-        }
+        public static bool UpdatePrice(ExtPlayer player,string category,int index,int price)
+            =>price<0&&price!=int.MinValue&&NeptuneEvo.Database.Models.Money.CommitDiscountDebit(player,category,index,-price);
 
         public static DonatePremiumData[] DonatesPremiumData = {
             new DonatePremiumData
@@ -142,265 +102,68 @@ namespace NeptuneEvo.Chars
         }
 
         [RemoteEvent("server.donate.buy.premium")]
-        public void BuyPremium(ExtPlayer player, int id)
+        public void BuyPremium(ExtPlayer player,int id)
         {
             try
             {
-                if (!player.IsCharacterData()) return;
-
-                var accountData = player.GetAccountData();
-
-                if (accountData == null) return;
-
-                switch (id)
-
+                if(!player.IsCharacterData()||id<0||id>4||id>=DonatesPremiumData.Length)return;
+                var account=player.GetAccountData();if(account==null)return;
+                var config=DonatesPremiumData[id];
+                if(account.RedBucks<config.Price)
                 {
-
-                    case 0:// Подписка
-
-                        if (accountData.isSubscribe)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SubAlreadyBuy), 3000);
-
-                            return;
-
-                        }
-
-                        int price = DonatesPremiumData[0].Price;
-
-                        if (accountData.RedBucks < price)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                            return;
-
-                        }
-
-                        accountData.isSubscribe = true;
-
-                        accountData.SubscribeEndTime = DateTime.Now.AddDays(30);
-
-                        UpdateData.RedBucks(player, -price, LangFunc.GetText(LangType.Ru, DataName.SubBought));
-
-                        RewardSubscribe(player);
-
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBoughtSub), 3000);
-
-                        break;
-
-                    case 1:// Type.SilverVIP:
-
-                        if (accountData.VipLvl >= 1)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyBoughtVIP), 3000);
-
-                            return;
-
-                        }
-
-                        if (accountData.RedBucks < DonatesPremiumData[1].Price)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                            return;
-
-                        }
-
-                        UpdateData.RedBucks(player, -DonatesPremiumData[1].Price, msg: LangFunc.GetText(LangType.Ru, DataName.BoughtSilverVIP));
-
-                        accountData.VipLvl = 1;
-
-                        accountData.VipDate = DateTime.Now.AddDays(30);
-
-                        //Repository.PlayerStats(player);
-
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BuySilverVIP), 3000);
-
-                        break;
-
-                    case 2:// Type.GoldVIP:
-
-                        if (accountData.VipLvl >= 1)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyBoughtVIP), 3000);
-
-                            return;
-
-                        }
-
-                        if (accountData.RedBucks < DonatesPremiumData[2].Price)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                            return;
-
-                        }
-
-                        UpdateData.RedBucks(player, -DonatesPremiumData[2].Price, msg: LangFunc.GetText(LangType.Ru, DataName.BoughtGoldVIP));
-
-                        accountData.VipLvl = 2;
-
-                        accountData.VipDate = DateTime.Now.AddDays(30);
-
-                        //Repository.PlayerStats(player);
-
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BuyGoldVIP), 3000);
-
-                        break;
-
-                    case 3:// Type.PlatinumVIP:
-
-                        if (accountData.VipLvl >= 1)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyBoughtVIP), 3000);
-
-                            return;
-
-                        }
-
-                        if (accountData.RedBucks < DonatesPremiumData[3].Price)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                            return;
-
-                        }
-
-                        UpdateData.RedBucks(player, -DonatesPremiumData[3].Price, msg: LangFunc.GetText(LangType.Ru, DataName.BoughtPlatinumVIP));
-
-                        accountData.VipLvl = 3;
-
-                        accountData.VipDate = DateTime.Now.AddDays(30);
-
-                        //Repository.PlayerStats(player);
-
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BuyPlatinumVIP), 3000);
-
-                        break;
-
-                    case 4:// Type.DiamondVIP:
-
-                        if (accountData.VipLvl >= 1)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyBoughtVIP), 3000);
-
-                            return;
-
-                        }
-
-                        if (accountData.RedBucks < DonatesPremiumData[4].Price)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                            return;
-
-                        }
-
-                        UpdateData.RedBucks(player, -DonatesPremiumData[4].Price, LangFunc.GetText(LangType.Ru, DataName.BoughtDiamondVIP));
-
-                        accountData.VipLvl = 4;
-
-                        accountData.VipDate = DateTime.Now.AddDays(30);
-
-                        //Repository.PlayerStats(player);
-
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BuyDiamondVIP), 3000);
-
-                        break;
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NetRB),3000);return;
                 }
-
+                var result=id==0?NeptuneEvo.Database.Models.Money.BuySubscription(player,config.Price,config.GiveMoney,config.GiveRb):
+                    NeptuneEvo.Database.Models.Money.BuyVip(player,config.Price,id);
+                if(result?.Status==NeptuneEvo.Database.RewardStatus.Active)
+                {
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,id==0?DataName.SubAlreadyBuy:DataName.AlreadyBoughtVIP),3000);return;
+                }
+                if(result?.Status!=NeptuneEvo.Database.RewardStatus.Applied)
+                {
+                    Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Покупка не подтверждена. Проверьте баланс и повторите позже.",4000);return;
+                }
+                if(id==0)
+                {
+                    Trigger.ClientEvent(player,"client.accountStore.Subscribe",result.SubscribeTime.ToString("s"),true);
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.YouBoughtSub),3000);
+                    if(result.Items.Count>0)Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,"Бонус подписки начислен. Кейс доставлен на склад посылок.",4000);
+                }
+                else
+                {
+                    var messages=new[]{DataName.BuySilverVIP,DataName.BuyGoldVIP,DataName.BuyPlatinumVIP,DataName.BuyDiamondVIP};
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,messages[id-1]),3000);
+                }
             }
-
-            catch (Exception e)
-
-            {
-
-                Log.Write($"BuyPremium Exception: {e.ToString()}");
-
-            }            
+            catch(Exception e){Log.Write($"BuyPremium failed: {e.GetType().Name}",nLog.Type.Error);}
         }
+
         [RemoteEvent("server.donate.reward")]
         public void RewardSubscribe(ExtPlayer player)
         {
             try
-
             {
-
-                var accountData = player.GetAccountData();
-
-                if (accountData == null) return;
-
-                if (!accountData.isSubscribe)
-
+                if(!player.IsCharacterData()) return;
+                var config=DonatesPremiumData[0];
+                var result=NeptuneEvo.Database.Models.Money.ClaimSubscription(player,config.GiveMoney,config.GiveRb);
+                if(result?.Status==NeptuneEvo.Database.RewardStatus.Expired)
                 {
-
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSubscription), 3000);
-
-                    return;
-
+                    Trigger.ClientEvent(player,"client.accountStore.Subscribe",false);
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoSubscription),3000);return;
                 }
-
-                else if (accountData.SubscribeTime > DateTime.Now)
-
+                if(result?.Status==NeptuneEvo.Database.RewardStatus.NotDue)
                 {
-
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Only24hPrize), 3000);
-
-                    return;
-
+                    Trigger.ClientEvent(player,"client.accountStore.Subscribe",result.SubscribeTime.ToString("s"),true);
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.Only24hPrize),3000);return;
                 }
-
-                var characterData = player.GetCharacterData();
-
-                if (characterData == null) return;
-
-                int moneyCash = DonatesPremiumData[0].GiveMoney;
-
-                Wallet.Change(player, moneyCash);
-
-                GameLog.Money($"system", $"player({characterData.UUID})", moneyCash, $"rewardSubscribe");
-
-
-
-                int donateCash = DonatesPremiumData[0].GiveRb;
-
-                UpdateData.RedBucks(player, donateCash, msg: LangFunc.GetText(LangType.Ru, DataName.SubBonus));
-
-                accountData.SubscribeTime = DateTime.Now.AddDays(1);
-
-                Repository.AddNewItemWarehouse(player, ItemId.Case5, 1);
-
-                Trigger.ClientEvent(player, "client.accountStore.Subscribe", JsonConvert.SerializeObject(accountData.SubscribeTime));
-
+                if(result?.Status!=NeptuneEvo.Database.RewardStatus.Applied)
+                {
+                    Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Не удалось начислить награду. Повторите позже.",3000);return;
+                }
+                Trigger.ClientEvent(player,"client.accountStore.Subscribe",result.SubscribeTime.ToString("s"),true);
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Бонус подписки начислен. Кейс доставлен на склад посылок.",4000);
             }
-
-            catch (Exception e)
-
-            {
-
-                Log.Write($"RewardSubscribe Exception: {e.ToString()}");
-
-            }
+            catch(Exception e){Log.Write($"RewardSubscribe failed: {e.GetType().Name}",nLog.Type.Error);}
         }
 
         [RemoteEvent("server.donate.load")]
@@ -415,801 +178,34 @@ namespace NeptuneEvo.Chars
         }
         
         [RemoteEvent("server.donate.buy.set")]
-        public void BuySet(ExtPlayer player, int id)
+        public void BuySet(ExtPlayer player,int id)
         {
-
             try
-
             {
-
-                var accountData = player.GetAccountData();
-
-                if (accountData == null) return;
-
-                var characterData = player.GetCharacterData();
-
-                if (characterData == null) return;
-
-                switch (id)
-
+                var account=player.GetAccountData();var character=player.GetCharacterData();
+                if(account==null||character==null||id<0||id>10||id>=Main.DonatePack.PriceRB.Length||id>=Main.DonatePack.GiveMoney.Length)return;
+                int price=Main.DonatePack.PriceRB[id],cash=Main.DonatePack.GiveMoney[id];
+                if(price<=0||cash<0)return;
+                if(account.RedBucks<GetPrice(account.Unique,"packages",id,price))
                 {
-
-                    case 0: //Type.BagOnFoot:
-
-                        {
-
-
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[0]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                                return;
-
-                            }
-                             if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.CarCoupon, 1, "Casco") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Case3, 2) == -1) // КЕЙС
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[0]);
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[0]);
-
-                            if (accountData.VipLvl != 2) accountData.VipDate = DateTime.Now.AddDays(5);
-
-                            else accountData.VipDate = accountData.VipDate.AddDays(5);
-
-                            accountData.VipLvl = 2;
-
-                            UpdateData.Exp(player, 30);
-
-                            characterData.Licenses[1] = true; // легковой
-
-                            characterData.Licenses[7] = true; // мед
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NaHodDonPack, Main.DonatePack.PriceRB[0]), 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, LangFunc.GetText(LangType.Ru, DataName.NaHodDonPack, Main.DonatePack.PriceRB[0]));
-
-                            break;
-
-                        }
-
-                    case 1: //Type.BagStart:
-
-                        {
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[1]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                                return;
-
-                            }
-                             if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Mask, 1, "208_0_True") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceForAccessory), 3000);
-
-                                return;
-
-                            }
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[1]);
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[1]);
-
-                            if (accountData.VipLvl != 2) accountData.VipDate = DateTime.Now.AddDays(7); 
-
-                            else accountData.VipDate = accountData.VipDate.AddDays(7);
-
-                            accountData.VipLvl = 2;
-                            
-                            characterData.Licenses[1] = true; // легковой
-
-                            characterData.Licenses[7] = true; // мед
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.CarCoupon, 1, "Iwagen") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Case4, 5) == -1) // КЕЙС
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-
-                            UpdateData.Exp(player, 35);
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.StarterDonPack, Main.DonatePack.PriceRB[1]), 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, LangFunc.GetText(LangType.Ru, DataName.StarterDonPack, Main.DonatePack.PriceRB[1]));
-
-                            break;
-
-                        }
-
-                    case 2: //Type.BagAdvanced:
-
-                        {
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[2]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                                return;
-
-                            }
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.CarCoupon, 1, "MarkII") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-                             if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Mask, 1, "197_1_True") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceForAccessory), 3000);
-
-                                return;
-
-                            }
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Case5, 5) == -1) // КЕЙС ПОТОМ ГЛЯНУТЬ
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-                            
-                            
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[2]);
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[2]);
-
-                            if (accountData.VipLvl != 3) accountData.VipDate = DateTime.Now.AddDays(2);
-
-                            else accountData.VipDate = accountData.VipDate.AddDays(2);
-
-                            accountData.VipLvl = 3;
-                            
-                            
-
-                            characterData.Licenses[1] = true; // легковой
-
-                            characterData.Licenses[7] = true; // мед
-                            
-                            characterData.Licenses[6] = true; // gun lic
-
-                           
-
-                            UpdateData.Exp(player, 40);
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PromotedDonPack, Main.DonatePack.PriceRB[2]), 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, LangFunc.GetText(LangType.Ru, DataName.PromotedDonPack, Main.DonatePack.PriceRB[2]));
-
-                            break;
-
-                        }
-
-                    case 3: //Type.BagCharged:
-
-                        {
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[3]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                                return;
-
-                            }
-
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.CarCoupon, 1, "Jeepsrt8") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-                            
-                             if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Mask, 1, "213_0_True") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceForAccessory), 3000);
-
-                                return;
-
-                            }
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Case6, 2) == -1) // КЕЙС ПОТОМ ГЛЯНУТЬ
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-                        
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[3]);
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[3]);
-
-                            if (accountData.VipLvl != 3) accountData.VipDate = DateTime.Now.AddDays(5); // ВИПКУ ГЛЯНУТЬ
-
-                            else accountData.VipDate = accountData.VipDate.AddDays(5);
-
-                            accountData.VipLvl = 3;
-                            
-
-
-                            characterData.Licenses[4] = true; // helicopter
-                    
-                            characterData.Licenses[5] = true; // самолет
-                            
-                            characterData.Licenses[6] = true; // gun lic
-
-     
-
-                            UpdateData.Exp(player, 70);
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.LoadedDonPack, Main.DonatePack.PriceRB[3]), 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, LangFunc.GetText(LangType.Ru, DataName.LoadedDonPack, Main.DonatePack.PriceRB[3]));
-
-                            break;
-
-                        }
-
-                    case 4: //Type.BagGoodStart:
-
-                        {
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[4]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                                return;
-
-                            }
-
-                            int vehiclesCount = VehicleManager.GetVehiclesCarCountToPlayer(player.Name);
-
-                            if (vehiclesCount >= Houses.GarageManager.MaxGarageCars)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MaxCarsDonPack), 6000);
-
-                                return;
-
-                            }
-
-                            var house = Houses.HouseManager.GetHouse(player, true);
-
-                            if (house != null)
-                            {
-                                var garage = house.GetGarageData();
-                                if (garage == null || vehiclesCount >= Houses.GarageManager.GarageTypes[garage.Type].MaxCars)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MaxCarsDonPack), 3000);
-                                    return;
-                                }
-                            }
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[4]);
-
-                            VehicleManager.Create(player, "Komoda", new Color(225, 225, 225), new Color(225, 225, 225));
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[4]);
-
-                            if (accountData.VipLvl != 3) accountData.VipDate = DateTime.Now.AddDays(30);
-
-                            else accountData.VipDate = accountData.VipDate.AddDays(30);
-
-                            accountData.VipLvl = 3;
-
-                            UpdateData.Exp(player, 35);
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.GoodStartDonPack, Main.DonatePack.PriceRB[4]), 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, LangFunc.GetText(LangType.Ru, DataName.GoodStartDonPack, Main.DonatePack.PriceRB[4]));
-
-                            break;
-
-                        }
-
-                    case 5: //Type.BagBigPlans:
-
-                        {
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[5]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                                return;
-
-                            }
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[5]);
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[5]);
-
-                            if (accountData.VipLvl != 3) accountData.VipDate = DateTime.Now.AddDays(45);
-
-                            else accountData.VipDate = accountData.VipDate.AddDays(45);
-
-                            accountData.VipLvl = 3;
-
-                            characterData.Licenses[4] = true;
-
-                            characterData.Licenses[5] = true;
-
-                            UpdateData.Exp(player, 30);
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BigPlansDonPack, Main.DonatePack.PriceRB[5]), 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, LangFunc.GetText(LangType.Ru, DataName.BigPlansDonPack, Main.DonatePack.PriceRB[5]));
-
-                            break;
-
-                        }
-
-                    case 6: //Type.BagFatCheck:
-
-                        {
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[6]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                                return;
-
-                            }
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Case6, 5) == -1) 
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-
-                             if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Bag, 1, "92_0_True") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceForAccessory), 3000);
-
-                                return;
-
-                            }
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.CarCoupon, 1, "MLEvoX") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[6]);
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[6]);
-
-                            if (accountData.VipLvl != 3) accountData.VipDate = DateTime.Now.AddDays(7); 
-
-                            else accountData.VipDate = accountData.VipDate.AddDays(7);
-
-                            accountData.VipLvl = 3;
-
-                      
-
-                            characterData.Licenses[4] = true; // helicopter
-                    
-                            characterData.Licenses[5] = true; // самолет
-                            
-                            characterData.Licenses[6] = true; // gun lic
-
-                            characterData.Licenses[8] = true; // paramedic
-                            
-
-                            UpdateData.Exp(player, 150);
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BigCheckDonPack, Main.DonatePack.PriceRB[6]), 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, LangFunc.GetText(LangType.Ru, DataName.BigCheckDonPack, Main.DonatePack.PriceRB[6]));
-
-                            break;
-
-                        }
-
-                    case 7: //Type.BagExcellentStart:
-
-                        {
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[7]))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-                                return;
-                            }
-
-                            int vehiclesCount = VehicleManager.GetVehiclesCarCountToPlayer(player.Name);
-
-                            if (vehiclesCount >= Houses.GarageManager.MaxGarageCars)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MaxCarsDonPack), 6000);
-                                return;
-                            }
-
-                            var house = Houses.HouseManager.GetHouse(player, true);
-
-                            if (house != null)
-                            {
-                                var garage = house.GetGarageData();
-
-                                if (garage == null || vehiclesCount >= Houses.GarageManager.GarageTypes[garage.Type].MaxCars)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MaxCarsDonPack), 3000);
-                                    return;
-                                }
-                            }
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[7]);
-
-                            VehicleManager.Create(player, "Pariah", new Color(225, 225, 225), new Color(225, 225, 225));
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[7]);
-
-                            if (accountData.VipLvl != 3) accountData.VipDate = DateTime.Now.AddDays(60);
-
-                            else accountData.VipDate = accountData.VipDate.AddDays(60);
-
-                            accountData.VipLvl = 3;
-
-                            UpdateData.Exp(player, 45);
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.GreatDonPack, Main.DonatePack.PriceRB[7]), 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, LangFunc.GetText(LangType.Ru, DataName.GreatDonPack, Main.DonatePack.PriceRB[7]));
-
-                            break;
-
-                        }
-
-                    case 8: //Type.BagLegend:
-
-                        {
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[8]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                                return;
-
-                            }
-
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.CarCoupon, 1, "DodgeViper") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Bag, 1, "118_0_True") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceForAccessory), 3000);
-
-                                return;
-
-                            }
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Case7, 5) == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[8]);
-                            
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[8]);
-
-                            if (accountData.VipLvl != 3) accountData.VipDate = DateTime.Now.AddDays(15);
-
-                            else accountData.VipDate = accountData.VipDate.AddDays(15);
-                            
-                           
-                           characterData.Licenses[4] = true; // helicopter
-                    
-                            characterData.Licenses[5] = true; // самолет
-                            
-                            characterData.Licenses[6] = true; // gun lic
-
-                            characterData.Licenses[8] = true; // paramedic
-
-                            accountData.VipLvl = 3;
-
-                            
-                            var number = Players.Phone.Sim.Repository.GenerateSimCard(10000, 99999);
-                            
-                            Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.SimCard, 1, number.ToString());
-                            
-                            UpdateData.Exp(player, 230);
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.LegendPackDon, Main.DonatePack.PriceRB[8]), 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, LangFunc.GetText(LangType.Ru, DataName.LegendPackDon, Main.DonatePack.PriceRB[8]));
-
-                            break;
-
-                        }
-
-                    case 9: //Type.BagPerfectStart:
-
-                        {
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[9]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                                return;
-
-                            }
-
-                            int vehiclesCount = VehicleManager.GetVehiclesCarCountToPlayer(player.Name);
-
-                            if (vehiclesCount >= Houses.GarageManager.MaxGarageCars)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MaxCarsDonPack), 6000);
-
-                                return;
-
-                            }
-
-                            var house = Houses.HouseManager.GetHouse(player, true);
-
-                            if (house != null)
-
-                            {
-
-                                var garage = house.GetGarageData();
-
-                                if (garage == null || vehiclesCount >= Houses.GarageManager.GarageTypes[garage.Type].MaxCars)
-
-                                {
-
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MaxCarsDonPack), 3000);
-
-                                    return;
-
-                                }
-
-                            }
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[9]);
-
-                            VehicleManager.Create(player, "Neon", new Color(225, 225, 225), new Color(225, 225, 225));
-
-                            var number = Players.Phone.Sim.Repository.GenerateSimCard(10000, 99999);
-
-                            Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.SimCard, 1, number.ToString());
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[9]);
-
-                            if (accountData.VipLvl != 3) accountData.VipDate = DateTime.Now.AddDays(120);
-
-                            else accountData.VipDate = accountData.VipDate.AddDays(120);
-
-                            accountData.VipLvl = 3;
-
-                            UpdateData.Exp(player, 60);
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BuyDonateGreatStart, Main.DonatePack.PriceRB[9]), 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, LangFunc.GetText(LangType.Ru, DataName.BuyDonateGreatStart, Main.DonatePack.PriceRB[9]));
-
-                            break;
-
-                        }
-
-                    case 10: //Type.BagDaddy: +
-
-                        {
-
-                            if (accountData.RedBucks < GetPrice(accountData.Unique, "packages", id, Main.DonatePack.PriceRB[10]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                                return;
-
-                            }
-
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Hat, 1, "210_0_True") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceForAccessory), 3000);
-
-                                return;
-
-                            }
-                            
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.CarCoupon, 1, "Lambo580") == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-
-                            UpdatePrice(player, "packages", id, -Main.DonatePack.PriceRB[10]);
-
-                            Wallet.Change(player, Main.DonatePack.GiveMoney[10]);
-
-                            if (accountData.VipLvl != 3) accountData.VipDate = DateTime.Now.AddDays(30);  
-                            else accountData.VipDate = accountData.VipDate.AddDays(30);
-
-                            accountData.VipLvl = 3;
-                            
-                            var number = Players.Phone.Sim.Repository.GenerateSimCard(1000, 9999);
-
-                            Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.SimCard, 1, number.ToString());
-
-                            characterData.Licenses[4] = true; // helicopter
-                    
-                            characterData.Licenses[5] = true; // самолет
-                            
-                            characterData.Licenses[6] = true; // gun lic
-
-                            characterData.Licenses[8] = true; // paramedic
-
-
-                            UpdateData.Exp(player, 350);
- 
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Case14, 2) == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-                            if (Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Case15, 1) == -1)
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-
-                                return;
-
-                            }
-
-                            //Repository.PlayerStats(player);
-
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы успешно приобрели набор «Батя»!", 3000);
-
-                            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, $"Куплен набор «Батя» (-{Main.DonatePack.GiveMoney[10]} RedBucks)");
-
-                            break;
-
-                        }
-
-                    default:
-
-                        // Not supposed to end up here. 
-                        break;
-
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NetRB),3000);return;
                 }
-
+                var result=NeptuneEvo.Database.Models.Money.BuyPackage(player,id,price,cash);
+                if(result?.Unknown==true)
+                {
+                    Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Результат покупки неизвестен. Не повторяйте её, пока не проверите баланс и склад после восстановления сервера.",8000);return;
+                }
+                if(result?.Applied!=true)
+                {
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Не удалось купить набор. Проверьте баланс, место в гараже и на складе.",5000);return;
+                }
+                if(!result.CachePublished)
+                {
+                    Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Набор оплачен и сохранён. Не покупайте его повторно. Для отображения наград требуется восстановление сервера.",8000);return;
+                }
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Набор приобретён. Предметы и ключи доступны на складе.",5000);
             }
-
-            catch (Exception e)
-
-            {
-
-                Log.Write($"BuySet Exception: {e.ToString()}");
-
-            }            
+            catch(Exception e){Log.Write($"BuySet Exception: {e.GetType().Name}");}
         }
         [RemoteEvent("server.donate.buy.char")]
         public void BuyChar(ExtPlayer player, int id, string name)
@@ -1239,142 +235,27 @@ namespace NeptuneEvo.Chars
                 {
 
                     case 1:
-                        
-                        var sessionData = player.GetSessionData();
-                        if (sessionData == null) return;
-                        if (!player.IsCharacterData()) return;
-                        if (sessionData.CuffedData.Cuffed)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.IsCuffed), 3000);
-                            return;
-                        }
-                        if (sessionData.DeathData.InDeath)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.IsDying), 3000);
-                            return;
-                        }
-
-                        if (accountData.RedBucks < 1000)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                            return;
-
-                        }
-
-                        if (characterData.DemorganTime != 0 || characterData.ArrestTime != 0)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoCreatorDemorgan), 5000);
-
-                            return;
-
-                        }
-
-                        UpdateData.RedBucks(player, -1000, msg:LangFunc.GetText(LangType.Ru, DataName.SendCreator));
-
-                        Character.Friend.Repository.ClearFriends(player, player.Name);
-
-                        Customization.SendToCreator(player);
-
+                        var sessionData=player.GetSessionData();
+                        if(sessionData==null||!player.IsCharacterData()||sessionData.CreatorData.Inside)return;
+                        if(sessionData.CuffedData.Cuffed||sessionData.DeathData.InDeath||characterData.DemorganTime!=0||characterData.ArrestTime!=0)
+                        {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Редактор сейчас недоступен.",3000);return;}
+                        var edit=NeptuneEvo.Database.Models.Money.BuyAppearanceEdit(player,1000);
+                        if(edit?.Pending!=true)
+                        {Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,edit?.Unknown==true?"Результат оплаты неизвестен. Перезайдите для проверки.":"Редактор не приобретён. Проверьте баланс.",4000);return;}
+                        Character.Friend.Repository.ClearFriends(player,player.Name);
+                        Customization.SendToCreator(player,1);
                         break;
 
                     case 0:
-
-                        if (accountData.RedBucks < 800)
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                            return;
-
-                        }
-
-
-
-                        if (!Main.PlayerNames.Values.Contains(player.Name)) return;
-
-                        try
-
-                        {
-
-                            string[] split = name.Split("_");
-
-                            Log.Debug($"SPLIT: {split[0]} {split[1]}");
-
-
-
-                            if (split[0] == "null" || string.IsNullOrEmpty(split[0]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoName), 3000);
-
-                                return;
-
-                            }
-
-                            else if (split[1] == "null" || string.IsNullOrEmpty(split[1]))
-
-                            {
-
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoFamily), 3000);
-
-                                return;
-
-                            }
-
-                        }
-
-                        catch (Exception e)
-
-                        {
-
-                            Log.Write("ERROR ON CHANGENAME DONATION\n" + e.ToString());
-
-                            return;
-
-                        }
-
-
-
-                        if (Main.PlayerNames.Values.Contains(name))
-
-                        {
-
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NameExists), 3000);
-
-                            return;
-
-                        }
-
-
-
-                        ExtPlayer target = (ExtPlayer) NAPI.Player.GetPlayerFromName(player.Name);
-
-
-
-                        if (target == null || target.IsNull) return;
-
-                        else
-
-                        {
-
-                            Admin.AdminsLog(1, LangFunc.GetText(LangType.Ru, DataName.ChangeNameAdmins, player.Name, player.Value, name), 1);
-
-                            UpdateData.RedBucks(player, -800, msg: LangFunc.GetText(LangType.Ru, DataName.ChangeName));
-
-                            Character.Change.Repository.ChangeName(player, name);
-
-                        }
-
+                        if(!NeptuneEvo.Database.RenameStore.ValidName(name))
+                        {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Некорректное имя персонажа",3000);return;}
+                        if(accountData.RedBucks<800){Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NetRB),3000);return;}
+                        string oldName=player.Name;
+                        if(!Character.Change.Repository.RenamePaid(player,name))
+                        {Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Смена имени не подтверждена. Проверьте баланс и имя перед повторной попыткой.",4000);return;}
+                        Admin.AdminsLog(1,LangFunc.GetText(LangType.Ru,DataName.ChangeNameAdmins,oldName,player.Value,name),1);
+                        Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,Character.Change.Repository.IsBlocked(characterData.UUID)?"Имя сохранено. Для отображения потребуется восстановление сервера.":"Имя сохранено",4000);
                         break;
-
-
 
                     case 2:
 
@@ -1398,9 +279,10 @@ namespace NeptuneEvo.Chars
 
                         }
 
-                        UpdateData.RedBucks(player, -1000, msg: LangFunc.GetText(LangType.Ru, DataName.SnyatieWarn));
-
-                        characterData.Warns -= 1;
+                        if(NeptuneEvo.Database.Models.Money.BuyWarnRemoval(player,1000)?.Applied!=true)
+                        {
+                            Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Снятие предупреждения не подтверждено. Повторите позже.",3000);return;
+                        }
 
                         //Repository.PlayerStats(player);
 
@@ -1458,14 +340,14 @@ namespace NeptuneEvo.Chars
 
                 }
 
-                int totalamount = amount * Convert.ToInt32(10 * Main.DonateSettings.Convert);
-                
-                Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RedAge, LangFunc.GetText(LangType.Ru, DataName.SucConvertRbToMoney, amount, totalamount), DateTime.Now);
-                //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SucConvertRbToMoney, amount, totalamount), 3000);
-
-                UpdateData.RedBucks(player, -amount, msg: LangFunc.GetText(LangType.Ru, DataName.ConvertRbTo, totalamount));
-
-                Wallet.Change(player, +totalamount);
+                if (!BalanceRules.TryMultiply(amount,Convert.ToInt32(10 * Main.DonateSettings.Convert),out var totalamount) ||
+                    !NeptuneEvo.Database.Models.Money.Exchange(player,amount,totalamount))
+                {
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Обмен отклонён: проверьте сумму и баланс.",3000);
+                    return;
+                }
+                GameLog.AccountLog(accountData.Login,accountData.HWID,accountData.IP,accountData.SocialClub,$"Обмен {amount} RB на {totalamount}$");
+                Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.RedAge,LangFunc.GetText(LangType.Ru,DataName.SucConvertRbToMoney,amount,totalamount),DateTime.Now);
 
             }
 
@@ -1478,65 +360,26 @@ namespace NeptuneEvo.Chars
             }
         }
         [RemoteEvent("server.buySlots")]
-        public void BuyChar(ExtPlayer player, int slotId)
+        public void BuyChar(ExtPlayer player,int slotId)
         {
             try
             {
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                if (accountData.Chars[slotId] != -2)
+                var accountData=player.GetAccountData();
+                if(accountData==null||slotId<0||slotId>=accountData.Chars.Count||(!Main.ServerSettings.IsMerger&&slotId>=3))return;
+                if(accountData.Chars[slotId]!=-2)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Already3Slot), 3000);
-                    return;
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.Already3Slot),3000);return;
                 }
-
-                if (accountData.RedBucks < 1000)
+                var result=NeptuneEvo.Database.Models.Money.BuyCharacterSlot(player,slotId,1000);
+                if(result?.Applied!=true)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-
-                    return;
-
+                    Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Покупка слота не подтверждена. Проверьте баланс.",3000);return;
                 }
-
-                UpdateData.RedBucks(player, -1000, msg: LangFunc.GetText(LangType.Ru, DataName.Buy3Slot));
-
-                if (accountData.VipLvl <= 3)
-
-                {
-
-                    accountData.VipDate = (accountData.VipLvl == 0) ? DateTime.Now.AddDays(30) : accountData.VipDate.AddDays(30);
-
-                    accountData.VipLvl = 3;
-
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlatinumVIP30d), 3000);
-
-                }
-
-                else
-
-                {
-
-                    accountData.VipDate = accountData.VipDate.AddDays(7);
-
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlattoVip7d), 5000);
-
-                }
-
-
-
-                accountData.Chars[slotId] = -1;
-
-                Trigger.ClientEvent(player, "unlockSlot", slotId);
-
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,
+                    LangFunc.GetText(LangType.Ru,result.VipRank<=3?DataName.PlatinumVIP30d:DataName.PlattoVip7d),3000);
+                Trigger.ClientEvent(player,"unlockSlot",slotId);
             }
-
-            catch (Exception e)
-
-            {
-
-                Log.Write($"BuyChar Exception: {e.ToString()}");
-
-            }
+            catch(Exception e){Log.Write($"BuySlot failed: {e.GetType().Name}",nLog.Type.Error);}
         }
 
         class DonateClothesData
@@ -1623,13 +466,12 @@ namespace NeptuneEvo.Chars
 
                 if (characterData == null) return;
 
-                else if (Repository.isFreeSlots(player, cData.ItemId, 1) != 0) return;
-
-                Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", cData.ItemId, 1, cData.Data);
-
-                UpdateData.RedBucks(player, -cData.PriceRB, msg: LangFunc.GetText(LangType.Ru, DataName.LKLogBuyClothes, id));
-
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PremiumClothesBuy), 3000);
+                var result=NeptuneEvo.Database.Models.Money.BuyInventoryItem(player,cData.PriceRB,false,cData.ItemId,1,cData.Data);
+                if(result?.Applied!=true)
+                {
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Покупка не выполнена.",3000);return;
+                }
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Покупка подтверждена. Одежда находится на складе посылок.",3000);
 
             }
 
@@ -1652,44 +494,8 @@ namespace NeptuneEvo.Chars
             new List<object>{35000, "RB", "Люкс"}//5
             
         };
-        public static int GetVehicleNumberPrice(string number)
-        {
-            object[] test = {30000, "RB", "Люкс"};
-            
-            var rg = new Regex(@"([A-Za-z]{1,1})([0-9]{1,1})([0-9]{1,1})([0-9]{1,1})([A-Za-z]{1,1})", RegexOptions.IgnoreCase);
-            
-            if (rg.IsMatch(number))
-            {
-                var coincidence = 0;
-                for (var i = 1; i < 4; i++) {
-                    for (var x = i + 1; x < 4; x++) {
-                        if (number[i] == number[x]) coincidence++;
-                    }
-                }
+        public static int GetVehicleNumberPrice(string number)=>NeptuneEvo.Database.PurchaseStore.PlateTier(number);
 
-                if (number[0] != number[4]) {
-                    if (coincidence == 0)
-                        return 0;//вирты
-                    if (coincidence == 1 && number[1] != number[3])
-                        return 1;
-                    if (coincidence == 1 && number[1] == number[3])
-                        return 2;
-                    if (coincidence == 3)
-                        return 3;
-                } else if (number[0] == number[4]) {
-                    if (coincidence == 0)
-                        return 1;
-                    if (coincidence == 1 && number[1] != number[3])
-                        return 2;
-                    if (coincidence == 1 && number[1] == number[3])
-                        return 3;
-                    if (coincidence == 3)
-                        return 4;
-                }
-            }
-
-            return 5;
-        }
         [RemoteEvent("server.donate.buyVehNumber")]
         public void BuyVehNumber(ExtPlayer player, string number)
         {
@@ -1704,10 +510,8 @@ namespace NeptuneEvo.Chars
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FunctionOffByAdmins), 3000);
                 return;
             }
-            number = number.ToUpper();
-            
-            var rg = new Regex(@"^[A-Z0-9]+$", RegexOptions.IgnoreCase);
-            if (!rg.IsMatch(number))
+            number=number?.ToUpperInvariant();
+            if(!NeptuneEvo.Database.PurchaseStore.ValidPlate(number))
             {
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.IncorrectInputNewNumber), 3000);
                 return;
@@ -1728,21 +532,13 @@ namespace NeptuneEvo.Chars
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
                 return;
             }
-            if (Chars.Repository.isFreeSlots(player, ItemId.VehicleNumber, 1) != 0) 
-                return; 
-            
-            Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.VehicleNumber, 1, number);
-            
-            if (numberData[1].ToString() == "$")
+            bool cashPayment=numberData[1].ToString()=="$";
+            var result=NeptuneEvo.Database.Models.Money.BuyInventoryItem(player,money,cashPayment,ItemId.VehicleNumber,1,number);
+            if(result?.Applied!=true)
             {
-                GameLog.Money($"player({characterData.UUID})", $"buyVehNumber", money, $"buyVehNumber");
-                Wallet.Change(player, -money);
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Покупка номера не выполнена. Проверьте баланс и наличие.",3000);return;
             }
-            else
-            {
-                Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RedAge, LangFunc.GetText(LangType.Ru, DataName.DonNumBuy, number, money), DateTime.Now);
-                UpdateData.RedBucks(player, -money, LangFunc.GetText(LangType.Ru, DataName.DonNumBuy, number, money));
-            }
+            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Номер приобретён и доставлен на склад посылок.",3000);
             //client.donate.close
             Trigger.ClientEvent(player, "client.donate.close");
         }
@@ -1797,13 +593,12 @@ namespace NeptuneEvo.Chars
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
                 return;
             }
-            if (Chars.Repository.isFreeSlots(player, ItemId.SimCard, 1) != 0) 
-                return; 
-            
-            Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.SimCard, 1, sim.ToString());
-            
-            Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RedAge, LangFunc.GetText(LangType.Ru, DataName.DonSimBuy, sim, money), DateTime.Now);
-            UpdateData.RedBucks(player, -money, LangFunc.GetText(LangType.Ru, DataName.DonSimBuy, sim, money));
+            var result=NeptuneEvo.Database.Models.Money.BuyInventoryItem(player,money,false,ItemId.SimCard,1,sim.ToString());
+            if(result?.Applied!=true)
+            {
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Покупка SIM не выполнена. Проверьте баланс и наличие.",3000);return;
+            }
+            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"SIM-карта доставлена на склад посылок.",3000);
             //client.donate.close
             Trigger.ClientEvent(player, "client.donate.close");
         }

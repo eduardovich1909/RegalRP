@@ -32,6 +32,6 @@
     <div style="display: flex; flex-direction: column;"><img src={image} alt="Государственные фракции" class="contentImg"/><img src={image2} alt="Государственные фракции" class="contentImg"/></div>
 
     <div class="button aligncenter">
-        <div style="display: flex; justify-content: between;"><div class="btn" on:click={onWayPoint}>Показать на карте <span class="icon map"/></div></div>
+        <div style="display: flex; justify-content: between;"><div class="btn" on:click={onWayPoint}>Показать на карте <span class="icon map"></span></div></div>
     </div>
 </div>

@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,109 +11,116 @@ namespace NeptuneEvo.Database.Models
     public class Items
     {
         private static readonly nLog Log = new nLog("Database.Items");
-                
+        private sealed class ItemWrite
+        {
+            public bool Delete { get; }
+            public string DataId { get; }
+            public int Count { get; }
+            public string Data { get; }
+            public string Location { get; }
+            public short SlotId { get; }
+
+            public ItemWrite(bool delete, string dataId = null, int count = 0, string data = null, string location = null, short slotId = 0)
+            {
+                Delete = delete; DataId = dataId; Count = count; Data = data; Location = location; SlotId = slotId;
+            }
+        }
+
+        private static readonly SemaphoreSlim WriteGate=new SemaphoreSlim(1,1);
+        private static readonly LatestWrites<int, ItemWrite> Pending = new LatestWrites<int, ItemWrite>();
+        public static bool HasPending => Pending.Count > 0;
         public static void Start()
         {
-            var thread = new Thread(Worker);
-            thread.IsBackground = true;
-            thread.Name = "ItemsSave";
+            var thread = new Thread(() => Worker().GetAwaiter().GetResult()) { IsBackground = true, Name = "ItemsSave" };
             thread.Start();
         }
-        private static async void Worker()
+
+        private static async Task Worker()
         {
             while (true)
             {
                 try
                 {
-
-                    var updateListData = ItemsUpdate.Values.ToList();
-                    ItemsUpdate.Clear();
-                    
-                    var dellListData = ItemsDelete.ToList();
-                    ItemsDelete.Clear();
-
-                    if (updateListData.Count > 0 || dellListData.Count > 0)
+                    if (Pending.Count > 0)
                     {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке 
-
-                        await ItemUpdate(db, updateListData);
-                        
-                        await ItemDelete(db, dellListData);
+                        await using var db = new ServerBD("MainDB");
+                        foreach (var entry in Pending.Snapshot())
+                        {
+                            await WriteGate.WaitAsync();
+                            try
+                            {
+                                if(!Pending.TryPeek(entry.Key,out var current)||!ReferenceEquals(current,entry))continue;
+                                if (entry.Value.Delete)
+                                    await TransactionPersistence.DeleteItem(db, entry.Key);
+                                else
+                                {
+                                    var item = entry.Value;
+                                    int affected = await db.ItemsData.Where(v => v.AutoId == entry.Key)
+                                        .Set(v => v.DataId, item.DataId).Set(v => v.ItemCount, item.Count)
+                                        .Set(v => v.ItemData, item.Data).Set(v => v.Location, item.Location)
+                                        .Set(v => v.SlotId, item.SlotId).UpdateAsync();
+                                    // No success acknowledgement when the intended item row is missing.
+                                    if (affected != 1)
+                                    {
+                                        Log.Write("Item update did not match exactly one row; retained for retry.", nLog.Type.Error);
+                                        continue;
+                                    }
+                                }
+                                Pending.Acknowledge(entry);
+                            }
+                            catch (Exception e) { Log.Write($"Item persistence failed: {e.GetType().Name}", nLog.Type.Error); }
+                            finally{WriteGate.Release();}
+                        }
                     }
-                    
                 }
-                catch (Exception e)
-                {
-                    Log.Write($"LogsWorker Exception: {e.ToString()}");
-                }
-                Thread.Sleep(1000 * 30);
+                catch (Exception e) { Log.Write($"Item worker failed: {e.GetType().Name}", nLog.Type.Error); }
+                await Task.Delay(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
             }
         }
-        
-        //
-        
-        private static Dictionary<int, List<object>> ItemsUpdate = new Dictionary<int, List<object>>();
-        public static bool IsItemUpdate(int sqlId) => ItemsUpdate.ContainsKey(sqlId);
-        
+
+        // A drag commits both slots before publishing cache/UI. Flush prior
+        // queued snapshots of its two identities under the same writer gate.
+        public static bool CommitMove(ServerBD db,ItemsData source,ItemsData target,Func<bool> commit)
+            =>CommitBatch(db,new[]{source,target},commit);
+
+        public static bool CommitBatch(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,Func<bool> commit)
+        {
+            WriteGate.Wait();
+            try
+            {
+                foreach(var current in snapshots.Where(x=>x!=null))
+                {
+                    if(!Pending.TryPeek(current.AutoId,out var entry))continue;
+                    var item=entry.Value;
+                    if(item.Delete||item.DataId!=current.DataId||item.Location!=current.Location||item.SlotId!=current.SlotId||
+                        item.Count!=current.ItemCount||(item.Data??"")!=(current.ItemData??""))return false;
+                    if(db.ItemsData.Where(v=>v.AutoId==current.AutoId).Set(v=>v.DataId,item.DataId).Set(v=>v.ItemCount,item.Count)
+                        .Set(v=>v.ItemData,item.Data).Set(v=>v.Location,item.Location).Set(v=>v.SlotId,item.SlotId).Update()!=1||
+                        !Pending.Acknowledge(entry))return false;
+                }
+                return commit();
+            }
+            finally{WriteGate.Release();}
+        }
+        public static bool IsItemUpdate(int sqlId) => Pending.TryPeek(sqlId, out var entry) && !entry.Value.Delete;
+
         public static void AddItemUpdate(int sqlId, string locationName, int count, string data, string location, int slotId)
         {
-            var saveData = new List<object>();
-
-            saveData.Add(sqlId);
-            saveData.Add(locationName);
-            saveData.Add(count);
-            saveData.Add(data);
-            saveData.Add(location);
-            saveData.Add(slotId);
-
-            ItemsUpdate[sqlId] = saveData;
+            if (sqlId <= 0 || count <= 0 || slotId < 0 || slotId > short.MaxValue)
+            {
+                Log.Write("Invalid item persistence input.", nLog.Type.Error);
+                return;
+            }
+            WriteGate.Wait();
+            try{Pending.Put(sqlId, new ItemWrite(false, locationName, count, data, location, (short)slotId), old => !old.Delete);}
+            finally{WriteGate.Release();}
         }
-        
-        private static async Task ItemUpdate(ServerBD db, List<List<object>> listData)
-        {
-            try
-            {
-                foreach (var saveData in listData)
-                {
-                    await db.ItemsData
-                        .Where(v => v.AutoId == Convert.ToInt32(saveData[0]))
-                        .Set(v => v.DataId, Convert.ToString(saveData[1]))
-                        .Set(v => v.ItemCount, Convert.ToInt32(saveData[2]))
-                        .Set(v => v.ItemData, Convert.ToString(saveData[3]))
-                        .Set(v => v.Location, Convert.ToString(saveData[4]))
-                        .Set(v => v.SlotId, Convert.ToInt16(saveData[5]))
-                        .UpdateAsync();
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ItemUpdate Exception: {e.ToString()}");
-            }
-        }
-        
-        //
-        
-        private static List<int> ItemsDelete = new List<int>();
-        public static void AddItemDelete(int sqlId) => ItemsDelete.Add(sqlId);
-        private static async Task ItemDelete(ServerBD db, List<int> listData)
-        {
-            try
-            {
-                foreach (var sqlId in listData)
-                {
-                    await db.ItemsData
-                        .Where(v => v.AutoId == sqlId)
-                        .DeleteAsync();
 
-                    await db.Notes
-                        .Where(v => v.ItemId == sqlId)
-                        .DeleteAsync();
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ItemDelete Exception: {e.ToString()}");
-            }
+        public static void AddItemDelete(int sqlId)
+        {
+            if(sqlId<=0)return;
+            WriteGate.Wait();
+            try{Pending.Put(sqlId,new ItemWrite(true));}finally{WriteGate.Release();}
         }
     }
 }

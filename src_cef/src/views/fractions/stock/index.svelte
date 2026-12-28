@@ -70,14 +70,14 @@
 <div id="stock">
     <div class="stock module_stock">
         <div class="mod">
-            <div class="arrows left icon-arrow" on:click={leftHandle} /> 
+            <div class="arrows left icon-arrow" on:click={leftHandle}></div>
             <div class="contain">
                 <div class="icon-block">
-                    <div class={"ic " + style} />
+                    <div class={"ic " + style}></div>
                 </div>
                 <div class="title">{title}</div>
             </div>
-            <div class="arrows icon-arrow" on:click={rightHandle} />
+            <div class="arrows icon-arrow" on:click={rightHandle}></div>
         </div>
         <div class="button">
             <div id="take" class="btn green" on:click={takeHandle}>{translateText('fractions', 'Взять')}</div>

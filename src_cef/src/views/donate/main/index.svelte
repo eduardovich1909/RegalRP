@@ -106,10 +106,10 @@
         <div class="newdonate__header">
             <div class="newdonate__header-left">
                 <div class="header__title-block">
-                    <div class="shop-img"/>
+                    <div class="shop-img"></div>
                     <div class="newdonate__title">{translateText('donate', 'Донат-меню')}</div>
                     <div class="back-button" class:active={SelectView !== "MainMenu"} on:click={() => SetView("MainMenu")}>
-                        <span class="back-img"/>
+                        <span class="back-img"></span>
                         <div>{translateText('donate', 'Назад')}</div>
                     </div>
                 </div>
@@ -121,7 +121,7 @@
                 <div class="newdonate__header-coins">
                     <div class="newdonate__header-coin" on:click={() => SelectPopup = "PopupInfo" }>
                         <div class="header-coin__top">
-                            <div class="newdonate__coin redbucks"/>
+                            <div class="newdonate__coin redbucks"></div>
                             <div class="newdonate__count">{format("money", $accountRedbucks)}</div>
                         </div>
                         <div class="newdonate__header-info">{translateText('donate', 'Подробнее')}</div>

@@ -36,20 +36,7 @@ CREATE TABLE IF NOT EXISTS `addinfo` (
 
 -- Экспортируемые данные не выделены.
 
--- Дамп структуры для процедура mainlogs.addLogsData
-DELIMITER //
-CREATE PROCEDURE `addLogsData`(
-	IN `in_table` VARCHAR(32),
-	IN `in_where` VARCHAR(500),
-	IN `in_what` VARCHAR(1000)
-)
-    COMMENT 'Добавление данных в логи'
-BEGIN
-	SET @s = CONCAT('INSERT INTO ', in_table, ' (', in_where, ') VALUES (', in_what,')');
-	PREPARE stm FROM @s;
-	EXECUTE stm;
-END//
-DELIMITER ;
+-- Legacy dynamic SQL routine addLogsData intentionally omitted. Prepared statements are used.
 
 -- Дамп структуры для таблица mainlogs.adminlog
 CREATE TABLE IF NOT EXISTS `adminlog` (
@@ -261,20 +248,7 @@ CREATE TABLE IF NOT EXISTS `unique` (
 
 -- Экспортируемые данные не выделены.
 
--- Дамп структуры для процедура mainlogs.updLogsData
-DELIMITER //
-CREATE PROCEDURE `updLogsData`(
-	IN `in_table` VARCHAR(32),
-	IN `in_datas` VARCHAR(1000),
-	IN `in_where` VARCHAR(500)
-)
-    COMMENT 'Обновление данных в логах'
-BEGIN
-    SET @s = CONCAT('UPDATE ', in_table, ' SET ', in_datas, ' WHERE ', in_where);
-    PREPARE stm FROM @s;
-    EXECUTE stm;
-END//
-DELIMITER ;
+-- Legacy dynamic SQL routine updLogsData intentionally omitted. Prepared statements are used.
 
 /*!40103 SET TIME_ZONE=IFNULL(@OLD_TIME_ZONE, 'system') */;
 /*!40101 SET SQL_MODE=IFNULL(@OLD_SQL_MODE, '') */;

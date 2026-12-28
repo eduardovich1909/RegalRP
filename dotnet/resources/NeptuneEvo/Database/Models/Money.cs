@@ -1,121 +1,907 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Database;
 using LinqToDB;
 using Redage.SDK;
+using NeptuneEvo.Handles;
+using NeptuneEvo.Players;
+using NeptuneEvo.Character;
+using NeptuneEvo.Accounts;
+using NeptuneEvo.MoneySystem;
 
 namespace NeptuneEvo.Database.Models
 {
     public class Money
     {
         private static readonly nLog Log = new nLog("Database.Money");
-                
+        private static readonly LatestWrites<string, int> DonateUpdateList = new LatestWrites<string, int>();
+        private static readonly LatestWrites<int, int> MoneyUpdateList = new LatestWrites<int, int>();
+        private static readonly SemaphoreSlim WriteGate = new SemaphoreSlim(1,1);
+
+        public static bool HasPending => DonateUpdateList.Count > 0 || MoneyUpdateList.Count > 0;
         public static void Start()
         {
-            var thread = new Thread(Worker);
-            thread.IsBackground = true;
-            thread.Name = "MoneySave";
+            var thread = new Thread(() => Worker().GetAwaiter().GetResult()) { IsBackground = true, Name = "MoneySave" };
             thread.Start();
         }
-        private static async void Worker()
+
+        private static async Task Worker()
         {
+            int payoutTick=0;
             while (true)
             {
                 try
                 {
-                    var donateUpdateList = DonateUpdateList.Values.ToList();
-                    DonateUpdateList.Clear();
-                    
-                    var moneyUpdateList = MoneyUpdateList.Values.ToList();
-                    MoneyUpdateList.Clear();
-
-                    if (donateUpdateList.Count > 0 || moneyUpdateList.Count > 0)
+                    if (DonateUpdateList.Count > 0 || MoneyUpdateList.Count > 0)
                     {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке 
-
-                        await DonateUpdate(db, donateUpdateList);
-                        
-                        await MoneyUpdate(db, moneyUpdateList);
+                        await using var db = new ServerBD("MainDB");
+                        foreach (var entry in DonateUpdateList.Snapshot()) await FlushDonate(db, entry.Key);
+                        foreach (var entry in MoneyUpdateList.Snapshot()) await FlushWallet(db, entry.Key);
                     }
-                    
+                    if(Main.IsReady && !Core.Admin.IsServerStoping && ++payoutTick>=5)
+                    {
+                        payoutTick=0;
+                        await PayoutService.ProcessBatch();
+                    }
                 }
-                catch (Exception e)
-                {
-                    Log.Write($"LogsWorker Exception: {e.ToString()}");
-                }
-                Thread.Sleep(1000 * 1);
+                catch (Exception e) { Log.Write($"Money worker failed: {e.GetType().Name}", nLog.Type.Error); }
+                await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
             }
         }
-        
-        //
-        
-        private static Dictionary<string, object[]> DonateUpdateList = new Dictionary<string, object[]>();
-        
+
         public static void AddDonateUpdate(string login, int amount)
         {
-            if (DonateUpdateList.ContainsKey(login))
-                DonateUpdateList.Remove(login);
-            
-            DonateUpdateList.Add(login, new object[]
-            {
-                login,
-                amount
-            });
+            if (!string.IsNullOrWhiteSpace(login) && amount >= 0)
+                DonateUpdateList.Put(login.ToLowerInvariant(), amount);
         }
-        
-        private static async Task DonateUpdate(ServerBD db, List<object[]> donateUpdateList)
-        {
-            try
-            {
-                foreach (var saveData in donateUpdateList)
-                {
-                    await db.Accounts
-                        .Where(v => v.Login == saveData[0].ToString())
-                        .Set(v => v.Redbucks, Convert.ToInt32(saveData[1]))
-                        .UpdateAsync();
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"DonateUpdate Exception: {e.ToString()}");
-            }
-        }
-        
-        //
-        
-        private static Dictionary<int, object[]> MoneyUpdateList = new Dictionary<int, object[]>();
-        
+
         public static void AddMoneyUpdate(int uuid, long amount)
         {
-            if (MoneyUpdateList.ContainsKey(uuid))
-                MoneyUpdateList.Remove(uuid);
-            
-            MoneyUpdateList.Add(uuid, new object[]
-            {
-                uuid,
-                amount
-            });
+            if (uuid > 0 && amount >= 0 && amount <= int.MaxValue)
+                MoneyUpdateList.Put(uuid, (int)amount);
         }
-        
-        private static async Task MoneyUpdate(ServerBD db, List<object[]> moneyUpdateList)
+
+        // A currency conversion touches both live balances and must commit both
+        // together. Hold the same object locks used by ordinary mutations, then
+        // serialize with the snapshot writer. Publish only after the DB commit.
+        public static bool Exchange(ExtPlayer player, int rb, int cash)
         {
+            var account=player.GetAccountData();var character=player.GetCharacterData();
+            if(account==null || character==null || rb<=0 || cash<=0 || Core.Admin.IsServerStoping) return false;
+            int donateAfter,walletAfter;
+            lock(account)
+            lock(character)
+            {
+                if(player.GetSessionData()?.IsConnect!=true || player.GetSessionData()?.BalanceWritesOpen!=true ||
+                    !BalanceRules.TryChange(account.RedBucks,-(long)rb,out var nextDonate) ||
+                    !BalanceRules.TryChange(character.Money,cash,out var nextWallet)) return false;
+                donateAfter=(int)nextDonate;walletAfter=(int)nextWallet;
+                WriteGate.Wait();
+                try
+                {
+                    var login=account.Login.ToLowerInvariant();
+                    bool hasDonate=DonateUpdateList.TryPeek(login,out var donateEntry);
+                    bool hasWallet=MoneyUpdateList.TryPeek(character.UUID,out var walletEntry);
+                    using var db=new ServerBD("MainDB");
+                    if(!TransactionPersistence.Exchange(db,login,character.UUID,donateAfter,walletAfter))return false;
+                    account.RedBucks=donateAfter; character.Money=walletAfter;
+                    character.EarnedMoney += (ulong)cash;
+                    if(hasDonate)DonateUpdateList.Acknowledge(donateEntry);
+                    if(hasWallet)MoneyUpdateList.Acknowledge(walletEntry);
+                }
+                catch(Exception e){Log.Write($"Currency exchange failed: {e.GetType().Name}",nLog.Type.Error);return false;}
+                finally{WriteGate.Release();}
+            }
             try
             {
-                foreach (var saveData in moneyUpdateList)
+                Trigger.ClientEvent(player,"client.accountStore.Redbucks",donateAfter);
+                Trigger.ClientEvent(player,"client.charStore.Money",walletAfter);
+            }
+            catch(Exception e){Log.Write($"Exchange notification failed: {e.GetType().Name}");}
+            return true;
+        }
+
+        // A durable Sapper transition shares the account and writer locks with
+        // all existing RB mutations. Flush previous snapshots first; after a new
+        // transaction with an uncertain result, freeze writes until re-login so
+        // stale memory cannot overwrite a potentially committed debit/payout.
+        public static SapperResult Sapper(ExtPlayer player,string action,string id,int row,int column,int stake,bool disconnect=false)
+        {
+            var account=player.GetAccountData();var session=player.GetSessionData();
+            if(account==null||session==null||!player.IsCharacterData()||!session.BalanceWritesOpen||
+                (!disconnect&&!session.IsConnect)||(Core.Admin.IsServerStoping&&action=="start"))return null;
+            SapperResult result;
+            lock(account)
+            {
+                if(!session.BalanceWritesOpen||(!disconnect&&!session.IsConnect))return null;
+                WriteGate.Wait();
+                bool transitionStarted=false;
+                try
                 {
-                    await db.Characters
-                        .Where(v => v.Uuid == Convert.ToInt32(saveData[0]))
-                        .Set(v => v.Money, Convert.ToInt32(saveData[1]))
-                        .UpdateAsync();
+                    var login=account.Login.ToLowerInvariant();
+                    using var db=new ServerBD("MainDB");
+                    if(DonateUpdateList.TryPeek(login,out var entry))
+                    {
+                        if(entry.Value!=account.RedBucks)return null;
+                        using(var tx=db.BeginTransaction())
+                        {
+                            if(db.Accounts.Where(a=>a.Login.ToLower()==login).Set(a=>a.Redbucks,entry.Value).Update()!=1)return null;
+                            tx.Commit();
+                        }
+                        if(!DonateUpdateList.Acknowledge(entry))return null;
+                    }
+                    transitionStarted=true;
+                    result=SapperStore.Execute(db,login,account.RedBucks,action,id,row,column,stake);
+                    account.RedBucks=result.Balance;
+                    session.SapperRoundId=result.State!=null&&!result.State.Settled?result.State.Id:null;
+                }
+                catch(Exception e)
+                {
+                    if(transitionStarted)session.BalanceWritesOpen=false;
+                    Log.Write($"Sapper persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                    return null;
+                }
+                finally{WriteGate.Release();}
+            }
+            if(!disconnect)
+            {
+                try{Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Balance);}
+                catch(Exception e){Log.Write($"Sapper notification failed: {e.GetType().Name}");}
+            }
+            return result;
+        }
+
+        // A claim owns both live balances and the destination warehouse until
+        // the transaction commits. Clear prior snapshots first so an uncertain
+        // commit cannot subsequently be overwritten with pre-claim values.
+        public static CompensationResult ClaimCompensation(ExtPlayer player)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||!session.IsConnect||!session.BalanceWritesOpen||Core.Admin.IsServerStoping)return null;
+            CompensationResult result;
+            lock(account)
+            lock(character)
+            lock(Chars.WarehouseCache.Gate(character.UUID))
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue)return null;
+                WriteGate.Wait();
+                bool claimStarted=false;
+                try
+                {
+                    string login=account.Login.ToLowerInvariant();
+                    using var db=new ServerBD("MainDB");
+                    bool hasDonate=DonateUpdateList.TryPeek(login,out var donateEntry);
+                    bool hasCash=MoneyUpdateList.TryPeek(character.UUID,out var cashEntry);
+                    if((hasDonate&&donateEntry.Value!=account.RedBucks)||(hasCash&&cashEntry.Value!=character.Money))return null;
+                    if(hasDonate||hasCash)
+                    {
+                        using(var tx=db.BeginTransaction())
+                        {
+                            if(hasDonate&&db.Accounts.Where(a=>a.Login.ToLower()==login).Set(a=>a.Redbucks,donateEntry.Value).Update()!=1)return null;
+                            if(hasCash&&db.Characters.Where(c=>c.Uuid==character.UUID&&!c.IsDelete).Set(c=>c.Money,cashEntry.Value).Update()!=1)return null;
+                            tx.Commit();
+                        }
+                        if(hasDonate&&!DonateUpdateList.Acknowledge(donateEntry))return null;
+                        if(hasCash&&!MoneyUpdateList.Acknowledge(cashEntry))return null;
+                    }
+                    claimStarted=true;
+                    result=CompensationStore.Claim(db,login,character.UUID,(int)character.Money,account.RedBucks,
+                        Chars.WarehouseCache.Reserved(character.UUID),id=>Chars.Repository.ItemsInfo.ContainsKey((Chars.Models.ItemId)id));
+                    if(result.Status!=CompensationStatus.Claimed)return result;
+                    account.RedBucks=result.Rb;
+                    character.Money=result.Cash;
+                    character.EarnedMoney+=(ulong)result.Reward.Money;
+                    if(result.Item!=null)result.ItemPublished=Chars.WarehouseCache.Publish(character.UUID,result.Item);
+                }
+                catch(Exception e)
+                {
+                    if(claimStarted)session.BalanceWritesOpen=false;
+                    Log.Write($"Compensation persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                    return null;
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
+                Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
+            }
+            catch(Exception e){Log.Write($"Compensation notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
+        public static bool ClaimReferral(ExtPlayer player)=>ClaimReferralBundle(player,false);
+        public static bool ClaimReferralOwner(ExtPlayer player)=>ClaimReferralBundle(player,true);
+        private static bool ClaimReferralBundle(ExtPlayer player,bool owner)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||!session.IsConnect||!session.BalanceWritesOpen||Core.Admin.IsServerStoping)return false;
+            ReferralClaim result;
+            lock(account)
+            lock(character)
+            lock(Chars.WarehouseCache.Gate(character.UUID))
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue)return false;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    string login=account.Login.ToLowerInvariant();
+                    using var db=new ServerBD("MainDB");
+                    if(owner&&!db.GetTable<ReferralRewardRow>().Any(r=>r.Owner==login&&r.Uuid==character.UUID&&!r.Settled))return false;
+                    if(!owner&&(account.RefPresentGet||account.RefferalId<=0||character.LVL<3))return false;
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money))return false;
+                    if(DonateUpdateList.TryPeek(login,out var donateEntry))
+                    {
+                        if(donateEntry.Value!=account.RedBucks||db.Accounts.Where(a=>a.Login.ToLower()==login).Set(a=>a.Redbucks,donateEntry.Value).Update()!=1||
+                            !DonateUpdateList.Acknowledge(donateEntry))return false;
+                    }
+                    started=true;
+                    var reserved=Chars.WarehouseCache.Reserved(character.UUID);
+                    if(owner)
+                        result=ReferralStore.ClaimOwner(db,login,character.UUID,(int)character.Money,account.RedBucks,account.VipLvl,account.VipDate,reserved,DateTime.Now);
+                    else
+                        result=ReferralStore.ClaimRecipient(db,login,character.UUID,account.RefferalId,Main.GetLoginFromUUID(account.RefferalId),
+                            (int)character.Money,account.RedBucks,reserved,count=>{
+                                var tier=Chars.Repository.RefferalsData.LastOrDefault(t=>t.Count<=count);
+                                return tier==null?null:new ReferralRewardRow{Cash=tier.Money,Rb=tier.RB,VipRank=tier.VipId,VipDays=tier.VipDays,FreeCase=tier.FreeCoin};
+                            },DateTime.Now);
+                    if(result==null)return false;
+                    account.RedBucks=result.Rb;character.Money=result.Cash;
+                    if(owner){account.VipLvl=result.VipRank;account.VipDate=result.VipDate;}
+                    else account.RefPresentGet=true;
+                    character.EarnedMoney+=(ulong)result.GrantedCash;
+                    foreach(var item in result.Items)Chars.WarehouseCache.Publish(character.UUID,item);
+                }
+                catch(Exception e)
+                {
+                    if(started)
+                    {
+                        session.BalanceWritesOpen=false;
+                        if(owner)account.ReferralVipUncertain=true;
+                    }
+                    Log.Write($"Referral persistence failed: {e.GetType().Name}",nLog.Type.Error);return false;
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
+                Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
+                Core.GameLog.Money("server",$"player({character.UUID})",result.GrantedCash,owner?"ReferralOwnerReward":"ReferralRecipientReward");
+            }
+            catch(Exception e){Log.Write($"Referral notification failed: {e.GetType().Name}");}
+            return true;
+        }
+
+        public static RewardResult ClaimPromo(ExtPlayer player,string promo)=>CommitAccountReward(player,0,promo,0,0,0,0);
+        public static RewardResult ClaimSubscription(ExtPlayer player,int money,int rb)=>CommitAccountReward(player,1,null,0,money,rb,0);
+        public static RewardResult BuySubscription(ExtPlayer player,int price,int money,int rb)=>CommitAccountReward(player,2,null,price,money,rb,0);
+        public static RewardResult BuyVip(ExtPlayer player,int price,int rank)=>CommitAccountReward(player,3,null,price,0,0,rank);
+
+        private static RewardResult CommitAccountReward(ExtPlayer player,int mode,string promo,int price,int money,int rb,int rank)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||!session.IsConnect||!session.BalanceWritesOpen||Core.Admin.IsServerStoping)return null;
+            RewardResult result;int priorRb=0;
+            lock(account)
+            lock(character)
+            lock(Chars.WarehouseCache.Gate(character.UUID))
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
+                    (mode!=3&&Chars.InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID))))return null;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    string login=account.Login.ToLowerInvariant();
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money))return null;
+                    if(DonateUpdateList.TryPeek(login,out var entry))
+                    {
+                        var exact=ReferralStore.ResolveLogin(db,login);
+                        if(exact==null||entry.Value!=account.RedBucks||
+                            db.Accounts.Where(a=>a.Login==exact).Set(a=>a.Redbucks,entry.Value).Update()!=1||
+                            !DonateUpdateList.Acknowledge(entry))return null;
+                    }
+                    var reserved=Chars.WarehouseCache.Reserved(character.UUID);
+                    priorRb=account.RedBucks;
+                    started=true;
+                    if(mode==0)
+                        result=RewardStore.ClaimPromo(db,login,character.UUID,promo,(int)character.Money,account.RedBucks,account.VipLvl,account.VipDate,reserved,(id,data)=>{
+                            var itemId=(Chars.Models.ItemId)id;
+                            if(!Chars.Repository.ItemsInfo.TryGetValue(itemId,out var definition))return(0,null);
+                            if(definition.functionType==Chars.Models.newItemType.Weapons||definition.functionType==Chars.Models.newItemType.MeleeWeapons)
+                            {
+                                int hp=Events.CustomDamage.WeaponsHP.TryGetValue(itemId,out int value)?value:100;
+                                data=$"{data}_{hp}";
+                            }
+                            return(definition.Stack,data);
+                        },DateTime.Now);
+                    else if(mode==3)
+                        result=RewardStore.BuyVip(db,login,character.UUID,(int)character.Money,account.RedBucks,price,rank,account.VipLvl,account.VipDate,DateTime.Now);
+                    else
+                        result=RewardStore.Subscription(db,login,character.UUID,(int)character.Money,account.RedBucks,price,money,rb,mode==2,reserved,DateTime.Now);
+                    if(result==null)return null;
+                    if(mode==0)
+                    {
+                        if(result.Codes!=null)account.PromoCodes=result.Codes;
+                        if(result.Present)account.PresentGet=true;
+                    }
+                    if((mode==1||mode==2)&&(result.Status==RewardStatus.Applied||result.Status==RewardStatus.Expired||result.Status==RewardStatus.NotDue||result.Status==RewardStatus.Active))
+                    {
+                        account.isSubscribe=result.Subscribed;
+                        account.SubscribeTime=result.SubscribeTime;account.SubscribeEndTime=result.SubscribeEnd;
+                    }
+                    if(result.Status!=RewardStatus.Applied)return result;
+                    account.RedBucks=result.Rb;character.Money=result.Cash;
+                    if(mode==0||mode==3){account.VipLvl=result.VipRank;account.VipDate=result.VipDate;}
+                    character.EarnedMoney+=(ulong)result.GrantedCash;
+                    foreach(var item in result.Items)Chars.WarehouseCache.Publish(character.UUID,item);
+                }
+                catch(Exception e)
+                {
+                    if(started)
+                    {
+                        session.BalanceWritesOpen=false;
+                        if(mode==0||mode==3)account.ReferralVipUncertain=true;
+                    }
+                    Log.Write($"Account reward persistence failed: {e.GetType().Name}",nLog.Type.Error);return null;
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
+                Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
+                if(mode==0||mode==3)
+                {
+                    Trigger.ClientEvent(player,"client.accountStore.Vip",result.VipRank);
+                    Trigger.ClientEvent(player,"client.accountStore.VipDate",result.VipDate.ToString("s"),true);
+                }
+                Core.GameLog.Money("system",$"player({character.UUID})",result.GrantedCash,mode==0?"PromoReward":mode==3?"VipPurchase":"SubscriptionReward");
+                if(mode==2||mode==3)
+                    Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"{(mode==2?"SubscriptionPurchase":"VipPurchase")} (-{price} RedBucks)");
+                if(mode==1||mode==2)
+                {
+                    int credited=result.Rb-priorRb+(mode==2?price:0);
+                    if(credited>0)Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"SubscriptionReward (+{credited} RedBucks)");
                 }
             }
-            catch (Exception e)
+            catch(Exception e){Log.Write($"Reward notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
+        private static bool FlushPurchaseRb(ServerBD db,string login,int rb)
+        {
+            if(!DonateUpdateList.TryPeek(login,out var entry))return true;
+            var exact=ReferralStore.ResolveLogin(db,login);
+            return exact!=null&&entry.Value==rb&&db.Accounts.Where(a=>a.Login==exact).Set(a=>a.Redbucks,rb).Update()==1&&DonateUpdateList.Acknowledge(entry);
+        }
+        // Caller holds the name, auction and affected asset gates. The same lock
+        // order as ordinary balance operations protects the commit and publication.
+        public static RenameResult CommitRename(ExtPlayer player,string oldName,string newName,int price,int adminRank,int actorUuid,RenameScope scope,Func<RenameResult,bool> publish,bool wedding=false)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||price<0||publish==null||Core.Admin.IsServerStoping)return null;
+            RenameResult result=null;
+            lock(account)
+            lock(character)
+            lock(NeptuneEvo.MoneySystem.Bank.BalanceLock)
             {
-                Log.Write($"MoneyUpdate Exception: {e.ToString()}");
+                if(!session.IsConnect||!session.BalanceWritesOpen||session.Name!=oldName||!account.Chars.Contains(character.UUID)||
+                    character.FirstName+"_"+character.LastName!=oldName||price>0&&account.RedBucks<price)return null;
+                scope.Banks=NeptuneEvo.MoneySystem.Bank.Accounts.Where(x=>x.Value.Holder==oldName).Select(x=>x.Key).ToArray();
+                if(!NeptuneEvo.MoneySystem.Bank.RenameBanksAvailable(scope.Banks)||NeptuneEvo.MoneySystem.Bank.Accounts.Values.Any(b=>b.Holder==newName))return null;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(price>0&&!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return null;
+                    started=true;result=RenameStore.Change(db,account.Login,character.UUID,oldName,newName,account.RedBucks,price,adminRank,actorUuid,scope,wedding);
+                    if(!result.Applied)return result;
+                    if(price>0)account.RedBucks=result.Rb;
+                    result.CachePublished=publish(result);
+                    if(!result.CachePublished)session.BalanceWritesOpen=false;
+                }
+                catch(Exception e)
+                {
+                    if(started)session.BalanceWritesOpen=false;
+                    Log.Write($"Rename transaction failed: {e.GetType().Name}",nLog.Type.Error);
+                    if(result?.Applied==true){result.CachePublished=false;return result;}
+                    return new RenameResult{Unknown=started};
+                }
+                finally{WriteGate.Release();}
             }
+            if(price>0)try{Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"Rename (-{price} RB)");}
+            catch(Exception e){Log.Write($"Rename notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
+        public static CreatorPurchase BuyAppearanceEdit(ExtPlayer player,int price)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||price<=0||Core.Admin.IsServerStoping)return null;
+            CreatorPurchase result;
+            lock(account)
+            lock(character)
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||session.CreatorData.Inside||session.CuffedData.Cuffed||session.DeathData.InDeath||
+                    character.DemorganTime!=0||character.ArrestTime!=0||!account.Chars.Contains(character.UUID))return null;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return null;
+                    started=true;result=CreatorStore.Purchase(db,account.Login,character.UUID,account.RedBucks,price,DateTime.Now);
+                    if(result.Applied)account.RedBucks=result.Rb;
+                }
+                catch(Exception e)
+                {
+                    if(started)session.BalanceWritesOpen=false;
+                    Log.Write($"Creator purchase failed: {e.GetType().Name}",nLog.Type.Error);return new CreatorPurchase{Unknown=started};
+                }
+                finally{WriteGate.Release();}
+            }
+            if(result.Applied)try{Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"Creator (-{price} RB)");}
+            catch(Exception e){Log.Write($"Creator notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
+        public static CaseClaim ClaimCaseReward(ExtPlayer player,string round,int index,bool sell)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null)return null;
+            CaseClaim result=null;
+            int previousLevel;
+            lock(account)
+            lock(character)
+            lock(Chars.WarehouseCache.Gate(character.UUID))
+            {
+                if(!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
+                    Chars.InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID)))return null;
+                previousLevel=character.LVL;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money)||!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return null;
+                    started=true;
+                    result=CaseRewardStore.Claim(db,account.Login,character.UUID,round,index,sell,(int)character.Money,account.RedBucks,
+                        character.LVL,character.EXP,character.EarnedMoney,account.VipLvl,account.VipDate,character.Licenses,
+                        id=>Chars.Repository.ItemsInfo.TryGetValue((Chars.Models.ItemId)id,out var info)?info.Stack:0,
+                        Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now);
+                    if(!result.Applied)return result;
+                    account.RedBucks=result.Rb;account.VipLvl=result.Rank;account.VipDate=result.VipDate;
+                    character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.Licenses=result.Licenses;character.EarnedMoney=result.Earned;
+                    foreach(var item in result.Items)if(!Chars.WarehouseCache.Publish(character.UUID,item))result.CachePublished=false;
+                    if(!result.CachePublished){session.BalanceWritesOpen=false;Chars.InventoryAccess.Block(WarehouseStore.LocationName(character.UUID));}
+                    if(sell&&result.Prize.Kind=="sim"&&result.Prize.Sell>0)
+                    {
+                        int number=result.Prize.Amount;string sim=number.ToString();
+                        if(!db.Characters.Any(c=>c.Sim==number)&&!db.ItemsData.Any(i=>i.ItemId==271&&i.ItemData==sim)&&
+                            !db.GetTable<CaseRewardRow>().Any(r=>!r.Claimed&&r.Sim==number))Players.Phone.Sim.Repository.Remove(number);
+                    }
+                }
+                catch(Exception e)
+                {
+                    if(started){session.BalanceWritesOpen=false;account.ReferralVipUncertain=true;character.PurchaseProgressUncertain=true;
+                        Chars.InventoryAccess.Block(WarehouseStore.LocationName(character.UUID));}
+                    Log.Write($"Case reward failed: {e.GetType().Name}",nLog.Type.Error);
+                    if(result?.Applied==true){result.CachePublished=false;return result;}
+                    return new CaseClaim{Unknown=started};
+                }
+                finally{WriteGate.Release();}
+            }
+            if(!session.IsConnect)return result;
+            try
+            {
+                Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
+                Trigger.ClientEvent(player,"client.accountStore.Vip",result.Rank);
+                Trigger.ClientEvent(player,"client.accountStore.VipDate",result.VipDate.ToString("s"),true);
+                Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
+                if(result.Level>previousLevel){if(previousLevel==5)player.SetSharedData("NewUser",false);if(result.Level==1)Trigger.DamageDisable(player,false);
+                    Redage.SDK.Notify.Send(player,Redage.SDK.NotifyType.Warning,Redage.SDK.NotifyPosition.BottomCenter,Localization.LangFunc.GetText(Localization.LangType.Ru,Localization.DataName.NewLvl,result.Level),15000);
+                    Utils.Analytics.HelperThread.AddEvent("levelup",account.Email,account.Ga,result.Level);}
+                Trigger.ClientEvent(player,"payday",result.Exp,result.Level,0);
+                Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"CaseReward:{round}:{index}");
+            }
+            catch(Exception e){Log.Write($"Case reward notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
+        public static PackageResult BuyPackage(ExtPlayer player,int index,int price,int cashGrant)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            var def=PackageStore.Define(index);
+            if(account==null||character==null||session==null||def==null||price<=0||cashGrant<0||Core.Admin.IsServerStoping)return null;
+            PackageResult result=null;int previousLevel;bool vehiclePublished=false;
+            lock(account)
+            lock(character)
+            lock(Chars.WarehouseCache.Gate(character.UUID))
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||
+                    Chars.InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID)))return null;
+                int maxCars=NeptuneEvo.Houses.GarageManager.MaxGarageCars;string components=null;
+                if(def.Vehicle!=null)
+                {
+                    var house=NeptuneEvo.Houses.HouseManager.GetHouse(player,true);
+                    if(house!=null)
+                    {
+                        var garage=house.GetGarageData();
+                        if(garage==null||!NeptuneEvo.Houses.GarageManager.GarageTypes.TryGetValue(garage.Type,out var type))return null;
+                        maxCars=Math.Min(maxCars,type.MaxCars);
+                    }
+                    if(Core.VehicleManager.GetVehiclesCarCountToPlayer(session.Name)>=maxCars)return null;
+                    components=Newtonsoft.Json.JsonConvert.SerializeObject(new VehicleData.Models.VehicleCustomization
+                    {PrimColor=new GTANetworkAPI.Color(225,225,225),SecColor=new GTANetworkAPI.Color(225,225,225)});
+                }
+                previousLevel=character.LVL;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money)||!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return null;
+                    started=true;
+                    result=PackageStore.Buy(db,account.Login,character.UUID,session.Name,(int)character.Money,account.RedBucks,account.Unique,
+                        account.VipLvl,account.VipDate,character.LVL,character.EXP,character.EarnedMoney,character.Licenses,index,price,cashGrant,maxCars,components,
+                        VehicleModel.AirAutoRoom.isAirCar,id=>Chars.Repository.ItemsInfo.TryGetValue((Chars.Models.ItemId)id,out var info)?info.Stack:0,
+                        Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now);
+                    if(!result.Applied)return result;
+                    account.RedBucks=result.Rb;account.Unique=result.Unique;account.VipLvl=result.Rank;account.VipDate=result.VipDate;
+                    character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.Licenses=result.Licenses;character.EarnedMoney=result.Earned;
+                    foreach(var item in result.Items)
+                        if(!Chars.WarehouseCache.Publish(character.UUID,item))result.CachePublished=false;
+                    if(result.Vehicle!=null)
+                    {
+                        vehiclePublished=Core.VehicleManager.PublishPackageVehicle(result.Vehicle);
+                        if(!vehiclePublished)result.CachePublished=false;
+                    }
+                    if(!result.CachePublished)
+                    {
+                        session.BalanceWritesOpen=false;Chars.InventoryAccess.Block(WarehouseStore.LocationName(character.UUID));
+                    }
+                }
+                catch(Exception e)
+                {
+                    if(started)
+                    {
+                        session.BalanceWritesOpen=false;account.PurchaseStateUncertain=true;account.ReferralVipUncertain=true;character.PurchaseProgressUncertain=true;
+                        Chars.InventoryAccess.Block(WarehouseStore.LocationName(character.UUID));
+                    }
+                    Log.Write($"Package purchase failed: {e.GetType().Name}",nLog.Type.Error);
+                    if(result?.Applied==true) {result.CachePublished=false;return result;}
+                    return new PackageResult{Unknown=started};
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
+                Trigger.ClientEvent(player,"client.accountStore.Unique",result.Unique,true);
+                Trigger.ClientEvent(player,"client.accountStore.Vip",result.Rank);
+                Trigger.ClientEvent(player,"client.accountStore.VipDate",result.VipDate.ToString("s"),true);
+                Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
+                if(result.Level>previousLevel)
+                {
+                    if(previousLevel==5)player.SetSharedData("NewUser",false);
+                    if(result.Level==1)Trigger.DamageDisable(player,false);
+                    Redage.SDK.Notify.Send(player,Redage.SDK.NotifyType.Warning,Redage.SDK.NotifyPosition.BottomCenter,Localization.LangFunc.GetText(Localization.LangType.Ru,Localization.DataName.NewLvl,result.Level),15000);
+                    Utils.Analytics.HelperThread.AddEvent("levelup",account.Email,account.Ga,result.Level);
+                }
+                Trigger.ClientEvent(player,"payday",result.Exp,result.Level,0);
+                Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"Package:{index} (-{result.Price} RB)");
+                if(vehiclePublished)Core.VehicleManager.NotifyPackageVehicle(player,result.Vehicle.Number,result.Vehicle.Model);
+            }
+            catch(Exception e){Log.Write($"Package notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
+        public static PurchaseResult BuyCharacterSlot(ExtPlayer player,int slot,int price)
+        {
+            var account=player.GetAccountData();var session=player.GetSessionData();
+            if(account==null||session==null||player.IsCharacterData()||Core.Admin.IsServerStoping)return null;
+            PurchaseResult result;
+            lock(account)
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||slot<0||slot>=account.Chars.Count||slot>=9||
+                    (!Main.ServerSettings.IsMerger&&slot>=3)||account.Chars[slot]!=-2)return null;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return null;
+                    started=true;
+                    result=PurchaseStore.BuySlot(db,account.Login,slot,Main.ServerSettings.IsMerger,account.RedBucks,price,account.VipLvl,account.VipDate,DateTime.Now);
+                    if(!result.Applied)return result;
+                    account.Chars[slot]=-1;account.RedBucks=result.Rb;account.VipLvl=result.VipRank;account.VipDate=result.VipDate;
+                }
+                catch(Exception e)
+                {
+                    if(started){session.BalanceWritesOpen=false;account.PurchaseStateUncertain=true;account.ReferralVipUncertain=true;}
+                    Log.Write($"Slot purchase failed: {e.GetType().Name}",nLog.Type.Error);return null;
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
+                Trigger.ClientEvent(player,"client.accountStore.Vip",result.VipRank);
+                Trigger.ClientEvent(player,"client.accountStore.VipDate",result.VipDate.ToString("s"),true);
+                Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"CharacterSlot:{slot} (-{price} RB)");
+            }
+            catch(Exception e){Log.Write($"Slot notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
+        public static PurchaseResult BuyInventoryItem(ExtPlayer player,int price,bool cashPayment,Chars.Models.ItemId id,int count,string data="",string category=null,int index=0)
+            =>CommitOrdinaryPurchase(player,price,cashPayment,id,count,data,category,index,false);
+        public static PurchaseResult BuyWarnRemoval(ExtPlayer player,int price)
+            =>CommitOrdinaryPurchase(player,price,false,Chars.Models.ItemId.Debug,0,"",null,0,true);
+
+        private static PurchaseResult CommitOrdinaryPurchase(ExtPlayer player,int price,bool cashPayment,Chars.Models.ItemId id,int count,string data,string category,int index,bool warn)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||price<=0||Core.Admin.IsServerStoping)return null;
+            int stack=0;
+            if(!warn)
+            {
+                if(!Chars.Repository.ItemsInfo.TryGetValue(id,out var info)||id==Chars.Models.ItemId.Debug||count<=0)return null;
+                stack=info.Stack;
+            }
+            PurchaseResult result;
+            lock(account)
+            lock(character)
+            lock(Chars.WarehouseCache.Gate(character.UUID))
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||character.Money<0||
+                    character.Money>int.MaxValue||(!warn&&Chars.InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID))))return null;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money)||!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return null;
+                    started=true;
+                    if(warn)
+                        result=PurchaseStore.RemoveWarn(db,account.Login,character.UUID,account.RedBucks,price,character.Warns);
+                    else
+                        result=PurchaseStore.BuyItem(db,account.Login,character.UUID,(int)character.Money,account.RedBucks,account.Unique,
+                            category,index,price,cashPayment,(int)id,count,stack,data,Chars.WarehouseCache.Reserved(character.UUID));
+                    if(!result.Applied)return result;
+                    account.RedBucks=result.Rb;
+                    if(warn)character.Warns=result.Warns;
+                    else
+                    {
+                        character.Money=result.Cash;
+                        if(category!=null)account.Unique=result.Unique;
+                        foreach(var item in result.Items)Chars.WarehouseCache.Publish(character.UUID,item);
+                    }
+                }
+                catch(Exception e)
+                {
+                    if(started){session.BalanceWritesOpen=false;account.PurchaseStateUncertain=true;if(warn)character.PurchaseWarnUncertain=true;}
+                    Log.Write($"Purchase persistence failed: {e.GetType().Name}",nLog.Type.Error);return null;
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
+                Trigger.ClientEvent(player,"client.charStore.Money",character.Money);
+                if(category!=null)Trigger.ClientEvent(player,"client.accountStore.Unique",account.Unique,true);
+                string operation=warn?"WarnRemoval":$"PurchasedItem:{id}x{count}";
+                if(cashPayment)Core.GameLog.Money($"player({character.UUID})","system",result.Price,operation);
+                else Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"{operation} (-{result.Price} RB)");
+            }
+            catch(Exception e){Log.Write($"Purchase notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
+        public static bool CommitDiscountDebit(ExtPlayer player,string category,int index,int price)
+        {
+            var account=player.GetAccountData();var session=player.GetSessionData();
+            if(account==null||session==null||price<=0||!session.IsConnect||!session.BalanceWritesOpen||Core.Admin.IsServerStoping)return false;
+            PurchaseResult result;
+            lock(account)
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen)return false;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return false;
+                    started=true;
+                    result=PurchaseStore.Debit(db,account.Login,account.RedBucks,account.Unique,category,index,price);
+                    if(!result.Applied)return false;
+                    account.RedBucks=result.Rb;account.Unique=result.Unique;
+                }
+                catch(Exception e)
+                {
+                    if(started){session.BalanceWritesOpen=false;account.PurchaseStateUncertain=true;}
+                    Log.Write($"Discount purchase failed: {e.GetType().Name}",nLog.Type.Error);return false;
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
+                Trigger.ClientEvent(player,"client.accountStore.Unique",result.Unique,true);
+                Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"DiscountPurchase:{category}:{index} (-{result.Price} RB)");
+            }
+            catch(Exception e){Log.Write($"Discount notification failed: {e.GetType().Name}");}
+            return true;
+        }
+
+        // A confirmed wallet purchase or payout must never race a queued old snapshot.
+        private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
+        {
+            if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;
+            if(entry.Value!=expected || db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete).Set(c=>c.Money,entry.Value).Update()!=1)return false;
+            return MoneyUpdateList.Acknowledge(entry);
+        }
+        public static bool CommitTrade(ExtPlayer first,ExtPlayer second,int firstOffer,int secondOffer,Func<ServerBD,int,int,bool> commit)
+        {
+            var a=first.GetCharacterData();var b=second.GetCharacterData();
+            var sa=first.GetSessionData();var sb=second.GetSessionData();
+            if(a==null||b==null||a.UUID>=b.UUID||sa==null||sb==null||commit==null||Core.Admin.IsServerStoping)return false;
+            lock(a)
+            lock(b)
+            {
+                if(!sa.IsConnect||!sb.IsConnect||!sa.BalanceWritesOpen||!sb.BalanceWritesOpen||
+                   a.Money<0||b.Money<0||a.Money>int.MaxValue||b.Money>int.MaxValue||
+                   !TradeStore.TryCash((int)a.Money,(int)b.Money,firstOffer,secondOffer,out int nextA,out int nextB))return false;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,a.UUID,a.Money)||!FlushWalletSnapshot(db,b.UUID,b.Money))return false;
+                    started=true;
+                    if(!commit(db,(int)a.Money,(int)b.Money))return false;
+                    a.Money=nextA;b.Money=nextB;
+                    a.EarnedMoney+=(ulong)secondOffer;b.EarnedMoney+=(ulong)firstOffer;
+                }
+                catch
+                {
+                    if(started){sa.BalanceWritesOpen=false;sb.BalanceWritesOpen=false;}
+                    throw;
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                Trigger.ClientEvent(first,"client.charStore.Money",a.Money);
+                Trigger.ClientEvent(second,"client.charStore.Money",b.Money);
+            }
+            catch(Exception e){Log.Write($"Trade wallet notification failed: {e.GetType().Name}");}
+            return true;
+        }
+
+        public static bool CommitInventoryPurchase(ExtPlayer buyer,ExtPlayer seller,int price,Func<ServerBD,Func<bool>,bool> commit)
+        {
+            var a=buyer.GetCharacterData();var b=seller.GetCharacterData();
+            var sa=buyer.GetSessionData();var sb=seller.GetSessionData();
+            if(a==null||b==null||a.UUID==b.UUID||sa==null||sb==null||price<=0||Core.Admin.IsServerStoping)return false;
+            int first=a.UUID,second=b.UUID;
+            lock(first<second?a:b)
+            lock(first<second?b:a)
+            {
+                if(!sa.IsConnect||!sb.IsConnect||!sa.BalanceWritesOpen||!sb.BalanceWritesOpen||
+                   !BalanceRules.TryChange(a.Money,-(long)price,out var nextA)||
+                   !BalanceRules.TryChange(b.Money,price,out var nextB))return false;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,a.UUID,a.Money)||!FlushWalletSnapshot(db,b.UUID,b.Money))return false;
+                    started=true;
+                    if(!commit(db,()=>InventoryBatchStore.TransferWallets(db,a.UUID,b.UUID,(int)a.Money,(int)b.Money,price)))return false;
+                    a.Money=nextA;b.Money=nextB;b.EarnedMoney+=(ulong)price;
+                }
+                catch
+                {
+                    if(started){sa.BalanceWritesOpen=false;sb.BalanceWritesOpen=false;}
+                    throw;
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                Trigger.ClientEvent(buyer,"client.charStore.Money",a.Money);
+                Trigger.ClientEvent(seller,"client.charStore.Money",b.Money);
+            }
+            catch(Exception e){Log.Write($"Purchase notification failed: {e.GetType().Name}");}
+            return true;
+        }
+
+        public static LotteryTicketResult BuyLotteryTicket(ExtPlayer player,uint round)
+        {
+            var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(character==null||session==null||!session.IsConnect||!session.BalanceWritesOpen||Core.Admin.IsServerStoping)return null;
+            LotteryTicketResult result;
+            lock(character)
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||character.Money<LotteryStore.TicketPrice||character.Money>int.MaxValue)return null;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money))return null;
+                    started=true;
+                    result=LotteryStore.Buy(db,round,character.UUID,(int)character.Money);
+                    if(result==null)return null;
+                    character.Money=result.Balance;
+                }
+                catch(Exception e)
+                {
+                    if(started)session.BalanceWritesOpen=false;
+                    Log.Write($"Lottery purchase failed: {e.GetType().Name}",nLog.Type.Error);return null;
+                }
+                finally{WriteGate.Release();}
+            }
+            try{Trigger.ClientEvent(player,"client.charStore.Money",result.Balance);}catch(Exception e){Log.Write($"Lottery UI failed: {e.GetType().Name}");}
+            return result;
+        }
+        public static bool SettleWalletPayout(ExtPlayer player,PayoutRow row)
+        {
+            var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(character==null||character.UUID!=row.Uuid||session==null||!session.IsConnect||!session.BalanceWritesOpen)return false;
+            PayoutResult result;
+            lock(character)
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||character.Money<0||character.Money>int.MaxValue)return false;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money))return false;
+                    started=true;
+                    result=PayoutStore.SettleWallet(db,row.Source,row.Uuid,(int)character.Money);
+                    if(!result.Applied)return false;
+                    character.Money=result.Balance;
+                    character.EarnedMoney+=(ulong)row.Amount;
+                }
+                catch(Exception e)
+                {
+                    if(started)session.BalanceWritesOpen=false;
+                    Log.Write($"Wallet payout failed: {e.GetType().Name}",nLog.Type.Error);return false;
+                }
+                finally{WriteGate.Release();}
+            }
+            try{Trigger.ClientEvent(player,"client.charStore.Money",result.Balance);}catch(Exception e){Log.Write($"Payout UI failed: {e.GetType().Name}");}
+            return true;
+        }
+
+        // All queued balance writes are serialized, and acknowledged only after the
+        // actual DB row was updated. Full character/account saves must not write
+        // a competing, possibly older balance snapshot.
+        public static async Task<bool> FlushWallet(ServerBD db, int uuid)
+        {
+            await WriteGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!MoneyUpdateList.TryPeek(uuid, out var entry)) return true;
+                if (!await TransactionPersistence.SetWallet(db, uuid, entry.Value))
+                    return false;
+                return MoneyUpdateList.Acknowledge(entry);
+            }
+            catch (Exception e) { Log.Write($"Wallet persistence failed: {e.GetType().Name}", nLog.Type.Error); return false; }
+            finally { WriteGate.Release(); }
+        }
+
+        public static async Task<bool> FlushDonate(ServerBD db, string login)
+        {
+            if (string.IsNullOrWhiteSpace(login)) return false;
+            login = login.ToLowerInvariant();
+            await WriteGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!DonateUpdateList.TryPeek(login, out var entry)) return true;
+                if (!await TransactionPersistence.SetDonate(db, login, entry.Value))
+                    return false;
+                return DonateUpdateList.Acknowledge(entry);
+            }
+            catch (Exception e) { Log.Write($"RedBucks persistence failed: {e.GetType().Name}", nLog.Type.Error); return false; }
+            finally { WriteGate.Release(); }
         }
     }
 }

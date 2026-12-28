@@ -510,7 +510,7 @@ namespace NeptuneEvo.Core
         [Command("starta")]
         public static void CMD_starta(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0) return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Trigger.ClientEvent(player, "test.taskPlayAnim");
         }
     }

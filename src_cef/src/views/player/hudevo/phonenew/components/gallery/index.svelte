@@ -45,7 +45,7 @@
         <div class="newphone__gallery_title">{translateText('player2', 'Галерея')}</div>
         <div class="newphone__gallery_grid">
             {#each data as item}
-                <div class="newphone__gallery_item" use:loadImage={item[0]} on:click={() => selectedImage = item} />
+                <div class="newphone__gallery_item" use:loadImage={item[0]} on:click={() => selectedImage = item}></div>
             {/each}
         </div>
         <div class="newphone__gallery_count">{data.length} {translateText('player2', 'фото')}</div>
@@ -68,7 +68,7 @@
         <div class="newphone__gallery_footer">
             <div class="newphone__gallery_last">
                 {#each data as item}
-                    <div class="newphone__galleryfooter_item" use:loadImage={item[0]} on:click={() => selectedImage = item} />
+                    <div class="newphone__galleryfooter_item" use:loadImage={item[0]} on:click={() => selectedImage = item}></div>
                 {/each}
             </div>
             <div class="box-between">

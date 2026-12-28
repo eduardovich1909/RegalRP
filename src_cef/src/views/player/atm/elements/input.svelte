@@ -37,12 +37,12 @@
 
 <div class="atm_step">
     <div class="bf_img">
-        <span class="m1" />
+        <span class="m1"></span>
     </div>
     <div class="mdatm">
         {#if activeMain === 2 || activeMain === 3}
             <div class="head_inp head_vertical">
-                <span class="inp_ic {menuItem [activeMain].icon}" />
+                <span class="inp_ic {menuItem [activeMain].icon}"></span>
                 <div>
                     <span>{menuItem [activeMain].title}</span>
                     {#if subdata.length}
@@ -53,14 +53,14 @@
             </div>
         {:else}
             <div class="head_inp head_column">
-                <span class="inp_ic {menuItem [activeMain].icon}" />
+                <span class="inp_ic {menuItem [activeMain].icon}"></span>
                 <div>
                     <span>{menuItem [activeMain].title}</span>
                 </div>
             </div>  
         {/if}
         <div class="inp_atm dollar">
-            <div class="after {icon}" />
+            <div class="after {icon}"></div>
             {#if icon == "card"}
             <input bind:value={value} type="text" on:input={(event) => onHandleInput (event.target.value, 10)} placeholder={placeholder} maxLength={10}/>
             {:else}
@@ -79,6 +79,6 @@
 
     </div>
     <div class="bf_img">
-        <span class="m2" />
+        <span class="m2"></span>
     </div>
 </div>

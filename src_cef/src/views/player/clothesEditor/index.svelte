@@ -126,8 +126,8 @@
                 <div class="box-list" style="max-height: 100%">
             
                     <div class="switch">
-                        <div id="gendermale" class="btn" on:click={() => setGender ('men')}><span class={state.gender === 'men' ? "active" : ""}/>{translateText('player', 'Мужской')}</div>
-                        <div id="genderfemale" class="btn" on:click={() => setGender ('women')}><span class={state.gender === 'women' ? "active" : ""}/>{translateText('player', 'Женский')}</div>
+                        <div id="gendermale" class="btn" on:click={() => setGender ('men')}><span class={state.gender === 'men' ? "active" : ""}></span>{translateText('player', 'Мужской')}</div>
+                        <div id="genderfemale" class="btn" on:click={() => setGender ('women')}><span class={state.gender === 'women' ? "active" : ""}></span>{translateText('player', 'Женский')}</div>
                     </div>
                     <div class="label">{translateText('player', 'Компонент')}:</div>
 
@@ -184,7 +184,7 @@
                 </div>
                 {:else}
                 <div class="box-list">
-                    <textarea type="text" class="exportChar" value={state.export} />
+                    <textarea type="text" class="exportChar" value={state.export}></textarea>
                 </div>
                 {/if}
             </div>

@@ -16,8 +16,7 @@ let posXToMap = 0,
     u = 0,
     test = 0,
     h = null,
-    f = [],
-;
+    f = [];
 raceAppMapWrapper.addEventListener("click", async e => {//Добовление меток на карту
     if (u + 750 < E() || 7 <= test) return;
     const [t, o] = [e.offsetX + posXToMap, e.offsetY + posYToMap], [r, s] = GetMapPosToCoords(t, o);

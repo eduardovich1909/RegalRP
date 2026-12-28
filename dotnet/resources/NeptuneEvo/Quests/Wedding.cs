@@ -232,30 +232,19 @@ namespace NeptuneEvo.Quests
                 return;
             }
 
-            if (UpdateData.CanIChange(player, WeddingPrice, true) != 255) return;
-
-            Wallet.Change(player, -WeddingPrice);
-            GameLog.Money($"player({characterData.UUID})", $"system", WeddingPrice, $"Wedding");
-
-            int UUID = characterData.UUID;
-            int targetUUID = targetCharacterData.UUID;
-
-            targetCharacterData.WeddingUUID = UUID;
-            characterData.WeddingUUID = targetUUID;
-            
-            if (characterData.LastName != targetCharacterData.LastName)
+            if(UpdateData.CanIChange(player,WeddingPrice,true)!=255)return;
+            if(characterData.LastName!=targetCharacterData.LastName)
             {
-                if (typeSurname == 0)
-                {
-                    string newName = $"{targetCharacterData.FirstName}_{characterData.LastName}";
-                    Character.Change.Repository.ChangeName(target, newName);
-                }
-                else if (typeSurname == 1)
-                {
-                    string newName = $"{characterData.FirstName}_{targetCharacterData.LastName}";
-                    Character.Change.Repository.ChangeName(player, newName);
-                }
+                bool renamed=true;
+                if(typeSurname==0)renamed=Character.Change.Repository.RenameForWedding(target,$"{targetCharacterData.FirstName}_{characterData.LastName}");
+                else if(typeSurname==1)renamed=Character.Change.Repository.RenameForWedding(player,$"{characterData.FirstName}_{targetCharacterData.LastName}");
+                if(!renamed){Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Смена фамилии не подтверждена; брак не оформлен",4000);return;}
             }
+            // Wedding cash/relationship remain a separate legacy operation; do not debit before a confirmed surname change.
+            if(!Wallet.Change(player,-WeddingPrice))return;
+            GameLog.Money($"player({characterData.UUID})", "system", WeddingPrice,"Wedding");
+            int UUID=characterData.UUID,targetUUID=targetCharacterData.UUID;
+            targetCharacterData.WeddingUUID=UUID;characterData.WeddingUUID=targetUUID;
             targetCharacterData.WeddingName = $"{characterData.FirstName}_{characterData.LastName}";
             characterData.WeddingName = $"{targetCharacterData.FirstName}_{targetCharacterData.LastName}";
 

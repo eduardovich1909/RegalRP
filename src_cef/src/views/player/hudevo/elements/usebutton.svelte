@@ -178,7 +178,7 @@
 <!--<div class="newhud__usebutton" transition:fade={{ duration: 500 }}>Удерживайте</div>-->
 <div class="hudevo__bottom_usebutton" transition:fade={{delay: 20, duration: 0}}>
     <div id="ProgressBarKey" use:CreateProgressBar>
-        <div class="hudevo-usebutton__button" class:anim={state.keyType === keyType[0]} class:animDown={state.isDown} />
+        <div class="hudevo-usebutton__button" class:anim={state.keyType === keyType[0]} class:animDown={state.isDown}></div>
     </div>
     <div class="hudevo-usebutton__text">{keyTypeToHelp[state.keyType]}</div>
 </div>

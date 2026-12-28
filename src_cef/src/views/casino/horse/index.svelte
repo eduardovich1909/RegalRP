@@ -108,7 +108,7 @@
         <ul class="players">
             {#each players as value, index}
                 <li class={value.class} class:active={active === index} on:click={() => setActive(index)}>
-                    <div class="image"/>
+                    <div class="image"></div>
                     <div class="name">{value.name}</div>
                     <div class="id">{value.id}</div>
                 </li>
@@ -119,7 +119,7 @@
 
     <div class="fixed animated fadeInRight">
         <div class="userBlock">
-            <div class="avatar player {players[active].class}" />
+            <div class="avatar player {players[active].class}"></div>
             <div class="text">Баланс : <span>${format("money", $charMoney)}</span></div>
         </div>
 

@@ -1,36 +1,50 @@
-﻿using GTANetworkAPI;
+using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Accounts;
+using NeptuneEvo.Players;
+using NeptuneEvo.Functions;
 using Redage.SDK;
 using System;
-using System.Threading.Tasks;
 
 namespace NeptuneEvo.Character.Load
 {
     class Events : Script
     {
         private static readonly nLog Log = new nLog("Core.Character.Load");
+        internal static readonly RequestGate<int> CharacterRequests = new RequestGate<int>();
 
         [RemoteEvent("selectchar")]
         public void ClientEvent_selectCharacter(ExtPlayer player, int uuid, int spawnid)
         {
+            var session = player.GetSessionData();
+            var account = player.GetAccountData();
+            if (session == null || !session.IsConnect || account == null || player.IsCharacterData() ||
+                !SecurityRules.ValidCharacterSelection(uuid, spawnid) || !account.Chars.Contains(uuid))
+                return;
+            if (!session.CharacterLoadRequests.TryEnter(0)) return;
+            if (!CharacterRequests.TryEnter(uuid))
+            {
+                session.CharacterLoadRequests.Exit(0);
+                return;
+            }
             try
             {
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                if (!accountData.Chars.Contains(uuid)) return;
-                Log.Write($"{player.Name}({uuid}) select char - spawnid({spawnid})");
-
-                accountData.LastSelectCharUUID = uuid;
-                
                 Trigger.SetTask(async () =>
                 {
-                    await Repository.Load(player, uuid, spawnid);
+                    try { await Repository.Load(player, uuid, spawnid); }
+                    catch (Exception e) { Log.Write($"Character selection failed: {e.GetType().Name}", nLog.Type.Error); }
+                    finally
+                    {
+                        CharacterRequests.Exit(uuid);
+                        session.CharacterLoadRequests.Exit(0);
+                    }
                 });
             }
             catch (Exception e)
             {
-                Log.Write($"ClientEvent_selectCharacter Exception: {e.ToString()}");
+                CharacterRequests.Exit(uuid);
+                session.CharacterLoadRequests.Exit(0);
+                Log.Write($"Character selection scheduling failed: {e.GetType().Name}", nLog.Type.Error);
             }
         }
     }

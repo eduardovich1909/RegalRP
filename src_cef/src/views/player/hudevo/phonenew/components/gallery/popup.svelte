@@ -57,7 +57,7 @@
             {#if data.length}
             <div class="newphone__gallery_grid">
                 {#each data as item}
-                    <div class="newphone__gallery_item" use:loadImage={item[0]} on:click={() => selectImage (item[0])} />
+                    <div class="newphone__gallery_item" use:loadImage={item[0]} on:click={() => selectImage (item[0])}></div>
                 {/each}
             </div>
             {:else}

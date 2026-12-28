@@ -1,4 +1,5 @@
-<script>    
+<script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     export let isSendCreator = false;
     import { executeClient } from 'api/rage'
@@ -58,7 +59,7 @@
     const onKeyUp = (event) => {
         const { keyCode } = event;
         
-        if(keyCode == 13) {
+        if(keyCode == 13 && !isPopupConfirmed && !(event.target instanceof HTMLElement && event.target.closest("button,[role=button]"))) {
             onCreate ();
         }
     }
@@ -88,18 +89,18 @@
 
 </script>
 
-<svelte:window on:keyup={onKeyUp} />
+<svelte:window onkeyup={onKeyUp} />
 {#if isPopupConfirmed}
     <PopupConfirm {onClickRandom} {onPopupToogle}/>
 {/if}
 <div class="auth__center">
 
-    <div class="auth__buttons" style="justify-content: center;" on:mouseenter={() => MouseUse (false)} on:mouseleave={() => MouseUse (true)}>
-        <div class="main__button main_button_size_large" style="margin-right: 0" on:click={onCreate}>
+    <div class="auth__buttons" style="justify-content: center;" onmouseenter={() => MouseUse (false)} onmouseleave={() => MouseUse (true)}>
+        <div class="main__button main_button_size_large" style="margin-right: 0" onclick={onCreate} role="button" tabindex="0" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-disabled={isCreate}>
             <div class="main__button_left box-center">{translateText('player2', 'Создать')}</div>
             <div class="main__button_right box-center">
                 <div class="main__button_square box-center">
-                    <span class="auth-arrow"/>
+                    <span class="auth-arrow"></span>
                 </div>
             </div>
         </div>
@@ -107,19 +108,19 @@
 </div>
 <div class="auth__customisation_center">
     <div class="auth__customization">
-        <div class="auth__customization_characteristics" on:mouseenter={() => MouseUse (false)} on:mouseleave={() => MouseUse (true)}>
+        <div class="auth__customization_characteristics" onmouseenter={() => MouseUse (false)} onmouseleave={() => MouseUse (true)}>
             <div class="auth__customization_header">{elemetsSettings[elemetsId].title}</div>
 
             <svelte:component this={elemetsSettings[elemetsId].elemets} />        
         </div>
 
-        <div class="auth__customization_categories" on:mouseenter={() => MouseUse (false)} on:mouseleave={() => MouseUse (true)}>
+        <div class="auth__customization_categories" onmouseenter={() => MouseUse (false)} onmouseleave={() => MouseUse (true)}>
             {#each elemetsSettings as item, index}
-            <div class="auth__customization_categorie" on:click={() => onSelectCategory (index)} class:active={elemetsId == index}>
+            <div class="auth__customization_categorie" onclick={() => onSelectCategory (index)} role="button" tabindex="0" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label={item.title} aria-pressed={elemetsId === index} class:active={elemetsId == index}>
                 <span class={item.icon}></span>
             </div>
             {/each}
-            <div class="auth__customization_categorie" on:click={() => isPopupConfirmed = true}>
+            <div class="auth__customization_categorie" onclick={() => isPopupConfirmed = true} role="button" tabindex="0" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="Случайная внешность">
                 <span class="auth-random"></span>
             </div>
             {#if false}

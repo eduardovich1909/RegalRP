@@ -26,7 +26,7 @@
                     <span class="phoneicons-chat" on:click={() => onMessage (item.number)}></span>
                 </div>
             {:else}
-                <div />
+                <div></div>
             {/if}
         </div>
     {/each}

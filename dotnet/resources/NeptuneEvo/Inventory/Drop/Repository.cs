@@ -40,13 +40,14 @@ namespace NeptuneEvo.Inventory.Drop
                 DeleteObject(obj);
             }
         }
-        public static void PutToObject(ExtPlayer player, InventoryItemData item, float posX, float posY, float posZ, float rotX, float rotY, float rotZ, bool isMy = false)
+        public static bool PutToObject(ExtPlayer player, InventoryItemData item, float posX, float posY, float posZ, float rotX, float rotY, float rotZ, bool isMy = false)
         {
+            GTANetworkAPI.Object obj=null;
             try
             {
                 var characterData = player.GetCharacterData();
-                if (characterData == null) 
-                    return;
+                if (characterData == null||item==null||item.Count<=0||item.ItemId==ItemId.Debug)
+                    return false;
                 
                 var itemInfo = Chars.Repository.ItemsInfo[item.ItemId];
 
@@ -56,11 +57,10 @@ namespace NeptuneEvo.Inventory.Drop
                 
                 dropData.Item = item;
                 
-                Chars.Repository.UpdateSqlItemData("drop", "drop", 0, item);
 
                 dropData.DeleteTime = DateTime.Now.AddMinutes(360);
                 
-                GTANetworkAPI.Object obj = NAPI.Object.CreateObject(itemInfo.Model, new Vector3(posX, posY, posZ), new Vector3(rotX, rotY, rotZ), 255, dim);
+                obj = NAPI.Object.CreateObject(itemInfo.Model, new Vector3(posX, posY, posZ), new Vector3(rotX, rotY, rotZ), 255, dim);
                 
                 var data = item.Data; 
                 if (item.ItemId == ItemId.CarKey) data = Chars.Repository.GetVehicleName(data); 
@@ -80,11 +80,16 @@ namespace NeptuneEvo.Inventory.Drop
                 
                 obj.SetSharedData("DropData", JsonConvert.SerializeObject(itemData));
 
+                if(obj==null||!obj.Exists)return false;
                 DropsData[obj] = dropData;
+                Chars.Repository.UpdateSqlItemData("drop","drop",0,item);
+                return true;
             }
             catch (Exception e)
             {
-                Log.Write($"PutToMyObject Exception: {e.ToString()}");
+                if(obj!=null){DropsData.TryRemove(obj,out _);if(obj.Exists)obj.Delete();}
+                Log.Write($"PutToMyObject Exception: {e.GetType().Name}");
+                return false;
             }
         }
 
@@ -152,7 +157,7 @@ namespace NeptuneEvo.Inventory.Drop
                     return;
                 }
                 
-                if (!obj.Exists || obj.Position.DistanceTo(player.Position) >= 5)
+                if (!obj.Exists || obj.Position.DistanceTo(player.Position) >= 5||obj.Dimension!=UpdateData.GetPlayerDimension(player))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TooFar), 1500);
                     return;
@@ -167,20 +172,26 @@ namespace NeptuneEvo.Inventory.Drop
                 if (count < 0) return;
                 if (dropItem.ItemId == ItemId.BagWithDrill || dropItem.ItemId == ItemId.BagWithMoney)
                 {
+                    if(dropItem.SqlId==0)
+                    {
+                        if(!Chars.Repository.ChangeAccessoriesItem(player,8,dropItem.Data,true,dropItem.ItemId))return;
+                    }
+                    else
+                    {
                     var item = Chars.Repository.GetItemData(player, "accessories", 8);
                     if (item.ItemId != ItemId.Debug)
                     {
                         var freeSlotId = Chars.Repository.AddItem(player, $"char_{characterData.UUID}", "inventory", item);
                         if (freeSlotId == -1) return;
                     }
-                    if (dropItem.SqlId == 0)
-                    {
-                        Chars.Repository.AddSqlItem(player, $"char_{characterData.UUID}", "accessories", dropItem.ItemId, 8, count == 0 ? dropItem.Count : count, dropItem.Data);
+                    Chars.Repository.SetItemData(player,"accessories",8,dropItem,true);
                     }
-                    else Chars.Repository.SetItemData(player, "accessories", 8, dropItem, true);
                 }
-                else if (dropItem.SqlId != 0 && count == 0) Chars.Repository.AddItem(player, $"char_{characterData.UUID}", "inventory", dropItem);
-                else Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", dropItem.ItemId, count == 0 ? dropItem.Count : count, dropItem.Data);
+                else if(dropItem.SqlId!=0&&count==0)
+                {
+                    if(Chars.Repository.AddItem(player,$"char_{characterData.UUID}","inventory",dropItem)==-1)return;
+                }
+                else if(Chars.Repository.AddNewItem(player,$"char_{characterData.UUID}","inventory",dropItem.ItemId,count==0?dropItem.Count:count,dropItem.Data)==-1)return;
                 if (count == 0)
                 {
                     Commands.RPChat("sme", player, $"поднял" + (characterData.Gender ? "" : "а") + $" {itemsInfo.Name}");

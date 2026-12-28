@@ -75,6 +75,7 @@ const getUrl = (dataURL) => {
 };
 
 const uploadToImgur = async (base64Image) => {
+    if (!document.imgurClientId) throw new Error("Сервис хранения фотографий REGAL RP ещё не подключён.");
     try
     {
         const response = await axios.post(
@@ -99,6 +100,6 @@ const uploadToImgur = async (base64Image) => {
     }
     catch (error)
     {
-        console.error("Failed to upload image to Imgur:", error);
+        throw new Error("Не удалось сохранить фотографию.");
     }
 };

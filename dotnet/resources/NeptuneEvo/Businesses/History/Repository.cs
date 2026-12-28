@@ -12,7 +12,7 @@ namespace NeptuneEvo.Businesses.History
 {
     public class Repository
     {
-        private static List<Businesshistories> InsertHistoryList = new List<Businesshistories>();
+        private static readonly NeptuneEvo.Database.RetryFifo<Businesshistories> InsertHistoryList = new NeptuneEvo.Database.RetryFifo<Businesshistories>();
         private static readonly nLog Log = new nLog("Businesses.History.Repository");
         
         public static void AddHistory(int uuid, int bizId, string itemName, int cost)
@@ -21,7 +21,7 @@ namespace NeptuneEvo.Businesses.History
             {
                 Uuid = uuid,
                 Bizid = bizId,
-                Item = itemName,
+                Item = NeptuneEvo.Database.LogStatement.Text(itemName, 50),
                 Price = cost,
                 Date = DateTime.Now
             });
@@ -29,22 +29,10 @@ namespace NeptuneEvo.Businesses.History
 
         public static bool IsCountInsertHistory() => InsertHistoryList.Count > 0;
 
-        public static async Task InsertHistory(ServerBD db)
+        public static async Task<bool> InsertHistory(ServerBD db)
         {
-            try
-            {
-                var messages = InsertHistoryList.ToList();
-                InsertHistoryList.Clear();
-
-                foreach (var message in messages)
-                {
-                    await db.InsertAsync(message);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"InsertMessages Exception: {e.ToString()}");
-            }
+            try { return await InsertHistoryList.DrainAsync(async row => await db.InsertAsync(row) == 1); }
+            catch (Exception e) { Log.Write($"Business history persistence failed: {e.GetType().Name}", nLog.Type.Error); return false; }
         }
 
         private static int MaxHistoryTime = 30;

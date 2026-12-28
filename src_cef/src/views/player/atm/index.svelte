@@ -85,7 +85,7 @@
                     <div>
                     {translateText('player', 'Банкомат')} <span class="bold">ATM</span>
                     </div>
-                    <span class="logo" />
+                    <span class="logo"></span>
                 </div>
                 <p>{translateText('player', 'Самые быстрые и надежные Банкоматы “ATM” Работают 24/7, расположены по всему штату!')}</p>
                 <div class="prevButton">{translateText('player', 'Без комиссии')}</div>

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
+  <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Accounts/PasswordHash.cs" Link="PasswordHash.cs" Condition="Exists('../../dotnet/resources/NeptuneEvo/Accounts/PasswordHash.cs')" /><Compile Include="../../dotnet/resources/NeptuneEvo/Functions/SecurityRules.cs" Link="SecurityRules.cs" Condition="Exists('../../dotnet/resources/NeptuneEvo/Functions/SecurityRules.cs')" /><Compile Include="../../dotnet/resources/NeptuneEvo/MoneySystem/BalanceRules.cs" Link="BalanceRules.cs" Condition="Exists('../../dotnet/resources/NeptuneEvo/MoneySystem/BalanceRules.cs')" /><Compile Include="../../dotnet/resources/NeptuneEvo/Accounts/AttemptLimiter.cs" Link="AttemptLimiter.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/LatestWrites.cs" Link="LatestWrites.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Functions/RequestGate.cs" Link="RequestGate.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/RetryFifo.cs" Link="RetryFifo.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/ShutdownDrain.cs" Link="ShutdownDrain.cs" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Accounts/RememberToken.cs" Link="RememberToken.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Accounts/Email/MailChallenges.cs" Link="MailChallenges.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Accounts/Email/MailTransport.cs" Link="MailTransport.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/MoneySystem/SapperRules.cs" Link="SapperRules.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Chars/InventoryMoveRules.cs" Link="InventoryMoveRules.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Chars/InventoryBatchPlanner.cs" Link="InventoryBatchPlanner.cs" /></ItemGroup>
+</Project>

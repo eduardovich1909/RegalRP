@@ -6,6 +6,6 @@
         public string Server = "";
         public string DataBase = "";
         public string User = "";
-        public string Password = "";
+        public string Password = string.Empty;
     }
 }

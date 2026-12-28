@@ -63,7 +63,7 @@
         {translateText('player2', 'Лимит')} - {maxSymbol - text.length}/{maxSymbol} {translateText('player2', 'символов')}.
     </div>
     <div class="newphone__ads_info small">
-        <textarea class="newphone__ads_textarea" bind:value={text} maxlength={maxSymbol} on:focus={onInputFocus} on:blur={onInputBlur} placeholder="Поле для ввода текста объявления..." />
+        <textarea class="newphone__ads_textarea" bind:value={text} maxlength={maxSymbol} on:focus={onInputFocus} on:blur={onInputBlur} placeholder="Поле для ввода текста объявления..."></textarea>
         <div class="newphone__ads_capture">
             {#if !cameraLink}
                 <div class="newphone__ads_gray" on:click={updateCameraToggled}>{translateText('player2', 'Добавить фото+')}</div>

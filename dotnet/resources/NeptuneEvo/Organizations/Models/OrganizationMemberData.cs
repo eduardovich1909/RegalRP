@@ -16,9 +16,8 @@ namespace NeptuneEvo.Organizations.Models
             {
                 IsSave = false;
                 
-                await db.Orgranks
+                int affected = await db.Orgranks
                     .Where(f => f.Uuid == this.UUID)
-                    .Set(f => f.Name, this.Name)
                     .Set(f => f.Rank, this.Rank)
                     .Set(f => f.Avatar, this.Avatar)
                     .Set(f => f.DepartmentId, this.DepartmentId)
@@ -30,10 +29,12 @@ namespace NeptuneEvo.Organizations.Models
                     .Set(f => f.Time, JsonConvert.SerializeObject(this.Time))
                     .Set(f => f.Tasks, JsonConvert.SerializeObject(this.TasksData))
                     .UpdateAsync();
+                if (affected != 1) IsSave = true;
                 
             }
             catch (Exception e)
             {
+                IsSave = true;
                 Debugs.Repository.Exception(e);
             }
         }

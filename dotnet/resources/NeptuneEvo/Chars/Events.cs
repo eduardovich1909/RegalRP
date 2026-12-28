@@ -5,6 +5,7 @@ using System;
 using NeptuneEvo.Core;
 using NeptuneEvo.Houses;
 using System.Collections.Generic;
+using System.Linq;
 using Localization;
 using NeptuneEvo.Players;
 using NeptuneEvo.Character.Models;
@@ -155,32 +156,16 @@ namespace NeptuneEvo.Chars
             }
         }
         [RemoteEvent("server.roullete.confirm")]
-        public static void RoulleteConfirm(ExtPlayer player, bool type, int IndexList)
+        public static void RoulleteConfirm(ExtPlayer player,bool type,int IndexList,string round)
         {
-            try
+            var session=player.GetSessionData();
+            if(session==null||!session.IsConnect||!session.BalanceWritesOpen||string.IsNullOrEmpty(round)||round.Length!=32||!Guid.TryParseExact(round,"N",out _))return;
+            if(IndexList==-1)
             {
-                if (IndexList == -1)
-                {
-                    var sessionData = player.GetSessionData();
-                    if (sessionData == null) return;
-
-                    List<int> _DoneListId = new List<int>();
-                    foreach (RouletteData playerData in sessionData.RouletteData)
-                    {
-                        if (!playerData.Done)
-                            _DoneListId.Add(playerData.IndexList);
-                    }
-                    foreach(int index in _DoneListId)
-                    {
-                        Repository.RouletteConfirmCase(player, type, index);
-                    }
-                }
-                else Repository.RouletteConfirmCase(player, type, IndexList);
+                foreach(var index in session.RouletteData.Where(r=>r.RoundId==round&&!r.Done).Select(r=>r.IndexList).ToArray())
+                    Repository.RouletteConfirmCase(player,type,index,round);
             }
-            catch (Exception e)
-            {
-                Log.Write($"RoulleteConfirm Exception: {e.ToString()}");
-            }
+            else Repository.RouletteConfirmCase(player,type,IndexList,round);
         }
         [RemoteEvent("server.gamemenu.inventory.move")]
         public void InventoryMove(ExtPlayer player, string selectArrayName, int selectIndex, string hoverArrayName, int hoverIndex)
@@ -214,6 +199,7 @@ namespace NeptuneEvo.Chars
             try
             {
                 if (!player.IsCharacterData()) return;
+                if(!InventoryAccess.CanRead(player,ArrayName,Index)||ArrayName=="other"||ArrayName=="trade")return;
                 Repository.ItemsUse(player, ArrayName, Index);
             }
             catch (Exception e)
@@ -241,7 +227,8 @@ namespace NeptuneEvo.Chars
             {
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) return;
-                if (ArrayName == "fastSlots") return;
+                if (!InventoryAccess.CanDrop(player,ArrayName,Index)||float.IsNaN(posZ)||float.IsInfinity(posZ)||
+                    (posZ!=-1f&&Math.Abs(posZ-player.Position.Z)>5)) return;
                 if (DateTime.Now < sessionData.TimingsData.NextDropItem)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CooldownItemDrop), 3000);
@@ -265,11 +252,12 @@ namespace NeptuneEvo.Chars
             }
         }
         [RemoteEvent("server.gamemenu.inventory.trade")]
-        public void InventoryTrade(ExtPlayer player, int status)
+        public void InventoryTrade(ExtPlayer player, int status,string id)
         {
             try
             {
                 if (!player.IsCharacterData()) return;
+                if(string.IsNullOrEmpty(id)||id.Length!=32||player.GetSessionData()?.ItemsTrade?.Id!=id)return;
                 Repository.ItemsTrade(player, status);
             }
             catch (Exception e)
@@ -278,11 +266,12 @@ namespace NeptuneEvo.Chars
             }
         }
         [RemoteEvent("server.gamemenu.inventory.tradeMoney")]
-        public void InventoryTradeMoney(ExtPlayer player, int money)
+        public void InventoryTradeMoney(ExtPlayer player, int money,string id)
         {
             try
             {
                 if (!player.IsCharacterData()) return;
+                if(string.IsNullOrEmpty(id)||id.Length!=32||player.GetSessionData()?.ItemsTrade?.Id!=id)return;
                 Repository.ItemsTradeMoney(player, money);
             }
             catch (Exception e)
@@ -323,6 +312,7 @@ namespace NeptuneEvo.Chars
             {
                 if (!player.IsCharacterData()) return;
                 if (ArrayName == "fastSlots") return;
+                if(!InventoryAccess.CanStack(player,ArrayName,Index,Id,Value))return;
                 Repository.ItemStack(player, ArrayName, Index, Id, Value);
             }
             catch (Exception e)
@@ -339,17 +329,18 @@ namespace NeptuneEvo.Chars
                 if (sessionData == null) return;
                 if (ArrayName == "fastSlots") return;
 
+                if(ArrayName!="other"||sessionData.InventoryOtherType!=11||!InventoryAccess.CanRead(player,ArrayName,Index)||Value<=0)return;
                 InventoryItemData Item = Repository.GetItemData(player, ArrayName, Index);
 
                 if (Item.ItemId == ItemId.Debug) return;
-                if (Item.Price == 0) return;
+                if (Item.Price <= 0||Value>Item.Count||(long)Item.Price*Value>int.MaxValue) return;
                 if (Repository.isFreeSlots(player, Item.ItemId, Value) != 0) return;
 
                 sessionData.InventoryTentData = new InventoryTentData
                 {
                     ArrayName = ArrayName,
                     Index = Index,
-                    Value = Value
+                    Value = Value, SqlId=Item.SqlId, Container=sessionData.InventoryOtherLocationName, Price=Item.Price, Buy=true
                 };
                 Trigger.ClientEvent(player, "openDialog", "buy_tent", LangFunc.GetText(LangType.Ru, DataName.DialogBuyFromTent, Repository.ItemsInfo[Item.ItemId].Name, MoneySystem.Wallet.Format(Item.Price )));
 
@@ -379,6 +370,7 @@ namespace NeptuneEvo.Chars
             try
             {
                 if (!player.IsCharacterData()) return;
+                if(!InventoryAccess.CanRead(player,ArrayName,Index)||ArrayName=="other"||ArrayName=="trade")return;
                 Repository.ItemsToput(player, ArrayName, Index);
             }
             catch (Exception e)

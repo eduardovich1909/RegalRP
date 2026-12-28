@@ -19,7 +19,7 @@
 			<div class="logo"></div><div class="logo2"></div>
 		</div>
 		<div class="lc">
-			<div class="ava" style="background-image: url({gender === translateText('player', 'Мужской') ? Male : Female})"/>
+			<div class="ava" style="background-image: url({gender === translateText('player', 'Мужской') ? Male : Female})"></div>
 			<div class="desc-bl">
 				<div class="desc">
 					<span>{translateText('player', 'Имя')}:</span>

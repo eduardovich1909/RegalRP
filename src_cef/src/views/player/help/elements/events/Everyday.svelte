@@ -30,6 +30,6 @@
     <li><strong><span style="font-weight: 400;"> Отыграв 3/5/8 часов вы получаете бесплатные кейсы, которые можно открыть через меню F9.</span></strong></li>
     <li><strong><span style="font-weight: 400;"> За 300 отыграннах часов в месяц вы получите дополнительную награду в виде 500 редбаксов.</span></strong></li>
     </ul>
-    </center>
+    </blockquote></center>
 </div>
 

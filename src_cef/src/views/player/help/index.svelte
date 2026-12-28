@@ -180,18 +180,18 @@
     <div class="help-card">
         <div class="nav">
             <div class="header">
-                {translateText('player', 'Помощь')} <div class="close" on:click={onExit}/>
+                {translateText('player', 'Помощь')} <div class="close" on:click={onExit}></div>
             </div>
             <ul class="navigation">
                 {#each menu as content, index}
                     <li class="list">
                         <div class="title" on:click={() => selectMain(index)}>
                             <div class="flex">
-                                <span class="icon shieldUser"/>
+                                <span class="icon shieldUser"></span>
                                 <span>{content.name}</span>
                             </div>
                             {#if content.items}
-                                <span class="icon arrow" class:active={content.open === true}/>
+                                <span class="icon arrow" class:active={content.open === true}></span>
                             {/if}
                         </div>
                         {#if content.items && content.open == true}
@@ -217,7 +217,7 @@
                 <ul class="accordionContent">
                 {#each menu[active.mainID].items as item, index}
                     <li>
-                        <div class="list" class:active={index === active.dropID} on:click={() => selectDropMain(index, active.mainID)}>{item.name} <span class="icon arrow" class:active={index === active.dropID}/></div>
+                        <div class="list" class:active={index === active.dropID} on:click={() => selectDropMain(index, active.mainID)}>{item.name} <span class="icon arrow" class:active={index === active.dropID}></span></div>
                         {#if active.dropID== index}
                             <div in:slide|local out:slide|local="{{ duration: 150 }}" class="info">
                                 <svelte:component this={item.component} {onWayPoint} />

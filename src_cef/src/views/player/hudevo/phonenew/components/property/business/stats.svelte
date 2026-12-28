@@ -106,7 +106,7 @@
     <LoaderSmall />
 {:else}
     <div class="box-100 over">
-        <div use:chart={options} />
+        <div use:chart={options}></div>
         <!--<div class="newphone__charts" use:createDonut></div>-->
     </div>
     <div class="violet box-center m-top10" on:click={() => onSelectedViewBusiness ("Menu")}>{translateText('player2', 'Назад')}</div>

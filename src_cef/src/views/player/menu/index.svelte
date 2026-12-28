@@ -144,7 +144,7 @@
 <svelte:window on:keyup={onKeyUp} />
 <div id="box-menu" style="display: {visible ? 'flex' : 'none'}">
     <div class="box-nav">
-        <div class="header" />
+        <div class="header"></div>
         <div class="nav">
             <div class="box-key">Q</div>
             <div class="nav-lists">

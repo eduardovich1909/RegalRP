@@ -114,8 +114,8 @@ gm.events.add("client.inventory.OtherClose", () => {
     getDrops ();
 });
 
-gm.events.add("client.inventory.InitTradeData", (Name) => {
-    mp.gui.emmit(`window.events.callEvent("cef.inventory.InitTradeData", '${Name}')`);
+gm.events.add("client.inventory.InitTradeData", (Name, id) => {
+    mp.gui.emmit(`window.events.callEvent("cef.inventory.InitTradeData", ${JSON.stringify(Name)}, ${JSON.stringify(id)})`);
     
     openOtherToggled = true;
     if (!global.gamemenu) global.binderFunctions.GameMenuOpen ();
@@ -125,12 +125,12 @@ gm.events.add("client.inventory.UpdateSlot", (Location, SlotId, json, isInfo) =>
     mp.gui.emmit(`window.events.callEvent("cef.inventory.UpdateSlot", '${Location}', ${SlotId}, '${json}', ${isInfo})`);
 });
 
-gm.events.add("client.inventory.TradeUpdate", (status) => {
-    mp.gui.emmit(`window.events.callEvent("cef.inventory.TradeUpdate", ${status})`);
+gm.events.add("client.inventory.TradeUpdate", (status, id) => {
+    mp.gui.emmit(`window.events.callEvent("cef.inventory.TradeUpdate", ${status}, ${JSON.stringify(id)})`);
 });
 
-gm.events.add("client.inventory.tradeMoney", (name, value) => {
-    mp.gui.emmit(`window.events.callEvent("cef.inventory.tradeMoney", "${name}", "${value}")`);
+gm.events.add("client.inventory.tradeMoney", (name, value, id) => {
+    mp.gui.emmit(`window.events.callEvent("cef.inventory.tradeMoney", ${JSON.stringify(name)}, ${JSON.stringify(value)}, ${JSON.stringify(id)})`);
 });
 
 gm.events.add("client.inventory.Close", () => {
@@ -170,12 +170,12 @@ gm.events.add("client.gamemenu.inventory.buy", (ArrayName, Index, value) => {
     mp.events.callRemote('server.gamemenu.inventory.buy', String(ArrayName), global.pInt (Index), global.pInt (value));
 });
 
-gm.events.add("client.gamemenu.inventory.trade", (status) => {
-    mp.events.callRemote('server.gamemenu.inventory.trade', global.pInt (status));
+gm.events.add("client.gamemenu.inventory.trade", (status, id) => {
+    mp.events.callRemote('server.gamemenu.inventory.trade', global.pInt (status), String(id));
 });
 
-gm.events.add("client.gamemenu.inventory.tradeMoney", (value) => {
-    mp.events.callRemote('server.gamemenu.inventory.tradeMoney', global.pInt (value));
+gm.events.add("client.gamemenu.inventory.tradeMoney", (value, id) => {
+    mp.events.callRemote('server.gamemenu.inventory.tradeMoney', global.pInt (value), String(id));
 });
 
 gm.events.add("client.gamemenu.inventory.toput", (ArrayName, Index) => {

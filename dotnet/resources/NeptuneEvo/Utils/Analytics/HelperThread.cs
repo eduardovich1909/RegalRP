@@ -23,6 +23,7 @@ namespace NeptuneEvo.Utils.Analytics
         
         public static void AddEvent(string action, string label, string ga, int? value = null) 
         {
+            if (string.IsNullOrEmpty(Main.ServerSettings.GoogleTrackingId)) return;
             var postData = Helper.AddEvent(action, label, ga, value);
             
             if (postData != null)
@@ -40,7 +41,7 @@ namespace NeptuneEvo.Utils.Analytics
         } 
         public static void AddUrl(string url) 
         {
-            Urls.Add(url);
+            if (!string.IsNullOrEmpty(Main.ServerSettings.SiteUrl)) Urls.Add(url);
         } 
 
         public static void Start()
@@ -82,6 +83,7 @@ namespace NeptuneEvo.Utils.Analytics
                 {
                     Log.Write($"Worker Exception: {e.ToString()}");
                 }
+                await Task.Delay(250).ConfigureAwait(false);
             }
         }
         

@@ -41,7 +41,7 @@ namespace NeptuneEvo.Core
         public static bool TimeChanged = false;
         public static short[] SetTime = new short[3] { 0, 0, 0 };
 
-        public static Dictionary<string, (string, string, int)> ChangeNameQueue = new Dictionary<string, (string, string, int)>(); // CurName, (newName, admName, admLvl)
+        public static Dictionary<string,(string newName,string adminName,int adminLvl,int requesterUuid,int targetUuid,bool offline)> ChangeNameQueue = new Dictionary<string,(string,string,int,int,int,bool)>();
         public static Dictionary<ExtPlayer, (int, string, int)> SetLeaderQueue = new Dictionary<ExtPlayer, (int, string, int)>(); // targetId (fracid, admName, admLvl)
         public static Dictionary<ExtPlayer, (string, int)> SendCreatorQueue = new Dictionary<ExtPlayer, (string, int)>(); // targetId (admName, admLvl)
         public static Dictionary<int, (string, string, int, DateTime)> GlobalQueue = new Dictionary<int, (string, string, int, DateTime)>(); // QueueID (globaltext, admName, admLvl, globalexp)
@@ -242,8 +242,11 @@ namespace NeptuneEvo.Core
                 var targetAccountData = target.GetAccountData();
                 if (targetAccountData == null) return;
                 if (!target.IsCharacterData()) return;
-                if (targetAccountData.RedBucks + amount < 0) amount = 0;
-                UpdateData.RedBucks(target, amount, msg: "Отправка RB");
+                if (amount == 0 || !UpdateData.RedBucks(target, amount, msg: "Отправка RB"))
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Изменение RB отклонено: проверьте сумму и баланс.", 3000);
+                    return;
+                }
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RbOutcome, target.Name, amount), 3000);
                 //Notify.Send(target, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RbIncome, amount, player.Name), 3000);
                 GameLog.Admin(player.Name, $"givereds({amount})", target.Name);
@@ -332,7 +335,7 @@ namespace NeptuneEvo.Core
                                 Log.Write($"saveDatabase Foreach #1 Exception: {e.ToString()}");
                             }
                         }
-                        Log.Write("Players and Accounts has been saved to DB");
+                        Log.Write("Player and account save pass finished; check errors and pending queues.");
                         /*foreach (int acc in MoneySystem.Bank.Accounts.Keys)
                         {
                             try
@@ -363,7 +366,7 @@ namespace NeptuneEvo.Core
                         //
                         Ban.Delete();
                         
-                        Log.Write("Database was saved");
+                        Log.Write("Periodic DB save pass finished; pending writes are retried.");
                     }
                     catch (Exception e)
                     {
@@ -378,108 +381,100 @@ namespace NeptuneEvo.Core
         }
         
         
+        private static readonly NeptuneEvo.Functions.RequestGate<int> RestartGate = new NeptuneEvo.Functions.RequestGate<int>();
+        // Keep references to maintenance-snapshot players for a subsequent admin retry.
+        private static readonly List<ExtPlayer> RestartPlayers = new List<ExtPlayer>();
+        private static bool TrackedWritesQuiet()
+        {
+            return !NeptuneEvo.Database.Models.Money.HasPending &&
+                   !NeptuneEvo.Database.Models.Items.HasPending &&
+                   !NeptuneEvo.Database.Models.Bank.HasPending &&
+                   !NeptuneEvo.Database.Models.Houses.HasPending &&
+                   !NeptuneEvo.Database.Models.Business.HasPending &&
+                   !NeptuneEvo.Database.Models.Members.HasPending &&
+                   !NeptuneEvo.Database.Models.Phone.HasPending &&
+                   GameLog.PendingCount == 0;
+        }
+
         public static void stopServer(string Admin = "server", string reason = "Происходит плановая перезагрузка сервера!")
         {
+            if (!RestartGate.TryEnter(0)) return;
             try
             {
-                Log.Write("Force saving database...", nLog.Type.Warn);
                 IsServerStoping = true;
+                Log.Write("Maintenance: saving players and draining tracked writes.", nLog.Type.Warn);
                 GameLog.Admin(Admin, $"stopServer({reason})", "");
-
-                Log.Write("Force kicking players...", nLog.Type.Warn);
-                foreach (var foreachPlayer in RAGE.Entities.Players.All.Cast<ExtPlayer>())
+                foreach (var player in RAGE.Entities.Players.All.Cast<ExtPlayer>().ToList())
                 {
-                    Ems.ReviveFunc(foreachPlayer, true);
-                    Trigger.ClientEvent(foreachPlayer, "restart");
-                    Trigger.Dimension(foreachPlayer, Dimensions.RequestPrivateDimension(foreachPlayer.Value));
-                    
+                    if (RestartPlayers.Contains(player)) continue;
+                    RestartPlayers.Add(player);
+                    Ems.ReviveFunc(player, true);
+                    Trigger.ClientEvent(player, "restart");
+                    Trigger.Dimension(player, Dimensions.RequestPrivateDimension(player.Value));
+                    Players.Disconnect.Repository.OnPlayerDisconnect(player, DisconnectionType.Kicked, reason, isSave: false);
                 }
-
-                        
-                foreach (var foreachPlayer in RAGE.Entities.Players.All.Cast<ExtPlayer>())
-                    Players.Disconnect.Repository.OnPlayerDisconnect(foreachPlayer, DisconnectionType.Kicked, reason, isSave: false);
 
                 Trigger.SetTask(async () =>
                 {
-                    var speedSave = DateTime.Now;
-                    Log.Write($"[{DateTime.Now - speedSave}] All players has kicked!", nLog.Type.Success);
-                    
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-                        
-                    foreach (var foreachPlayer in RAGE.Entities.Players.All.Cast<ExtPlayer>())
+                    try
                     {
-                        try
+                        await using var db = new ServerBD("MainDB");
+                        bool playersSaved = false;
+                        // Bounded retries; flags are only set by confirmed account/character saves.
+                        for (int attempt = 0; attempt < 3 && !playersSaved; attempt++)
                         {
-                            var targetSessionData = foreachPlayer.GetSessionData();
-                            if (targetSessionData == null) 
-                                continue;
+                            foreach (var player in RestartPlayers)
+                            {
+                                if (player.IsCharacterData() && !player.IsRestartSaveCharacterData)
+                                    await Character.Save.Repository.SaveSql(db, player);
+                                if (player.IsAccountData() && !player.IsRestartSaveAccountData)
+                                    await Accounts.Save.Repository.SaveSql(db, player);
+                            }
+                            playersSaved = RestartPlayers.All(p =>
+                                (!p.IsCharacterData() || p.IsRestartSaveCharacterData) &&
+                                (!p.IsAccountData() || p.IsRestartSaveAccountData));
+                            if (!playersSaved) await Task.Delay(1000);
+                        }
+                        if (!playersSaved)
+                        {
+                            Log.Write("Restart deferred: required player/account saves failed. Server remains in maintenance.", nLog.Type.Error);
+                            return;
+                        }
 
-                            await Character.Save.Repository.SaveSql(db, foreachPlayer);
-                            await Accounts.Save.Repository.SaveSql(db, foreachPlayer);
-                        }
-                        catch (Exception e)
+                        await Character.Save.Repository.ResetLuckyWheel();
+                        await Accounts.Email.Repository.VerificationsDelete();
+                        BusinessManager.SavingBusiness();
+                        await Organizations.Manager.SaveOrganizations(db);
+                        Houses.HouseManager.SavingHouses(true);
+                        await Stocks.SaveFractions(db);
+                        WeaponRepository.SaveWeaponsDB();
+                        await Main.SaveDoorsControl(db);
+                        await Players.Phone.Tinder.Repository.Saves(db);
+                        // A DB failure must leave pending work intact and keep the process alive.
+                        bool drained = await NeptuneEvo.Database.ShutdownDrain.WaitAsync(TrackedWritesQuiet,
+                            () => Task.Delay(2000), 46);
+                        if (!drained)
                         {
-                            Log.Write($"saveDatabase Foreach #1 Exception: {e.ToString()}");
+                            Log.Write("Restart deferred: tracked database writes remain pending. Server remains in maintenance; retry restart after DB recovery.", nLog.Type.Error);
+                            return;
                         }
+                        Log.Write("Tracked player saves and persistence queues confirmed drained; restarting.", nLog.Type.Success);
+                        Environment.Exit(0);
                     }
-                    
-                    Log.Write($"[{DateTime.Now - speedSave}] All players saved!", nLog.Type.Success);
-
-                    // Сброс участия в колесе удачи
-                    await Character.Save.Repository.ResetLuckyWheel();
-                    //
-
-                    await Accounts.Email.Repository.VerificationsDelete();
-                    
-                    BusinessManager.SavingBusiness();
-
-                    await Organizations.Manager.SaveOrganizations(db);
-
-                    Houses.HouseManager.SavingHouses(true);
-
-                    await Stocks.SaveFractions(db);
-
-                    WeaponRepository.SaveWeaponsDB();
-                    
-                    await Main.SaveDoorsControl(db);
-
-                    await Players.Phone.Tinder.Repository.Saves(db);
-
-                    //Log.Write($"[{DateTime.Now - speedSave}] Save property", nLog.Type.Success);
-                    
-                    //await SaveAllPlayersServer();
-                    
-                    Log.Write($"[{DateTime.Now - speedSave}] Restart All data has been saved!", nLog.Type.Success);
-                    
-                    Timers.StartOnce(1000 * 60, () => { Environment.Exit(0); }, true);
+                    catch (Exception e)
+                    {
+                        Log.Write($"Restart deferred: {e.GetType().Name}. Server remains in maintenance.", nLog.Type.Error);
+                    }
+                    finally { RestartGate.Exit(0); }
                 });
-
-
             }
             catch (Exception e)
             {
-                Log.Write($"stopServer Exception: {e.ToString()}");
+                Log.Write($"Restart deferred: {e.GetType().Name}. Server remains in maintenance.", nLog.Type.Error);
+                RestartGate.Exit(0);
             }
         }
 
-        private static async Task SaveAllPlayersServer()
-        {
-            var isSave = true;
-            Console.WriteLine("SaveAllPlayersServer 1");
-            
-            do
-            {
-                //Thread.Sleep(1000 * 10);
-                
-                isSave = RAGE.Entities.Players.All.Cast<ExtPlayer>()
-                    .Any(p => !p.IsRestartSaveAccountData || !p.IsRestartSaveCharacterData);
-                
-                await Task.Delay(1000);
-                
-            } while (isSave);
-            
-            Console.WriteLine("SaveAllPlayersServer 2");
-        }
         public static void saveCoords(ExtPlayer player, string msg)
         {
             try
@@ -1130,7 +1125,11 @@ namespace NeptuneEvo.Core
                 var targetCharacterData = target.GetCharacterData();
 
                 if (targetCharacterData == null) return;
-                MoneySystem.Wallet.Change(target, amount);
+                if (amount == 0 || !MoneySystem.Wallet.Change(target, amount))
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Изменение баланса отклонено.", 3000);
+                    return;
+                }
                 GameLog.Money($"player({characterData.UUID})", $"player({targetCharacterData.UUID})", amount, "admin");
                 GameLog.Admin($"{player.Name}", $"giveMoney({amount})", $"{target.Name}");
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы выдали человеку {target.Name} {amount}$", 3000);
@@ -1146,73 +1145,30 @@ namespace NeptuneEvo.Core
             try
             {
                 if (!CommandsAccess.CanUseCmd(player, AdminCommands.Offgivemoney)) return;
-
                 var sessionData = player.GetSessionData();
-                if (sessionData == null) 
-                    return;
-                
                 var characterData = player.GetCharacterData();
-                if (characterData == null) 
-                    return;
-                
-                if (!Main.PlayerNames.Values.Contains(name) || !Main.PlayerUUIDs.ContainsKey(name))
+                if (sessionData == null || characterData == null) return;
+                if (string.IsNullOrWhiteSpace(name) || !Main.PlayerUUIDs.TryGetValue(name,out var uuid) || amount==0)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Человек с таким именем не найден", 3000);
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Проверьте имя и сумму.", 3000);
                     return;
                 }
-                ExtPlayer target = (ExtPlayer) NAPI.Player.GetPlayerFromName(name);
-                if (target.IsCharacterData())
-                {
-                    giveMoney(player, target, amount);
-                    Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, "Игрок был онлайн, поэтому offgivemoney заменён на givemoney", 3000);
-                    return;
-                }
-                int targetuuid = Main.PlayerUUIDs[name];
+                var target=Main.GetPlayerByUUID(uuid);
+                if (target != null) { giveMoney(player,target,amount); return; }
+                var adminName=sessionData.Name;var adminUuid=characterData.UUID;
                 Trigger.SetTask(async () =>
                 {
-                    try 
+                    if (!await NeptuneEvo.Database.OfflineBalances.ChangeWallet(uuid,amount))
                     {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        var character = await db.Characters
-                            .Select(c => new
-                            {
-                                c.Uuid,
-                                c.Money,
-                            })
-                            .Where(v => v.Uuid == targetuuid)
-                            .FirstOrDefaultAsync();
-
-                        if (character == null)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Человек не найден", 3000);
-                            return;
-                        }
-                        
-                        var money = Convert.ToInt32(character.Money) + amount;
-                        if (money < 0) 
-                            money = 0;
-                        
-                        GameLog.Money($"player({characterData.UUID})", $"player({character.Uuid})", amount, "admin");
-                        GameLog.Admin($"{sessionData.Name}", $"offGiveMoney({amount})", $"{name}");
-                        //Players.Phone.Messages.Repository.AddSystemMessage(target, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.MoneyIncome, amount), DateTime.Now); //НЕ РАБОТАЕТ
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы установили {name} {money}$ (+{amount}$)", 3000);
-                        
-                        await db.Characters
-                            .Where(c => c.Uuid == character.Uuid)
-                            .Set(c => c.Money, money)
-                            .UpdateAsync();
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Изменение не выполнено: проверьте баланс, существование персонажа или повторите после его выхода.",4000);
+                        return;
                     }
-                    catch (Exception e)
-                    {
-                        Log.Write($"OffGiveMoney SetTask Exception: {e.ToString()}");
-                    }
+                    GameLog.Money($"player({adminUuid})",$"player({uuid})",amount,"admin");
+                    GameLog.Admin(adminName,$"offGiveMoney({amount})",name);
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Баланс {name} изменён на {amount}$.",3000);
                 });
             }
-            catch (Exception e)
-            {
-                Log.Write($"OffGiveMoney Exception: {e.ToString()}");
-            }
+            catch (Exception e) { Log.Write($"OffGiveMoney Exception: {e.GetType().Name}"); }
         }
         public static void mutePlayer(ExtPlayer player, ExtPlayer target, int time, string reason)
         {
@@ -1460,7 +1416,7 @@ namespace NeptuneEvo.Core
 
                 if (characterData == null) return false;
                 if (characterData.AdminLVL == 0) return false;
-                if (Main.ServerNumber == 0 || characterData.AdminLVL == 9) return true;
+                if (characterData.AdminLVL == 9) return true;
                 int alvl = characterData.AdminLVL;
                 int limit = (alvl >= 1 && alvl <= 5) ? 5 : 10;
                 switch(type)

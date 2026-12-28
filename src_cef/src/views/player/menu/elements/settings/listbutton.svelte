@@ -25,7 +25,7 @@
 
 <svelte:window on:keyup={handleKeyUp} />
 <div class="list__element" on:click>
-    <i class="list__element__left" on:click={() => OnChangUse(-1)} />
+    <i class="list__element__left" on:click={() => OnChangUse(-1)}></i>
     <div class="list__title">{name}</div>
-    <i class="list__element__right" on:click={() => OnChangUse(1)} />
+    <i class="list__element__right" on:click={() => OnChangUse(1)}></i>
 </div>

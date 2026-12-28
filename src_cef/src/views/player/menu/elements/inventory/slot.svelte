@@ -27,7 +27,7 @@
 {#if item && item.ItemId != 0}
     <div class="box-item {defaultStyle} {GetClothesClass (iconInfo, item)}" class:active={item.active} class:anim={item.anim} class:noAnim={!item.anim} class:noUse={!item.use} on:mousedown on:mouseup on:mouseenter on:mouseleave>
         <!-- {#if index != -1}<div class="id">{index}</div>{/if} -->
-        <span class="item-png" style="background-image: url({getPng(item, iconInfo)})" />
+        <span class="item-png" style="background-image: url({getPng(item, iconInfo)})"></span>
         <!-- {#if iconInfo.Icon !== "-"}<span class={`${iconInfo.Icon} icon`} />{/if} -->
         {#if defaultIcon === undefined && item.Count > 1 && item.ItemId !== 19 && iconInfo.functionType !== ItemType.Clothes && iconInfo.functionType !== ItemType.Weapons}<div class="count">{item.Count}</div>{/if}
         {#if (item.ItemId === 19) && item.Data.split("_") && item.Data.split("_").length >= 1}<div class="count">{item.Data.split("_")[0]}</div>{/if}
@@ -39,7 +39,7 @@
 {:else}
     <div class="box-item gray {defaultStyle}" class:active={item.active} class:anim={item.anim} class:noAnim={!item.anim} class:noUse={!item.use} class:hover={item.hover} on:mousedown on:mouseup on:mouseenter on:mouseleave>
         <!-- {#if index != -1}<div class="id">{index}</div>{/if} -->
-        {#if defaultIcon != undefined}<span class="{defaultIcon} icon" />{/if}
+        {#if defaultIcon != undefined}<span class="{defaultIcon} icon"></span>{/if}
         {#if defaultName != undefined}<div class="box-item-name">{defaultName} </div>{/if}
     </div>
 {/if}

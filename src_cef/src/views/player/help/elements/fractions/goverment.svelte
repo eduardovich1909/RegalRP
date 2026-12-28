@@ -12,7 +12,7 @@
     <p><strong>Кнопки</strong>
         <br><span style="font-weight: 400;"><strong>X</strong> - Снять/одеть наручники;<br /></span><strong>Z</strong> - Вести за собой<br>
         <strong> "G" > Фракция > Обыскать</strong> - Провести обыск вещей у игрока <br>
-            <p><strong>Команды</strong>
+            </p><p><strong>Команды</strong>
             <br /><strong>/incar</strong> - посадить нарушителя в машину
             <br /><strong>/pull</strong> - выкинуть игрока из машины
             <br /><strong>/takegunlic</strong> - изъять лицензию на оружие
@@ -23,6 +23,6 @@
     <div style="display: flex; flex-direction: column;"><img src={image} alt="Государственные фракции" class="contentImg"/><img src={image2} alt="Государственные фракции" class="contentImg"/></div>
 
     <div class="button aligncenter">
-        <div class="btn" on:click={onWayPoint}>Показать на карте <span class="icon map"/></div>
+        <div class="btn" on:click={onWayPoint}>Показать на карте <span class="icon map"></span></div>
     </div>
 </div>

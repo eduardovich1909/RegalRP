@@ -13,6 +13,7 @@ namespace NeptuneEvo.PedSystem
 {
     class Repository : Script
     {
+        private static readonly object EditorWriteLock = new object();
         public static Dictionary<ExtPed, PedData> PedsData = new Dictionary<ExtPed, PedData>();
         public static ExtPed CreateQuest(string model, Vector3 pos, float heading, uint dimension = 0, string questName = null, ColShapeEnums colShapeEnums = ColShapeEnums.None, string title = null, bool isBlipVisible = true, PedBlipData pedBlipData = null)
         {
@@ -69,7 +70,7 @@ namespace NeptuneEvo.PedSystem
         [Command("tv")]
         public void testPeds1(ExtPlayer player, int value)
         {
-            if (Main.ServerNumber != 0) return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             if (value == 0)
                 player.ResetSharedData("VoiceDist");
             else
@@ -78,22 +79,32 @@ namespace NeptuneEvo.PedSystem
         [Command("se")]
         public void se(ExtPlayer player, string propName, string saveName, int isDell)
         {
-            if (Main.ServerNumber != 0) return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Trigger.ClientEvent(player, "client.editor.start", propName, saveName, isDell);
         }
         [RemoteEvent("server.editor.save")]
         public void sesave(ExtPlayer player, string propName, string saveName, float xPos, float yPos, float zPos, float rPos)
         {
-            using(StreamWriter saveCoords = new StreamWriter($"{saveName}.txt", true, Encoding.UTF8))
+            if (!DeveloperAccess.CanUse(player) || !SecurityRules.IsEditorName(saveName) ||
+                !SecurityRules.IsEditorName(propName) ||
+                float.IsNaN(xPos) || float.IsNaN(yPos) || float.IsNaN(zPos) || float.IsNaN(rPos) ||
+                float.IsInfinity(xPos) || float.IsInfinity(yPos) || float.IsInfinity(zPos) || float.IsInfinity(rPos))
+                return;
+            lock (EditorWriteLock)
             {
-                saveCoords.Write($"{propName}: new Vector3({xPos}, {yPos}, {zPos}), new Vector3(0.00000000, 0.00000000, {rPos}),\r\n");
-                saveCoords.Close();
+                var directory = Path.Combine("backups", "editor");
+                Directory.CreateDirectory(directory);
+                var path = Path.Combine(directory, saveName + ".txt");
+                var line = FormattableString.Invariant($"{propName}: new Vector3({xPos}, {yPos}, {zPos}), new Vector3(0, 0, {rPos}),\r\n");
+                if ((!File.Exists(path) && Directory.GetFiles(directory, "*.txt").Length >= 128) ||
+                    (File.Exists(path) && new FileInfo(path).Length + Encoding.UTF8.GetByteCount(line) > 1024 * 1024)) return;
+                File.AppendAllText(path, line, Encoding.UTF8);
             }
         }
         [Command("es")]
         public void es(ExtPlayer player)
         {
-            if (Main.ServerNumber != 0) return;
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
             Trigger.ClientEvent(player, "client.editor.sit");
         }
     }

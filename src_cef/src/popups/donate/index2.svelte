@@ -23,33 +23,9 @@
     }
 
     const onDonate = () => {
-        //if (!isLogin(player.login))
-        //    return window.showTooltip("#donateInput", 2, "Что пошло не так...");
-        //else if (!isNumeric(textValue))
-        //    return window.showTooltip("#donateInput", 2, "Неверный формат");
-        
-        donateToggled = false;
-        const config = {
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded'
-            }
-        }
-
-        axios.post('https://pay.redage.net/', qs.stringify({
-            name: $accountLogin,
-            sum: Math.round(donateText),
-            srv: Math.round($serverId)
-        }), config)
-        .then(function (response) {
-            response = response.data;
-            if(response.status === 'success') {
-                donateUrl = true;                
-                executeClient ("client.opendonatesite", response.url);
-            } else if(response.status == 'error') {
-                window.notificationAdd(4, 9, response.msg, 3000);
-                window.router.setPopUp ("")
-            }
-        });
+        donateToggled = true;
+        donateUrl = false;
+        window.notificationAdd(4, 9, "Пополнение RB временно недоступно: платёжный сервис REGAL RP не подключён.", 5000);
     }
 
     if (popupData && popupData > 0) {

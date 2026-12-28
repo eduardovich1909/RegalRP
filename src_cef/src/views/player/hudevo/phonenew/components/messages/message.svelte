@@ -382,7 +382,7 @@
     {#each messages as message}
         <div class="newphone__messages_sms" class:me={message.Me} class:map={message.Type === messageType.map} class:image={message.Type === messageType.img} on:click={() => onMessage (message)}>
             {#if [messageType.map].includes(message.Type) && typeof oneElementData[message.Type] === "undefined"}
-                <div class="getElementData" use:addElementData={message.Type} />
+                <div class="getElementData" use:addElementData={message.Type}></div>
             {/if}
 
             {#if message.Type === messageType.text}

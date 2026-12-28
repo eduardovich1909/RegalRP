@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { executeClient } from 'api/rage'
     import { selectIndex } from './../store.js';
@@ -21,15 +22,15 @@
     }
 </script>
 
-<svelte:window on:keyup={onKeyUp} />
+<svelte:window onkeyup={onKeyUp} />
 
 <div class="auth__center">
-    <div class="auth__buttons" style="justify-content: center;" on:mouseenter={() => MouseUse (false)} on:mouseleave={() => MouseUse (true)}>
-        <div class="main__button main_button_size_large" style="margin-right: 0" on:click={onBuy}>
+    <div class="auth__buttons" style="justify-content: center;" onmouseenter={() => MouseUse (false)} onmouseleave={() => MouseUse (true)}>
+        <div class="main__button main_button_size_large" style="margin-right: 0" onclick={onBuy} role="button" tabindex="0" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>
             <div class="main__button_left box-center">{translateText('player2', 'Разблокировать')}</div>
             <div class="main__button_right box-center">
                 <div class="main__button_square box-center">
-                    <span class="auth-arrow"/>
+                    <span class="auth-arrow"></span>
                 </div>
             </div>
         </div>

@@ -159,7 +159,7 @@
     <div class="center">
         {#each popupData as data, index}
         <li on:click={() => onCircleClick (data.func, data.index)} on:mouseenter={() => OnHovered (data.name)} on:mouseleave={() => OnHovered ("Назад")} class="contents child{ontest (index, popupData.length)}">
-            <span class="icons-circle {prefix}{data.func}" />
+            <span class="icons-circle {prefix}{data.func}"></span>
             <div>{data.name}</div>
             <div class="contents__index">{index + 1}</div>
         </li>

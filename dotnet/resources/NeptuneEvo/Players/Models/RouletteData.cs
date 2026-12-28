@@ -7,6 +7,9 @@ namespace NeptuneEvo.Players.Models
     public class RouletteData
     {
         public bool Done { get; set; }
+        public string RoundId {get;set;}
+        [JsonIgnore]
+        public NeptuneEvo.Database.CasePrize Prize {get;set;}
         public int IndexList { get; set; }
         [JsonIgnore]
         public RouletteItemData Item { get; set; }

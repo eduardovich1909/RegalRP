@@ -5,4 +5,4 @@
 
 </script>
 
-<div class="fractions__header_image" style="background-image: url({document.cloud + ($charFractionID > 0 && isFraction () ? `img/fractionLogo/Fraction_${$charFractionID}.png` : `img/fractionLogo/Org.png`)})" />
+<div class="fractions__header_image" style="background-image: url({document.cloud + ($charFractionID > 0 && isFraction () ? `img/fractionLogo/Fraction_${$charFractionID}.png` : `img/fractionLogo/Org.png`)})"></div>

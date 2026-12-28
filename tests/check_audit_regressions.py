@@ -1,0 +1,391 @@
+import pathlib, json, re, unittest
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+SERVER=ROOT/'dotnet/resources/NeptuneEvo'
+def read(p):return (ROOT/p).read_text(encoding='utf-8-sig')
+class Regression(unittest.TestCase):
+ def test_editor_guard_and_safe_name(self):
+  src=read('dotnet/resources/NeptuneEvo/PedSystem/Repository.cs')
+  handler=src.split('public void sesave(',1)[1].split('[Command',1)[0]
+  self.assertIn('DeveloperAccess.CanUse(player)',handler)
+  self.assertIn('SecurityRules.IsEditorName(saveName)',handler)
+  self.assertNotIn('new StreamWriter($"',handler)
+ def test_debug_commands_have_role_gate(self):
+  for filename in ['Chars/Attachments.cs','PedSystem/Repository.cs','BattlePass/Repository.cs','Events/HeliCrash/Events.cs','Events/AirDrop/Repository.cs','Table/Tasks/Events.cs','Events/EverydayAward.cs','Functions/CommandsAccess.cs','Core/Animations.cs']:
+   s=(SERVER/filename).read_text(encoding='utf-8-sig')
+   self.assertNotRegex(s,r'if\s*\(Main\.ServerNumber != 0\)\s*return;',filename)
+ def test_no_committed_db_password(self):
+  conf=json.loads(read('settings/mainDB.json')); self.assertFalse(conf['Password'])
+  self.assertIn('REGAL_DB_PASSWORD',read('dotnet/resources/NeptuneEvoSDK/Settings.cs'))
+  self.assertIn('REGAL_REDIS_PASSWORD',read('dotnet/resources/NeptuneEvo/Utils/Redis/Repository.cs'))
+ def test_password_hash_used_at_registration(self):
+  self.assertIn('PasswordHash.Hash(pass_)',read('dotnet/resources/NeptuneEvo/Accounts/Registration/Repository.cs'))
+  self.assertIn('PasswordHash.Hash(password)',read('dotnet/resources/NeptuneEvo/Accounts/Email/Registration/Repository.cs'))
+ def test_password_verification_not_hash_comparison(self):
+  s=read('dotnet/resources/NeptuneEvo/Accounts/Autorization/Repository.cs')
+  self.assertIn('PasswordHash.Verify',s)
+  self.assertNotIn('v.Password == password',s)
+ def test_recovery_does_not_send_password_to_legacy_site(self):
+  s=read('dotnet/resources/NeptuneEvo/Accounts/Recovery/Repository.cs')
+  self.assertNotIn('HelperThread.AddUrl',s)
+ def test_legacy_mail_confirmation_is_gone(self):
+  for f in ['Registration/Repository.cs','Confirmation/Repository.cs']:
+   s=read('dotnet/resources/NeptuneEvo/Accounts/Email/'+f)
+   self.assertNotIn('HelperThread.AddUrl',s)
+   self.assertNotIn('SiteUrl',s)
+  self.assertNotIn('ConfirmEmailHandler',read('dotnet/resources/NeptuneEvo/Utils/Redis/Repository.cs'))
+ def test_email_status_not_overwritten_by_account_save(self):
+  s=read('dotnet/resources/NeptuneEvo/Accounts/Save/Repository.cs')
+  self.assertNotIn('.Set(v => v.Email,',s)
+  self.assertIn('EmailVerified = account.EmailVerified',read('dotnet/resources/NeptuneEvo/Accounts/Autorization/Repository.cs'))
+ def test_reset_requires_new_password_and_verified_address(self):
+  s=read('dotnet/resources/NeptuneEvo/Accounts/Recovery/Repository.cs')
+  self.assertIn('x.EmailVerified',s)
+  self.assertIn('PasswordHash.IsValidNewPassword(newPassword)',s)
+  self.assertIn('EmailProofStore.Reset',s)
+  self.assertNotIn('AutorizationAccount(',s)
+  self.assertIn('x.EmailVerified && x.Password==expectedHash',read('dotnet/resources/NeptuneEvo/Database/EmailProofStore.cs'))
+ def test_no_automatic_login_from_deterministic_session(self):
+  s=read('dotnet/resources/NeptuneEvo/Players/Connect/Repository.cs')
+  self.assertNotIn('AutorizationAccount(player, auntificationData.Login, auntificationData.Password)',s)
+ def test_default_profile(self):
+  self.assertEqual('REGAL RP',json.loads(read('conf.json'))['name'])
+  cfg=json.loads(read('settings/serverSettings.json'));self.assertNotEqual(0,cfg['ServerId'])
+  self.assertEqual('',cfg['SiteUrl'])
+ def test_cef_imports(self):
+  for p in ['bortovoi','weazelnews']:
+   s=read('src_cef/src/views/fractions/'+p+'/index.svelte')
+   self.assertIn('charFractionLVL',s);self.assertNotIn('$FractionLVL',s)
+  s=read('src_cef/src/views/player/menu/elements/fractions/elements/main/elements/settings.svelte')
+  self.assertNotIn("import { isFraction } from \"@/views/player/menu/elements/fractions/index.svelte\"",s)
+ def test_atm_confirmation_consumes_pending_intent(self):
+  s=read('dotnet/resources/NeptuneEvo/MoneySystem/Bank.cs').split('public static void AcceptTransfer',1)[1].split('[RemoteEvent',1)[0]
+  self.assertIn('CurrentBankTransferSum = 0',s);self.assertIn('if (!Bank.Transfer',s)
+ def test_startup_has_fail_closed_readiness_gate(self):
+  main=read('dotnet/resources/NeptuneEvo/Main.cs')
+  self.assertIn('if (!MySQL.Test())',main)
+  self.assertIn('if (!Utils.Redis.Repository.Init())',main)
+  self.assertIn('public static bool IsReady',main)
+  self.assertIn('ResourceReady = true;',main)
+  self.assertIn('if (!Main.IsReady)',read('dotnet/resources/NeptuneEvo/Players/Connect/Events.cs'))
+ def test_queued_writes_not_cleared_before_db_commit(self):
+  for filename in ['Money.cs','Items.cs','Bank.cs']:
+   s=read('dotnet/resources/NeptuneEvo/Database/Models/'+filename)
+   self.assertNotRegex(s,r'\.Clear\(\)',filename)
+ def test_character_selection_has_bounds_and_request_gate(self):
+  s=read('dotnet/resources/NeptuneEvo/Character/Load/Events.cs')
+  self.assertIn('ValidCharacterSelection(uuid, spawnid)',s)
+  self.assertIn('CharacterRequests.TryEnter',s)
+ def test_selection_does_not_close_ui_before_acceptance(self):
+  client=read('src_client/player/auth.js').split("gm.events.add('client:OnSelectCharacterv2'",1)[1]
+  request,accepted=client.split("gm.events.add('client.character.selection.accepted'",1)
+  self.assertNotIn('window.router.close()',request)
+  self.assertIn('window.router.close()',accepted.split("gm.events.add(",1)[0])
+  self.assertIn('client.character.selection.accepted',read('dotnet/resources/NeptuneEvo/Character/Load/Repository.cs'))
+ def test_wallet_and_donation_have_one_online_writer(self):
+  wallet=read('dotnet/resources/NeptuneEvo/MoneySystem/Wallet.cs')
+  self.assertIn('BalanceRules.TryChange(characterData.Money',wallet)
+  self.assertIn('AddMoneyUpdate(characterData.UUID, temp)',wallet)
+  self.assertNotIn('.Set(v => v.Money, Convert.ToInt32(characterData.Money))',read('dotnet/resources/NeptuneEvo/Character/Save/Repository.cs'))
+  self.assertNotIn('.Set(v => v.Redbucks, accountData.RedBucks)',read('dotnet/resources/NeptuneEvo/Accounts/Save/Repository.cs'))
+ def test_offline_admin_money_uses_guarded_delta(self):
+  admin=read('dotnet/resources/NeptuneEvo/Core/Admin.cs').split('public static void OffGiveMoney',1)[1].split('public static void mutePlayer',1)[0]
+  cmd=read('dotnet/resources/NeptuneEvo/Core/Commands.cs').split('public static void CMD_offredbaks',1)[1].split('[Command',1)[0]
+  self.assertIn('OfflineBalances.ChangeWallet',admin)
+  self.assertIn('OfflineBalances.ChangeDonate',cmd)
+  self.assertNotIn('.Set(c => c.Money,',admin)
+  self.assertNotIn('.Set(c => c.Redbucks,',cmd)
+  self.assertGreater(admin.index('NotifyType.Success'),admin.index('if (!await'))
+  self.assertGreater(cmd.index('NotifyType.Success'),cmd.index('if (!await'))
+ def test_offline_gate_matches_authentication_and_save(self):
+  s=read('dotnet/resources/NeptuneEvo/Database/OfflineBalances.cs')
+  self.assertIn('CharacterRequests.TryEnter(uuid)',s)
+  self.assertIn('LoginRequests.TryEnter(login)',s)
+  self.assertIn('SavingAccounts.IsActive(login)',s)
+  self.assertIn('Money.FlushWallet(db, uuid)',s)
+  self.assertIn('Money.FlushDonate(db, login)',s)
+ def test_exchange_uses_two_balance_commit(self):
+  s=read('dotnet/resources/NeptuneEvo/Chars/Donate.cs').split('[RemoteEvent("server.donate.change")]',1)[1].split('[RemoteEvent',1)[0]
+  self.assertIn('BalanceRules.TryMultiply',s)
+  self.assertIn('Money.Exchange(player,amount,totalamount)',s)
+  self.assertNotIn('Wallet.Change(',s)
+ def test_auction_rejects_expired_and_overflowing_bids(self):
+  s=read('dotnet/resources/NeptuneEvo/Players/Phone/Auction/Repository.cs').split('public static void OnBet',1)[1]
+  self.assertIn('lot.IsEnd || lot.Time <= DateTime.Now',s)
+  self.assertIn('BalanceRules.TryAuctionCharge(price',s)
+ def test_untrusted_sapper_outcome_cannot_pay(self):
+  s=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs').split('[RemoteEvent("server.sapper.end")]',1)[1].split('[ServerEvent',1)[0]
+  self.assertNotIn('UpdateData.RedBucks',s)
+  self.assertNotIn('SappeCoef',s)
+  self.assertIn('Money.Sapper(player,action,id,row,column,stake)',s)
+  ui=read('src_cef/src/views/donate/sapper/index.svelte')
+  self.assertNotIn('Math.random()',ui)
+  self.assertNotIn('client.sapper.end',ui)
+  self.assertIn('client.sapper.pick',ui)
+ def test_compensation_does_not_grant_before_commit(self):
+  main=read('dotnet/resources/NeptuneEvo/Main.cs').split('public static void Compensation(ExtPlayer player)',1)[1].split('private static void OnlineReward',1)[0]
+  self.assertIn('Money.ClaimCompensation(player)',main)
+  self.assertNotIn('.Set(bc => bc.Toggled, false)',main)
+  self.assertNotIn('Wallet.Change(',main)
+  self.assertNotIn('AddNewItemWarehouse(',main)
+ def test_warehouse_grants_publish_persisted_id(self):
+  repo=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs')
+  s=repo.split('public static void AddNewItemWarehouse(ExtPlayer',1)[1].split('public static bool AddSqlItem',1)[0]
+  self.assertNotIn('async void',s)
+  self.assertIn('WarehouseCache.Grant(',s)
+  cache=read('dotnet/resources/NeptuneEvo/Chars/WarehouseCache.cs')
+  self.assertIn('lock(Gate(uuid))',cache)
+  self.assertIn('WarehouseStore.Insert(',cache)
+  self.assertIn('cache.TryAdd(',cache)
+ def test_vip_and_slot_purchases_require_accepted_debit(self):
+  src=read('dotnet/resources/NeptuneEvo/Chars/Donate.cs')
+  premium=src.split('public void BuyPremium',1)[1].split('[RemoteEvent',1)[0]
+  slot=src.split('public void BuyChar(ExtPlayer player,int slotId)',1)[1].split('class DonateClothesData',1)[0]
+  self.assertIn('Money.BuySubscription(',premium)
+  self.assertIn('Money.BuyVip(',premium)
+  self.assertNotIn('UpdateData.RedBucks(',premium)
+  self.assertIn('slotId<0||slotId>=accountData.Chars.Count',slot)
+  self.assertIn('Money.BuyCharacterSlot(',slot)
+  self.assertNotIn('UpdateData.RedBucks(',slot)
+ def test_lottery_uses_committed_tickets_and_durable_draw(self):
+  main=read('dotnet/resources/NeptuneEvo/Main.cs')
+  self.assertIn('MoneySystem.Lottery.Draw()',main)
+  shop=read('dotnet/resources/NeptuneEvo/Core/Businesses.cs')
+  self.assertIn('Lottery.Purchase(player,biz,prod)',shop)
+  self.assertNotIn('new LotteryPlayers',shop)
+  rewards=read('dotnet/resources/NeptuneEvo/Database/RewardStore.cs')
+  self.assertIn('PayoutStore.Enqueue(db,ownerKey',rewards)
+  self.assertIn("AND NOT EXISTS (SELECT 1 FROM `lottery_players`)",read("database/migrations/20261228_system_payouts.sql"))
+ def test_payout_worker_not_unused(self):
+  s=read('dotnet/resources/NeptuneEvo/Database/Models/Money.cs')
+  self.assertIn('await PayoutService.ProcessBatch()',s)
+  self.assertIn('PayoutStore.SettleWallet(',s)
+  self.assertIn('LotteryStore.Buy(',s)
+ def test_auction_uses_atomic_store_not_legacy_refunds(self):
+  repo=read('dotnet/resources/NeptuneEvo/Players/Phone/Auction/Repository.cs')
+  self.assertIn('AuctionStore.Create(',repo)
+  self.assertIn('Bank.PlaceAuctionBid(',repo)
+  self.assertIn('AuctionStore.Settle(',repo)
+  self.assertNotIn('ReturnMoney(',repo)
+  self.assertIn('SaveAuctions(ServerBD db)=>Task.CompletedTask',repo)
+  store=read('dotnet/resources/NeptuneEvo/Database/AuctionStore.cs')
+  self.assertIn('auction-refund:',store)
+  self.assertIn('auction-sale:',store)
+ def test_referral_uses_atomic_claims(self):
+  main=read('dotnet/resources/NeptuneEvo/Main.cs').split('if (accountData.RefferalId != 0 && !accountData.RefPresentGet)',1)[1].split('public static void payDayTrigger',1)[0]
+  self.assertIn('Money.ClaimReferral(player)',main)
+  self.assertIn('Money.ClaimReferralOwner(player)',main)
+  self.assertNotIn('accountData.RefPresentGet = true',main)
+  self.assertNotIn('db.Refferals',main)
+  self.assertNotIn('.Set(v => v.Refpresent',read('dotnet/resources/NeptuneEvo/Accounts/Save/Repository.cs'))
+  phone=read('dotnet/resources/NeptuneEvo/Players/Phone/Messages/PromoCode/Repository.cs')
+  self.assertIn('ReferralStore.Register(',phone)
+  self.assertNotIn('new Refferals',phone)
+ def test_inventory_drag_validates_server_context_and_persists_atomically(self):
+  repo=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs')
+  move=repo.split('public static void ItemsMoveStack(',1)[1].split('#region Одежда',1)[0]
+  self.assertIn('InventoryAccess.CanMove(',move)
+  self.assertIn('InventoryMoveStore.Move(',move)
+  self.assertNotIn('AddSqlItem(',move)
+  self.assertNotIn('_sItem.Count -= count',move)
+  events=read('dotnet/resources/NeptuneEvo/Chars/Events.cs')
+  self.assertIn('InventoryAccess.CanRead(',events)
+  self.assertIn('InventoryAccess.CanDrop(',events)
+ def test_inventory_grants_and_quick_transfer_use_committed_batch(self):
+  repo=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs')
+  self.assertNotIn('async void AddSqlItemThread',repo)
+  grant=repo.split('public static int AddNewItem(',1)[1].split('public static void AddItemWarehouse(',1)[0]
+  self.assertIn('CommitInventoryGrant(',grant)
+  stack=repo.split('public static void ItemStack(',1)[1].split('public static void ItemsToput(',1)[0]
+  self.assertIn('CommitQuickInventoryMove(',stack)
+  self.assertNotIn('AddNewItem(',stack)
+  self.assertNotIn('AddItem(player',stack)
+  buy=repo.split('public static void ItemBuy(',1)[1].split('public static void ItemStack(',1)[0]
+  self.assertNotIn('Wallet.Change(',buy)
+  self.assertIn('CommitQuickInventoryMove(',buy)
+ def test_trade_receipt_and_cancellation_use_atomic_store(self):
+  repo=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs')
+  confirm=repo.split('public static void ConfirmTrade(',1)[1].split('#endregion',1)[0]
+  close=repo.split('public static void ItemsClose(',1)[1].split('public static void ItemsAllClose(',1)[0]
+  self.assertIn('TradeStore.Settle(',confirm)
+  self.assertNotIn('Wallet.Change(',confirm)
+  self.assertNotIn('AddItem(',confirm)
+  self.assertIn('CancelTrade(',close)
+  self.assertNotIn('AddItem(',close)
+  self.assertIn('TradeStore.RecoverAbandoned(',repo)
+  events=read('dotnet/resources/NeptuneEvo/Chars/Events.cs')
+  self.assertIn('ItemsTrade?.Id!=id',events)
+  cef=read('src_cef/src/views/player/menu/elements/inventory/inventory.svelte')
+  self.assertIn('id !== tradeInfo.Id',cef)
+  self.assertIn('Number(tradeInfo.YourMoney) > 0',cef)
+ def test_promo_and_subscription_use_atomic_source_state(self):
+  main=read('dotnet/resources/NeptuneEvo/Main.cs').split('public static void CheckMyPromoCode(',1)[1].split('public static void payDayTrigger(',1)[0]
+  self.assertIn('Money.ClaimPromo(',main)
+  self.assertNotIn('accountData.PresentGet=true',main)
+  self.assertNotIn('PayoutService.Enqueue(',main)
+  phone=read('dotnet/resources/NeptuneEvo/Players/Phone/Messages/PromoCode/Repository.cs')
+  self.assertIn('RewardStore.SelectPromo(',phone)
+  self.assertNotIn('UsedTimes++',phone)
+  donate=read('dotnet/resources/NeptuneEvo/Chars/Donate.cs')
+  reward=donate.split('public void RewardSubscribe(',1)[1].split('[RemoteEvent',1)[0]
+  self.assertIn('Money.ClaimSubscription(',reward)
+  self.assertNotIn('Wallet.Change(',reward)
+  self.assertNotIn('AddNewItemWarehouse(',reward)
+  save=read('dotnet/resources/NeptuneEvo/Accounts/Save/Repository.cs')
+  self.assertNotIn('.Set(v => v.Present,',save)
+  self.assertNotIn('.Set(v => v.SubscribeTime,',save)
+ def test_paid_slots_and_items_use_source_coupled_purchase(self):
+  donate=read('dotnet/resources/NeptuneEvo/Chars/Donate.cs')
+  slot=donate.split('public void BuyChar(ExtPlayer player,int slotId)',1)[1].split('class DonateClothesData',1)[0]
+  self.assertIn('Money.BuyCharacterSlot(',slot)
+  self.assertNotIn('UpdateData.RedBucks(',slot)
+  clothes=donate.split('public void BuyClothes(',1)[1].split('private List<List<object>>',1)[0]
+  self.assertIn('Money.BuyInventoryItem(',clothes)
+  self.assertNotIn('AddNewItem(',clothes)
+  repo=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs')
+  cases=repo.split('public static void RouletteBuyCase(',1)[1].split('public static void RouletteOpenCase(',1)[0]
+  self.assertIn('Money.BuyInventoryItem(',cases)
+  self.assertIn('count>100',cases)
+  self.assertNotIn('RouletteUpdateWallet(',cases)
+ def test_packages_commit_before_cache_publication(self):
+  donate=read('dotnet/resources/NeptuneEvo/Chars/Donate.cs').split('public void BuySet(',1)[1].split('[RemoteEvent',1)[0]
+  self.assertIn('Money.BuyPackage(',donate)
+  for legacy in ('AddNewItem(', 'Wallet.Change(', 'UpdatePrice(', 'VehicleManager.Create(', 'UpdateData.Exp('):
+   self.assertNotIn(legacy,donate)
+  save=read('dotnet/resources/NeptuneEvo/Character/Save/Repository.cs')
+  self.assertIn('PurchaseProgressUncertain',save)
+  pay=read('dotnet/resources/NeptuneEvo/Database/Models/Money.cs')
+  package=pay.split('public static PackageResult BuyPackage(',1)[1].split('public static PurchaseResult',1)[0]
+  self.assertIn('PackageStore.Buy(',package)
+  self.assertIn('PurchaseProgressUncertain=true',package)
+  self.assertLess(package.index('PackageStore.Buy('),package.index('WarehouseCache.Publish('))
+ def test_case_rewards_are_persisted_before_consumption_and_claim(self):
+  repo=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs')
+  open_case=repo.split('public static void RouletteOpenCase(',1)[1].split('public static List<RouletteData> RouletteCreate(',1)[0]
+  self.assertIn('CaseRewardStore.Open(',open_case)
+  self.assertNotIn('RemoveIndex(',open_case)
+  confirm=repo.split('public static void RouletteConfirmCase(',1)[1].split('public static void UpdateVipStatus(',1)[0]
+  self.assertIn('Money.ClaimCaseReward(',confirm)
+  self.assertNotIn('RouletteUpdateWallet(',confirm)
+  self.assertNotIn('AddNewItemWarehouse(',confirm)
+  self.assertLess(confirm.index('Money.ClaimCaseReward('),confirm.index('.Done = true'))
+ def test_case_client_confirmation_scoped_and_acknowledged(self):
+  native=read('src_client/player/donatemenu.js')
+  self.assertIn("'server.roullete.confirm', type, IndexList, round",native)
+  self.assertIn('cef.roullete.claim',native)
+  cef=read('src_cef/src/popups/roulette/popupprise.svelte')
+  self.assertIn('cef.roullete.claim',cef)
+  self.assertLess(cef.index('if (ok !== true) return;'),cef.index('item.Done = true;'))
+  self.assertIn('RoundId',cef)
+ def test_character_creation_and_paid_editor_use_durable_authority(self):
+  create=read('dotnet/resources/NeptuneEvo/Character/Create/Repository.cs')
+  self.assertIn('CreatorStore.Create(',create)
+  self.assertNotIn('await Bank.Create(',create)
+  custom=read('dotnet/resources/NeptuneEvo/Core/Customization.cs')
+  event=custom.split('public void onCreateCharacter(',1)[1]
+  self.assertIn('CompleteCreatorAppearance(',event)
+  self.assertIn('TryCreatorInput(',event)
+  self.assertIn('sessionData.CreatorData.Inside',event)
+  donate=read('dotnet/resources/NeptuneEvo/Chars/Donate.cs').split('public void BuyChar(ExtPlayer player, int id',1)[1].split('case 0:',1)[0]
+  self.assertIn('BuyAppearanceEdit(',donate)
+  self.assertNotIn('UpdateData.RedBucks(',donate)
+ def test_creator_starter_allowlist_matches_cef(self):
+  import re
+  cef=read('src_cef/src/views/player/newauthentication/chars/create/elements/clothes/clothes.js')
+  server=read('dotnet/resources/NeptuneEvo/Database/CreatorInputRules.cs')
+  for gender,body in [('true',cef.split('true: {',1)[1].split('false: {',1)[0]),('false',cef.split('false: {',1)[1])]:
+   for category,part in re.findall(r'(head|tops|legs|shoes): \[(.*?)\]',body,re.S):
+    idx=['head','tops','legs','shoes'].index(category)
+    expected=set(re.findall(r'drawable:\s*(-?\d+),\s*texture:\s*(-?\d+)',part))
+    fragment=server.split('{('+gender+','+str(idx)+'),new HashSet<(int,int)>{',1)[1].split('}}',1)[0]
+    self.assertEqual(expected,set(re.findall(r'\((-?\d+),(-?\d+)\)',fragment)))
+  self.assertIn('initExistingCreator',read('src_cef/src/views/player/customization/index.svelte'))
+ def test_rename_commits_identity_and_ownership_before_publish(self):
+  donate=read('dotnet/resources/NeptuneEvo/Chars/Donate.cs').split('public void BuyChar(ExtPlayer player, int id',1)[1].split('case 2:',1)[0]
+  self.assertIn('Change.Repository.RenamePaid(',donate)
+  self.assertNotIn('UpdateData.RedBucks(',donate)
+  rename=read('dotnet/resources/NeptuneEvo/Character/Change/Repository.cs')
+  self.assertIn('RenameStore.Change(',rename)
+  self.assertIn('Money.CommitRename(',rename)
+  for legacy in ('SaveName(', 'VehicleManager.changeOwner(', 'Bank.changeHolder(', 'Friend.Repository.ClearFriends('):self.assertNotIn(legacy,rename)
+  save=read('dotnet/resources/NeptuneEvo/Character/Save/Repository.cs')
+  self.assertNotIn('.Set(v => v.Firstname, characterData.FirstName)',save)
+ def test_rename_admin_approval_scoped_to_uuids_and_confirmed_result(self):
+  cmd=read('dotnet/resources/NeptuneEvo/Core/Commands.cs').split('private static void RenameAdmin(',1)[1].split('[Command',1)[0]
+  self.assertIn('request.requesterUuid==admin.UUID',cmd)
+  self.assertIn('request.targetUuid==targetUuid',cmd)
+  self.assertIn('request.offline==offline',cmd)
+  self.assertLess(cmd.index('if(!changed)'),cmd.index('Admin.ChangeNameQueue.Remove(oldName)'))
+  self.assertLess(cmd.index('if(!changed)'),cmd.index('NotifyType.Success'))
+  wedding=read('dotnet/resources/NeptuneEvo/Quests/Wedding.cs')
+  self.assertIn('RenameForWedding(',wedding)
+ def test_creator_wardrobe_durable_and_not_destructive(self):
+  custom=read('dotnet/resources/NeptuneEvo/Core/Customization.cs').split('public void onCreateCharacter(',1)[1]
+  self.assertNotIn('RemoveAllClothes(',custom)
+  self.assertIn('CompleteCreatorAppearance(',custom)
+  store=read('dotnet/resources/NeptuneEvo/Database/CreatorStore.cs').split('public static bool Complete(',1)[1]
+  self.assertIn('WardrobeStore.Apply(',store)
+  self.assertLess(store.index('WardrobeStore.Apply('),store.index('tx.Commit()'))
+  repo=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs')
+  self.assertNotIn('public static void RemoveAllClothes(',repo)
+  self.assertIn('Database.Models.Items.CommitBatch(',repo.split('public static bool CompleteCreatorAppearance(',1)[1].split('private static int CommitInventoryGrant',1)[0])
+ def test_wardrobe_equip_checks_and_mask_toggle(self):
+  access=read('dotnet/resources/NeptuneEvo/Chars/InventoryAccess.cs')
+  self.assertIn('s.CreatorData.Inside',access)
+  self.assertIn('CanEquipClothing(player,item)',access)
+  self.assertIn('maskToggle',access)
+  weapons=read('dotnet/resources/NeptuneEvo/Core/WeaponRepository.cs').split('public static void RemoteEvent_changeWeapon(',1)[1].split('int isUseItem',1)[0]
+  self.assertIn('ItemsMove(player,"fastSlots",4,"accessories",1)',weapons)
+  self.assertNotIn('SetItemData(',weapons)
+  meta=read('dotnet/resources/NeptuneEvo/Chars/Models/InventoryItemData.cs')
+  self.assertIn('bool.TryParse(parts[2]',meta)
+  self.assertNotIn('Convert.ToBoolean',meta)
+ def test_auth_controls_are_keyboard_reachable_without_duplicate_global_shortcut(self):
+  base='src_cef/src/views/player/newauthentication/'
+  for name in ['start/index.svelte','chars/index.svelte','chars/buy/index.svelte','chars/spawn/spawn.svelte','chars/create/index.svelte','confirm/index.svelte','select/index.svelte']:
+   text=read(base+name)
+   self.assertIn('role="button"',text,name)
+   self.assertIn('onkeydown={buttonKeyDown}',text,name)
+   self.assertIn('onkeyup={buttonKeyUp}',text,name)
+   self.assertNotRegex(text,r'on:(click|keydown|keyup|mouseenter|mouseleave|submit)',name)
+  helper=read('src_cef/src/api/keyboard-access.mjs')
+  self.assertIn('event.stopPropagation()',helper)
+  self.assertIn('pressed.delete(target)',helper)
+  self.assertLess(helper.index('consume(event);',helper.index('export function buttonKeyUp')),helper.index('target.click();'))
+ def test_missing_business_ui_no_longer_opens(self):
+  s=read('dotnet/resources/NeptuneEvo/Businesses/Repository.cs')
+  self.assertNotIn('client.businessmanage.open',s)
+  self.assertNotIn('2021-12-22',s)
+ def test_logs_do_not_construct_dynamic_sql_routines(self):
+  s=read('dotnet/resources/NeptuneEvo/Core/GameLog.cs')
+  self.assertNotIn('CALL `addLogsData`',s)
+  self.assertNotIn('CALL `updLogsData`',s)
+  self.assertIn('LogStatement.ClientError',s)
+  self.assertIn('CmdQueue.DrainAsync',s)
+ def test_shutdown_refuses_undrained_write_queues(self):
+  s=read('dotnet/resources/NeptuneEvo/Core/Admin.cs')
+  restart=s.split('public static void stopServer(',1)[1].split('public static void saveCoords(',1)[0]
+  self.assertIn('ShutdownDrain.WaitAsync',restart)
+  self.assertIn('if (!drained)',restart)
+  self.assertNotIn('Timers.StartOnce(1000 * 60, () => { Environment.Exit(0); }',restart)
+ def test_history_and_messages_preserve_pending_records(self):
+  for filename in ['Businesses/History/Repository.cs','Players/Phone/Messages/Repository.cs']:
+   s=read('dotnet/resources/NeptuneEvo/'+filename)
+   self.assertIn('RetryFifo<',s)
+  self.assertNotIn('InsertHistoryList.Clear()',read('dotnet/resources/NeptuneEvo/Businesses/History/Repository.cs'))
+  self.assertNotIn('InsertMessagesList.Clear()',read('dotnet/resources/NeptuneEvo/Players/Phone/Messages/Repository.cs'))
+ def test_legacy_sessions_removed_and_token_rotated(self):
+  server=read('dotnet/resources/NeptuneEvo/Players/Session/Repository.cs')
+  self.assertNotIn('GetSha256(',server)
+  self.assertNotIn('SaveSession(',server)
+  auth=read('dotnet/resources/NeptuneEvo/Accounts/Autorization/Repository.cs')
+  self.assertIn('RememberSessionStore.Rotate',auth)
+  client=read('src_client/player/auth.js')
+  self.assertIn('rememberStorage.resume(mp.storage',client)
+  self.assertIn('server.session.resume',read('src_client/player/session-storage.js'))
+  self.assertNotIn('accountStore.accountSessionToken',client)
+ def test_password_change_requires_current_password(self):
+  commands=read('dotnet/resources/NeptuneEvo/Core/Commands.cs')
+  self.assertIn('string current_password, string new_password',commands)
+  self.assertIn('PasswordHash.Verify(currentPass, accountData.Password',read('dotnet/resources/NeptuneEvo/Accounts/NewPassword/Repository.cs'))
+  self.assertNotIn('.Set(v => v.Password, accountData.Password)',read('dotnet/resources/NeptuneEvo/Accounts/Save/Repository.cs'))
+if __name__=='__main__':unittest.main()

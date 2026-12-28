@@ -22,7 +22,7 @@ namespace NeptuneEvo.Character.Create
     public class Repository
     {
         private static readonly nLog Log = new nLog("Core.Character.Create");
-        public static async Task<int> Create(ExtPlayer player, string firstName, string lastName)
+        public static async Task<int> Create(ExtPlayer player,int slot,string firstName,string lastName,PlayerCustomization custom,IReadOnlyList<(int slot,int id,string data)> starter)
         {
             try
             {
@@ -30,31 +30,22 @@ namespace NeptuneEvo.Character.Create
                 if (sessionData == null) return -1;
                 var accountData = player.GetAccountData();
                 if (accountData == null) return -1;
-                if (firstName.Length < 1 || lastName.Length < 1)
-                {
-                    Trigger.ClientEvent(player, "client.characters.create.error", LangFunc.GetText(LangType.Ru, DataName.ErrorLenghtName));
-                    return -1;
-                }
-                if (Main.PlayerNames.Values.Contains($"{firstName}_{lastName}"))
-                {
-                    Trigger.ClientEvent(player, "client.characters.create.error", LangFunc.GetText(LangType.Ru, DataName.NameUsed), 3000);
-                    return -1;
-                }
+                if(!sessionData.IsConnect||!sessionData.BalanceWritesOpen||player.IsCharacterData()||custom==null||
+                    !NeptuneEvo.Database.CreatorStore.ValidName(firstName,lastName)||slot<0||slot>=accountData.Chars.Count||slot>=9||
+                    (!Main.ServerSettings.IsMerger&&slot>=3)||accountData.Chars[slot]!=-1)
+                {Trigger.ClientEvent(player,"client.characters.create.error","Некорректное имя или недоступный слот");return -1;}
 
                 string fullname = $"{firstName}_{lastName}";
                 var characterData = new CharacterData
                 {
                     FirstName = firstName,
                     LastName = lastName,
+                    Gender = custom.Gender==1,
                     Licenses = new List<bool>() { false, false, false, false, false, false, false, false, false },
                     Achievements = new List<bool>(),
                     SpawnPos = Customization.GetSpawnPos(),
                 };
 
-
-                characterData.Bank = await Bank.Create(fullname);
-
-                Main.PlayerBankAccs.TryAdd(fullname, characterData.Bank);
 
                 for (uint i = 0; i != 401; i++) characterData.Achievements.Add(false);
 
@@ -62,7 +53,7 @@ namespace NeptuneEvo.Character.Create
 
                 await using var db = new ServerBD("MainDB");//В отдельном потоке
 
-                characterData.UUID = await db.InsertWithInt32IdentityAsync(new Characters
+                var record=new Characters
                 {
                     Firstname = characterData.FirstName,
                     Lastname = characterData.LastName,
@@ -72,7 +63,7 @@ namespace NeptuneEvo.Character.Create
                     Lvl = characterData.LVL,
                     Exp = characterData.EXP,
                     Money = (int)characterData.Money,
-                    Bank = characterData.Bank,
+                    Bank = 0,
                     Work = characterData.WorkID,
                     Drugaddi = characterData.DrugsAddiction,
                     Arrest = characterData.ArrestTime,
@@ -113,12 +104,43 @@ namespace NeptuneEvo.Character.Create
                     MissionTask = "{}", 
                     SelectedQuest = Zdobich.QuestName,
                     FractionTasksData = "[]"
-                });
+                };
+
+                NeptuneEvo.Database.CreatorCreation created;
+                lock(accountData)
+                {
+                    if(!sessionData.IsConnect||!sessionData.BalanceWritesOpen||player.IsCharacterData()||accountData.Chars[slot]!=-1)return -1;
+                    try
+                    {
+                        created=NeptuneEvo.Database.CreatorStore.Create(db,accountData.Login,slot,Main.ServerSettings.IsMerger,record,Customization.CreatorAppearanceRow(0,custom),starter);
+                    }
+                    catch(Exception e)
+                    {
+                        accountData.PurchaseStateUncertain=true;sessionData.BalanceWritesOpen=false;
+                        Log.Write($"Character creation persistence uncertain: {e.GetType().Name}",nLog.Type.Error);
+                        Trigger.ClientEvent(player,"client.characters.create.error","Результат создания неизвестен. Перезайдите для проверки слота.");return -1;
+                    }
+                    if(created==null){Trigger.ClientEvent(player,"client.characters.create.error","Имя занято или слот недоступен");return -1;}
+                    characterData.UUID=created.Uuid;characterData.Bank=created.Bank;
+                    accountData.Chars[slot]=created.Uuid;Main.Usernames[accountData.Login]=accountData.Chars;
+                    Bank.Accounts.TryAdd(created.Bank,new Bank.Data{ID=created.Bank,Type=1,Holder=fullname,Balance=0});
+                    Main.PlayerBankAccs.TryAdd(fullname,created.Bank);
+                    foreach(var item in created.Clothes)
+                    {
+                        Chars.Repository.AddInventoryArray(item.DataId,item.Location);
+                        if(!Chars.Repository.ItemsData[item.DataId][item.Location].TryAdd(item.SlotId.Value,
+                            new Chars.Models.InventoryItemData(item.AutoId,(Chars.Models.ItemId)item.ItemId.Value,item.ItemCount.Value,item.ItemData,item.SlotId.Value)))
+                            sessionData.BalanceWritesOpen=false;
+                    }
+                }
 
                 Main.PlayerUUIDs.TryAdd(fullname, characterData.UUID);
                 Main.PlayerNames.TryAdd(characterData.UUID, fullname);
-                
+                // The committed character remains selectable if the player disconnected during creation.
+                if(!sessionData.IsConnect||player.GetSessionData()!=sessionData)return characterData.UUID;
                 player.SetCharacterData(characterData);
+                player.SetCustomization(custom);
+                Main.PlayerUUIDToPlayerId[characterData.UUID] = player.Value;
                 player.SetUUID(characterData.UUID);
                 
                 var battlePassData = await BattlePass.Repository.Load(db, characterData.UUID);
@@ -181,7 +203,8 @@ namespace NeptuneEvo.Character.Create
             }
             catch (Exception e)
             {
-                Log.Write($"Create Exception: {e.ToString()}");
+                Log.Write($"Create Exception: {e.GetType().Name}");
+                if(player.GetSessionData()?.IsConnect==true)Trigger.ClientEvent(player,"client.characters.create.error","Не удалось завершить вход. Если персонаж сохранён, перезайдите и выберите его.");
                 return -1;
             }
         }

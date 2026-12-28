@@ -29,36 +29,11 @@
     }
 
     const onDonate = () => {
-        //if (!isLogin(player.login))
-        //    return window.showTooltip("#donateInput", 2, "Что пошло не так...");
-        //else if (!isNumeric(textValue))
-        //    return window.showTooltip("#donateInput", 2, "Неверный формат");
-
         if (!selectType) {
             executeClient("client.donatepack.rb", popupData.id);
-            executeClient ("client.donatepack.close");
+            executeClient("client.donatepack.close");
         } else {
-            
-            window.notificationAdd(4, 9, `Вы начали процесс покупки Battle Pass. Совершите донат через личный кабинет (lk.redage.net) в размере 1999 руб, и премиум-доступ автоматически станет доступен.`, 25000);
-            executeClient ("client.donatepack.donate", popupData.id);
-            executeClient ("client.donatepack.close");
-
-            /*axios.post('https://pay.redage.net/', qs.stringify({
-                name: $accountLogin,
-                sum: Math.round(popupData.data[selectType]),
-                srv: Math.round($serverId)
-            }), config)
-                .then(function (response) {
-                    response = response.data;
-                    if (response.status === 'success') {
-                        executeClient ("client.opendonatesite", response.url);
-                        executeClient ("client.donatepack.donate", popupData.id);
-                        executeClient ("client.donatepack.close");
-                    } else if (response.status == 'error') {
-                        window.notificationAdd(4, 9, response.msg, 3000);
-                        executeClient ("client.donatepack.close");
-                    }
-                });*/
+            window.notificationAdd(4, 9, "Платёжный сервис REGAL RP не подключён.", 5000);
         }
     }
 

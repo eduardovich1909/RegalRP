@@ -1,7 +1,7 @@
 <script>
 	let isMultiplayer = window.mp && window.mp.events;
 
-	document.imgurClientId = "ec243f05d2bc44b";
+	document.imgurClientId = null;
 
 	import 'lang/index'
 	//import '@/advertisement';

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Database;
 using NeptuneEvo.Houses;
 using Redage.SDK;
@@ -16,17 +17,20 @@ namespace NeptuneEvo.Database.Models
          */
         private static readonly nLog Log = new nLog("Database.Houses");
                 
+        private static volatile bool IsFlushing;
+        public static bool HasPending => IsFlushing || HouseManager.Houses.Any(h => h.IsSave || h.IsFurnitureSave) || GarageManager.Garages.Values.Any(g => g.IsSave);
         public static void Start()
         {
-            var thread = new Thread(Worker);
+            var thread = new Thread(() => Worker().GetAwaiter().GetResult());
             thread.IsBackground = true;
             thread.Name = "HousesSave";
             thread.Start();
         }
-        private static async void Worker()
+        private static async Task Worker()
         {
             while (true)
             {
+                IsFlushing = true;
                 try
                 {
                     var houses = HouseManager.Houses
@@ -60,7 +64,7 @@ namespace NeptuneEvo.Database.Models
                         {
                             house.IsFurnitureSave = false;
                             
-                            await FurnitureManager.Save(db, house.ID);
+                            if (!await FurnitureManager.Save(db, house.ID)) house.IsFurnitureSave = true;
                         }
 
                     }
@@ -69,7 +73,8 @@ namespace NeptuneEvo.Database.Models
                 {
                     Log.Write($"LogsWorker Exception: {e.ToString()}");
                 }
-                Thread.Sleep(1000 * 30);
+                finally { IsFlushing = false; }
+                await Task.Delay(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
             }
         }
     }

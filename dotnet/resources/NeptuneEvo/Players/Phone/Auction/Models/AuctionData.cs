@@ -19,6 +19,8 @@ namespace NeptuneEvo.Players.Phone.Auction.Models
         public int LastPrice;
         public List<AuctionBetData> BetsData = new List<AuctionBetData>();
         public bool IsSave;
+        public bool PersistenceBlocked;
+        public string EscrowHolder;
         public bool IsEnd;
     }
 }

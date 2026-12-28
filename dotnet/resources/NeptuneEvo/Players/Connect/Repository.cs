@@ -36,7 +36,8 @@ namespace NeptuneEvo.Players.Connect
                     .FirstOrDefaultAsync();
                     */
 
-                var getSession = await Session.Repository.GetSession(db, player);
+                // Deterministic legacy sessions do not authenticate a user.
+                var getSession = SessionEnum.NoAccount;
 
                 if (getSession == SessionEnum.Error || getSession == SessionEnum.NoAccount)
                 {
@@ -46,7 +47,6 @@ namespace NeptuneEvo.Players.Connect
                         {
                             a.Login,
                             a.Email,
-                            a.Password,
                             a.Ip,
                             a.Socialclub
                         })
@@ -75,7 +75,6 @@ namespace NeptuneEvo.Players.Connect
                         {
                             Login = account.Login,
                             Email = account.Email,
-                            Password = account.Password,
                             IsCreateAccount = true,
                         };
                     }
@@ -129,12 +128,11 @@ namespace NeptuneEvo.Players.Connect
             
             auntificationData.IsBlockAuth = false;
             
-            if (sessionData.IsSession || sessionData.IsSessionOneTime)
-            {
-                sessionData.IsSessionOneTime = false;
-                await Accounts.Autorization.Repository.AutorizationAccount(player, auntificationData.Login, auntificationData.Password);
-            } 
-            else
+            // Legacy deterministic sessions are not proof of password ownership.
+            // Retain account lookup for UI convenience, but always require authentication.
+            sessionData.IsSession = false;
+            sessionData.IsSessionOneTime = false;
+            Trigger.ClientEvent(player, "client.character.accountIsSession", false);
             {
                 if (auntificationData.IsCreateAccount)
                 {

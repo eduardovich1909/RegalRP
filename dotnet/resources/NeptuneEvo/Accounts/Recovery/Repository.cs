@@ -1,119 +1,57 @@
-﻿using Database;
-using GTANetworkAPI;
-using NeptuneEvo.Handles;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Database;
 using LinqToDB;
-using NeptuneEvo.Character;
-using NeptuneEvo.Chars;
+using NeptuneEvo.Handles;
 using NeptuneEvo.Players;
 using Redage.SDK;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using Localization;
 
 namespace NeptuneEvo.Accounts.Recovery
 {
-    class Repository
+    internal static class Repository
     {
-        private static readonly nLog Log = new nLog("Accounts.Repository.Events");
-
-        public static void SendEmail(ExtPlayer player, string login)
+        private static void Reply(ExtPlayer player,int step,string text)
         {
-            try
-            {
-	            var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var auntificationData = sessionData.AuntificationData;
-
-                login = login.ToLower();
-
-                if (!auntificationData.IsCreateAccount)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RecoveryCantFind), 4500);
-                    Trigger.ClientEvent(player, "restorepassstep", 2);
-                    return;
-                }
-                else if (!auntificationData.Login.ToLower().Equals(login) && !auntificationData.Email.ToLower().Equals(login))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RecoveryCantFind), 4500);
-                    Trigger.ClientEvent(player, "restorepassstep", 2);
-                    return;
-                }
-                else if (!auntificationData.Email.Contains("@"))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RecoveryEmailCant), 4500);
-                    Trigger.ClientEvent(player, "restorepassstep", 2);
-                    return;
-                }
-                sessionData.RecoveryCode = Generate.RandomOneTimePassword();
-                if (sessionData.RecoveryCode == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RecoveryError), 5000);
-                    Trigger.ClientEvent(player, "restorepassstep", 2);
-                    return;
-                }
-                Utils.Analytics.HelperThread.AddUrl($"recovery?email={auntificationData.Email}&name={login}&code={sessionData.RecoveryCode}&ip={sessionData.Address}");
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Сообщение с кодом для восстановления пароля успешно выслано на {Generate.ObfuscateEmail(auntificationData.Email)}.", 5000);
-                Trigger.ClientEvent(player, "restorepassstep", 1);
-            }
-            catch (Exception e)
-            {
-                Debugs.Repository.Exception(e);
-            }
+            Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,text,5000);
+            Trigger.ClientEvent(player,"restorepassstep",step);
         }
-        public static async void RecoveryPassword(ExtPlayer player, string code)
+        internal static async Task SendEmail(ExtPlayer player,string login)
         {
+            var session=player.GetSessionData();
+            if(session==null || !session.IsConnect || player.IsAccountData()) return;
+            if(!Email.Repository.Proofs.Configured){Reply(player,0,"Почтовый сервис недоступен. Обратитесь в поддержку.");return;}
+            if(string.IsNullOrWhiteSpace(login)||login.Length>50 || !AttemptLimiter.TryAcquire("mail-recovery",session.Address,login,DateTime.UtcNow,2))
+            {Reply(player,0,"Попробуйте позже.");return;}
+            login=login.ToLowerInvariant();
+            await using var db=new ServerBD("MainDB");
+            var account=await db.Accounts.FirstOrDefaultAsync(x=>x.Login.ToLower()==login && x.EmailVerified);
+            if(account!=null && (account.Socialclub==session.RealSocialClub || account.Socialclub==session.SocialClubName) &&
+                Email.Repository.Live(player,session) && Email.Repository.AllowSend(player,account.Email))
+                await Email.Repository.Proofs.Send(session,Email.Repository.ResetPurpose,account.Email,
+                    new Email.MailProof{Login=account.Login,Email=account.Email,PasswordHash=account.Password});
+            if(Email.Repository.Live(player,session))
+                Reply(player,1,"Если аккаунт подходит для восстановления, код поступит на подтверждённую почту.");
+        }
+        internal static async Task RecoveryPassword(ExtPlayer player,string code,string newPassword)
+        {
+            var session=player.GetSessionData();
+            if(session==null || !session.IsConnect || player.IsAccountData())return;
+            if(!PasswordHash.IsValidNewPassword(newPassword)){Reply(player,1,"Пароль должен содержать от 10 до 128 символов.");return;}
+            if(!Email.Repository.Proofs.TryConsume(session,Email.Repository.ResetPurpose,code,out var proof))
+            {Reply(player,1,"Неверный или просроченный код. При необходимости запросите новый.");return;}
+            var canonical=proof.Login.ToLowerInvariant();
+            if(!Autorization.Repository.LoginRequests.TryEnter(canonical)){Reply(player,0,"Попробуйте позже и запросите новый код.");return;}
             try
             {
-	            var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var auntificationData = sessionData.AuntificationData;
-
-                if (!auntificationData.IsCreateAccount)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RecoveryCantFind), 4500);
-                    Trigger.ClientEvent(player, "restorepassstep", 2);
-                    return;
-                }
-                if (code == sessionData.RecoveryCode)
-                {
-                    Log.Debug($"{sessionData.RealSocialClub} удачно восстановил пароль!", nLog.Type.Info);
-                    sessionData.RecoveryCode = null;
-                    string newPassword = Generate.RandomString(9);
-                    if (newPassword == null)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RecoveryError), 5000);
-                        Trigger.ClientEvent(player, "restorepassstep", 2);
-                        return;
-                    }
-                    
-                    Utils.Analytics.HelperThread.AddUrl($"newpassword?email={auntificationData.Email}&name={auntificationData.Login}&pass={newPassword}&ip={sessionData.Address}");
-                    
-                    auntificationData.Password = Accounts.Repository.GetSha256(newPassword.ToString());
-
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    await db.Accounts
-                        .Where(v => v.Login == auntificationData.Login)
-                        .Set(v => v.Password, auntificationData.Password)
-                        .UpdateAsync();
-
-                    Autorization.Repository.AutorizationAccount(player, auntificationData.Login, auntificationData.Password).Wait();
-                    
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "Вы успешно восстановили доступ к аккаунту. Новый пароль выслан на емайл!", 5000);
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "Помимо этого Вы можете изменить его прямо сейчас из игры введя /password и новый желаемый пароль через пробел. Пример [/password 123] без скобок.", 10000);
-                }
-                else
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CodeDoesntMatter), 4500);
-                    Trigger.ClientEvent(player, "restorepassstep", 1);
-                }
+                if(Accounts.Repository.GetPlayerToLogin(proof.Login)!=null || !Email.Repository.Live(player,session))
+                {Reply(player,0,"Выйдите из аккаунта на другом устройстве и запросите новый код.");return;}
+                await using var db=new ServerBD("MainDB");
+                bool reset=await NeptuneEvo.Database.EmailProofStore.Reset(db,proof.Login,proof.Email,proof.PasswordHash,PasswordHash.Hash(newPassword));
+                if(reset){Players.Session.Repository.Publish(player,null);Reply(player,3,"Пароль изменён. Войдите с новым паролем.");}
+                else Reply(player,0,"Не удалось изменить пароль. Запросите новый код.");
             }
-            catch (Exception e)
-            {
-                Debugs.Repository.Exception(e);
-            }
+            finally{Autorization.Repository.LoginRequests.Exit(canonical);}
         }
     }
 }

@@ -7,5 +7,5 @@
 
 </script>
 <div id ="player-transfer">
-    <button class="player-transfer-container" on:click={onClick} />
+    <button class="player-transfer-container" on:click={onClick}></button>
 </div>

@@ -210,7 +210,7 @@
         {#if (ctypes.length)}
         <ul class="main">
             {#each ctypes as value, index}
-                <li on:click={() => onClickComponentCategory(value)} key={index} class={"main-icon" + (activeComponentCategory === value ? " active" : "")}><span class={`${wComponentsType [value]} iconData`} /></li>
+                <li on:click={() => onClickComponentCategory(value)} key={index} class={"main-icon" + (activeComponentCategory === value ? " active" : "")}><span class={`${wComponentsType [value]} iconData`}></span></li>
             {/each}
         </ul>
         {:else}
@@ -229,7 +229,7 @@
                     <li class={item != 0 ? 'item' : 'empty'} class:active={item && activeComponentId === item.index} key={index} on:click={item != 0 ? () => onClickComponent(item.index) : null}>
                         {#if item != 0}
                             <div class="box"><div class="item-title"><div>{@html item.Name}</div><div></div></div>
-                            <span class="item-img {wComponentsType [activeComponentCategory]}" />
+                            <span class="item-img {wComponentsType [activeComponentCategory]}"></span>
                             <div class={true ? 'price' : 'disabled'}><span>$</span>{format("money", item.Mats)}</div></div>
                         {:else}
                             <div>{translateText('business', 'Пусто')}</div>
@@ -243,7 +243,7 @@
                     <li class={weapons[activeWeaponCategory][index] ? 'item' : 'empty'} class:active={activeWeaponId === index} on:click={weapons[activeWeaponCategory][index] ? () => onClickWeapon(index) : null}>
                         {#if weapons[activeWeaponCategory][index]}
                         <div class="box"><div class="item-title"><div>{@html weapons[activeWeaponCategory][index].Name}</div><div></div></div>
-                        <span class={"item-img " + weapons[activeWeaponCategory][index].Icon} />
+                        <span class={"item-img " + weapons[activeWeaponCategory][index].Icon}></span>
                         <div class={true ? 'price': 'disabled'}><span>$</span>{format("money", weapons[activeWeaponCategory][index].Mats)}</div></div>
                         {:else}
                         <div>{translateText('business', 'Пусто')}</div>

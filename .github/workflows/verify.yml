@@ -1,0 +1,53 @@
+name: Verify REGAL RP
+on:
+  pull_request:
+  push:
+    branches: [main, 'fix/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: bash scripts/verify-code.sh
+      - run: npm audit --audit-level=high
+        working-directory: src_client
+      - run: npm audit --audit-level=high
+        working-directory: src_cef
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+          MARIADB_DATABASE: regal_test
+          MARIADB_USER: regal_test
+          MARIADB_PASSWORD: ephemeral-ci-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      REGAL_TEST_DB_NAME: regal_test
+      REGAL_DB_HOST: 127.0.0.1
+      REGAL_DB_USER: regal_test
+      REGAL_DB_PASSWORD: ephemeral-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: sudo apt-get update && sudo apt-get install -y mariadb-client
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/main.sql
+      - run: dotnet run --project tests/Regal.Database.Tests/Regal.Database.Tests.csproj

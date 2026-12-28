@@ -1,10 +1,9 @@
-﻿using MySqlConnector;
+using MySqlConnector;
 using NeptuneEvo.Fractions;
+using NeptuneEvo.Database;
 using Redage.SDK;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
+using System.Collections.Concurrent;
 using System.Threading.Tasks;
 
 namespace NeptuneEvo.Core
@@ -12,277 +11,127 @@ namespace NeptuneEvo.Core
     public class GameLog
     {
         private static readonly nLog Log = new nLog("Core.GameLog");
-        private static List<List<string>> CmdQueue = new List<List<string>>();
-        public static Dictionary<int, DateTime> OnlineQueue = new Dictionary<int, DateTime>();
-        public static void Stock(int Frac, int Uuid, string Name, string Type, int Amount, string In)
-        {
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`stocklog`");
-            cmd.Add("`time`,`frac`,`uuid`,`name`,`type`,`amount`,`in`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}',{Frac},{Uuid},'{Name}','{Type}',{Amount},'{In}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void Admin(string Admin, string Action, string Player)
-        {
-            if (string.IsNullOrEmpty(Player)) Player = "null";
-            Action = Main.BlockSymbols(Action);
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`adminlog`");
-            cmd.Add("`time`,`admin`,`action`,`player`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}','{Admin}','{Action}','{Player}'");
-            CmdQueue.Add(cmd);
-        }
+        private static readonly RetryFifo<LogStatement> CmdQueue = new RetryFifo<LogStatement>();
+        public static readonly ConcurrentDictionary<int, DateTime> OnlineQueue = new ConcurrentDictionary<int, DateTime>();
+        public static int PendingCount => CmdQueue.Count;
+        private static string T(string value, int max) => LogStatement.Text(value, max);
+        private static void Add(string sql, params object[] values) => CmdQueue.Add(new LogStatement(sql,values));
 
-        public static void Uniques(int count, int maxplayers)
-        {
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`unique`");
-            cmd.Add("`time`,`count`,`maxplayers`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}',{count},{maxplayers}");
-            CmdQueue.Add(cmd);
-        }
-        public static void Money(string From, string To, long Amount, string Comment)
-        {
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`moneylog`");
-            cmd.Add("`time`,`from`,`to`,`amount`,`comment`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}','{From}','{To}',{Amount.ToString()},'{Comment}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void Kills(string Killer, string Weapon, string Victim, string Pos)
-        {
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`killlog`");
-            cmd.Add("`time`,`killer`,`weapon`,`victim`,`pos`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}','{Killer}','{Weapon}','{Victim}','{Pos}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void ClientTryCatch(string path, string callback, string message)
-        {
-            message = Main.BlockSymbols(message);
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`client_tc`");
-            cmd.Add("`time`,`path`,`callback`,`message`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}','{path}','{callback}','{message}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void FracLog(int Frac, int Me, int He, string Me1, string He1, string Action)
-        {
-            Action = Main.BlockSymbols(Action);
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`fraclog`");
-            cmd.Add("`time`,`frac`,`player`,`target`,`pname`,`tname`,`action`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}','{Manager.FractionNames[Frac]}',{Me},{He},'{Me1}','{He1}','{Action}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void Items(string From, string To, int Type, int Amount, string Data)
-        {
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`itemslog`");
-            cmd.Add("`time`,`from`,`to`,`type`,`amount`,`data`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}','{From}','{To}',{Type},{Amount},'{Data}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void Name(int Uuid, string Old, string New)
-        {
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`namelog`");
-            cmd.Add("`time`,`uuid`,`old`,`new`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}',{Uuid},'{Old}','{New}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void Ban(int Admin, int Player, string Login, DateTime Until, string Reason, bool isHard)
-        {
-            Reason = Main.BlockSymbols(Reason);
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`banlog`");
-            cmd.Add("`time`,`admin`,`player`,`login`,`until`,`reason`,`ishard`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}',{Admin},{Player},'{Login}','{Until.ToString("s")}','{Reason}',{isHard}");
-            CmdQueue.Add(cmd);
-        }
-        public static void Ticket(int player, int target, int sum, string reason, string pnick, string tnick)
-        {
-            reason = Main.BlockSymbols(reason);
+        public static void Stock(int Frac, int Uuid, string Name, string Type, int Amount, string In) =>
+            Add("INSERT INTO `stocklog` (`time`,`frac`,`uuid`,`name`,`type`,`amount`,`in`) VALUES (@p0,@p1,@p2,@p3,@p4,@p5,@p6)",
+                DateTime.Now,Frac,Uuid,T(Name,50),T(Type,35),Amount,In=="in" ? 1 : 0);
 
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`ticketlog`");
-            cmd.Add("`time`,`player`,`target`,`sum`,`reason`,`pnick`,`tnick`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}',{player},{target},{sum},'{reason}','{pnick}','{tnick}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void Arrest(int player, int target, string reason, int stars, string pnick, string tnick)
+        public static void Admin(string Admin, string Action, string Player) =>
+            Add("INSERT INTO `adminlog` (`time`,`admin`,`action`,`player`) VALUES (@p0,@p1,@p2,@p3)",
+                DateTime.Now,T(Admin,50),T(Action,350),T(Player,50));
+
+        public static void Uniques(int count, int maxplayers) =>
+            Add("INSERT INTO `unique` (`time`,`count`,`maxplayers`) VALUES (@p0,@p1,@p2)",DateTime.Now,count,maxplayers);
+
+        public static void Money(string From, string To, long Amount, string Comment) =>
+            Add("INSERT INTO `moneylog` (`time`,`from`,`to`,`amount`,`comment`) VALUES (@p0,@p1,@p2,@p3,@p4)",
+                DateTime.Now,T(From,50),T(To,50),Amount,T(Comment,50));
+
+        public static void Kills(string Killer, string Weapon, string Victim, string Pos) =>
+            Add("INSERT INTO `killlog` (`time`,`killer`,`weapon`,`victim`,`pos`) VALUES (@p0,@p1,@p2,@p3,@p4)",
+                DateTime.Now,T(Killer,50),T(Weapon,50),T(Victim,50),T(Pos,100));
+
+        public static void ClientTryCatch(string path, string callback, string message) =>
+            CmdQueue.Add(LogStatement.ClientError(DateTime.Now,path,callback,message));
+
+        public static void FracLog(int Frac, int Me, int He, string Me1, string He1, string Action) =>
+            Add("INSERT INTO `fraclog` (`time`,`frac`,`player`,`target`,`pname`,`tname`,`action`) VALUES (@p0,@p1,@p2,@p3,@p4,@p5,@p6)",
+                DateTime.Now,T(Manager.FractionNames[Frac],25),Me,He,T(Me1,50),T(He1,50),T(Action,350));
+
+        public static void Items(string From, string To, int Type, int Amount, string Data) =>
+            Add("INSERT INTO `itemslog` (`time`,`from`,`to`,`type`,`amount`,`data`) VALUES (@p0,@p1,@p2,@p3,@p4,@p5)",
+                DateTime.Now,T(From,50),T(To,50),Type,Amount,T(Data,250));
+
+        public static void Name(int Uuid, string Old, string New) =>
+            Add("INSERT INTO `namelog` (`time`,`uuid`,`old`,`new`) VALUES (@p0,@p1,@p2,@p3)",
+                DateTime.Now,Uuid,T(Old,50),T(New,50));
+
+        public static void Ban(int Admin, int Player, string Login, DateTime Until, string Reason, bool isHard) =>
+            Add("INSERT INTO `banlog` (`time`,`admin`,`player`,`login`,`until`,`reason`,`ishard`) VALUES (@p0,@p1,@p2,@p3,@p4,@p5,@p6)",
+                DateTime.Now,Admin,Player,T(Login,50),Until,T(Reason,300),isHard);
+
+        public static void Ticket(int player,int target,int sum,string reason,string pnick,string tnick) =>
+            Add("INSERT INTO `ticketlog` (`time`,`player`,`target`,`sum`,`reason`,`pnick`,`tnick`) VALUES (@p0,@p1,@p2,@p3,@p4,@p5,@p6)",
+                DateTime.Now,player,target,sum,T(reason,300),T(pnick,60),T(tnick,60));
+
+        public static void Arrest(int player,int target,string reason,int stars,string pnick,string tnick) =>
+            Add("INSERT INTO `arrestlog` (`time`,`player`,`target`,`reason`,`stars`,`pnick`,`tnick`) VALUES (@p0,@p1,@p2,@p3,@p4,@p5,@p6)",
+                DateTime.Now,player,target,T(reason,300),stars,T(pnick,60),T(tnick,60));
+
+        public static void Connected(string Name,int Uuid,string SClub,string Hwid,int Id,string ip,string login)
         {
-            reason = Main.BlockSymbols(reason);
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`arrestlog`");
-            cmd.Add("`time`,`player`,`target`,`reason`,`stars`,`pnick`,`tnick`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}',{player},{target},'{reason}',{stars},'{pnick}','{tnick}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void Connected(string Name, int Uuid, string SClub, string Hwid, int Id, string ip, string login)
-        {
-            if (OnlineQueue.ContainsKey(Uuid)) return;
             var now = DateTime.Now;
-            OnlineQueue[Uuid] = now;
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`idlog`");
-            cmd.Add("`in`,`out`,`uuid`,`id`,`name`,`sclub`,`hwid`,`ip`,`login`");
-            cmd.Add($"'{now.ToString("s")}',null,'{Uuid}','{Id}','{Name}','{SClub}','{Hwid}','{ip}','{login}'");
-            CmdQueue.Add(cmd);
+            now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+            if (!OnlineQueue.TryAdd(Uuid,now)) return;
+            Add("INSERT INTO `idlog` (`in`,`out`,`uuid`,`id`,`name`,`sclub`,`hwid`,`ip`,`login`) VALUES (@p0,NULL,@p1,@p2,@p3,@p4,@p5,@p6,@p7)",
+                now,Uuid,Id,T(Name,50),T(SClub,50),T(Hwid,256),T(ip,30),T(login,50));
         }
-        public static void Disconnected(int Uuid, int Id, string Reason, string login)
-        {
-            if (!OnlineQueue.ContainsKey(Uuid)) return;
-            var conn = OnlineQueue[Uuid];
-            OnlineQueue.Remove(Uuid);
-            var cmd = new List<string>();
-            cmd.Add("CALL `updLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`idlog`");
-            cmd.Add($"`out`='{DateTime.Now.ToString("s")}',`reason`='{Reason}'");
-            cmd.Add($"`in`='{conn.ToString("s")}' AND `uuid`={Uuid} AND `id`={Id}");
-            CmdQueue.Add(cmd);
-            
-            var ticks = DateTime.Now.Ticks - conn.Ticks;
-            if (ticks > 0)
-            {
-                var time = TimeSpan.FromTicks(ticks).Minutes;
-                if (time > 0)
-                    Utils.Analytics.HelperThread.AddEvent("session_time", Accounts.Repository.GetEmailToLogin(login), "", time);
-            }
-                    
-        }
-        public static void UpdateName(string Name, int Uuid, int Id)
-        {
-            if (!OnlineQueue.ContainsKey(Uuid)) return;
-            DateTime conn = OnlineQueue[Uuid];
-            var cmd = new List<string>();
-            cmd.Add("CALL `updLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`idlog`");
-            cmd.Add($"`name`='{Name}'");
-            if (Id >= 0) cmd.Add($"`in`='{conn.ToString("s")}' AND `uuid`={Uuid} AND `id`={Id}");
-            else cmd.Add($"`in`='{conn.ToString("s")}' AND `uuid`={Uuid}");
-            CmdQueue.Add(cmd);
-        }
-        public static void DisconnectAll()
-        {
-            var cmd = new List<string>();
-            cmd.Add("CALL `updLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`idlog`");
-            cmd.Add($"`out`='{DateTime.Now.ToString("s")}',`reason`='Restart'");
-            cmd.Add($"`out` IS NULL");
-            CmdQueue.Add(cmd);
-        }
-        public static void AddInfo(string action)
-        {
-            action = Main.BlockSymbols(action);
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`addinfo`");
-            cmd.Add("`time`,`action`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}','{action}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void CharacterDelete(string name, int uuid, string account, int bank)
-        {
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`deletelog`");
-            cmd.Add("`time`,`uuid`,`name`,`account`,`bank`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}',{uuid},'{name}','{account}',{bank}");
-            CmdQueue.Add(cmd);
-        }
-        public static void AccountLog(string account, string hwid, string ip, string sclub, string action)
-        {
-            action = Main.BlockSymbols(action);
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`acclog`");
-            cmd.Add("`time`,`login`,`hwid`,`ip`,`sclub`,`action`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}','{account}','{hwid}','{ip}','{sclub}','{action}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void EventLogAdd(string AdmName, string EventName, ushort MembersLimit, string Started)
-        {
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`eventslog`");
-            cmd.Add("`AdminStarted`,`EventName`,`MembersLimit`,`Started`");
-            cmd.Add($"'{AdmName}','{EventName}','{MembersLimit}','{Started}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void EventLogUpdate(string AdmName, int MembCount, string WinName, uint Reward, string Time, int RewardLimit, ushort MemLimit, string EvName)
-        {
-            EvName = Main.BlockSymbols(EvName);
-            var cmd = new List<string>();
-            cmd.Add("CALL `updLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`eventslog`");
-            cmd.Add($"`AdminClosed`='{AdmName}',`Members`={MembCount},`Winner`='{WinName}',`Reward`={Reward},`Ended`='{Time}',`RewardLimit`={RewardLimit}");
-            cmd.Add($"`Winner`='Undefined' AND `MembersLimit`={MemLimit} AND `EventName`='{EvName}'");
-            CmdQueue.Add(cmd);
-        }
-        public static void CasinoRouletteLog(long total)
-        {
-            MySQL.LogsQuery($"update casinolog set `roulette`=`roulette`+{total}");
-        }
-        public static void CasinoHorsesLog(long total)
-        {
-            MySQL.LogsQuery($"update casinolog set `horses`=`horses`+{total}");
-        }
-        public static void CasinoSpinsLog(long total)
-        {
-            MySQL.LogsQuery($"update casinolog set `spins`=`spins`+{total}");
-        }
-        public static void CasinoBJLog(long total)
-        {
-            MySQL.LogsQuery($"update casinolog set `bj`=`bj`+{total}");
-        }
-        public static void AddRam(string playerName, string name, long ram)
-        {
-            var cmd = new List<string>();
-            cmd.Add("CALL `addLogsData`(@var0, @var1, @var2)");
-            cmd.Add("`ram`");
-            cmd.Add("`time`,`player`,`name`,`ram`");
-            cmd.Add($"'{DateTime.Now.ToString("s")}','{playerName}','{name}','{ram}'");
-            CmdQueue.Add(cmd);
-        }
-        #region Логика потока
 
-        public static async Task Save()
-        {          
+        public static void Disconnected(int Uuid,int Id,string Reason,string login)
+        {
+            if (!OnlineQueue.TryRemove(Uuid,out var conn)) return;
+            Add("UPDATE `idlog` SET `out`=@p0,`reason`=@p1 WHERE `in`=@p2 AND `uuid`=@p3 AND `id`=@p4",
+                DateTime.Now,T(Reason,50),conn,Uuid,Id);
+            var time = (int)Math.Max(0,(DateTime.Now-conn).TotalMinutes);
+            if(time>0) Utils.Analytics.HelperThread.AddEvent("session_time",Accounts.Repository.GetEmailToLogin(login),"",time);
+        }
+
+        public static void UpdateName(string Name,int Uuid,int Id)
+        {
+            if(!OnlineQueue.TryGetValue(Uuid,out var conn)) return;
+            if(Id>=0) Add("UPDATE `idlog` SET `name`=@p0 WHERE `in`=@p1 AND `uuid`=@p2 AND `id`=@p3",T(Name,50),conn,Uuid,Id);
+            else Add("UPDATE `idlog` SET `name`=@p0 WHERE `in`=@p1 AND `uuid`=@p2",T(Name,50),conn,Uuid);
+        }
+
+        public static void DisconnectAll() => Add("UPDATE `idlog` SET `out`=@p0,`reason`=@p1 WHERE `out` IS NULL",DateTime.Now,"Restart");
+
+        public static void AddInfo(string action) => Add("INSERT INTO `addinfo` (`time`,`action`) VALUES (@p0,@p1)",DateTime.Now,T(action,500));
+
+        public static void CharacterDelete(string name,int uuid,string account,int bank) =>
+            Add("INSERT INTO `deletelog` (`time`,`uuid`,`name`,`account`,`bank`) VALUES (@p0,@p1,@p2,@p3,@p4)",
+                DateTime.Now,uuid,T(name,100),T(account,50),bank);
+
+        public static void AccountLog(string account,string hwid,string ip,string sclub,string action) =>
+            Add("INSERT INTO `acclog` (`time`,`login`,`hwid`,`ip`,`sclub`,`action`) VALUES (@p0,@p1,@p2,@p3,@p4,@p5)",
+                DateTime.Now,T(account,50),T(hwid,256),T(ip,256),T(sclub,50),T(action,100));
+
+        public static void EventLogAdd(string AdmName,string EventName,ushort MembersLimit,string Started) =>
+            Add("INSERT INTO `eventslog` (`AdminStarted`,`EventName`,`MembersLimit`,`Started`) VALUES (@p0,@p1,@p2,@p3)",
+                T(AdmName,40),T(EventName,50),MembersLimit,Started);
+
+        public static void EventLogUpdate(string AdmName,int MembCount,string WinName,uint Reward,string Time,int RewardLimit,ushort MemLimit,string EvName) =>
+            Add("UPDATE `eventslog` SET `AdminClosed`=@p0,`Members`=@p1,`Winner`=@p2,`Reward`=@p3,`Ended`=@p4,`RewardLimit`=@p5 WHERE `Winner`='Undefined' AND `MembersLimit`=@p6 AND `EventName`=@p7",
+                T(AdmName,40),Math.Min(ushort.MaxValue,Math.Max(0,MembCount)),T(WinName,40),Math.Min((uint)int.MaxValue,Reward),Time,Math.Max(0,RewardLimit),MemLimit,T(EvName,50));
+
+        public static void CasinoRouletteLog(long total) => Add("UPDATE `casinolog` SET `roulette`=`roulette`+@p0",total);
+        public static void CasinoHorsesLog(long total) => Add("UPDATE `casinolog` SET `horses`=`horses`+@p0",total);
+        public static void CasinoSpinsLog(long total) => Add("UPDATE `casinolog` SET `spins`=`spins`+@p0",total);
+        public static void CasinoBJLog(long total) => Add("UPDATE `casinolog` SET `bj`=`bj`+@p0",total);
+
+        // Historical RAM diagnostic has no DB table and no active caller.
+        public static void AddRam(string playerName,string name,long ram) =>
+            Log.Write($"RAM diagnostic: {T(name,50)} {ram}");
+
+        public static async Task<bool> Save()
+        {
             try
             {
-                var listCmd = CmdQueue.ToList();
-                CmdQueue.Clear();
-                foreach (var cmdData in listCmd)
+                return await CmdQueue.DrainAsync(async entry =>
                 {
-                    using MySqlCommand cmd = new MySqlCommand()
-                    {
-                        CommandText = cmdData[0]
-                    };
-                    cmd.Parameters.AddWithValue("@var0", cmdData[1]);
-                    cmd.Parameters.AddWithValue("@var1", cmdData[2]);
-                    cmd.Parameters.AddWithValue("@var2", cmdData[3]);
-                    await MySQL.LogsQueryAsync(cmd);
-                }
+                    using var command = entry.CreateCommand();
+                    return await MySQL.LogsQueryAsync(command).ConfigureAwait(false);
+                }).ConfigureAwait(false);
             }
-            catch (Exception e)
+            catch(Exception e)
             {
-                Log.Write($"LogsWorker Exception: {e.ToString()}");
+                Log.Write($"Log persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                return false;
             }
         }
-        #endregion
     }
 }

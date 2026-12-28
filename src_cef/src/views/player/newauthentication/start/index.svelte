@@ -1,10 +1,17 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
 	import Authentication from './authentication/index.svelte';
 	import Registration from './registration/index.svelte';
 	import News from './../news/index.svelte';
     import Restore from './restore/index.svelte';
     import { addListernEvent } from 'api/functions'
+    import { executeClient } from 'api/rage';
+    let registrationCode = '';
+    const verifyRegistration = () => {
+        if (/^\d{8}$/.test(registrationCode)) executeClient('client.registration.verify', registrationCode);
+        registrationCode = '';
+    };
 
     import { isInput, isSend } from '@/views/player/newauthentication/store.js';
     import {accountLogin} from "store/account";
@@ -20,13 +27,14 @@
     let SelectViews = "Authentication";
 
     const OnSelectViews = (view) => {
-        if (SelectViews === view)
+        if ($isSend || SelectViews === view)
             return;
         
         SelectViews = view;
     }
 
     function onClickQ() {
+        if ($isSend) return;
         let index = PagesSorted.findIndex (p => p === SelectViews)
         
         if(--index >= 0) {
@@ -35,6 +43,7 @@
     }
 
     function onClickE() {
+        if ($isSend) return;
         let index = PagesSorted.findIndex (p => p === SelectViews)
 
         if (++index < PagesSorted.length) {
@@ -43,7 +52,7 @@
     }
     
     const onKeyUp = (event) => {
-        if ($isInput)
+        if ($isInput || event.target instanceof HTMLInputElement || $isSend)
             return;
         const { keyCode } = event;
         
@@ -55,6 +64,7 @@
     }
 
     addListernEvent ("isSendEmailMessage", (toggled) => {
+        registrationCode = "";
         isSend.set (toggled)
     })
 
@@ -70,42 +80,44 @@
         }
     });
 </script>
-<svelte:window on:keyup={onKeyUp} />
+<svelte:window onkeyup={onKeyUp} />
 <div id="newauthentication">
     {#if $isSend}
     <div class="newauthentication__popup">
         <div class="newauthentication__popup_title">{translateText('player2', 'Мы отправили письмо вам на почту!')}</div>
         <div class="newauthentication__popup_subtitle">{translateText('player2', 'Подтвердите адрес электронной почты, чтобы перейти к созданию персонажа.')}</div>
-        <div class="main__button main__button_mail" on:click={() => isSend.set (false)}>
-            {translateText('player2', 'Я перепутал почту..')}
-        </div>
+        <form onsubmit={(event) => { event.preventDefault(); verifyRegistration(); }}>
+            <input aria-label="Код из письма" inputmode="numeric" maxlength="8" bind:value={registrationCode} placeholder="8 цифр" />
+            <button type="submit" class="main__button main__button_mail">Подтвердить</button>
+            <button type="button" class="main__button main__button_mail" onclick={() => isSend.set(false)}>Изменить почту / запросить новый код</button>
+        </form>
         <div class="auth-mail newauthentication__popup_iconmail"></div>
     </div>
     {/if}
 
     <div class="header">
-        <div class="header__logo"/>
+        <div class="header__logo"></div>
         <div class="box-flex">
-            <div class="header-key box-center" class:active={false} on:click={onClickQ}>
+            <div class="header-key box-center" class:active={false} onclick={onClickQ} role="button" tabindex={$isSend ? -1 : 0} aria-disabled={$isSend} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="Предыдущая вкладка (Q)">
                 Q
             </div>
-            <div class="header__element" class:active={SelectViews === "News"} on:click={() => OnSelectViews("News")}>
+            <div class="header__element" class:active={SelectViews === "News"} onclick={() => OnSelectViews("News")} role="button" tabindex={$isSend ? -1 : 0} aria-disabled={$isSend} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-pressed={SelectViews === "News"}>
                 {translateText('player2', 'Новости')}
             </div>
             {#if PagesSorted.includes("Authentication")}
-            <div class="header__element" class:active={SelectViews === "Authentication"} on:click={() => OnSelectViews("Authentication")}>
+            <div class="header__element" class:active={SelectViews === "Authentication"} onclick={() => OnSelectViews("Authentication")} role="button" tabindex={$isSend ? -1 : 0} aria-disabled={$isSend} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-pressed={SelectViews === "Authentication"}>
                 {translateText('player2', 'Авторизация')}
             </div>
             {:else if PagesSorted.includes("Registration")}
-            <div class="header__element" class:active={SelectViews === "Registration"} on:click={() => OnSelectViews("Registration")}>
+            <div class="header__element" class:active={SelectViews === "Registration"} onclick={() => OnSelectViews("Registration")} role="button" tabindex={$isSend ? -1 : 0} aria-disabled={$isSend} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-pressed={SelectViews === "Registration"}>
                 {translateText('player2', 'Регистрация')}
             </div>
             {/if}
-            <div class="header-key box-center" class:active={false} on:click={onClickE}>
+            <div class="header-key box-center" class:active={false} onclick={onClickE} role="button" tabindex={$isSend ? -1 : 0} aria-disabled={$isSend} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="Следующая вкладка (E)">
                 E
             </div>
         </div>
-        <div class="header__money" />
+        <div class="header__money"></div>
     </div>
     <svelte:component this={Views[SelectViews]} OnSelectViews={OnSelectViews}/>
 </div>

@@ -41,19 +41,19 @@
     </div>
     <div class="main-menu__main-elements">
         <div class="main-menu__main-element" on:click={() => SetView("Shop")}>
-            <div class="main-menu__main-element-img star-img" style="background-image: url({ImgShop})" />
+            <div class="main-menu__main-element-img star-img" style="background-image: url({ImgShop})"></div>
             <div class="main-menu__main-element-text">{translateText('donate', 'Магазин')}</div>
         </div>
         <div class="main-menu__main-element" on:click={() => SetView("Personal")}>
-            <div class="main-menu__main-element-img star-img" style="background-image: url({ImgPackages})" />
+            <div class="main-menu__main-element-img star-img" style="background-image: url({ImgPackages})"></div>
             <div class="main-menu__main-element-text">{translateText('donate', 'Донат-пакеты')}</div>
         </div>
         <div class="main-menu__main-element" on:click={() => SetView("Cases")}>
-            <div class="main-menu__main-element-img star-img" style="background-image: url({ImgCases})" />
+            <div class="main-menu__main-element-img star-img" style="background-image: url({ImgCases})"></div>
             <div class="main-menu__main-element-text">{translateText('donate', 'Кейсы')}</div>
         </div>
         <div class="main-menu__main-element" on:click={() => SetView("Premium")}>
-            <div class="main-menu__main-element-img star-img" style="background-image: url({ImgPremium})" />
+            <div class="main-menu__main-element-img star-img" style="background-image: url({ImgPremium})"></div>
             <div class="main-menu__main-element-text">{translateText('donate', 'Подписки и премиум')}</div>
         </div>
     </div>

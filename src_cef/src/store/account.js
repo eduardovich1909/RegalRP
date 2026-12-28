@@ -69,3 +69,8 @@ window.accountStore.accountIsSession = (value) => accountIsSession.set (value);
 export const accountEmail = writable("");
 window.accountStore.accountEmail = (value) => accountEmail.set (value);
 
+
+window.accountStore.emailVerified = (email, verified) => {
+    accountData.update(value => ({...value, Email:email, EmailVerified:verified === true}));
+    accountEmail.set(email);
+};

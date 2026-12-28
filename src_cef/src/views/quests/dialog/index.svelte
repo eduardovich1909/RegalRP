@@ -250,18 +250,18 @@
             {/if}
             <div class="questsnewdialog-slider">
                 {#each titleData as item, index}
-                <div class="questsnewdialog-slider-element" class:active={index === selectTitleData} />
+                <div class="questsnewdialog-slider-element" class:active={index === selectTitleData}></div>
                 {/each}
             </div>
             <div class="questsnewdialog-slider-buttons">
                 <div class="questsnewdialog-slider-button" on:click={onLeft}>
-                    <span class="questsnewdialogicon-left"/>
+                    <span class="questsnewdialogicon-left"></span>
                 </div>
                 <div class="questsnewdialog-slider-button" on:click={onRight}>
-                    <span class="questsnewdialogicon-right"/>
+                    <span class="questsnewdialogicon-right"></span>
                 </div>
             </div>
-            <span class="questsnewdialogicon-question sliderbigicon"/>
+            <span class="questsnewdialogicon-question sliderbigicon"></span>
         </div>
         <div class="questsnewdialog-answers" in:fly={{x: 200, duration: 1000}}>
             <div class="questsnewdialog-answer active answer-title">
@@ -271,7 +271,7 @@
                         <span class="questsnewdialogicon-star icon-condition"/> Необходим 3 уровень
                     </div>-->
                </div>
-               <span class="questsnewdialogicon-warning icon-answer"/>
+               <span class="questsnewdialogicon-warning icon-answer"></span>
             </div>
             <!--<div class="questsnewdialog-answer">
                <div class="box-column">

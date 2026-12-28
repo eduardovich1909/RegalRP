@@ -1,18 +1,11 @@
 <script>
     import { translateText } from 'lang'
-    import { gender, updateGender, updateIndex, initCustom } from 'store/customization';
+    import { gender, initExistingCreator } from 'store/customization';
     import Create from '@/views/player/newauthentication/chars/create/index.svelte';
     import CreateNewCustomization from 'store/random/index.js'
     import { executeClient } from 'api/rage'
 
-    updateIndex (0);
-    CreateNewCustomization (false);
-    CreateNewCustomization (true);
-    updateGender (true);
-
-    setTimeout(() => {
-        initCustom (0);
-    }, 50)
+    initExistingCreator();
 
     const MouseUse = (toggled) => {
         executeClient ("client.camera.toggled", toggled);

@@ -54,6 +54,7 @@
         SlotToPrice = [],
         tradeInfo = {
             Active: false,
+            Id: "",
             
             YourStatus: false,		 	// Статус готовности обмена
             YourStatusChange: false, 	// Нажата кнопка "Обмен"
@@ -87,6 +88,7 @@
     const Close = () => {
         tradeInfo = {
             Active: false,
+            Id: "",
             
             YourStatus: false,		 	// Статус готовности обмена
             YourStatusChange: false, 	// Нажата кнопка "Обмен"
@@ -258,7 +260,9 @@
         isArmyCar = isArmyCar_info;
     }
 
-    const InitTradeData = (Name) => {
+    const InitTradeData = (Name, id) => {
+        if (typeof id !== "string" || !/^[a-f0-9]{32}$/.test(id)) return;
+        tradeInfo.Id = id;
         tradeInfo.Active = true;
 
         tradeInfo.YourStatus = false;
@@ -649,13 +653,10 @@
         }
     }
 
-    const handleInputChange = (name, value) => {
-        value = Math.round(value.replace(/\D+/g, ""));
-        if (value < 0) value = 0;
-        else if (value > 9999999) value = 9999999;
-        tradeInfo[name] = value;
-        
-        if (name === "YourMoney") executeClient ("client.gamemenu.inventory.tradeMoney", value);
+    const handleInputChange = (name, value, id = tradeInfo.Id) => {
+        if (!tradeInfo.Active || id !== tradeInfo.Id || !["YourMoney","WithMoney"].includes(name)) return;
+        const parsed = Number(value);
+        tradeInfo[name] = Number.isFinite(parsed) ? Math.min(9999999, Math.max(0, Math.round(parsed))) : 0;
     }
 
     const onBlur = () => {
@@ -672,7 +673,7 @@
             window.notificationAdd(4, 9, `${translateText('player1', 'Сумма не может быть больше')} ${format("money", tradeInfo.YourMoney)}.`, 3000);
             //return;
         }
-        executeClient ("client.gamemenu.inventory.tradeMoney", Math.round(tradeInfo.YourMoney));
+        if (tradeInfo.Active && tradeInfo.Id) executeClient ("client.gamemenu.inventory.tradeMoney", Math.round(tradeInfo.YourMoney), tradeInfo.Id);
     }
     
     //Глобальные
@@ -1427,38 +1428,28 @@
                     use: true
                 };
             });
-            executeClient ("client.gamemenu.inventory.trade", 0);
+            executeClient ("client.gamemenu.inventory.trade", 0, tradeInfo.Id);
         }
     }
 
-    const TradeSelect = () => {   
+    const TradeSelect = () => {
+        if (!tradeInfo.Active || !tradeInfo.Id) return;
         if (!tradeInfo.YourStatus) {
-            let seccuss = false;
-            ItemsData.trade.forEach((item, index) => {
-                if (selectItem.ItemId !== 0) {
-                    seccuss = true;
-                }
-            });
-
-            if (tradeInfo.WithStatus && !seccuss) {// Проверяем, если у нас пустые слоты и второй игрок подтвердил трейд то
-                
-                ItemsData.with_trade.forEach((item, index) => {
-                    if (selectItem.ItemId !== 0) {
-                        seccuss = true;
-                    }
-                });
-                if (!seccuss) { //Если у второго тоже пустые слото то выдаем ошибку
-                    window.notificationAdd(4, 9, translateText('player1', 'Для начала выберите предмет!'), 3000);
-                    return;
-                }
-            }         
-            executeClient ("client.gamemenu.inventory.trade", 1);
+            const hasOffer = ItemsData.trade.some(item => item.ItemId !== 0) || ItemsData.with_trade.some(item => item.ItemId !== 0) ||
+                Number(tradeInfo.YourMoney) > 0 || Number(tradeInfo.WithMoney) > 0;
+            if (tradeInfo.WithStatus && !hasOffer) {
+                window.notificationAdd(4, 9, translateText('player1', 'Для начала выберите предмет!'), 3000);
+                return;
+            }
+            onBlur();
+            executeClient("client.gamemenu.inventory.trade", 1, tradeInfo.Id);
         } else if (tradeInfo.YourStatus && tradeInfo.WithStatus && !tradeInfo.YourStatusChange) {
-            executeClient ("client.gamemenu.inventory.trade", 2);
+            executeClient("client.gamemenu.inventory.trade", 2, tradeInfo.Id);
         }
     }
 
-    const TradeUpdate = (status) => {
+    const TradeUpdate = (status, id) => {
+        if (!tradeInfo.Active || id !== tradeInfo.Id) return;
         if (status == -1) {
             tradeInfo.YourStatus = true;
             ItemsData.trade.forEach((item, index) => {
@@ -1794,10 +1785,10 @@
             style="top: {fixOutToY ($coords.y, boxPopup)}px;left: {fixOutToX ($coords.x, boxPopup)}px;"
             on:mouseenter={e => useInventoryArea = true} on:mouseleave={e => useInventoryArea = false}>
             <div class="box-text">
-                <span class='icon {selectItem.info.Icon}' />{@html getName (selectItem, selectItem.arrayName)}
+                <span class='icon {selectItem.info.Icon}'></span>{@html getName (selectItem, selectItem.arrayName)}
             </div>
             <div class="box-number">
-                {translateText('player1', 'Кол-во')}: <input type="number" bind:value={StackValue} class="box-number-input" on:input={(event) => handleInputStackChange (event.target.value)} onBlur={onBlurStack} />
+                {translateText('player1', 'Кол-во')}: <input type="number" bind:value={StackValue} class="box-number-input" on:input={(event) => handleInputStackChange (event.target.value)} on:blur={onBlurStack} />
             </div>
             {#if selectItem.Count > 1}
             <div class="slider box-slider">
@@ -1805,7 +1796,7 @@
             </div>
             {/if}
             <div class="btn-slap" on:click={onBuy}>Купить</div>
-            <div class="box-cancel"><span class='icon inv-close' on:click={e => selectItem = defaulSelectItem} /></div>
+            <div class="box-cancel"><span class='icon inv-close' on:click={e => selectItem = defaulSelectItem}></span></div>
         </div>
     {:else if selectItem.use === stageItem.useItem && ItemStack === -1}
     <div bind:this={boxPopup} class="box-use" 
@@ -1916,10 +1907,10 @@
         style="top: {fixOutToY ($coords.y, boxPopup)}px;left: {fixOutToX ($coords.x, boxPopup)}px;"
         on:mouseenter={e => useInventoryArea = true} on:mouseleave={e => useInventoryArea = false}>
         <div class="box-text">
-            <span class='icon inv-slap' />{translateText('player1', 'Разделение предмета')}
+            <span class='icon inv-slap'></span>{translateText('player1', 'Разделение предмета')}
         </div>
         <div class="box-number">
-            {translateText('player1', 'Кол-во')}: <input type="number" bind:value={StackValue} class="box-number-input" on:input={(event) => handleInputStackChange (event.target.value)} onBlur={onBlurStack} />
+            {translateText('player1', 'Кол-во')}: <input type="number" bind:value={StackValue} class="box-number-input" on:input={(event) => handleInputStackChange (event.target.value)} on:blur={onBlurStack} />
         </div>
         {#if selectItem.Count > 2}
         <div class="slider box-slider">
@@ -1941,7 +1932,7 @@
         <div class="box-width-457 accessories box-column" style="position: {moveBlock["accessories"][0] == null ? "unset" : "unset"}">
             <div class="battlepaass__box" on:click={onOpenBattlePass}>Нажмите, чтобы открыть зимний пропуск</div>
             <div class="box-accessories" style="top: {moveBlock["accessories"][0]}px;left: {moveBlock["accessories"][1]}px;" on:mousedown={(event) => handleMouseDownBlock(event, "box-accessories", "accessories")} on:mouseup={setAccessories} on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
-                <div class={"skin " + (Bool($charGender) || "women")} />
+                <div class={"skin " + (Bool($charGender) || "women")}></div>
                 <div class="inventory__accessories">
                     <div class="box-column">
                         <div class="inventory__title">{translateText('player1', 'Персонаж')}</div>
@@ -2210,9 +2201,9 @@
                 </div>
                 <div class="box-input margin-top-8" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
                     
-                    <input type="number" bind:value={tradeInfo.YourMoney} class="input" on:input={(event) => handleInputChange ("YourMoney", event.target.value)} onBlur={onBlur} placeholder="Сумма для перевода" disabled={!(!tradeInfo.YourStatusChange && !tradeInfo.YourStatus)} />
+                    <input type="number" bind:value={tradeInfo.YourMoney} class="input" on:input={(event) => handleInputChange ("YourMoney", event.target.value)} on:blur={onBlur} placeholder="Сумма для перевода" disabled={!(!tradeInfo.YourStatusChange && !tradeInfo.YourStatus)} />
                     <div class="box-icon">
-                        <span class="icon-dollar" />
+                        <span class="icon-dollar"></span>
                     </div>
                 </div>
                 <div class="box-between" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
@@ -2241,7 +2232,7 @@
                 <div class="box-input margin-top-8" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
                     <input type="number" value={tradeInfo.WithMoney} class="input" placeholder="0" disabled />
                     <div class="box-icon">
-                        <span class="icon-dollar" />
+                        <span class="icon-dollar"></span>
                     </div>
                 </div>
                 {#if tradeInfo.Active}
@@ -2259,7 +2250,7 @@
         {/if}
     </div>
     <div class="box-footer">
-        <div class="box-width-457" />
+        <div class="box-width-457"></div>
         <div class="box-width-617" style="opacity: {invOpacity}" on:mouseenter={e => mainInventoryArea = true} on:mouseleave={e => mainInventoryArea = false}>
             <div class="box-quickuse">
                 {#each ItemsData["fastSlots"] as item, index}

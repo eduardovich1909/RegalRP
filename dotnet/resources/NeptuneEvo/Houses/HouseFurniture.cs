@@ -377,21 +377,18 @@ namespace NeptuneEvo.Houses
 				{ ItemId.Iron, 100 },
 			}) },*/
 		};
-        public static async Task Save(ServerBD db, int houseId)
+        public static async Task<bool> Save(ServerBD db, int houseId)
         {
             try
             {
-	            if (HouseFurnitures.ContainsKey(houseId))
-	            {
-		            await db.Furniture
-			            .Where(f => f.Uuid == houseId)
-			            .Set(f => f.Furniture, JsonConvert.SerializeObject(HouseFurnitures[houseId]))
-			            .UpdateAsync();
-	            }
+                if (!HouseFurnitures.TryGetValue(houseId, out var furniture)) return false;
+                return await db.Furniture.Where(f => f.Uuid == houseId)
+                    .Set(f => f.Furniture, JsonConvert.SerializeObject(furniture)).UpdateAsync() == 1;
             }
             catch (Exception e)
             {
-                Log.Write($"Save Exception: {e.ToString()}");
+                Log.Write($"Furniture save failed: {e.GetType().Name}", nLog.Type.Error);
+                return false;
             }
         }
         public static void Create(int id)

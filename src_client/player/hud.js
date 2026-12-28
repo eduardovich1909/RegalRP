@@ -259,6 +259,7 @@ const InitAccountDataToName = [
 ];
 
 gm.events.add('toslots', function (data, customizationsData, clothes, accessory) {
+	mp.gui.emmit(`window.listernEvent ('isSendEmailMessage', false);`);
 	mp.gui.emmit(`window.listernEvent ('queueText', false);`);
 
 	global.FadeScreen (true, 0);
@@ -268,11 +269,11 @@ gm.events.add('toslots', function (data, customizationsData, clothes, accessory)
 	let charsSlot = [-1,-1,-2,-2,-2,-2,-2,-2,-2];
 
 	if (accountData) {
-		mp.gui.emmit(`window.accountStore.accountLogin('${accountData.Login}')`);
+		mp.gui.emmit(`window.accountStore.accountLogin(${JSON.stringify(accountData.Login)})`);
 		charsSlot = accountData.charsSlot;
 	}
 
-	mp.gui.emmit(`window.accountStore.accountData('${data}')`);
+	mp.gui.emmit(`window.accountStore.accountData(${JSON.stringify(data)})`);
 
 	mp.events.call('initCustomizationCharsData', customizationsData, clothes, accessory, JSON.stringify (charsSlot));
 
@@ -284,7 +285,7 @@ gm.events.add('toslots', function (data, customizationsData, clothes, accessory)
 				} else if (!data.isString) {
 					mp.gui.emmit(`window.accountStore.account${data.name} (${accountData [data.name]})`);
 				} else {			
-					mp.gui.emmit(`window.accountStore.account${data.name} ('${accountData [data.name]}')`);
+					mp.gui.emmit(`window.accountStore.account${data.name}(${JSON.stringify(accountData[data.name])})`);
 				}
 			}
 		});
@@ -297,7 +298,7 @@ InitAccountDataToName.forEach(data => {
 			if (!isString)
 				mp.gui.emmit(`window.accountStore.account${data.name} (${value})`);
 			else
-				mp.gui.emmit(`window.accountStore.account${data.name} ('${value}')`);
+				mp.gui.emmit(`window.accountStore.account${data.name}(${JSON.stringify(value)})`);
 		});
 	}
 });

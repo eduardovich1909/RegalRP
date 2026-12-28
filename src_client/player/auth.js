@@ -66,9 +66,15 @@ setTimeout(() => {
     gm.discord(translateText("Восхищается окном логина"));
 }, 150)
 
+const rememberStorage = require('./session-storage');
 gm.events.add('client.auth', async (login) => {
     mp.gui.emmit(`window.listernEvent ('queueText', false);`);
-    mp.gui.emmit(`window.accountStore.accountLogin('${login}')`);
+    mp.gui.emmit(`window.accountStore.accountLogin(${JSON.stringify(login)})`);
+    rememberStorage.resume(mp.storage, login, (event, token) => mp.events.callRemote(event, token));
+});
+
+gm.events.add('client.session.token', (token) => {
+    rememberStorage.store(mp.storage, token);
 });
 
 
@@ -93,7 +99,7 @@ gm.events.add('client:OnSignInv2', function (username, password) {
     }
 });
 
-gm.events.add('restorepass', function (state, authData) {
+gm.events.add('restorepass', function (state, authData, newPassword = '') {
     try
     {
         if (new Date().getTime() - lastButAuth < 1000) {
@@ -103,7 +109,7 @@ gm.events.add('restorepass', function (state, authData) {
         lastButAuth = new Date().getTime();
 
         var nameorcode = authData;
-        mp.events.callRemote('restorepass', state, nameorcode);
+        mp.events.callRemote('restorepass', state, nameorcode, newPassword);
     }
     catch (e) 
     {
@@ -139,8 +145,8 @@ gm.events.add('client:OnSignUpv2', function (username, email, promo, pass1, pass
             return;
         }
         
-        if(pass1.length < 3) {
-            mp.events.call('notify', 1, 9, translateText("Слишком короткий пароль!"), 3000);
+        if(typeof pass1 !== 'string' || pass1.length < 10 || pass1.length > 128) {
+            mp.events.call('notify', 1, 9, translateText("Пароль должен содержать от 10 до 128 символов!"), 3000);
             return;
         }
 
@@ -157,6 +163,12 @@ gm.events.add('client.registration.error', function (message) {
     mp.gui.emmit(`window.listernEvent ('isSendEmailMessage', false);`);
 });
 
+gm.events.add('client.registration.verify', code => {
+    if (typeof code === 'string' && /^\d{8}$/.test(code)) mp.events.callRemote('server.registration.verify', code);
+});
+gm.events.add('client.registration.codeError', message => {
+    mp.events.call('notify', 1, 9, message, 3000);
+});
 gm.events.add('client.registration.sendEmail', function () {
     mp.gui.emmit(`window.listernEvent ('isSendEmailMessage', true);`);
 });
@@ -169,17 +181,21 @@ gm.events.add('client:OnSelectCharacterv2', function (uuid, spawnid) {
             return;
         }
         lastButSlots = new Date().getTime();
-        mp.gui.emmit(`window.router.close()`);
-        global.FadeScreen (true, 0);
-        mp.events.call('client.charcreate.close');
-        global.localplayer.freezePosition(false);
-        global.setPlayerToGround ();
+        // Keep the selection screen usable if the server refuses or is saving the character.
         mp.events.callRemote('selectchar', uuid, spawnid);
     }
     catch (e) 
     {
         mp.events.callRemote("client_trycatch", "player/auth", "client:OnSelectCharacterv2", e.toString());
     }
+});
+
+gm.events.add('client.character.selection.accepted', () => {
+    mp.gui.emmit(`window.router.close()`);
+    global.FadeScreen(true, 0);
+    mp.events.call('client.charcreate.close');
+    global.localplayer.freezePosition(false);
+    global.setPlayerToGround();
 });
 
 gm.events.add('client:OnCreateCharacterv2', function (slot, name, lastname) {
@@ -363,11 +379,17 @@ gm.events.add('client.session.update', function () {
 
 //
 
-gm.events.add('client.email.confirm', function (email) {
+gm.events.add('client.email.confirm', function (email, currentPassword) {
     if (global.isInvalidEmail(email)) {
         mp.events.call('notify', 1, 9, translateText("Электронная почта не соответствует формату!"), 3000);
         return;
     }
 
-    mp.events.callRemote('server.email.confirm', email);
+    mp.events.callRemote('server.email.confirm', email, currentPassword);
+});
+gm.events.add('client.email.verify', code => {
+    if (typeof code === 'string' && /^\d{8}$/.test(code)) mp.events.callRemote('server.email.verify', code);
+});
+gm.events.add('client.accountStore.emailVerified', (email, verified) => {
+    mp.gui.emmit(`window.accountStore.emailVerified(${JSON.stringify(email)}, ${verified === true})`);
 });

@@ -1,179 +1,81 @@
 <script>
-    import { translateText } from 'lang'
-    import { executeClient } from 'api/rage'
-    import { format } from 'api/formatter'
-    import { accountRedbucks } from 'store/account'
-    import './main.scss'
-    import logo from './images/logo-sapper.png'
+    import { translateText } from 'lang';
+    import { executeClient } from 'api/rage';
+    import { format } from 'api/formatter';
+    import { accountRedbucks } from 'store/account';
+    import { onMount, onDestroy } from 'svelte';
+    import './main.scss';
+    import logo from './images/logo-sapper.png';
 
-    const betMin = 10;
-    const betMax = 5000;
-    let inputCash = "10";
-
-
-    let SlotListToggled = [
-        [false, false, false, false, false], //0,
-        [false, false, false, false, false], //1,
-        [false, false, false, false, false], //2,
-        [false, false, false, false, false], //3,
-        [false, false, false, false, false], //4,
-        [false, false, false, false, false], //5,
-        [false, false, false, false, false], //6,
-    ];
-
-    let SlotToggled = [
-        -1, //0,
-        -1, //0,
-        -1, //0,
-        -1, //0,
-        -1, //0,
-        -1, //0,
-        -1, //0,
-    ];
-
-    let SelectSlot = -1;
-    
-    const SlotListCoef = [
-        1.1,
-        1.2,
-        1.4,
-        1.6,
-        2,
-        2.5,
-        3,
-    ]
-
-    let IsGame = false;
-    function randomInteger(min, max) {
-        const rand = min + Math.random() * (max - min);
-        return Math.round(rand);
+    const betMin=10, betMax=5000;
+    const SlotListCoef=[1.1,1.2,1.4,1.6,2,2.5,3];
+    let inputCash="10", round=null, IsGame=false, SelectSlot=-1, available=0;
+    let SlotListToggled=Array.from({length:7},()=>Array(5).fill(false));
+    let SlotToggled=Array(7).fill(-1);
+    let pending=true, loaded=false, timer;
+    function clearPending() { clearTimeout(timer);pending=false; }
+    function send(event,...args) {
+        if(pending)return;
+        pending=true;
+        timer=setTimeout(()=>{pending=false;window.notificationAdd(4,9,"Нет ответа сервера. Обновите состояние.",3000);},8000);
+        executeClient(event,...args);
     }
-
-    const onSlotUse = (sSlot, index) => {
-        if (IsGame !== true) return;
-        else if (sSlot !== SelectSlot)
-            return;
-
-        const rand = randomInteger (0, 100);
-        SlotListToggled[sSlot][index] = rand < 80 ? true : 9;
-
-        if (SlotListToggled[sSlot][index] === true) {
-            let arrayIndex = [];
-            for (let i = 0; i < 5; i++) {
-                if (i !== index)
-                    arrayIndex.push (i);
-            }
-
-            let mineIndex = arrayIndex [randomInteger (0, 3)];
-            
-            let listData = SlotListToggled[sSlot];
-            for (let i = 0; i < 5; i++) {
-                if (listData[i] === false) {
-                    listData[i] = mineIndex !== i ? true : 9;
-                }
-            }
-            SlotListToggled[sSlot] = listData;
-            SlotToggled[sSlot] = true;
-            if (++SelectSlot >= SlotListToggled.length) onGetWin (SelectSlot);
+    const errorText={
+        active:"Раунд уже начат.", stake:"Недопустимая ставка или недостаточно RB.",
+        stale:"Состояние раунда изменилось.", cell:"Выберите ячейку текущего ряда.",
+        capacity:"На балансе недостаточно места для выплаты. Раунд сохранён."
+    };
+    function receiveState(json) {
+        clearPending();
+        let data;
+        try {data=typeof json==='string'?JSON.parse(json):json;} catch{return;}
+        if(!data)return;
+        loaded=true;round=data.State;
+        if(!round) {
+            IsGame=false;SelectSlot=-1;available=0;
+            SlotListToggled=Array.from({length:7},()=>Array(5).fill(false));
+            SlotToggled=Array(7).fill(-1);
         } else {
-            let listData = SlotListToggled[sSlot];
-            for (let i = 0; i < 5; i++) {
-                if (listData[i] === false) {
-                    listData[i] = true;
-                }
+            IsGame=!round.Settled;SelectSlot=IsGame?round.Progress:-1;
+            available=round.Available;
+            inputCash=String(round.Stake);
+            SlotListToggled=Array.from({length:7},(_,r)=>
+                Array.from({length:5},(_,c)=>r<round.Revealed.length?(c===round.Revealed[r]?9:true):false));
+            SlotToggled=Array.from({length:7},(_,r)=>r===round.LostRow?false:r<round.Progress?true:-1);
+            if(data.Applied && round.Settled) {
+                window.notificationAdd(4,9,round.LostRow>=0?"К сожалению, вы проиграли.":`Выплата: ${format("money",round.Payout)} RB`,3000);
             }
-            SlotListToggled[sSlot] = listData;
-            //
-            listData = SlotListToggled;
-            for (let s = SelectSlot + 1; s < SlotListToggled.length; s++) {
-                const mineIndex = randomInteger (0, 4);
-                
-                for (let i = 0; i < 5; i++) {
-                    if (listData[s][i] === false) {
-                        listData[s][i] = mineIndex !== i ? true : 9;
-                    }
-                }
-            }
-            SlotListToggled = listData;
-            //
-            SlotToggled[sSlot] = false;
-            onGetWin (-2);
-            window.notificationAdd(4, 9, `К сожалению, вы проиграли.`, 3000);
         }
-
+        if(data.Error && errorText[data.Error])window.notificationAdd(4,9,errorText[data.Error],3000);
     }
-	const onHandleInput = (value, num) => {
-        value = Math.round(value.replace(/\D+/g, ""));
-        if (value < 0) value = 0;
-        else if (value > betMax) value = betMax;
-        inputCash = value;
-    }
-
-    const onStartGame = () => {
-        if (IsGame !== false) return;
-        else if (Number (inputCash) > Number ($accountRedbucks)) {            
-            inputCash = $accountRedbucks;
-            window.notificationAdd(4, 9, `У Вас нет столько RB!`, 3000);
-            return;
-        } else if (Number (inputCash) < betMin) {            
-            inputCash = betMin;
-            window.notificationAdd(4, 9, `Минимальная ставка составляет ${format("money", betMin)} RB`, 3000);
-            return;
-        } else if (Number (inputCash) > Number (betMax)) {            
-            inputCash = betMax;
-            window.notificationAdd(4, 9, `Максимальная ставка составляет ${format("money", betMax)} RB`, 3000);
-            return;
-        }
-        //IsGame = true;//
-        //SelectSlot = 0;//
-        executeClient ("client.sapper.bet", Number (inputCash));
-    }
-
-    const startGame = (bet) => {
-        inputCash = bet;
-        IsGame = true;//
-        SelectSlot = 0;//
-        window.notificationAdd(4, 9, `Игра началась`, 3000);
-    }
-
-    window.events.addEvent("cef.sapper.game", startGame);
-    import { onDestroy } from 'svelte'
-    onDestroy(() => {
-        if (IsGame === -1) executeClient ("client.sapper.end", Number (SelectSlot));
-        else if (IsGame === true) executeClient ("client.sapper.end", -1);
-        window.events.removeEvent("cef.sapper.game", startGame);
+    function receiveError(message){clearPending();window.notificationAdd(4,9,message,4000);}
+    const refresh=()=>send("client.sapper.view");
+    onMount(()=>{
+        window.events.addEvent("cef.sapper.state",receiveState);
+        window.events.addEvent("cef.sapper.error",receiveError);
+        pending=false;refresh();
     });
-
-    const onExit = () => {
-        window.router.setView('DonateMain');
-    }
-
-    const onGetWin = (type) => {
-        if (type > 0) window.notificationAdd(4, 9, `Игра закончилась, вы выиграли ${format("money", type < 1 ? 0 : Math.round (inputCash * SlotListCoef [type - 1]))} RB`, 3000);
-        executeClient ("client.sapper.end", type);
-        IsGame = false;
-        SelectSlot = -1;//
-        SlotToggled = [
-            -1, //0,
-            -1, //0,
-            -1, //0,
-            -1, //0,
-            -1, //0,
-            -1, //0,
-            -1, //0,
-        ];
-        let listData = SlotListToggled;
-        for (let s = 0; s < SlotListToggled.length; s++) {
-            for (let i = 0; i < 5; i++) {
-                if (listData[s][i] !== false) {
-                    listData[s][i] = false;
-                }
-            }
+    onDestroy(()=>{
+        clearTimeout(timer);
+        window.events.removeEvent("cef.sapper.state",receiveState);
+        window.events.removeEvent("cef.sapper.error",receiveError);
+        // Closing the UI can only settle the verified current round.
+        if(round&&!round.Settled)executeClient("client.sapper.cashout",round.Id);
+    });
+    const onSlotUse=(row,column)=>{
+        if(IsGame && row===SelectSlot && !pending && round)send("client.sapper.pick",round.Id,row,column);
+    };
+    const onHandleInput=value=>inputCash=String(Math.min(betMax,Number(value.replace(/\D+/g,""))||0));
+    const onStartGame=()=>{
+        if(!loaded||IsGame||pending)return;
+        const stake=Number(inputCash);
+        if(!Number.isInteger(stake)||stake<betMin||stake>betMax||stake>Number($accountRedbucks)){
+            window.notificationAdd(4,9,"Проверьте размер ставки и баланс.",3000);return;
         }
-        SlotListToggled = listData;
-    }
-    
-            
+        send("client.sapper.bet",stake,round?round.Id:"");
+    };
+    const onGetWin=()=>{if(round&&IsGame&&!pending)send("client.sapper.cashout",round.Id);};
+    const onExit=()=>window.router.setView("DonateMain");
 </script>
 
 <div id="sapper">
@@ -189,7 +91,7 @@
                 
 
                 <div class="win">
-                    <div class="n">{format("money", SelectSlot < 1 ? 0 : Math.round (inputCash * SlotListCoef [SelectSlot - 1]))} RB</div>
+                    <div class="n">{format("money", available)} RB</div>
                     <p>{translateText('donate', 'твой выигрыш')}</p>
                 </div>
 
@@ -205,19 +107,23 @@
                                     <li class:checked={slot === false}
                                         class:success={slot === true}
                                         class:mine={slot === 9} 
-                                        on:click={() => onSlotUse (index, indexSlot)} />
+                                        on:click={() => onSlotUse (index, indexSlot)}></li>
                                 {/each}
                             </ul>
                         </li>
                     {/each}             
                 </ul>
                 <div class="input">
-                    <input disabled={IsGame !== false} class="rate" bind:value={inputCash} type="text" on:input={(event) => onHandleInput (event.target.value, 10)}>
+                    <input disabled={IsGame || pending || !loaded} class="rate" bind:value={inputCash} type="text" on:input={(event) => onHandleInput (event.target.value, 10)}>
 
-                    {#if IsGame == false}
+                    {#if pending}
+                    <div class="btn">Ожидание…</div>
+                    {:else if !loaded}
+                    <div class="btn" on:click={refresh}>Обновить</div>
+                    {:else if !IsGame}
                     <div class="btn" on:click={onStartGame}>{translateText('donate', 'Играть')}</div>
-                    {:else}                    
-                    <div class="btn" on:click={() => onGetWin (SelectSlot)}>{translateText('donate', 'Забрать')}</div>
+                    {:else}
+                    <div class="btn" on:click={onGetWin}>{translateText('donate', 'Забрать')}</div>
                     {/if}
                     <div class="exit" on:click={onExit}>{translateText('donate', 'Выйти')}</div>
                 </div>

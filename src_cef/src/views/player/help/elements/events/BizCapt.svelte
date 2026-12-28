@@ -5,7 +5,7 @@
 
 
 <div class="text">
-    <p><font size="6"><center><span style="font-weight: 400;">Война за территорию (capture) и бизнес (bizwar)</center></font> криминальное ООС мероприятие, в котором члены фракции сражаются против другой фракции за какую-либо территорию или бизнес.<br><span style="font-weight: 400;"><br /></span><span style="font-weight: 400;"></span></p>
+    <p><font size="6"><center><span style="font-weight: 400;">Война за территорию (capture) и бизнес (bizwar)</span></center></font> криминальное ООС мероприятие, в котором члены фракции сражаются против другой фракции за какую-либо территорию или бизнес.<br><span style="font-weight: 400;"><br /></span><span style="font-weight: 400;"></span></p>
     <p><center>
         <span style="font-weight: 400;">
             <strong>Воевать за бизнес могут только мафии: </strong><br />

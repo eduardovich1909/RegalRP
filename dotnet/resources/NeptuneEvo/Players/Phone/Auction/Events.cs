@@ -32,9 +32,9 @@ namespace NeptuneEvo.Players.Phone.Auction
             var characterData = player.GetCharacterData();
             if (characterData == null) return;
 
-            Repository.EndToId(id);
-            
-            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы завершили аукцион {id}", 5000);
+            if(Repository.EndToId(id))
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Аукцион {id} завершён.",5000);
+            else Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Завершение аукциона не подтверждено.",5000);
 
         }
     }

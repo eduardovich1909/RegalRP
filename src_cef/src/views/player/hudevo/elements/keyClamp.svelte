@@ -52,7 +52,7 @@
 <!--<div class="hudevo__usebutton" transition:fade={{ duration: 500 }}>Удерживайте</div>-->
 <div class="hudevo__bottom_usebutton" transition:fade={{delay: 20, duration: 0}}>
     <div id="ProgressBarKey" use:CreateProgressBar>
-        <div class="hudevo-usebutton__button" />
+        <div class="hudevo-usebutton__button"></div>
     </div>
     <div class="hudevo-usebutton__text">{translateText('player2', 'Зажмите кнопку')}</div>
 </div>

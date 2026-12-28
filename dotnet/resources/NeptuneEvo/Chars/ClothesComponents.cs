@@ -1660,7 +1660,7 @@ namespace NeptuneEvo.Chars
                     case 5:
                         var PlayerTopUp = GetItemData(player, "accessories", 5);
                         Dictionary<string, int> PlayerTopUsessionData = PlayerTopUp.GetData();
-                        bool PlayerTopUsessionDataGender = PlayerTopUp.GetGender();
+                        if(!PlayerTopUp.TryGetGender(out bool PlayerTopUsessionDataGender))break;
 
                         if (TopsData.ContainsKey(PlayerTopUsessionData["Variation"]) && TopsData[PlayerTopUsessionData["Variation"]].Similar > 0)
                         {
@@ -1671,7 +1671,7 @@ namespace NeptuneEvo.Chars
                     case 6:
                         var PlayerTopDown = GetItemData(player, "accessories", 6);
                         Dictionary<string, int> PlayerTopDownData = PlayerTopDown.GetData();
-                        bool PlayerTopDownGender = PlayerTopDown.GetGender();
+                        if(!PlayerTopDown.TryGetGender(out bool PlayerTopDownGender))break;
 
                         if (TopsData.ContainsKey(PlayerTopDownData["Variation"]) && TopsData[PlayerTopDownData["Variation"]].Similar > 0)
                         {

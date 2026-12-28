@@ -25,7 +25,7 @@
     <div class="auth__characters_hover">
         <div>{translateText('player2', 'Разблокировать')}</div>
         <div class="main__button_square large box-center">
-            <span class="auth-arrow"/>
+            <span class="auth-arrow"></span>
         </div>
     </div>
 </div>

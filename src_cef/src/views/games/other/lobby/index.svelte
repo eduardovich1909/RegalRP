@@ -275,7 +275,7 @@
         <div class="games-lobby">
             <div class="games-lobby-left">
                 <div class="games-lobby-header">
-                    <div class="games-lobby-icon read"/>
+                    <div class="games-lobby-icon read"></div>
                     <div class="games-lobby-left-title">{translateText('games', 'Создание лобби')}</div>
                 </div>
 
@@ -290,13 +290,13 @@
                 {/if}
 
                 <div class="games-lobby-header s1">
-                    <div class="games-lobby-icon games"/> 
+                    <div class="games-lobby-icon games"></div>
                     <div class="games-lobby-left-title">{translateText('games', 'Выбор ивента')}</div>
                 </div>
                 
                 <ul class="games-lobby-left-list">
                     <div class="games-lobby-left-flex">
-                        <div class="games-lobby-left-list-leftIcon"><div class={'games-lobby-left-list-icon ' + activeClass}/></div>
+                        <div class="games-lobby-left-list-leftIcon"><div class={'games-lobby-left-list-icon ' + activeClass}></div></div>
                         <div class="games-lobby-left-list-content">
                             <div class="games-lobby-left-list-content-flex">
                                 <div class="games-lobby-left-list-content-text">{lists[activeClass].title}</div>
@@ -312,7 +312,7 @@
                 {#if create}
                 <div class="games-lobby-header s3">
                     <div class="games-lobby-header-title">
-                        <div class="games-lobby-icon pencil"/> {translateText('games', 'Создание лобби')}
+                        <div class="games-lobby-icon pencil"></div> {translateText('games', 'Создание лобби')}
                     </div>
                 </div>
 
@@ -322,11 +322,11 @@
 
                 <ul class="games-lobby-sett-start">
                     <li class="games-lobby-column-style left">
-                        <div class="games-lobby-sett-start-header"><div class="games-lobby-icon award"/>{translateText('games', 'Название')}</div>
+                        <div class="games-lobby-sett-start-header"><div class="games-lobby-icon award"></div>{translateText('games', 'Название')}</div>
                         <input type="text" on:input={(event) => lobby_name = event.target.value} class="games-lobby-settings-maps-input" placeholder={translateText('games', 'Максимум 10')} maxlength="10"/>
                     </li>
                     <li class="games-lobby-column-style">
-                        <div class="games-lobby-sett-start-header"><div class="games-lobby-icon dollar"/>{translateText('games', 'Цена входа')}</div>
+                        <div class="games-lobby-sett-start-header"><div class="games-lobby-icon dollar"></div>{translateText('games', 'Цена входа')}</div>
                         <input type="text" on:input={(event) => {
                             event.target.value = Math.round(event.target.value.replace(/\D+/g, ""));
 
@@ -341,7 +341,7 @@
                         }} class="games-lobby-settings-maps-input" placeholder="10000"/>
                     </li>
                     <li class="games-lobby-column-style right">
-                        <div class="games-lobby-sett-start-header"><div class="games-lobby-icon closed"/>{translateText('games', 'Пароль лобби')}</div>
+                        <div class="games-lobby-sett-start-header"><div class="games-lobby-icon closed"></div>{translateText('games', 'Пароль лобби')}</div>
                         <input type="password" bind:value={lobby_password} class="games-lobby-settings-maps-input" maxlength="10" placeholder={translateText('games', 'Пароль')}/>
                     </li>
                 </ul>
@@ -352,7 +352,7 @@
 
                 <ul class="games-lobby-sett-start s1">
                     <li>
-                        <div class="games-lobby-sett-start-header"><div class="games-lobby-icon maps"/>{translateText('games', 'Выбор карты')}</div>
+                        <div class="games-lobby-sett-start-header"><div class="games-lobby-icon maps"></div>{translateText('games', 'Выбор карты')}</div>
                         <div class="radioList">
                             {#each lobby_map_name[activeClass] as name, index}
                                 <div class="form_radio">
@@ -368,7 +368,7 @@
                     </li>
                     {#if activeClass == "airsoft"}
                         <li>
-                            <div class="games-lobby-sett-start-header"><div class="games-lobby-icon helmet"/>{translateText('games', 'Режим Боя')}</div>
+                            <div class="games-lobby-sett-start-header"><div class="games-lobby-icon helmet"></div>{translateText('games', 'Режим Боя')}</div>
                             <div class="radioList">
                                 {#each lobby_mode_name as name, index}
                                     <div class="form_radio">
@@ -384,7 +384,7 @@
                         </li>
                         {#if lobby_mode != 5}
                         <li>
-                            <div class="games-lobby-sett-start-header"><div class="games-lobby-icon aim"/>{translateText('games', 'Оружие')}</div>
+                            <div class="games-lobby-sett-start-header"><div class="games-lobby-icon aim"></div>{translateText('games', 'Оружие')}</div>
                             <div class="radioList">
                                 {#each lobby_weapon_name as name, index}
                                     <div class="form_radio">
@@ -406,19 +406,19 @@
                     <div class="games-lobby-header-title">
                         {translateText('games', 'Список лобби')}
                     </div>
-                    <div class="games-lobby-btn" on:click={() => create = true}><div class="games-lobby-icon pencil"/>{translateText('games', 'Создать свою игру')}</div>
+                    <div class="games-lobby-btn" on:click={() => create = true}><div class="games-lobby-icon pencil"></div>{translateText('games', 'Создать свою игру')}</div>
                 </div>
 
                 <ul class="games-lobby-table">
                     {#each lobbyList as l, index}
                         {#if l.class == activeClass}
                             <li on:click={() => joinLobby(l.lobby_number, l.join_password)}>
-                                <div class="games-lobby-table-row"><div class="games-lobby-icon award"/>{l.title}</div>
-                                <div class="games-lobby-table-row"><div class="games-lobby-icon dollar"/>{l.price}</div>
+                                <div class="games-lobby-table-row"><div class="games-lobby-icon award"></div>{l.title}</div>
+                                <div class="games-lobby-table-row"><div class="games-lobby-icon dollar"></div>{l.price}</div>
                                 {#if activeClass == "airsoft"}
-                                    <div class="games-lobby-table-row"><div class="games-lobby-icon helmet"/>{lobby_mode_name[l.mode]}</div>
+                                    <div class="games-lobby-table-row"><div class="games-lobby-icon helmet"></div>{lobby_mode_name[l.mode]}</div>
                                 {/if}
-                                <div class="games-lobby-table-row"><div class={"games-lobby-icon " + (l.close ? "closed":"open")}/></div>
+                                <div class="games-lobby-table-row"><div class={"games-lobby-icon " + (l.close ? "closed":"open")}></div></div>
                             </li>
                         {/if}
                     {/each}
@@ -428,7 +428,7 @@
             <div class="games-lobby-right">
                 {#if create}
                 <div class="games-lobby-header s2">
-                    <div class="games-lobby-icon settings"/>
+                    <div class="games-lobby-icon settings"></div>
                     <div class="games-lobby-left-title">{translateText('games', 'Параметры лобби')}</div>
                 </div>
 
@@ -436,7 +436,7 @@
                     <ul class="games-lobby-settings">
                             <li>
                                 <div class="games-lobby-settings-header">
-                                    <div class="games-lobby-icon award"/>{translateText('games', 'Название')}
+                                    <div class="games-lobby-icon award"></div>{translateText('games', 'Название')}
                                 </div>
                                 <div class="games-lobby-settings-header-desc">
                                     {lobby_name}
@@ -444,7 +444,7 @@
                             </li>
                             <li>
                                 <div class="games-lobby-settings-header">
-                                    <div class="games-lobby-icon dollar"/>{translateText('games', 'Цена входа')}
+                                    <div class="games-lobby-icon dollar"></div>{translateText('games', 'Цена входа')}
                                 </div>
                                 <div class="games-lobby-settings-header-desc">
                                     $ {lobby_price}
@@ -453,7 +453,7 @@
                             {#if activeClass == "airsoft"}
                                 <li>
                                     <div class="games-lobby-settings-header">
-                                        <div class="games-lobby-icon aim"/>{translateText('games', 'Оружие')}
+                                        <div class="games-lobby-icon aim"></div>{translateText('games', 'Оружие')}
                                     </div>
                                     <div class="games-lobby-settings-header-desc">
                                         {lobby_weapon_name[lobby_weapon]}
@@ -461,7 +461,7 @@
                                 </li>
                                 <li>
                                     <div class="games-lobby-settings-header">
-                                        <div class="games-lobby-icon helmet"/>{translateText('games', 'Режим боя')}
+                                        <div class="games-lobby-icon helmet"></div>{translateText('games', 'Режим боя')}
                                     </div>
                                     <div class="games-lobby-settings-header-desc">
                                         {lobby_mode_name[lobby_mode]}
@@ -482,7 +482,7 @@
         
         <div class={"games-help-info " + (popup ? 'active':'')} on:click={CloseLobby}>
             <div class="games-help-info-subtitle">
-                <div class="games-help-info-icon"/>
+                <div class="games-help-info-icon"></div>
                 <div class="games-help-info-text">ESС</div>
             </div>
             <p>{translateText('games', 'Нажмите чтобы закрыть выбор игр')}</p>

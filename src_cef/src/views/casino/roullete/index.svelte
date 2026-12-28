@@ -53,7 +53,7 @@
             </ul>
         </div>
         <div class="timer">
-            <div class="icon"><span class="iconTime"/></div>
+            <div class="icon"><span class="iconTime"></span></div>
             <div class="md">
                 <div class="label">{translateText('casino', 'ОСТАЛОСЬ ДО')} <span class="red">{translateText('casino', 'НАЧАЛА')}</span></div>
                 <div class="time">00:{time < 10 ? "0" + time : time}</div>
@@ -64,11 +64,11 @@
     <div class="footer animated fadeInUp">
             
         <ul class="infoStats">
-            <li><span class="ics iconDollar"/> <div class="text">{translateText('casino', 'Баланс')} : <b>${format("money", $charMoney)}</b></div></li>
-            <li><span class="ics iconCircles"/> <div class="text">{translateText('casino', 'Ставка')} : <b>${format("money", bet)}</b></div></li>
+            <li><span class="ics iconDollar"></span> <div class="text">{translateText('casino', 'Баланс')} : <b>${format("money", $charMoney)}</b></div></li>
+            <li><span class="ics iconCircles"></span> <div class="text">{translateText('casino', 'Ставка')} : <b>${format("money", bet)}</b></div></li>
             {#if betWin}
                 <li>
-                    <span class="ics iconProfit"/>
+                    <span class="ics iconProfit"></span>
                     <div class="text">{translateText('casino', 'Выигрыш')} : <b>${format("money", betWin)}</b></div>
                 </li>
             {/if}

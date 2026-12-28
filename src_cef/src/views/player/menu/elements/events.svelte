@@ -65,13 +65,13 @@
     <!-- <div class="event__bottom"></div> -->
     <div class="m">
         <div class="event-logo"></div>
-         <div class="event-snow"/> 
+         <div class="event-snow"></div>
     </div>
     <div class="event-main">
         <div class="event-header">
-        <div class="event-icon-sun"/>
+        <div class="event-icon-sun"></div>
         <div><span>{translateText('player2', 'Баланс')} :</span><span class="yellow">{valueEC} Coin's </span></div>
-        <div class="event-icon-sun"/>
+        <div class="event-icon-sun"></div>
         </div>
         <ul class="event-list">
             <div class="event__main_title">{translateText('player2', 'Скучно? Самое время собрать 160 коробок от Санты! Отправляйся на поиски по всему штату и обменивай полученные подарки на крутые призы в этом меню, либо на RedBucks у NPC Санта.')}</div>
@@ -86,7 +86,7 @@
                             {item.descr}
                         </span>
                     </div>
-                    <div class="event-icon-gift"/>
+                    <div class="event-icon-gift"></div>
                     <div class="btn green" on:click={() => onBuyItem (index)}>{item.price} Coin's</div>
                 </li>
                 {/if}

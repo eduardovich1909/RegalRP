@@ -23,17 +23,19 @@ namespace NeptuneEvo.MoneySystem
             {
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return false;
-                int temp = (int)characterData.Money + amount;
-                if (temp < 0) return false;
-                if (amount < 0 && Admin.IsServerStoping) return false;
-                characterData.Money = temp;
-                
-                if (amount >= 10_000 || amount <= -10_000) 
-                    Database.Models.Money.AddMoneyUpdate(characterData.UUID, characterData.Money);
-                
-                if (amount >= 1) characterData.EarnedMoney += (ulong)amount;
+                int temp;
+                lock (characterData)
+                {
+                    if (player.GetSessionData()?.BalanceWritesOpen != true || (amount < 0 && Admin.IsServerStoping)) return false;
+                    if (!BalanceRules.TryChange(characterData.Money, amount, out var next)) return false;
+                    temp = (int)next;
+                    characterData.Money = temp;
+                    Database.Models.Money.AddMoneyUpdate(characterData.UUID, temp);
+                    if (amount >= 1) characterData.EarnedMoney += (ulong)amount;
+                }
                 if (isDisconnect) return true;
-                Trigger.ClientEvent(player, "client.charStore.Money", temp);
+                try { Trigger.ClientEvent(player, "client.charStore.Money", temp); }
+                catch (Exception e) { Log.Write($"Wallet notification failed: {e.GetType().Name}"); }
 
                 return true;
             }

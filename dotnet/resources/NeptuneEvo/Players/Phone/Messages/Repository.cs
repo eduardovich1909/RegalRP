@@ -106,55 +106,35 @@ namespace NeptuneEvo.Players.Phone.Messages
         }
         
         //
-        private static List<Phonemessages> InsertMessagesList = new List<Phonemessages>();
+        private static readonly NeptuneEvo.Database.RetryFifo<Phonemessages> InsertMessagesList = new NeptuneEvo.Database.RetryFifo<Phonemessages>();
         public static bool IsCountInsertMessages() => InsertMessagesList.Count > 0;
-        public static async Task InsertMessages(ServerBD db)
+        public static async Task<bool> InsertMessages(ServerBD db)
         {
-            try
-            {
-                var messages = InsertMessagesList.ToList();
-                InsertMessagesList.Clear();
-
-                foreach (var message in messages)
-                {
-                    await db.InsertAsync(message);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"InsertMessages Exception: {e.ToString()}");
-            }
+            try { return await InsertMessagesList.DrainAsync(async row => await db.InsertAsync(row) == 1); }
+            catch (Exception e) { Log.Write($"Message insert failed: {e.GetType().Name}", nLog.Type.Error); return false; }
         }
-        //
-        //
-        private static List<List<object>> UpdateToStatusMessagesList = new List<List<object>>();
+
+        private static readonly NeptuneEvo.Database.RetryFifo<List<object>> UpdateToStatusMessagesList = new NeptuneEvo.Database.RetryFifo<List<object>>();
         public static bool IsCountUpdateMessages() => UpdateToStatusMessagesList.Count > 0;
-        public static async Task UpdateMessages(ServerBD db)
+        public static async Task<bool> UpdateMessages(ServerBD db)
         {
+            // Don't mark a conversation read before queued message inserts have completed.
+            if (IsCountInsertMessages()) return false;
             try
             {
-                var messages = UpdateToStatusMessagesList.ToList();
-                UpdateToStatusMessagesList.Clear();
-
-                foreach (var message in messages)
+                return await UpdateToStatusMessagesList.DrainAsync(async message =>
                 {
                     var fromUuid = Convert.ToInt32(message[0]);
                     var fromPhone = Convert.ToInt32(message[1]);
                     var toUuid = Convert.ToInt32(message[2]);
                     var toPhone = Convert.ToInt32(message[3]);
-
-                    await db.Phonemessage
-                        .Where(pm =>
-                            pm.FromUuid == fromUuid && pm.FromPhone == fromPhone && pm.ToUuid == toUuid &&
-                            pm.ToPhone == toPhone)
-                        .Set(pm => pm.ToStatus, true)
-                        .UpdateAsync();
-                }
+                    await db.Phonemessage.Where(pm =>
+                        pm.FromUuid == fromUuid && pm.FromPhone == fromPhone && pm.ToUuid == toUuid && pm.ToPhone == toPhone)
+                        .Set(pm => pm.ToStatus, true).UpdateAsync();
+                    return true; // An empty conversation is a valid no-op.
+                });
             }
-            catch (Exception e)
-            {
-                Log.Write($"InsertMessages Exception: {e.ToString()}");
-            }
+            catch(Exception e) { Log.Write($"Message status failed: {e.GetType().Name}",nLog.Type.Error); return false; }
         }
         //
         private static void UpdateMessageStatus(ExtPlayer player, int number, int key, string date = null, MessageStatus status = MessageStatus.Error)
@@ -255,6 +235,22 @@ namespace NeptuneEvo.Players.Phone.Messages
 
             var date = DateTime.Now;
             var dateJson = JsonConvert.SerializeObject(date);
+            var session = player.GetSessionData();
+            if (session == null || !session.IsConnect || !NeptuneEvo.Functions.SecurityRules.ValidPhonePayload(text, type) || type != 0 || (number != (int)DefaultNumber.Polic && number != (int)DefaultNumber.Ems && number != (int)DefaultNumber.RedAge))
+            {
+                UpdateMessageStatus(player, number, key, dateJson);
+                return;
+            }
+            lock (session.TimingsData)
+            {
+                if (DateTime.UtcNow < session.TimingsData.NextPhoneMessage)
+                {
+                    UpdateMessageStatus(player, number, key, dateJson);
+                    return;
+                }
+                session.TimingsData.NextPhoneMessage = DateTime.UtcNow.AddMilliseconds(500);
+            }
+
 
             /*if (characterData.Sim == -1)
             {
@@ -332,6 +328,22 @@ namespace NeptuneEvo.Players.Phone.Messages
             
             var date = DateTime.Now;
             var dateJson = JsonConvert.SerializeObject(date);
+            var session = player.GetSessionData();
+            if (session == null || !session.IsConnect || !NeptuneEvo.Functions.SecurityRules.ValidPhonePayload(text, type))
+            {
+                UpdateMessageStatus(player, number, key, dateJson);
+                return;
+            }
+            lock (session.TimingsData)
+            {
+                if (DateTime.UtcNow < session.TimingsData.NextPhoneMessage)
+                {
+                    UpdateMessageStatus(player, number, key, dateJson);
+                    return;
+                }
+                session.TimingsData.NextPhoneMessage = DateTime.UtcNow.AddMilliseconds(500);
+            }
+
             
             if (!FunctionsAccess.IsWorking("phonesms"))
             {

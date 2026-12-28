@@ -448,7 +448,7 @@
                     <div class="hudevo__chat_input_chat">{ChatTegs [selectChat].name}</div>
                     <input class="hudevo__chat_input" bind:this={TextInput} spellCheck={false} maxLength={144} placeholder="Введите сообщение" bind:value={InputValue} />
                     <div class="hudevo__chat_input_send" on:click={OnSubmitMessage}>
-                        <span class="hud__icon-send hudevo__chat_input_send_icon" class:active={InputValue.length > 0} />
+                        <span class="hud__icon-send hudevo__chat_input_send_icon" class:active={InputValue.length > 0}></span>
                     </div>
                 </div>
             </div>

@@ -137,10 +137,10 @@
         <div class="box-flex">
             <div class="categoryBlock" class:min={(lists.length > 0 && category[selectCategory] !== undefined)}>
                 <div class="box-header" style="flex-direction: column">
-                    <div class="img-logo" />
+                    <div class="img-logo"></div>
                     <div class="flex">
                         <div class="desc">
-                            <span class="icon-money cash" />
+                            <span class="icon-money cash"></span>
                             {#if !(lists.length > 0 && category[selectCategory] !== undefined)}
                                 {translateText('vehicle', 'Баланс')}:
                             {/if}
@@ -158,7 +158,7 @@
                                 {item.title}
                             </div>
                         {:else}
-                        <i class="icon ilsc-{item.category}" />
+                        <i class="icon ilsc-{item.category}"></i>
                         {/if}                                        
                         <div class="flex">
                             <div class="title">
@@ -175,7 +175,7 @@
             {#if (lists.length > 0 && category[selectCategory] !== undefined)}
             <div class="categoryBlock popups">
                 <div class="box-header">
-                    <i class={'icon ilsc-' + category[selectCategory].category} />
+                    <i class={'icon ilsc-' + category[selectCategory].category}></i>
                     <div class="flex">
                         <div class="title">
                             {category[selectCategory].title}
@@ -209,41 +209,41 @@
             <div class="text">{translateText('vehicle', 'Выйти/Назад')}</div>
         </div>
         <div class="buttonInfo">
-            <div class="btn"><i class="range"/></div>
+            <div class="btn"><i class="range"></i></div>
         </div>
     </div>
     <div class="rightSide">
         <div class="spec">
             <div class="head">{translateText('vehicle', 'Характеристики')}</div>
             <div class="lb">
-                <div class="title"><i class="ic1"/>{translateText('vehicle', 'Скорость')}</div>
+                <div class="title"><i class="ic1"></i>{translateText('vehicle', 'Скорость')}</div>
                 <ul class="specProc">
                     {#each GetSpec(stats_speed, mstats_speed) as step, _} 
-                        <li class="sort" style="background: linear-gradient(to right, #FFFFFF {step}%, #434A5B 0%)" />
+                        <li class="sort" style="background: linear-gradient(to right, #FFFFFF {step}%, #434A5B 0%)"></li>
                     {/each}
                 </ul>
             </div>
             <div class="lb">
-                <div class="title"><i class="ic2"/>{translateText('vehicle', 'Ускорение')}</div>
+                <div class="title"><i class="ic2"></i>{translateText('vehicle', 'Ускорение')}</div>
                 <ul class="specProc">
                     {#each GetSpec(stats_boost, mstats_boost) as step, _} 
-                        <li class="sort" style="background: linear-gradient(to right, #FFFFFF {step}%, #434A5B 0%)" />
+                        <li class="sort" style="background: linear-gradient(to right, #FFFFFF {step}%, #434A5B 0%)"></li>
                     {/each}
                 </ul>
             </div>
             <div class="lb">
-                <div class="title"><i class="ic3"/>{translateText('vehicle', 'Торможение')}</div>
+                <div class="title"><i class="ic3"></i>{translateText('vehicle', 'Торможение')}</div>
                 <ul class="specProc">
                     {#each GetSpec(stats_brakes, mstats_brakes) as step, _} 
-                        <li class="sort" style="background: linear-gradient(to right, #FFFFFF {step}%, #434A5B 0%)" />
+                        <li class="sort" style="background: linear-gradient(to right, #FFFFFF {step}%, #434A5B 0%)"></li>
                     {/each}
                 </ul>
             </div>
             <div class="lb">
-                <div class="title"><i class="ic4"/>{translateText('vehicle', 'Сцепление')}</div>
+                <div class="title"><i class="ic4"></i>{translateText('vehicle', 'Сцепление')}</div>
                 <ul class="specProc">
                     {#each GetSpec(stats_clutch, mstats_clutch) as step, _} 
-                        <li class="sort" style="background: linear-gradient(to right, #FFFFFF {step}%, #434A5B 0%)" />
+                        <li class="sort" style="background: linear-gradient(to right, #FFFFFF {step}%, #434A5B 0%)"></li>
                     {/each}
                 </ul>
             </div>

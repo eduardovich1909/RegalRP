@@ -253,6 +253,8 @@ namespace NeptuneEvo.Character.Friend
             }
         }
 
+        // Database references have already been committed by RenameStore.
+        internal static void RenameFriendsCache(string oldName,string newName)=>ClearFriendsForPlayer(oldName,newName);
         private static void ClearFriendsForPlayer(string oldName, string newName)
         {
             try

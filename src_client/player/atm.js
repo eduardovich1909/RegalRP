@@ -18,7 +18,7 @@ gm.events.add('closeatm', () => {
 
 gm.events.add('setatm', (num, name, bal, sub) => {
     mp.gui.emmit(
-        `window.router.setView("PlayerAtm", {number: '${num}', holder: '${name}'})`
+        `window.router.setView("PlayerAtm", ${JSON.stringify({number: String(num), holder: String(name)})})`
     );
 });
 

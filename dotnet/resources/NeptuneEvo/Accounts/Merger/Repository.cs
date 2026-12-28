@@ -39,7 +39,7 @@ namespace NeptuneEvo.Accounts.Merger
                     Trigger.ClientEvent(player, "client.merger.progress", -3);
                     return;
                 }
-                pass_ = Accounts.Repository.GetSha256(pass_);
+                if (string.IsNullOrEmpty(pass_) || pass_.Length > 128) return;
                 
                 var sessionData = player.GetSessionData();
                 if (sessionData == null)
@@ -81,9 +81,9 @@ namespace NeptuneEvo.Accounts.Merger
                         a.Character2,
                         a.Character3
                     })
-                    .Where(v => (v.Socialclub == sessionData.SocialClubName || v.Socialclub == sessionData.RealSocialClub) && v.Password == pass_)
+                    .Where(v => (v.Socialclub == sessionData.SocialClubName || v.Socialclub == sessionData.RealSocialClub))
                     .FirstOrDefaultAsync();
-                if (account == null)
+                if (account == null || !PasswordHash.Verify(pass_, account.Password, out _))
                 {
                     Trigger.ClientEvent(player, "client.merger.progress", -1);
                     return;

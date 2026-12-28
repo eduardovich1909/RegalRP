@@ -25,6 +25,7 @@
         @include fluid("line-height", 46)
         opacity: 0.7
     .newauthentication__popup_iconmail
+        pointer-events: none
         position: absolute
         top: 50%
         left: 50%
@@ -66,7 +67,27 @@
             @include fluid("font-size", 32)
             @include fluid("line-height", 46)
             opacity: 0.7
+        form
+            z-index: 1
+            display: flex
+            flex-direction: column
+            align-items: center
+            @include fluid("margin-top", 20)
+            input
+                color: white
+                background: rgba(0,0,0,0.3)
+                border: 1px solid rgba(255,255,255,0.4)
+                text-align: center
+                @include fluid("font-size", 24)
+                @include fluid("height", 48)
+                @include fluid("width", 320)
+                @include fluid("border-radius", 5)
+            .main__button_mail
+                @include fluid("margin-top", 20)
+                @include fluid("font-size", 16)
+                white-space: normal
         .newauthentication__popup_iconmail
+            pointer-events: none
             position: absolute
             top: 50%
             left: 50%
@@ -907,3 +928,16 @@
             text-align: left
         &.slider-right
             text-align: right
+#newauthentication
+    .native-auth-button
+        border: 0
+        padding: 0
+        font: inherit
+        &:focus-visible
+            outline: 2px solid #D6293E
+            outline-offset: 3px
+
+// Visible only during keyboard navigation; preserves pointer-mode layout.
+#newauthentication [role="button"]:focus-visible, .popup__newhud_button[role="button"]:focus-visible, .popup__select_element[role="button"]:focus-visible
+    outline: 2px solid #D6293E
+    outline-offset: 3px

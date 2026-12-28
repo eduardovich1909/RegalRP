@@ -20,7 +20,7 @@
     <div class="popup__newhud_box">
         {#if title.length > 0}
         <div class="popup__newhud_title">
-            <span class="hud__icon-info popup__newhud_icon"/> {title}
+            <span class="hud__icon-info popup__newhud_icon"></span> {title}
         </div>
         {/if}
         

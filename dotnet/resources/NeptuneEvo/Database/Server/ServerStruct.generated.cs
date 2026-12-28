@@ -119,6 +119,7 @@ namespace Database
 	{
 		[Column("login"),       PrimaryKey, NotNull] public string   Login               { get; set; } // varchar(50)
 		[Column("email"),                   NotNull] public string   Email               { get; set; } // varchar(100)
+		[Column("email_verified"),          NotNull] public bool     EmailVerified       { get; set; }
 		[Column("password"),                NotNull] public string   Password            { get; set; } // varchar(256)
 		[Column("hwid"),                    NotNull] public string   Hwid                { get; set; } // varchar(256)
 		[Column("ip"),                      NotNull] public string   Ip                  { get; set; } // varchar(256)
@@ -226,6 +227,7 @@ namespace Database
 		[Column("lastPrice"),   NotNull             ] public int      LastPrice   { get; set; } // int(11)
 		[Column("betsData"),    NotNull             ] public string   BetsData    { get; set; } // text
 		[Column("isEnd"),       NotNull             ] public bool     IsEnd       { get; set; } // tinyint(1)
+		[Column("escrow_holder"), NotNull] public string EscrowHolder { get; set; }
 	}
 
 	[Table("banned")]

@@ -61,7 +61,7 @@
     <div class="box-content">
         <div class="box-ch">
             <div class="box-info">
-            <span class="ic-st-paw"/>
+            <span class="ic-st-paw"></span>
                 <div class="l">
                     <div class="title">{translateText('business', 'Магазин питомцев')}</div>
                 </div>
@@ -69,7 +69,7 @@
             </div>
             <div class="box-max" on:mouseenter={() => executeClient ("client.camera.toggled", false)} on:mouseleave={() => executeClient ("client.camera.toggled", true)}>
                 <div class="box-list">
-                    <div class="label"><span class="ic-st-sliders-4"/>{translateText('business', 'Выберите питомца')}:</div>
+                    <div class="label"><span class="ic-st-sliders-4"></span>{translateText('business', 'Выберите питомца')}:</div>
 
                         <ul class="list">
 

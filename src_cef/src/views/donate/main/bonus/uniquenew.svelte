@@ -27,7 +27,7 @@
 
 <div class="main-menu__header-element">
     <div class="main-menu__star-block">
-        <div class="star-img" style="background-image: url({selectListId.img})"/>
+        <div class="star-img" style="background-image: url({selectListId.img})"></div>
     </div>
     <div class="main-menu__element-info">
         <div class="main-menu__timer-box">

@@ -1,5 +1,5 @@
 <script>
-    import { data } from 'store/customization';
+
     import ListButton from './listbutton.svelte';
     import Selector from './selector/index.svelte';
     import { gender, customization, updateCharacteristic } from 'store/customization';
@@ -164,7 +164,7 @@
     {/if}
     {/each}
 </div>
-<div class="auth__scroll" />
+<div class="auth__scroll"></div>
 <div class="title margin-top-20">{componentsData[activeItem].name}:</div>
 {#if $customization[componentsData[activeItem].dataname]}
 <Selector

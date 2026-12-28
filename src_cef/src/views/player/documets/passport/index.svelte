@@ -19,7 +19,7 @@
 	<div class="content">
 		<div class="desc-bl">
 			<div class="m1">
-				<div class="ava" style="background-image: url({gender === translateText('player', 'Мужской') ? Male : Female})"/>
+				<div class="ava" style="background-image: url({gender === translateText('player', 'Мужской') ? Male : Female})"></div>
 				<div class="passport__idcard">
 					<b>ID-CARD</b>
 					<span class="number">№ {pad(cardNO)}</span>
@@ -53,31 +53,31 @@
 					<span class="passport__licenses_title">{translateText('player', 'Лицензии')}:</span>
 					<span class="passport__licenses">
 						<div class="icon-box" class:active={Boolean(lic[0]) == true}>
-							<span class="inv-lic-moto" />
+							<span class="inv-lic-moto"></span>
 						</div>
 						<div class="icon-box" class:active={Boolean(lic[1]) == true}>
-							<span class="inv-lic-car" />
+							<span class="inv-lic-car"></span>
 						</div>
 						<div class="icon-box" class:active={Boolean(lic[2]) == true}>
-							<span class="inv-lic-truck" />
+							<span class="inv-lic-truck"></span>
 						</div>
 						<div class="icon-box" class:active={Boolean(lic[3]) == true}>
-							<span class="inv-lic-boat" />
+							<span class="inv-lic-boat"></span>
 						</div>
 						<div class="icon-box" class:active={Boolean(lic[4]) == true}>
-							<span class="inv-lic-helipad" />
+							<span class="inv-lic-helipad"></span>
 						</div>
 						<div class="icon-box" class:active={Boolean(lic[5]) == true}>
-							<span class="inv-lic-drone" />
+							<span class="inv-lic-drone"></span>
 						</div>
 						<div class="icon-box" class:active={Boolean(lic[6]) == true}>
-							<span class="inv-lic-gun" />
+							<span class="inv-lic-gun"></span>
 						</div>
 						<div class="icon-box" class:active={Boolean(lic[7]) == true}>
-							<span class="inv-lic-medical" />
+							<span class="inv-lic-medical"></span>
 						</div>
 						<div class="icon-box" class:active={Boolean(lic[8]) == true}>
-							<span class="inv-lic-health" />
+							<span class="inv-lic-health"></span>
 						</div>
 					</span>
 				</div>

@@ -16,7 +16,7 @@
         <ul class="accordionContent">
         {#each menu[active.mainID].items as item, index}
             <li>
-                <div class="list" class:active={index === active.dropID} on:click={() => selectDropMain(index, active.mainID)}>{item.name} <span class="icon arrow" class:active={index === active.dropID}/></div>
+                <div class="list" class:active={index === active.dropID} on:click={() => selectDropMain(index, active.mainID)}>{item.name} <span class="icon arrow" class:active={index === active.dropID}></span></div>
                 {#if active.dropID== index}
                     <div in:slide|local out:slide|local="{{ duration: 150 }}" class="info">
                         <svelte:component this={item.component} />

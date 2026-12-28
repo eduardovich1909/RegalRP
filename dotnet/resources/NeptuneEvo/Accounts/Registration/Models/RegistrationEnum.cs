@@ -16,6 +16,7 @@ namespace NeptuneEvo.Accounts.Registration.Models
         PromoLimitError,
         ABError,
         LoadingError,
-        ReffError
+        ReffError,
+        MailUnavailable
     }
 }

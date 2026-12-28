@@ -676,6 +676,43 @@ namespace NeptuneEvo.Core
                 Log.Write($"RepairCar Exception: {e.ToString()}");
             }
         }
+        // A package vehicle and its key already exist in SQL. Never call Create
+        // again from this publication path, even if a notification fails.
+        public static bool PublishPackageVehicle(global::Database.Vehicles row)
+        {
+            var data=new VehicleData.Models.VehicleData
+            {
+                SqlId=row.AutoId,Number=row.Number,Holder=row.Holder,Model=row.Model,Health=row.Health,Fuel=row.Fuel,
+                Components=JsonConvert.DeserializeObject<VehicleCustomization>(row.Components),Position=row.Position,Rotation=row.Rotation,
+                KeyNum=row.Keynum,Dirt=row.Dirt,Tag=row.Tag
+            };
+            if(!Vehicles.TryAdd(row.Number,data))
+            {
+                if(!Vehicles.TryGetValue(row.Number,out var existing)||existing.SqlId!=row.AutoId)
+                {Log.Write($"Committed package vehicle #{row.AutoId} needs cache reconciliation.",nLog.Type.Error);return false;}
+            }
+            AddVehicleNumber(row.Number);VehiclesSqlIdToNumber[row.AutoId]=row.Number;return true;
+        }
+        public static void NotifyPackageVehicle(ExtPlayer player,string number,string model)
+        {
+            if(VehicleModel.AirAutoRoom.isAirCar(model)||!player.IsCharacterData())return;
+            int uuid=player.GetUUID();
+            NAPI.Task.Run(()=>
+            {
+                if(!player.IsCharacterData()||player.GetUUID()!=uuid||!Vehicles.TryGetValue(number,out var owned)||owned.Holder!=player.GetSessionData()?.Name)return;
+                qMain.UpdateQuestsStage(player,Zdobich.QuestName,(int)zdobich_quests.Stage26,1,isUpdateHud:true);
+                qMain.UpdateQuestsComplete(player,Zdobich.QuestName,(int)zdobich_quests.Stage26,true);
+                var house=Houses.HouseManager.GetHouse(player,true);
+                if(house!=null&&Houses.GarageManager.Garages.ContainsKey(house.GarageID))
+                {
+                    var garage=house.GetGarageData();
+                    if(garage!=null)
+                    {if(garage.Type!=-1&&garage.Type!=6)garage.SpawnCar(number);else garage.GetVehicleFromGarage(number);}
+                    EventSys.SendCoolMsg(player,"Транспорт","Покупка транспорта",LangFunc.GetText(LangType.Ru,DataName.VehSoonGarage),"",12000);
+                }
+                else EventSys.SendCoolMsg(player,"Транспорт","Покупка транспорта",LangFunc.GetText(LangType.Ru,DataName.VehWhenHome),"",12000);
+            });
+        }
         public static void Create(ExtPlayer player, string Model, Color Color1, Color Color2, int Health = 1000, int Fuel = 100, string Text = "", string Logs = "")
         {
             if (!player.IsCharacterData()) return;
@@ -864,14 +901,17 @@ namespace NeptuneEvo.Core
             
             return $"vehicle_{number}";
         }
-        public static async Task SaveSql(ServerBD db, string number)
+        public static Task SaveSql(ServerBD db, string number)
         {
             try
             {
                 var vehicleData = GetVehicleToNumber(number);
-                if (vehicleData == null) return;
+                if (vehicleData == null) return Task.CompletedTask;
+                lock(vehicleData)
+                {
+                    if(Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))return Task.CompletedTask;
 
-                await db.Vehicles
+                db.Vehicles
                     .Where(v => v.AutoId == vehicleData.SqlId)
                     .Set(v => v.Number, number)
                     .Set(v => v.Holder, vehicleData.Holder)
@@ -884,12 +924,14 @@ namespace NeptuneEvo.Core
                     .Set(v => v.Keynum, vehicleData.KeyNum)
                     .Set(v => v.Dirt, vehicleData.Dirt)
                     .Set(v => v.Tag, vehicleData.Tag)
-                    .UpdateAsync();
+                    .Update();
+                }
             }
             catch (Exception e)
             {
                 Log.Write($"SaveSql Exception: {e.ToString()}");
             }
+            return Task.CompletedTask;
         }
         public static void SaveNumber(string number)
         {
@@ -916,7 +958,7 @@ namespace NeptuneEvo.Core
         }
         public static void SaveHolder(string number)
         {
-            Trigger.SetTask(async () =>
+            Trigger.SetTask(() =>
             {
                 try
                 {
@@ -924,12 +966,16 @@ namespace NeptuneEvo.Core
                     if (vehicleData == null) 
                         return;
                 
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
+                    using var db = new ServerBD("MainDB");//В отдельном потоке
 
-                    await db.Vehicles
+                    lock(vehicleData)
+                    {
+                        if(Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))return;
+                        db.Vehicles
                         .Where(v => v.AutoId == vehicleData.SqlId)
                         .Set(v => v.Holder, vehicleData.Holder) 
-                        .UpdateAsync();
+                        .Update();
+                    }
                 }
                 catch (Exception e)
                 {

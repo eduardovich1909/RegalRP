@@ -1,0 +1,1226 @@
+using Database;
+using LinqToDB;
+using LinqToDB.Data;
+using NeptuneEvo.Database;
+using NeptuneEvo.Accounts;
+
+// Must use disposable, loopback-only database; never write game or production schemas.
+if (Environment.GetEnvironmentVariable("REGAL_TEST_DB_NAME") != "regal_test" ||
+    Environment.GetEnvironmentVariable("REGAL_DB_HOST") != "127.0.0.1")
+    throw new InvalidOperationException("Integration tests require a disposable regal_test database on localhost.");
+DataConnection.DefaultSettings = new DatabaseSettings(new[] {
+    new ConnectionInfo("MainDB", "127.0.0.1",
+        Environment.GetEnvironmentVariable("REGAL_DB_USER") ?? throw new Exception("Missing user"),
+        Environment.GetEnvironmentVariable("REGAL_DB_PASSWORD") ?? throw new Exception("Missing password"), "regal_test")
+});
+var tag = "test_" + Guid.NewGuid().ToString("N")[..16];
+int count = 0;
+void Check(bool condition, string name) {
+    if (!condition) throw new Exception("FAIL: " + name);
+    Console.WriteLine("PASS: " + name); count++;
+}
+int Balance(int id) { using var db = new ServerBD("MainDB"); return db.Money.Single(x=>x.Id==id).Balance; }
+ulong? PromoUsed() { using var db = new ServerBD("MainDB"); return db.PromocodesNew.Single(x=>x.Promo==tag).Used; }
+var now = DateTime.Now;
+var hash = PasswordHash.Hash("Strong!TestPassword123");
+Accounts NewAccount(string login, string email) => new() {
+    Login=login, Email=email, Password=hash, Hwid=tag, Ip="127.0.0.1", Socialclub=tag,
+    Vipdate=now, Promocodes="[]", Bonuscodes="[]", Character1=-1, Character2=-1, Character3=-2,
+    Characters="[-2,-2,-2,-2,-2,-2]", @case="[0,0,0]", SubscribeEndTime=now, SubscribeTime=now,
+    CollectionGifts="[]", ReceivedAward="[]", Unique=tag[..16], ExitDate=now, Ga=""
+};
+int a=0,b=0,itemId=0;
+string trigger = tag + "_note_fail";
+try {
+    using(var db = new ServerBD("MainDB")) {
+        a=db.InsertWithInt32Identity(new Moneys{Type=2, Holder=tag, Balance=100});
+        b=db.InsertWithInt32Identity(new Moneys{Type=2, Holder=tag, Balance=10});
+        db.Insert(new PromocodesNews { Promo=tag, Used=0 });
+    }
+    using(var db = new ServerBD("MainDB")) Check(TransactionPersistence.Transfer(db,a,b,70,40),"bank transfer commits");
+    Check(Balance(a)==70 && Balance(b)==40,"both balances persisted");
+    using(var db = new ServerBD("MainDB")) Check(!TransactionPersistence.Transfer(db,a,int.MaxValue,50,60),"missing recipient rejects transfer");
+    Check(Balance(a)==70 && Balance(b)==40,"failed second update rolls back first");
+    using(var db = new ServerBD("MainDB")) Check(!TransactionPersistence.Transfer(db,a,a,20,20),"same account rejected");
+    using(var db = new ServerBD("MainDB")) Check(await TransactionPersistence.Register(db,NewAccount(tag,tag+"@example.invalid"), tag),"registration with promo commits");
+    Check(PromoUsed()==1,"promo count committed");
+    using(var db = new ServerBD("MainDB")) {
+        var row=db.Accounts.Single(x=>x.Login==tag);
+        Check(PasswordHash.Verify("Strong!TestPassword123",row.Password,out _),"persisted password verifies");
+        Check(!PasswordHash.Verify("bad",row.Password,out _),"wrong password rejected");
+    }
+    bool failed=false;
+    try {
+        using var db=new ServerBD("MainDB");
+        await TransactionPersistence.Register(db,NewAccount(tag,tag+"2@example.invalid"),tag);
+    } catch (Exception) { failed=true; }
+    Check(failed,"duplicate login rejected by DB");
+    Check(PromoUsed()==1,"duplicate registration rolls promo count back");
+    using(var db = new ServerBD("MainDB")) Check(!await TransactionPersistence.Register(db,NewAccount(tag+"x",tag+"x@example.invalid"),tag+"missing"),"missing promo rejects registration");
+    using(var db = new ServerBD("MainDB")) Check(!db.Accounts.Any(x=>x.Login==tag+"x"),"failed promo creates no account");
+    var pending = new LatestWrites<string,int>();
+    pending.Put(tag,25);
+    var old = pending.Snapshot().Single();
+    pending.Put(tag,40);
+    using(var db = new ServerBD("MainDB")) Check(await TransactionPersistence.SetDonate(db,old.Key,old.Value),"old balance DB write succeeds");
+    Check(!pending.Acknowledge(old) && pending.Count==1,"newer balance survives prior DB write");
+    var current = pending.Snapshot().Single();
+    using(var db = new ServerBD("MainDB")) {
+        Check(await TransactionPersistence.SetDonate(db,current.Key,current.Value),"latest balance persistence succeeds");
+        Check(pending.Acknowledge(current) && pending.Count==0,"latest DB commit acknowledges only matching write");
+        Check(db.Accounts.Single(x=>x.Login==tag).Redbucks==40,"latest persisted balance correct");
+        Check(await TransactionPersistence.SetDonate(db,tag,40),"unchanged row still acknowledged");
+        Check(!await TransactionPersistence.SetDonate(db,tag+"bad",1),"missing account balance write rejected");
+        Check(!await TransactionPersistence.SetDonate(db,tag,-1),"negative balance rejected");
+        itemId=db.InsertWithInt32Identity(new ItemsData{DataId=tag,ItemId=1,ItemCount=1,Location="test",SlotId=0});
+        db.Insert(new Notes{ItemId=itemId,Name=tag,Text="test"});
+        // Intentional failure on 2nd statement, confined to disposable test schema.
+        db.Execute($"CREATE TRIGGER {trigger} BEFORE DELETE ON notes FOR EACH ROW BEGIN IF OLD.Item_Id = {itemId} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test rollback'; END IF; END");
+    }
+    bool deleteFailed=false;
+    try { using var db=new ServerBD("MainDB"); await TransactionPersistence.DeleteItem(db,itemId); }
+    catch(Exception) { deleteFailed=true; }
+    Check(deleteFailed,"item delete fails when note delete fails");
+    using(var db=new ServerBD("MainDB")) {
+        Check(db.ItemsData.Any(x=>x.AutoId==itemId)&&db.Notes.Any(x=>x.ItemId==itemId),"rollback restores item and note");
+        db.Execute($"DROP TRIGGER {trigger}");
+        await TransactionPersistence.DeleteItem(db,itemId);
+        Check(!db.ItemsData.Any(x=>x.AutoId==itemId)&&!db.Notes.Any(x=>x.ItemId==itemId),"item and note removed together");
+        await TransactionPersistence.DeleteItem(db,itemId);
+        Check(!db.ItemsData.Any(x=>x.AutoId==itemId),"deletion retry is idempotent");
+    }
+    // Same prepared command used by the real client error logger.
+    var builder=new MySqlConnector.MySqlConnectionStringBuilder{Server="127.0.0.1",
+      Database="regal_test",UserID=Environment.GetEnvironmentVariable("REGAL_DB_USER"),
+      Password=Environment.GetEnvironmentVariable("REGAL_DB_PASSWORD"),SslMode=MySqlConnector.MySqlSslMode.None};
+    await using(var cn=new MySqlConnector.MySqlConnection(builder.ConnectionString))
+    {
+        await cn.OpenAsync();
+        using(var setup=new MySqlConnector.MySqlCommand("CREATE TABLE IF NOT EXISTS client_tc (time datetime, path varchar(50), callback varchar(100), message varchar(1000))",cn))
+            await setup.ExecuteNonQueryAsync();
+        var punctuation="Quoted apostrophe ' and semicolon ; and backslash \\ with Unicode Ю";
+        using(var cmd=LogStatement.ClientError(now,tag,"sample",punctuation).CreateCommand())
+        {
+            cmd.Connection=cn;
+            Check(!cmd.CommandText.Contains(punctuation) && cmd.Parameters.Count==4,"log content kept out of SQL text");
+            Check(await cmd.ExecuteNonQueryAsync()==1,"parameterized log inserted");
+        }
+        using(var read=new MySqlConnector.MySqlCommand("SELECT message FROM client_tc WHERE path=@tag",cn))
+        {
+            read.Parameters.AddWithValue("@tag",tag);
+            Check((string)await read.ExecuteScalarAsync()==punctuation,"log punctuation and Unicode round trip");
+        }
+        using(var cmd=LogStatement.ClientError(now,tag,"sample",new string('x',1100)).CreateCommand())
+        { cmd.Connection=cn; Check(await cmd.ExecuteNonQueryAsync()==1,"oversized client log safely bounded"); }
+        using(var cleanup=new MySqlConnector.MySqlCommand("DELETE FROM client_tc WHERE path=@tag",cn))
+        {cleanup.Parameters.AddWithValue("@tag",tag);await cleanup.ExecuteNonQueryAsync();}
+    }
+    string MakeSessionHash()
+    {
+        if (!RememberToken.TryDigest(RememberToken.Generate(),"social","device",out var hashValue)) throw new Exception("token digest failed");
+        return hashValue;
+    }
+    var nowUtc = DateTime.UtcNow;
+    var oldSession = MakeSessionHash(); var newSession = MakeSessionHash(); var extraSession = MakeSessionHash();
+    using(var db=new ServerBD("MainDB"))
+    {
+        db.Insert(new Sessions{Login=tag,Hash=new string('a',64),Data=nowUtc.AddDays(30)});
+        Check(await RememberSessionStore.Issue(db,tag,oldSession,hash,nowUtc),"session issued after password authentication");
+        Check(db.Sessions.Count(x=>x.Login==tag)==1 && db.Sessions.Single(x=>x.Login==tag).Hash==oldSession,"legacy session removed; only digest saved");
+        Check(!await RememberSessionStore.Issue(db,tag,new string('a',64),hash,nowUtc),"legacy digest cannot be issued");
+        Check(!await RememberSessionStore.Rotate(db,"wrong-account",oldSession,newSession,hash,nowUtc),"other account cannot consume token");
+    }
+    async Task<bool> TryRotate(string hashValue) { using var db=new ServerBD("MainDB");return await RememberSessionStore.Rotate(db,tag,oldSession,hashValue,hash,nowUtc); }
+    var concurrent=await Task.WhenAll(TryRotate(newSession),TryRotate(extraSession));
+    Check(concurrent.Count(x=>x)==1,"concurrent replay consumed token exactly once");
+    using(var db=new ServerBD("MainDB"))
+    {
+        var currentSession=db.Sessions.Single(x=>x.Login==tag);
+        Check(currentSession.Hash!=oldSession && currentSession.OneTime,"rotated token replaces previous digest");
+        Check(!await RememberSessionStore.Rotate(db,tag,oldSession,MakeSessionHash(),hash,nowUtc),"old token replay rejected");
+        Check(!await RememberSessionStore.Rotate(db,tag,currentSession.Hash,MakeSessionHash(),hash,nowUtc.AddDays(31)),"expired token rejected");
+        Check(!await RememberSessionStore.Rotate(db,tag,currentSession.Hash,MakeSessionHash(),"stale-password-hash",nowUtc),"stale password cannot rotate token");
+        Check(!await RememberSessionStore.Issue(db,tag,MakeSessionHash(),"stale-password-hash",nowUtc),"stale password cannot mint token");
+        await RememberSessionStore.Revoke(db,tag);
+        Check(!db.Sessions.Any(x=>x.Login==tag),"logout/revocation deletes remembered session");
+        Check(!await RememberSessionStore.Rotate(db,tag,currentSession.Hash,MakeSessionHash(),hash,nowUtc),"revoked token rejected");
+    }
+    using(var db=new ServerBD("MainDB"))
+    {
+        var existing=db.Accounts.Single(x=>x.Login==tag);
+        Check(!existing.EmailVerified,"legacy email defaults to unverified");
+        var resetHash=PasswordHash.Hash("new-password-value");
+        Check(!await EmailProofStore.Reset(db,tag,existing.Email,hash,resetHash),"unverified email cannot reset password");
+        Check(!await EmailProofStore.Confirm(db,tag,existing.Email,"wrong-hash","verified@example.invalid"),"stale authorization cannot verify");
+        Check(await EmailProofStore.Confirm(db,tag,existing.Email,hash,"verified@example.invalid"),"verified address stored atomically");
+        Check(db.Accounts.Single(x=>x.Login==tag).EmailVerified,"verified flag persisted");
+        var duplicate = NewAccount(tag+"x","verified@EXAMPLE.INVALID");duplicate.EmailVerified=true;
+        bool duplicateRejected=false;
+        try{await db.InsertAsync(duplicate);}catch(Exception){duplicateRejected=true;}
+        Check(duplicateRejected && !db.Accounts.Any(x=>x.Login==tag+"x"),"DB unique index prevents duplicate verified address even with different case");
+
+        Check(!await EmailProofStore.Reset(db,tag,existing.Email,hash,resetHash),"old email proof rejected after address change");
+        Check(await RememberSessionStore.Issue(db,tag,MakeSessionHash(),hash,nowUtc),"remember token exists before reset");
+        Check(await EmailProofStore.Reset(db,tag,"verified@example.invalid",hash,resetHash),"verified email permits password reset");
+        Check(db.Accounts.Single(x=>x.Login==tag).Password==resetHash && !db.Sessions.Any(x=>x.Login==tag),"reset commits password and revokes sessions");
+        Check(!await EmailProofStore.Reset(db,tag,"verified@example.invalid",hash,PasswordHash.Hash("different-password")),"stale reset proof rejected");
+    }
+    int walletId=0;
+    try
+    {
+        using(var db=new ServerBD("MainDB"))
+        {
+            db.Execute("INSERT INTO characters (money, SelectedQuest) VALUES (100, '')");
+            walletId=db.Execute<int>("SELECT LAST_INSERT_ID()");
+            Check(await TransactionPersistence.ChangeWallet(db,walletId,50),"offline wallet credit succeeds");
+            Check(!await TransactionPersistence.ChangeWallet(db,walletId,-151),"offline wallet rejects insufficient money");
+            Check(!await TransactionPersistence.ChangeWallet(db,walletId,int.MaxValue),"offline wallet rejects overflow");
+            Check(!await TransactionPersistence.ChangeWallet(db,0,10),"invalid character rejects credit");
+            Check(db.Characters.Single(x=>x.Uuid==walletId).Money==150,"rejected wallet mutations leave balance unchanged");
+        }
+        async Task<bool> WalletCredit(){using var db=new ServerBD("MainDB");return await TransactionPersistence.ChangeWallet(db,walletId,1);}
+        var credits=await Task.WhenAll(Enumerable.Range(0,30).Select(_=>WalletCredit()));
+        Check(credits.All(x=>x),"concurrent credits commit");
+        using(var db=new ServerBD("MainDB"))
+        {
+            Check(db.Characters.Single(x=>x.Uuid==walletId).Money==180,"concurrent credits do not lose updates");
+            Check(await TransactionPersistence.ChangeWallet(db,walletId,-180),"exact withdrawal brings wallet to zero");
+            db.Characters.Where(x=>x.Uuid==walletId).Set(x=>x.IsDelete,true).Update();
+            Check(!await TransactionPersistence.ChangeWallet(db,walletId,10),"deleted character cannot receive balance adjustment");
+            Check(!await TransactionPersistence.ChangeDonate(db,tag,-999),"RB insufficient debit rejected");
+            var before=db.Accounts.Single(x=>x.Login==tag).Redbucks;
+            Check(await TransactionPersistence.ChangeDonate(db,tag.ToUpperInvariant(),100),"canonical account RB adjustment committed");
+            Check(!await TransactionPersistence.ChangeDonate(db,tag,int.MaxValue),"RB overflow rejected");
+            Check(!await TransactionPersistence.ChangeDonate(db,"nonexistent-"+tag,100),"missing account fails");
+            Check(db.Accounts.Single(x=>x.Login==tag).Redbucks==before+100,"rejected RB changes leave stored balance intact");
+            db.Characters.Where(x=>x.Uuid==walletId).Set(x=>x.IsDelete,false).Update();
+            Check(TransactionPersistence.Exchange(db,tag,walletId,before+90,100),"exchange persists both balances together");
+            Check(!TransactionPersistence.Exchange(db,tag,int.MaxValue,before+80,200),"exchange missing wallet rejects");
+            Check(db.Accounts.Single(x=>x.Login==tag).Redbucks==before+90 && db.Characters.Single(x=>x.Uuid==walletId).Money==100,"failed exchange rolls back both balances");
+            var duplicateCase=NewAccount(tag.ToUpperInvariant(),"duplicate-case@example.invalid");
+            await db.InsertAsync(duplicateCase);
+            try
+            {
+                Check(!await TransactionPersistence.SetDonate(db,tag,999),"ambiguous canonical account cannot receive snapshot");
+                Check(!await TransactionPersistence.ChangeDonate(db,tag,1),"ambiguous canonical account cannot receive delta");
+                Check(db.Accounts.Single(x=>x.Login==tag).Redbucks==before+90 && db.Accounts.Single(x=>x.Login==tag.ToUpperInvariant()).Redbucks==0,"ambiguous account changes roll back both rows");
+            }
+            finally {db.Accounts.Where(x=>x.Login==tag.ToUpperInvariant()).Delete();}
+
+
+        }
+    }
+    finally {if(walletId>0){using var db=new ServerBD("MainDB");db.Characters.Where(x=>x.Uuid==walletId).Delete();}}
+    using(var db=new ServerBD("MainDB"))
+    {
+        db.Accounts.Where(a=>a.Login==tag).Set(a=>a.Redbucks,10000).Update();
+        var result=SapperStore.Execute(db,tag,10000,"start",null,0,0,100);
+        Check(result.Applied && result.Balance==9900 && result.State.Progress==0 && result.State.Revealed.Length==0,"start atomically debits and hides mine positions");
+        string round=result.State.Id;
+        var repeatStart=SapperStore.Execute(db,tag,9900,"start",null,0,0,100);
+        Check(!repeatStart.Applied && repeatStart.State.Id==round && repeatStart.Balance==9900,"active round blocks second debit");
+        var persisted=db.GetTable<SapperRoundRow>().Single(r=>r.Login==tag);
+        int safe=(persisted.Mines[0]-'0'+1)%5;
+        Check(!SapperStore.Execute(db,tag,9900,"pick",round,1,safe,0).Applied,"skipped row cannot be selected");
+        Check(!SapperStore.Execute(db,tag,9900,"pick",Guid.NewGuid().ToString("N"),0,safe,0).Applied,"wrong round cannot be selected");
+        result=SapperStore.Execute(db,tag,9900,"pick",round,0,safe,0);
+        Check(result.Applied && result.State.Progress==1 && result.State.Revealed.Length==1 && result.Balance==9900,"safe choice persisted, unrevealed rows hidden");
+        Check(!SapperStore.Execute(db,tag,9900,"pick",round,0,safe,0).Applied,"replayed cell rejected");
+        result=SapperStore.Execute(db,tag,9900,"cashout",round,0,0,0);
+        Check(result.Applied && result.State.Settled && result.Balance==10010 && result.State.Payout==110,"verified cashout and RB credit commit atomically");
+        Check(!SapperStore.Execute(db,tag,10010,"cashout",round,0,0,0).Applied,"cashout replay cannot credit again");
+        Check(!SapperStore.Execute(db,tag,10010,"start",null,0,0,100).Applied,"stale start cannot debit another round");
+        result=SapperStore.Execute(db,tag,10010,"start",round,0,0,100);
+        Check(result.Applied && result.State.Id!=round,"new round has a different scope");
+        persisted=db.GetTable<SapperRoundRow>().Single(r=>r.Login==tag);
+        result=SapperStore.Execute(db,tag,9910,"pick",result.State.Id,0,persisted.Mines[0]-'0',0);
+        Check(result.Applied && result.State.Settled && result.State.Payout==0 && result.Balance==9910,"mine loses wager without credit");
+        Check(!SapperStore.Execute(db,tag,9910,"cashout",result.State.Id,0,0,0).Applied,"loss cannot be cashed out");
+        result=SapperStore.Execute(db,tag,9910,"start",result.State.Id,0,0,100);
+        round=result.State.Id;
+        var resumed=SapperStore.Execute(db,tag,9810,"view",null,0,0,0);
+        Check(resumed.State.Id==round && !resumed.State.Settled,"round can resume from durable DB state");
+        db.Accounts.Where(a=>a.Login==tag).Set(a=>a.Redbucks,int.MaxValue).Update();
+        result=SapperStore.Execute(db,tag,int.MaxValue,"cashout",round,0,0,0);
+        Check(!result.Applied && !result.State.Settled,"cap preserves pending cashout without losing stake");
+        db.Accounts.Where(a=>a.Login==tag).Set(a=>a.Redbucks,500).Update();
+        result=SapperStore.Execute(db,tag,500,"cashout",round,0,0,0);
+        Check(result.Applied && result.Balance==600,"pending cashout can settle after capacity restored");
+        result=SapperStore.Execute(db,tag,600,"start",result.State.Id,0,0,100);
+        round=result.State.Id;
+        persisted=db.GetTable<SapperRoundRow>().Single(r=>r.Login==tag);
+        for(int row=0;row<7;row++)
+        {
+            int pick=(persisted.Mines[row]-'0'+1)%5;
+            result=SapperStore.Execute(db,tag,500,"pick",round,row,pick,0);
+            Check(result.Applied && result.State.Progress==row+1,"ordered safe row "+row+" persisted");
+        }
+        Check(result.State.Settled && result.Balance==800 && result.State.Payout==300,"seventh safe row pays exactly once");
+        result=SapperStore.Execute(db,tag,800,"start",result.State.Id,0,0,100);
+        round=result.State.Id;
+        string failTrigger=tag+"_sapper_fail";
+        db.Execute($"CREATE TRIGGER {failTrigger} BEFORE UPDATE ON sapper_rounds FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'");
+        try
+        {
+            bool failedSettlement=false;
+            try{SapperStore.Execute(db,tag,700,"cashout",round,0,0,0);}catch(Exception){failedSettlement=true;}
+            Check(failedSettlement && db.Accounts.Single(a=>a.Login==tag).Redbucks==700 &&
+                !db.GetTable<SapperRoundRow>().Single(r=>r.Login==tag).Settled,"failed state write rolls back payout");
+        }
+        finally{db.Execute($"DROP TRIGGER IF EXISTS {failTrigger}");}
+        var concurrentRound=round;
+        bool Cashout(){try{using var connection=new ServerBD("MainDB");return SapperStore.Execute(connection,tag,700,"cashout",concurrentRound,0,0,0).Applied;}catch(InvalidOperationException){return false;}}
+        var settlements=await Task.WhenAll(Task.Run(Cashout),Task.Run(Cashout));
+        Check(settlements.Count(x=>x)==1 && db.Accounts.Single(a=>a.Login==tag).Redbucks==800,"concurrent cashout credits one time");
+
+        db.GetTable<SapperRoundRow>().Where(r=>r.Login==tag).Delete();
+    }
+    int compChar=0, unrelated=0;
+    var rewardIds=new List<int>();
+    try
+    {
+        using var db=new ServerBD("MainDB");
+        db.Execute("INSERT INTO characters (money, SelectedQuest) VALUES (100, '')");
+        compChar=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters (money, SelectedQuest) VALUES (10, '')");
+        unrelated=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Accounts.Where(a=>a.Login==tag).Set(a=>a.Character1,compChar).Set(a=>a.Redbucks,100).Update();
+        var wareName="warehouse_"+compChar;
+        db.Insert(new ItemsData{DataId=wareName,Location="warehouse",SlotId=0,ItemId=1,ItemCount=1,ItemData=""});
+        int AddComp(string login,int uuid,int cash,int rb,int item){
+            int id=db.InsertWithInt32Identity(new Compensations{Login=login,UUID=uuid,Money=cash,Donate=rb,ItemID=item,Data="data",Title="test",Text="",Toggled=true});
+            rewardIds.Add(id);return id;
+        }
+        int other=AddComp("different-login",compChar,500,500,1);
+        int wrongUuid=AddComp(tag,unrelated,500,500,1);
+        int reward=AddComp(tag,compChar,30,20,1);
+        Check(CompensationStore.Claim(db,tag,unrelated,10,100,new int[0],x=>x==1).Status==CompensationStatus.NotOwned,"unowned character cannot claim");
+        var claim=CompensationStore.Claim(db,tag,compChar,100,100,new[]{1},x=>x==1);
+        Check(claim.Status==CompensationStatus.Claimed && claim.Reward.AutoId==reward && claim.Cash==130 && claim.Rb==120,"compensation claims correct target only");
+        Check(claim.Item!=null && claim.Item.SlotId==2 && db.ItemsData.Count(x=>x.DataId==wareName)==2,"warehouse grant avoids DB and reserved cache slots");
+        Check(!db.Compensation.Single(c=>c.AutoId==reward).Toggled && db.Compensation.Single(c=>c.AutoId==other).Toggled && db.Compensation.Single(c=>c.AutoId==wrongUuid).Toggled,"recipient guard and one-time receipt");
+        Check(CompensationStore.Claim(db,tag,compChar,130,120,new int[0],x=>x==1).Status==CompensationStatus.None,"replay claims nothing");
+        int cap=AddComp("0",compChar,int.MaxValue,0,1);
+        Check(CompensationStore.Claim(db,tag,compChar,130,120,new int[0],x=>x==1).Status==CompensationStatus.Capacity,"overflow preserves entire reward");
+        Check(db.Compensation.Single(c=>c.AutoId==cap).Toggled && db.ItemsData.Count(x=>x.DataId==wareName)==2,"overflow creates no item");
+        db.Compensation.Where(c=>c.AutoId==cap).Delete();
+        int invalid=AddComp(tag,0,10,10,50000);
+        Check(CompensationStore.Claim(db,tag,compChar,130,120,new int[0],x=>x==1).Status==CompensationStatus.Invalid,"invalid item prevents partial compensation");
+        db.Compensation.Where(c=>c.AutoId==invalid).Delete();
+        int rollback=AddComp(tag,0,10,10,1);
+        string failTrigger=tag+"_comp_fail";
+        db.Execute($"CREATE TRIGGER {failTrigger} BEFORE UPDATE ON compensation FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'");
+        try
+        {
+            bool claimFailed=false;
+            try{CompensationStore.Claim(db,tag,compChar,130,120,new int[0],x=>x==1);}catch(Exception){claimFailed=true;}
+            Check(claimFailed && db.Accounts.Single(a=>a.Login==tag).Redbucks==120 && db.Characters.Single(c=>c.Uuid==compChar).Money==130 &&
+                db.ItemsData.Count(x=>x.DataId==wareName)==2 && db.Compensation.Single(c=>c.AutoId==rollback).Toggled,"failure rolls back item, cash, RB and claim");
+        }
+        finally{db.Execute($"DROP TRIGGER IF EXISTS {failTrigger}");}
+        bool ClaimOnce(){try{using var connection=new ServerBD("MainDB");return CompensationStore.Claim(connection,tag,compChar,130,120,new int[0],x=>x==1).Status==CompensationStatus.Claimed;}catch(InvalidOperationException){return false;}}
+        var claims=await Task.WhenAll(Task.Run(ClaimOnce),Task.Run(ClaimOnce));
+        Check(claims.Count(x=>x)==1 && db.Characters.Single(c=>c.Uuid==compChar).Money==140 && db.Accounts.Single(a=>a.Login==tag).Redbucks==130 &&
+            db.ItemsData.Count(x=>x.DataId==wareName)==3,"concurrent compensation gives each component once");
+        Check(WarehouseStore.Insert(db,compChar,0,1,"",new int[0])==null,"warehouse rejects Debug item");
+        Check(WarehouseStore.Insert(db,compChar,1,1,"",Enumerable.Range(0,short.MaxValue+1))==null,"warehouse full never wraps slot index");
+        var clothing=WarehouseStore.Insert(db,compChar,-1,1,"123_0_True",new int[0]);
+        Check(clothing!=null && clothing.ItemId==-1 && clothing.AutoId>0 &&
+            db.ItemsData.Count(x=>x.DataId==wareName)==4,"ordinary warehouse insert preserves signed clothing ID");
+
+    }
+    finally
+    {
+        using var db=new ServerBD("MainDB");
+        foreach(int id in rewardIds)db.Compensation.Where(c=>c.AutoId==id).Delete();
+        if(compChar>0){string name="warehouse_"+compChar;db.ItemsData.Where(c=>c.DataId==name).Delete();}
+        db.Characters.Where(c=>c.Uuid==compChar||c.Uuid==unrelated).Delete();
+    }
+    int payoutChar=0;
+    string prefix=tag+":";
+    try
+    {
+        using var db=new ServerBD("MainDB");
+        db.Execute("INSERT INTO characters (money, bank, SelectedQuest) VALUES (1000, 0, '')");
+        payoutChar=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        var first=PayoutStore.Enqueue(db,prefix+"one",payoutChar,100,false);
+        Check(first!=null&&first.Uuid==payoutChar&&!first.Settled,"durable payout intent created");
+        Check(PayoutStore.Enqueue(db,prefix+"one",payoutChar,100,false)!=null,"same obligation idempotent");
+        Check(PayoutStore.Enqueue(db,prefix+"one",payoutChar,101,false)==null,"conflicting amount rejected");
+        var paid=PayoutStore.SettleWallet(db,prefix+"one",payoutChar,1000);
+        Check(paid.Applied&&paid.Balance==1100,"wallet payout and receipt commit together");
+        Check(!PayoutStore.SettleWallet(db,prefix+"one",payoutChar,1100).Applied,"replay cannot pay twice");
+        PayoutStore.Enqueue(db,prefix+"cap",payoutChar,int.MaxValue,false);
+        Check(!PayoutStore.SettleWallet(db,prefix+"cap",payoutChar,1100).Applied&&!db.GetTable<PayoutRow>().Single(r=>r.Source==prefix+"cap").Settled,"capacity retains payout");
+        PayoutStore.Enqueue(db,prefix+"rollback",payoutChar,20,false);
+        string failTrigger=tag+"_payout_fail";
+        db.Execute($"CREATE TRIGGER {failTrigger} BEFORE UPDATE ON system_payouts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'");
+        try
+        {
+            bool payoutFailed=false;
+            try{PayoutStore.SettleWallet(db,prefix+"rollback",payoutChar,1100);}catch(Exception){payoutFailed=true;}
+            Check(payoutFailed&&db.Characters.Single(c=>c.Uuid==payoutChar).Money==1100&&!db.GetTable<PayoutRow>().Single(r=>r.Source==prefix+"rollback").Settled,"failed receipt rolls back wallet credit");
+        }
+        finally{db.Execute($"DROP TRIGGER IF EXISTS {failTrigger}");}
+        bool Pay(){try{using var conn=new ServerBD("MainDB");return PayoutStore.SettleWallet(conn,prefix+"rollback",payoutChar,1100).Applied;}catch(InvalidOperationException){return false;}}
+        var payment=await Task.WhenAll(Task.Run(Pay),Task.Run(Pay));
+        Check(payment.Count(x=>x)==1&&db.Characters.Single(c=>c.Uuid==payoutChar).Money==1120,"concurrent payout pays once");
+        uint draw=db.Lottery.Select(x=>x.Number).Single();
+        string ticketFail=tag+"_ticket_fail";
+        db.Execute($"CREATE TRIGGER {ticketFail} BEFORE INSERT ON lottery_players FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'");
+        try
+        {
+            bool ticketFailed=false;
+            try{LotteryStore.Buy(db,draw,payoutChar,1120);}catch(Exception){ticketFailed=true;}
+            Check(ticketFailed&&db.Characters.Single(c=>c.Uuid==payoutChar).Money==1120&&!db.LotteryPlayers.Any(t=>t.Number==draw),"ticket insert failure rolls back debit");
+        }
+        finally{db.Execute($"DROP TRIGGER IF EXISTS {ticketFail}");}
+        var ticket=LotteryStore.Buy(db,draw,payoutChar,1120);
+        Check(ticket!=null&&ticket.Ticket==1&&ticket.Balance==620,"lottery ticket and wallet debit commit together");
+        Check(LotteryStore.Buy(db,draw,payoutChar,1120)==null,"stale wallet state rejects ticket");
+        Check(LotteryStore.Buy(db,draw,payoutChar,620)!=null,"second ticket purchased");
+        Check(LotteryStore.Buy(db,draw,payoutChar,120)==null,"insufficient wallet rejects ticket");
+        string drawFail=tag+"_draw_fail";
+        db.Execute($"CREATE TRIGGER {drawFail} BEFORE UPDATE ON lottery FOR EACH ROW BEGIN IF NEW.number<>OLD.number THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'; END IF; END");
+        try
+        {
+            bool drawFailed=false;
+            try{LotteryStore.Draw(db,draw);}catch(Exception){drawFailed=true;}
+            Check(drawFailed&&db.Lottery.Single().Number==draw&&!db.GetTable<PayoutRow>().Any(r=>r.Source=="lottery:"+draw),"draw advancement failure rolls back payout intent");
+        }
+        finally{db.Execute($"DROP TRIGGER IF EXISTS {drawFail}");}
+        var won=LotteryStore.Draw(db,draw);
+        Check(won!=null&&won.Payout.Uuid==payoutChar&&won.Payout.Amount==700&&db.Lottery.Single().Number==draw+1,"draw and durable obligation committed together");
+        var replayDraw=LotteryStore.Draw(db,draw);
+        Check(replayDraw!=null&&replayDraw.Payout.Source==won.Payout.Source&&replayDraw.Payout.Detail==won.Payout.Detail,"draw retry returns same winner");
+        Check(db.GetTable<PayoutRow>().Count(r=>r.Source==won.Payout.Source)==1,"one payout per draw");
+        int bankId=db.InsertWithInt32Identity(new Moneys{Type=1,Holder="Payout_Test",Balance=50});
+        try
+        {
+            db.Characters.Where(c=>c.Uuid==payoutChar).Set(c=>c.Firstname,"Payout").Set(c=>c.Lastname,"Test").Set(c=>c.Bank,bankId).Update();
+            PayoutStore.Enqueue(db,prefix+"bank",payoutChar,25,true);
+            Check(!PayoutStore.SettleBank(db,prefix+"bank",payoutChar,bankId+1,50).Applied,"payout cannot target a foreign bank");
+            var bankResult=PayoutStore.SettleBank(db,prefix+"bank",payoutChar,bankId,50);
+            Check(bankResult.Applied&&bankResult.Balance==75&&db.GetTable<PayoutRow>().Single(r=>r.Source==prefix+"bank").PaidBank==bankId,"bank credit and durable destination receipt");
+            Check(!PayoutStore.SettleBank(db,prefix+"bank",payoutChar,bankId,75).Applied,"bank payout replay rejected");
+        }
+        finally{db.Money.Where(m=>m.Id==bankId).Delete();}
+
+        db.GetTable<PayoutRow>().Where(r=>r.Source==won.Payout.Source).Delete();
+        db.LotteryPlayers.Where(r=>r.Number==draw).Delete();
+        db.Lottery.Set(r=>r.Number,draw).Update();
+    }
+    finally
+    {
+        using var db=new ServerBD("MainDB");
+        db.GetTable<PayoutRow>().Where(r=>r.Source.StartsWith(prefix)).Delete();
+        if(payoutChar>0)db.Characters.Where(c=>c.Uuid==payoutChar).Delete();
+    }
+    int seller=0,buyer=0,buyer2=0,bank1=0,bank2=0,vehicle=0,lot=0,houseBank=0,bizBank=0,bizId=0;
+    string lotPrefix="";string houseId="";string extraHouseId="";
+    var auctionIds=new List<int>();
+    try
+    {
+        using var db=new ServerBD("MainDB");
+        int NewChar(string first,string last){
+            db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz) VALUES (@first,@last,100,'','[]')",new LinqToDB.Data.DataParameter("first",first),new LinqToDB.Data.DataParameter("last",last));
+            return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        seller=NewChar("Auction","Seller");buyer=NewChar("Auction","Buyer");buyer2=NewChar("Auction","BuyerTwo");
+        bank1=db.InsertWithInt32Identity(new Moneys{Type=1,Holder="Auction_Buyer",Balance=5000});
+        bank2=db.InsertWithInt32Identity(new Moneys{Type=1,Holder="Auction_BuyerTwo",Balance=5000});
+        db.Characters.Where(c=>c.Uuid==buyer).Set(c=>c.Bank,bank1).Update();
+        db.Characters.Where(c=>c.Uuid==buyer2).Set(c=>c.Bank,bank2).Update();
+        vehicle=db.InsertWithInt32Identity(new Vehicles{Number="AUCT123",Holder="Auction_Seller",Model="test",Health=100,Fuel=50,Components="{}",Tag=""});
+        Check(AuctionStore.Create(db,2,vehicle,buyer,"wrong","","",100,nowUtc.AddHours(1))==null,"nonowner cannot list vehicle");
+        Check(AuctionStore.Create(db,3,vehicle,seller,"unsupported","","",100,nowUtc.AddHours(1))==null,"unsupported item auction cannot remove an item");
+        string listingFail=tag+"_listing_fail";
+        db.Execute($"CREATE TRIGGER {listingFail} BEFORE INSERT ON auctions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'");
+        try
+        {
+            bool listingFailed=false;
+            try{AuctionStore.Create(db,2,vehicle,seller,"failed","","",100,nowUtc.AddHours(1));}catch(Exception){listingFailed=true;}
+            Check(listingFailed&&db.Vehicles.Single(v=>v.AutoId==vehicle).Holder=="Auction_Seller","failed listing restores ownership");
+        }
+        finally{db.Execute($"DROP TRIGGER IF EXISTS {listingFail}");}
+
+        var listed=AuctionStore.Create(db,2,vehicle,seller,"vehicle","","",100,nowUtc.AddHours(1));
+        lot=listed.AutoId;auctionIds.Add(lot);lotPrefix="auction-refund:"+lot+":";
+        Check(lot>0&&db.Vehicles.Single(v=>v.AutoId==vehicle).Holder=="Auction_Seller_Auction","listing and vehicle escrow commit together");
+        db.Vehicles.Where(v=>v.AutoId==vehicle).Set(v=>v.Holder,"Unexpected_Owner").Update();
+        Check(AuctionStore.PlaceBid(db,lot,0,100,buyer,bank1,5000,200,nowUtc)==null,"missing escrow rejects bid without debit");
+        db.Vehicles.Where(v=>v.AutoId==vehicle).Set(v=>v.Holder,"Auction_Seller_Auction").Update();
+
+        Check(AuctionStore.Create(db,2,vehicle,seller,"duplicate","","",100,nowUtc.AddHours(1))==null,"duplicate active listing rejected");
+        Check(AuctionStore.PlaceBid(db,lot,0,100,buyer,bank2,5000,200,nowUtc)==null,"foreign bank cannot bid");
+        Check(AuctionStore.PlaceBid(db,lot,0,100,buyer,bank1,5000,6000,nowUtc)==null,"insufficient funds cannot bid");
+        var bid=AuctionStore.PlaceBid(db,lot,0,100,buyer,bank1,5000,200,nowUtc);
+        Check(bid!=null&&bid.Balance==4798&&bid.Auction.LastBetUUID==buyer&&db.GetTable<PayoutRow>().Count(r=>r.Source.StartsWith(lotPrefix))==0,"first bid commits fee and creates no imaginary refund");
+        Check(AuctionStore.PlaceBid(db,lot,0,100,buyer2,bank2,5000,300,nowUtc)==null,"stale prior bid rejected");
+        string failTrigger=tag+"_auction_fail";
+        db.Execute($"CREATE TRIGGER {failTrigger} BEFORE UPDATE ON auctions FOR EACH ROW BEGIN IF NEW.lastPrice<>OLD.lastPrice THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'; END IF; END");
+        try
+        {
+            bool bidFailed=false;
+            try{AuctionStore.PlaceBid(db,lot,buyer,200,buyer2,bank2,5000,300,nowUtc);}catch(Exception){bidFailed=true;}
+            Check(bidFailed&&db.Money.Single(m=>m.Id==bank2).Balance==5000&&!db.GetTable<PayoutRow>().Any(r=>r.Source.StartsWith(lotPrefix)),"failed new bid rolls back debit and refund");
+        }
+        finally{db.Execute($"DROP TRIGGER IF EXISTS {failTrigger}");}
+        AuctionBidResult ConcurrentBid()
+        {using var connection=new ServerBD("MainDB");return AuctionStore.PlaceBid(connection,lot,buyer,200,buyer2,bank2,5000,300,nowUtc);}
+        var competing=await Task.WhenAll(Task.Run(ConcurrentBid),Task.Run(ConcurrentBid));
+        Check(competing.Count(x=>x!=null)==1,"concurrent identical new bids debit once");
+        var second=competing.Single(x=>x!=null);
+        Check(second!=null&&second.Balance==4697&&db.GetTable<PayoutRow>().Single(r=>r.Source==lotPrefix+"200").Uuid==buyer,"outbid escrow records exact refund");
+        Check(AuctionStore.PlaceBid(db,lot,buyer2,300,seller,bank1,4798,400,nowUtc)==null,"seller cannot bid on own lot");
+        Check(AuctionStore.Settle(db,lot,buyer2,300,nowUtc,false,0,0,null,null)==null,"unexpired auction not settled without admin force");
+        string settleFail=tag+"_settle_fail";
+        db.Execute($"CREATE TRIGGER {settleFail} BEFORE UPDATE ON auctions FOR EACH ROW BEGIN IF NEW.isEnd<>OLD.isEnd THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'; END IF; END");
+        try
+        {
+            bool saleFailed=false;
+            try{AuctionStore.Settle(db,lot,buyer2,300,nowUtc,true,0,0,null,null);}catch(Exception){saleFailed=true;}
+            Check(saleFailed&&!db.Auctions.Single(a=>a.AutoId==lot).IsEnd&&db.Vehicles.Single(v=>v.AutoId==vehicle).Holder=="Auction_Seller_Auction"&&
+                !db.GetTable<PayoutRow>().Any(r=>r.Source=="auction-sale:"+lot),"failed final receipt rolls back transfer and seller payout");
+        }
+        finally{db.Execute($"DROP TRIGGER IF EXISTS {settleFail}");}
+        var sale=AuctionStore.Settle(db,lot,buyer2,300,nowUtc,true,0,0,null,null);
+        Check(sale!=null&&sale.Sold&&db.Vehicles.Single(v=>v.AutoId==vehicle).Holder=="Auction_BuyerTwo"&&db.Auctions.Single(a=>a.AutoId==lot).IsEnd,"vehicle ownership and completion commit");
+        Check(db.GetTable<PayoutRow>().Single(r=>r.Source=="auction-sale:"+lot).Amount==300,"seller obligation only for completed transfer");
+        Check(AuctionStore.Settle(db,lot,buyer2,300,nowUtc,true,0,0,null,null)==null,"settlement replay rejected");
+        houseBank=db.InsertWithInt32Identity(new Moneys{Type=2,Holder="",Balance=10});
+        houseId="990"+(seller%100000).ToString();
+        int hid=int.Parse(houseId);
+        db.Insert(new Houses{Id=houseId,Owner="Auction_Seller",Type=0,Position="{}",Price=1000,Locked=0,Garage=0,Bank=houseBank,Roommates="{}",Alarm=0});
+        var houseLot=AuctionStore.Create(db,0,hid,seller,"house","","",100,nowUtc.AddHours(1));
+        auctionIds.Add(houseLot.AutoId);
+        Check(db.Houses.Single(h=>h.Id==houseId).Owner=="","house escrow persisted");
+        var returned=AuctionStore.Settle(db,houseLot.AutoId,0,100,nowUtc,true,houseBank,72,null,null);
+        Check(returned!=null&&!returned.Sold&&db.Houses.Single(h=>h.Id==houseId).Owner=="Auction_Seller"&&!db.GetTable<PayoutRow>().Any(r=>r.Source=="auction-sale:"+houseLot.AutoId),"no-bid house returns without seller payout");
+        var cancelLot=AuctionStore.Create(db,0,hid,seller,"house again","","",100,nowUtc.AddHours(1));
+        auctionIds.Add(cancelLot.AutoId);
+        Check(AuctionStore.PlaceBid(db,cancelLot.AutoId,0,100,buyer2,bank2,4697,200,nowUtc)!=null,"house bid before eligibility change");
+        extraHouseId=(hid+1).ToString();
+        db.Insert(new Houses{Id=extraHouseId,Owner="Auction_BuyerTwo",Type=0,Position="{}",Price=1000,Locked=0,Garage=0,Bank=houseBank,Roommates="{}",Alarm=0});
+        var cancelled=AuctionStore.Settle(db,cancelLot.AutoId,buyer2,200,nowUtc,true,houseBank,72,null,null);
+        Check(cancelled!=null&&!cancelled.Sold&&db.Houses.Single(h=>h.Id==houseId).Owner=="Auction_Seller"&&
+            db.GetTable<PayoutRow>().Single(r=>r.Source=="auction-cancel:"+cancelLot.AutoId).Uuid==buyer2&&
+            !db.GetTable<PayoutRow>().Any(r=>r.Source=="auction-sale:"+cancelLot.AutoId),"ineligible winner gets refund and seller receives original house");
+
+        bizBank=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=10});
+        bizId=990000+seller;
+        db.Insert(new Businesses{Id=bizId,Owner="Auction_Seller",Sellprice=1000,Type=0,Products="[]",Enterpoint="{}",Unloadpoint="{}",Money=bizBank,Mafia=-1,Orders="[]",Tax=0.1});
+        var bizLot=AuctionStore.Create(db,1,bizId,seller,"business","","",100,nowUtc.AddHours(1));
+        auctionIds.Add(bizLot.AutoId);
+        Check(db.Businesses.Single(b=>b.Id==bizId).Owner=="Государство","business owner escrow persisted");
+        var bizBid=AuctionStore.PlaceBid(db,bizLot.AutoId,0,100,buyer,bank1,4798,200,nowUtc);
+        Check(bizBid!=null,"business bid accepted");
+        var bizSale=AuctionStore.Settle(db,bizLot.AutoId,buyer,200,nowUtc,true,bizBank,72,"[]","[]");
+        Check(bizSale!=null&&bizSale.Sold&&db.Businesses.Single(b=>b.Id==bizId).Owner=="Auction_Buyer"&&db.Characters.Single(c=>c.Uuid==buyer).Biz.Contains(bizId.ToString()),"business transfer and authoritative character list commit");
+    }
+    finally
+    {
+        using var db=new ServerBD("MainDB");
+        foreach(int id in auctionIds){db.GetTable<PayoutRow>().Where(r=>r.Source.StartsWith("auction-refund:"+id+":")||r.Source=="auction-sale:"+id||r.Source=="auction-cancel:"+id).Delete();db.Auctions.Where(a=>a.AutoId==id).Delete();}
+        if(vehicle>0)db.Vehicles.Where(v=>v.AutoId==vehicle).Delete();
+        if(houseId!="")db.Houses.Where(h=>h.Id==houseId).Delete();
+        if(extraHouseId!="")db.Houses.Where(h=>h.Id==extraHouseId).Delete();
+        if(bizId>0)db.Businesses.Where(b=>b.Id==bizId).Delete();
+        db.Money.Where(m=>m.Id==bank1||m.Id==bank2||m.Id==houseBank||m.Id==bizBank).Delete();
+        db.Characters.Where(c=>c.Uuid==seller||c.Uuid==buyer||c.Uuid==buyer2).Delete();
+    }
+    {
+        using var db=new ServerBD("MainDB");
+        string sourceLogin=tag+"_Ref",ownerLogin=tag+"_Owner";
+        int NewReferralChar(string name)
+        {
+            db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,SelectedQuest,biz) VALUES (@name,'Referral',100,3,'','[]')",new LinqToDB.Data.DataParameter("name",name));
+            return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        int invited=NewReferralChar("Invited"),owner=NewReferralChar("Owner");
+        var sourceAccount=NewAccount(sourceLogin,sourceLogin+"@example.invalid");
+        sourceAccount.Character1=invited;sourceAccount.Redbucks=10;
+        var ownerAccount=NewAccount(ownerLogin,ownerLogin+"@example.invalid");
+        ownerAccount.Character1=owner;ownerAccount.Redbucks=20;
+        db.Insert(sourceAccount);db.Insert(ownerAccount);
+
+        ReferralRewardRow Tier(int n)=>new ReferralRewardRow{Cash=200+n,Rb=5,VipRank=4,VipDays=1,FreeCase=true};
+        ReferralClaim Recipient(ServerBD conn)=>ReferralStore.ClaimRecipient(conn,sourceLogin,invited,owner,ownerLogin,100,10,Array.Empty<int>(),Tier,now);
+        try
+        {
+            Check(!ReferralStore.Register(db,sourceLogin,invited,sourceLogin,invited,"Invited","test",now),"self-referral registration rejected");
+            Check(ReferralStore.Register(db,sourceLogin,invited,ownerLogin,owner,"Invited","test",now),"referral link and account persisted atomically");
+            Check(!ReferralStore.Register(db,sourceLogin,invited,ownerLogin,owner,"Invited","test",now),"duplicate referral registration rejected");
+            Check(ReferralStore.ClaimRecipient(db,ownerLogin,invited,owner,ownerLogin,100,10,Array.Empty<int>(),Tier,now)==null,"self referral and foreign account rejected");
+            Check(ReferralStore.ClaimRecipient(db,sourceLogin,invited,owner,ownerLogin,101,10,Array.Empty<int>(),Tier,now)==null,"stale referral balance rejected");
+            db.Characters.Where(c=>c.Uuid==invited).Set(c=>c.Lvl,2).Update();
+            Check(Recipient(db)==null,"underlevel referral not claimed");
+            db.Characters.Where(c=>c.Uuid==invited).Set(c=>c.Lvl,3).Update();
+            var fail=tag+"_ref_fail";
+            db.Execute($"CREATE TRIGGER {fail} BEFORE UPDATE ON refferals FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'");
+            try
+            {
+                bool bad=false;try{Recipient(db);}catch(Exception){bad=true;}
+                Check(bad&&db.Characters.Single(c=>c.Uuid==invited).Money==100&&db.Accounts.Single(a=>a.Login==sourceLogin).Refpresent==0&&
+                    !db.ItemsData.Any(i=>i.DataId==WarehouseStore.LocationName(invited))&&!db.GetTable<ReferralRewardRow>().Any(r=>r.Source==sourceLogin),"referral failure rolls back cash, cases, flag and owner obligation");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fail}");}
+            var referralAttempts=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");return Recipient(conn);
+            })));
+            Check(referralAttempts.Count(x=>x!=null)==1,"concurrent recipient claims commit once");
+            var result=referralAttempts.Single(x=>x!=null);
+            Check(result!=null&&result.Cash==1600&&result.Rb==110&&result.Items.Count==3,"recipient gets exact money, RB, three cases");
+            Check(db.Accounts.Single(a=>a.Login==sourceLogin).Refpresent==1&&db.Refferals.Single(r=>r.Uuid==invited).Success==true,"claim flag and successful referral commit together");
+            var referralPending=db.GetTable<ReferralRewardRow>().Single(r=>r.Source==sourceLogin);
+            Check(!referralPending.Settled&&referralPending.Owner==ownerLogin.ToLowerInvariant()&&referralPending.Cash==200&&db.Characters.Single(c=>c.Uuid==owner).Money==100,"offline owner receives durable pending obligation without stale write");
+            Check(Recipient(db)==null,"recipient replay rejected");
+            Check(ReferralStore.ClaimOwner(db,sourceLogin,owner,100,20,0,now,Array.Empty<int>(),now)==null,"wrong owner cannot claim");
+            Check(ReferralStore.ClaimOwner(db,ownerLogin,owner,101,20,0,now,Array.Empty<int>(),now)==null,"stale owner balance retains obligation");
+            Check(ReferralStore.ClaimOwner(db,ownerLogin,owner,100,20,0,now,Enumerable.Range(0,short.MaxValue+1),now)==null&&!db.GetTable<ReferralRewardRow>().Single(r=>r.Source==sourceLogin).Settled,"full warehouse leaves owner reward pending");
+            var ownerFail=tag+"_owner_fail";
+            db.Execute($"CREATE TRIGGER {ownerFail} BEFORE UPDATE ON referral_rewards FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'");
+            try
+            {
+                bool bad=false;try{ReferralStore.ClaimOwner(db,ownerLogin,owner,100,20,0,now,Array.Empty<int>(),now);}catch(Exception){bad=true;}
+                Check(bad&&db.Characters.Single(c=>c.Uuid==owner).Money==100&&db.Accounts.Single(a=>a.Login==ownerLogin).Viplvl==0&&
+                    !db.ItemsData.Any(i=>i.DataId==WarehouseStore.LocationName(owner))&&!db.GetTable<ReferralRewardRow>().Single(r=>r.Source==sourceLogin).Settled,
+                    "owner receipt failure rolls back cash, RB, VIP and item");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {ownerFail}");}
+            var ownerAttempts=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");return ReferralStore.ClaimOwner(conn,ownerLogin,owner,100,20,0,now,Array.Empty<int>(),now);
+            })));
+            Check(ownerAttempts.Count(x=>x!=null)==1,"concurrent owner claims commit once");
+            var ownerClaim=ownerAttempts.Single(x=>x!=null);
+            Check(ownerClaim!=null&&ownerClaim.Cash==300&&ownerClaim.Rb==25&&ownerClaim.VipRank==4&&ownerClaim.VipDate==now.AddDays(1)&&ownerClaim.Items.Count==1,"owner receives cash RB case and correct VIP");
+            Check(db.GetTable<ReferralRewardRow>().Single(r=>r.Source==sourceLogin).Settled&&db.Accounts.Single(a=>a.Login==ownerLogin).Viplvl==4,"owner award and receipt committed");
+            Check(ReferralStore.ClaimOwner(db,ownerLogin,owner,300,25,4,now.AddDays(1),Array.Empty<int>(),now)==null,"owner replay rejected");
+            Check(ReferralStore.ExtendVip(4,now.AddDays(1),4,1,now).date==now.AddDays(2),"equal VIP extends existing time");
+            Check(ReferralStore.ExtendVip(4,now.AddDays(-1),2,1,now)==(2,now.AddDays(1)),"expired VIP starts from current time");
+        }
+        finally
+        {
+            db.GetTable<ReferralRewardRow>().Where(r=>r.Source==sourceLogin).Delete();
+            db.Refferals.Where(r=>r.Uuid==invited).Delete();
+            db.ItemsData.Where(r=>r.DataId==WarehouseStore.LocationName(invited)||r.DataId==WarehouseStore.LocationName(owner)).Delete();
+            db.Accounts.Where(a=>a.Login==sourceLogin||a.Login==ownerLogin).Delete();
+            db.Characters.Where(c=>c.Uuid==invited||c.Uuid==owner).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
+        string container=tag+"_i";
+        ItemsData Item(int id,int slot,int qty,string meta="")=>new ItemsData{AutoId=id,DataId=container,Location="inventory",SlotId=(short)slot,ItemId=3,ItemCount=qty,ItemData=meta};
+        var original=Item(0,0,10);
+        original.AutoId=db.InsertWithInt32Identity(original);
+        try
+        {
+            Check(!InventoryMoveStore.Move(db,original,null,Item(original.AutoId,0,11),Item(0,1,1),container,"inventory",1),"inventory store rejects created quantity");
+            var fail=tag+"_inv_fail";
+            db.Execute($"CREATE TRIGGER {fail} BEFORE INSERT ON items_data FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'");
+            try
+            {
+                bool bad=false;try{InventoryMoveStore.Move(db,original,null,Item(original.AutoId,0,7),Item(0,1,3),container,"inventory",1);}catch(Exception){bad=true;}
+                Check(bad&&db.ItemsData.Single(r=>r.AutoId==original.AutoId).ItemCount==10&&db.ItemsData.Count(r=>r.DataId==container)==1,"failed split rolls back source quantity");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fail}");}
+            var newSource=Item(original.AutoId,0,7);var newTarget=Item(0,1,3);
+            Check(InventoryMoveStore.Move(db,original,null,newSource,newTarget,container,"inventory",1)&&newTarget.AutoId>0&&newTarget.AutoId!=original.AutoId,"split allocates committed identity");
+            Check(db.ItemsData.Where(r=>r.DataId==container).Sum(r=>r.ItemCount)==10,"split conserves total count");
+            Check(!InventoryMoveStore.Move(db,original,null,Item(original.AutoId,0,7),Item(0,1,3),container,"inventory",1),"stale replay rejected");
+            var mergedRow=Item(newTarget.AutoId,1,10);
+            var results=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");return InventoryMoveStore.Move(conn,newSource,newTarget,null,Item(newTarget.AutoId,1,10),container,"inventory",1);
+            })));
+            Check(results.Count(x=>x)==1,"concurrent merge commits once");
+            Check(db.ItemsData.Count(r=>r.DataId==container)==1&&db.ItemsData.Single(r=>r.AutoId==newTarget.AutoId).ItemCount==10,"merge removes exhausted source without duplicate");
+            var moved=Item(newTarget.AutoId,2,10);
+            Check(InventoryMoveStore.Move(db,mergedRow,null,null,moved,container,"inventory",2),"full move preserves original SQL identity");
+            Check(db.ItemsData.Single(r=>r.AutoId==newTarget.AutoId).SlotId==2,"full move persists slot");
+            var other=Item(0,3,1,"different");other.AutoId=db.InsertWithInt32Identity(other);
+            Check(!InventoryMoveStore.Move(db,moved,null,null,Item(newTarget.AutoId,3,10),container,"inventory",3),"unseen occupied target rejected");
+            Check(InventoryMoveStore.Move(db,moved,other,Item(other.AutoId,2,1,"different"),Item(newTarget.AutoId,3,10),container,"inventory",3),"swap persists both distinct item identities and metadata");
+            var contenders=new[]{Item(other.AutoId,2,1,"different"),Item(newTarget.AutoId,3,10)};
+            var simultaneous=await Task.WhenAll(contenders.Select(row=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return InventoryMoveStore.Move(conn,row,null,null,Item(row.AutoId,4,row.ItemCount.Value,row.ItemData),container,"inventory",4);}
+                catch(MySql.Data.MySqlClient.MySqlException){return false;}
+                catch(MySqlConnector.MySqlException){return false;}
+            })));
+            Check(simultaneous.Count(x=>x)==1&&db.ItemsData.Count(r=>r.DataId==container&&r.SlotId==4)==1,"competing distinct source moves cannot fill same empty slot twice");
+        }
+        finally{db.ItemsData.Where(r=>r.DataId==container).Delete();}
+    }
+    {
+        using var db=new ServerBD("MainDB");
+        string container=tag+"_batch";
+        ItemsData Row(int id,int slot,int qty,string meta="")=>new ItemsData{AutoId=id,DataId=container,Location="inventory",SlotId=(short)slot,ItemId=3,ItemCount=qty,ItemData=meta};
+        InventorySlotChange Change(ItemsData before,ItemsData after)=>new InventorySlotChange{Before=before,After=after};
+        int Char(string name){db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,SelectedQuest,biz) VALUES (@name,'Batch',100,3,'','[]')",new LinqToDB.Data.DataParameter("name",name));return db.Execute<int>("SELECT LAST_INSERT_ID()");}
+        int batchBuyer=Char("Buyer"),batchSeller=Char("Seller");
+        try
+        {
+            var fail=tag+"_batch_fail";
+            db.Execute($"CREATE TRIGGER {fail} BEFORE INSERT ON items_data FOR EACH ROW BEGIN IF NEW.slotId=1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'; END IF; END");
+            try
+            {
+                bool bad=false;try{InventoryBatchStore.Apply(db,new[]{Change(null,Row(0,0,10)),Change(null,Row(0,1,2))},3,"",12);}catch(Exception){bad=true;}
+                Check(bad&&!db.ItemsData.Any(x=>x.DataId==container),"failed second grant insert rolls back entire batch");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fail}");}
+            var one=Row(0,0,10);var two=Row(0,1,2);
+            Check(InventoryBatchStore.Apply(db,new[]{Change(null,one),Change(null,two)},3,"",12)&&one.AutoId>0&&two.AutoId>0&&one.AutoId!=two.AutoId,"multi-slot grant gives committed identities");
+            Check(!InventoryBatchStore.Apply(db,new[]{Change(null,Row(0,0,1))},3,"",1),"occupied slot cannot be overwritten by grant");
+            Check(!InventoryBatchStore.Apply(db,new[]{Change(one,Row(one.AutoId,0,11,"forged"))},3,"",1),"batch cannot change old item metadata");
+
+            InventorySlotChange[] TransferPlan()=>new[]{Change(one,Row(one.AutoId,0,1)),Change(two,Row(two.AutoId,1,10)),Change(null,Row(0,2,1))};
+            Check(!InventoryBatchStore.Apply(db,TransferPlan(),sideEffect:()=>InventoryBatchStore.TransferWallets(db,batchBuyer,batchSeller,100,100,101))&&
+                db.ItemsData.Single(r=>r.AutoId==one.AutoId).ItemCount==10&&db.Characters.Single(c=>c.Uuid==batchBuyer).Money==100,"insufficient batchBuyer cash rolls back inventory movement");
+            Check(!InventoryBatchStore.Apply(db,TransferPlan(),sideEffect:()=>InventoryBatchStore.TransferWallets(db,batchBuyer,batchSeller,100,99,30))&&
+                db.Characters.Single(c=>c.Uuid==batchBuyer).Money==100&&db.ItemsData.Single(r=>r.AutoId==one.AutoId).ItemCount==10,"stale batchSeller balance rolls back batchBuyer debit and items");
+            var nullMeta=Row(0,5,1,null);nullMeta.AutoId=db.InsertWithInt32Identity(nullMeta);
+            Check(InventoryBatchStore.Apply(db,new[]{Change(Row(nullMeta.AutoId,5,1,""),null),Change(null,Row(nullMeta.AutoId,6,1,""))}),"legacy null metadata matches normalized cache without losing identity");
+            db.ItemsData.Where(r=>r.AutoId==nullMeta.AutoId).Delete();
+            var purchase=TransferPlan();
+            Check(InventoryBatchStore.Apply(db,purchase,sideEffect:()=>InventoryBatchStore.TransferWallets(db,batchBuyer,batchSeller,100,100,30))&&
+                db.Characters.Single(c=>c.Uuid==batchBuyer).Money==70&&db.Characters.Single(c=>c.Uuid==batchSeller).Money==130&&
+                db.ItemsData.Where(r=>r.DataId==container).Sum(r=>r.ItemCount)==12,"purchase commits wallet debit credit and multi-slot transfer together");
+            Check(!InventoryBatchStore.Apply(db,TransferPlan(),sideEffect:()=>InventoryBatchStore.TransferWallets(db,batchBuyer,batchSeller,70,130,30))&&
+                db.Characters.Single(c=>c.Uuid==batchSeller).Money==130,"stale purchase cannot pay twice");
+        }
+        finally
+        {
+            db.ItemsData.Where(r=>r.DataId==container).Delete();
+            db.Characters.Where(c=>c.Uuid==batchBuyer||c.Uuid==batchSeller).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
+        int NewTradeChar(string name)
+        {
+            db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,SelectedQuest,biz) VALUES (@name,'Trade',100,3,'','[]')",new LinqToDB.Data.DataParameter("name",name));
+            return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        int firstTrade=NewTradeChar("First"),secondTrade=NewTradeChar("Second"),foreignTrade=NewTradeChar("Foreign");
+        string firstName="char_"+firstTrade,secondName="char_"+secondTrade,firstWarehouse="warehouse_"+firstTrade,secondWarehouse="warehouse_"+secondTrade;
+        string NewId()=>Guid.NewGuid().ToString("N");
+        ItemsData Offer(string name,int slot,int count=1)
+        {
+            var row=new ItemsData{DataId=name,Location="trade",SlotId=(short)slot,ItemId=3,ItemCount=count,ItemData="metadata"};
+            row.AutoId=db.InsertWithInt32Identity(row);return row;
+        }
+        InventorySlotChange[] Move(ItemsData row,string name,string loc,int slot)=>new[]{
+            new InventorySlotChange{Before=row},
+            new InventorySlotChange{After=new ItemsData{AutoId=row.AutoId,DataId=name,Location=loc,SlotId=(short)slot,ItemId=row.ItemId,ItemCount=row.ItemCount,ItemData=row.ItemData}}
+        };
+        bool IsTrade(string id,int state)=>db.GetTable<InventoryTradeRow>().Single(r=>r.Id==id).State==state;
+        int Wallet(int uuid)=>db.Characters.Single(c=>c.Uuid==uuid).Money.Value;
+        try
+        {
+            Check(TradeStore.TryCash(100,50,40,20,out int nextFirst,out int nextSecond)&&nextFirst==80&&nextSecond==70,"bilateral cash net conserved");
+            Check(!TradeStore.TryCash(100,50,-1,20,out _,out _)&&!TradeStore.TryCash(10,100,11,100,out _,out _)&&!TradeStore.TryCash(int.MaxValue,10,0,1,out _,out _),"trade rejects negative unfunded and overflowing offers");
+            string id=NewId();
+            Check(TradeStore.Open(db,id,firstTrade,secondTrade),"trade opens durable receipt");
+            Check(!TradeStore.Open(db,NewId(),firstTrade,foreignTrade),"overlapping trade cannot open");
+            var hiddenOffer=Offer(firstName,8);
+            Check(!TradeStore.Settle(db,id,firstTrade,secondTrade,100,100,1,0,Move(hiddenOffer,secondName,"inventory",0)),"unseen out-of-bounds offer cannot settle");
+            db.ItemsData.Where(r=>r.AutoId==hiddenOffer.AutoId).Delete();
+            var aOffer=Offer(firstName,0,2);var bOffer=Offer(secondName,0,3);
+            InventorySlotChange[] Plan()=>Move(aOffer,secondName,"inventory",0).Concat(Move(bOffer,firstName,"inventory",0)).ToArray();
+            Check(!TradeStore.Settle(db,id,firstTrade,secondTrade,100,100,10,20,Move(aOffer,"char_"+foreignTrade,"inventory",0)),"foreign recipient rejected");
+            Check(!TradeStore.Settle(db,id,firstTrade,secondTrade,100,100,10,20,Move(aOffer,secondName,"inventory",0))&&IsTrade(id,0)&&
+                db.ItemsData.Single(r=>r.AutoId==aOffer.AutoId).Location=="trade","incomplete offer rolls back all item changes");
+            Check(!TradeStore.Settle(db,id,firstTrade,secondTrade,100,99,10,20,Plan())&&Wallet(firstTrade)==100&&Wallet(secondTrade)==100&&IsTrade(id,0),
+                "stale second wallet rolls back first and escrow");
+            var failTrade=tag+"_trade_fail";
+            db.Execute($"CREATE TRIGGER {failTrade} BEFORE UPDATE ON inventory_trades FOR EACH ROW BEGIN IF NEW.state=1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'; END IF; END");
+            try
+            {
+                bool bad=false;try{TradeStore.Settle(db,id,firstTrade,secondTrade,100,100,10,20,Plan());}catch(Exception){bad=true;}
+                Check(bad&&Wallet(firstTrade)==100&&Wallet(secondTrade)==100&&IsTrade(id,0)&&db.ItemsData.Single(r=>r.AutoId==aOffer.AutoId).Location=="trade",
+                    "receipt failure rolls back both balances and item transfer");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {failTrade}");}
+            var settled=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");return TradeStore.Settle(conn,id,firstTrade,secondTrade,100,100,10,20,Plan());
+            })));
+            Check(settled.Count(x=>x)==1&&IsTrade(id,1),"concurrent trade settles exactly once");
+            Check(Wallet(firstTrade)==110&&Wallet(secondTrade)==90&&db.ItemsData.Single(r=>r.AutoId==aOffer.AutoId).DataId==secondName&&
+                db.ItemsData.Single(r=>r.AutoId==bOffer.AutoId).DataId==firstName,"both offers and wallets committed");
+            Check(!TradeStore.Cancel(db,id,firstTrade,secondTrade,Array.Empty<InventorySlotChange>()),"settled trade cannot cancel");
+            Check(!TradeStore.Settle(db,id,firstTrade,secondTrade,110,90,10,20,Array.Empty<InventorySlotChange>()),"settled receipt cannot replay cash");
+            string cancelId=NewId();
+            Check(TradeStore.Open(db,cancelId,firstTrade,secondTrade),"participants can open after successful settlement");
+            var cancelA=Offer(firstName,0);var cancelB=Offer(secondName,1);
+            Check(!TradeStore.Cancel(db,cancelId,firstTrade,secondTrade,Move(cancelA,secondName,"inventory",2)),"cancel cannot return to a foreign owner");
+            Check(!TradeStore.Cancel(db,cancelId,firstTrade,secondTrade,Move(cancelA,firstName,"inventory",0).Concat(Move(cancelB,secondWarehouse,"warehouse",0)).ToArray()),
+                "occupied return slot leaves entire cancellation pending");
+            Check(TradeStore.Cancel(db,cancelId,firstTrade,secondTrade,Move(cancelA,firstWarehouse,"warehouse",0).Concat(Move(cancelB,secondWarehouse,"warehouse",0)).ToArray())&&IsTrade(cancelId,2),
+                "cancellation returns both identities to correct warehouse");
+            Check(Wallet(firstTrade)==110&&Wallet(secondTrade)==90&&!TradeStore.Cancel(db,cancelId,firstTrade,secondTrade,Array.Empty<InventorySlotChange>()),"cancel never pays or duplicates");
+            string cashId=NewId();
+            Check(TradeStore.Open(db,cashId,firstTrade,secondTrade)&&TradeStore.Settle(db,cashId,firstTrade,secondTrade,110,90,20,0,Array.Empty<InventorySlotChange>())&&
+                Wallet(firstTrade)==90&&Wallet(secondTrade)==110,"cash-only trade commits durable receipt");
+            Check(!TradeStore.Settle(db,cashId,firstTrade,secondTrade,90,110,20,0,Array.Empty<InventorySlotChange>()),"cash-only replay rejected");
+            string racing=NewId();
+            Check(TradeStore.Open(db,racing,firstTrade,secondTrade),"race trade opens");
+            var raceItem=Offer(firstName,0);
+            var raceResult=await Task.WhenAll(Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return TradeStore.Settle(conn,racing,firstTrade,secondTrade,90,110,5,0,Move(raceItem,secondName,"inventory",2));}
+                catch(MySql.Data.MySqlClient.MySqlException){return false;}
+                catch(MySqlConnector.MySqlException){return false;}
+            }),Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return TradeStore.Cancel(conn,racing,firstTrade,secondTrade,Move(raceItem,firstWarehouse,"warehouse",2));}
+                catch(MySql.Data.MySqlClient.MySqlException){return false;}
+                catch(MySqlConnector.MySqlException){return false;}
+            }));
+            Check(raceResult.Count(x=>x)==1,"concurrent settlement and cancel cannot both commit");
+            Check((IsTrade(racing,1)&&Wallet(firstTrade)==85&&Wallet(secondTrade)==115&&db.ItemsData.Single(r=>r.AutoId==raceItem.AutoId).DataId==secondName)||
+                (IsTrade(racing,2)&&Wallet(firstTrade)==90&&Wallet(secondTrade)==110&&db.ItemsData.Single(r=>r.AutoId==raceItem.AutoId).DataId==firstWarehouse),"race leaves exactly one complete outcome");
+            string abandoned=NewId();
+            Check(TradeStore.Open(db,abandoned,firstTrade,secondTrade),"abandoned trade receipt created");
+            var abandonedItem=Offer(firstName,0);
+            Check(TradeStore.RecoverAbandoned(db)==1&&IsTrade(abandoned,2)&&db.ItemsData.Single(r=>r.AutoId==abandonedItem.AutoId).DataId==firstWarehouse,
+                "startup recovery returns abandoned escrow to owner");
+            Check(TradeStore.RecoverAbandoned(db)==0&&db.ItemsData.Count(r=>r.AutoId==abandonedItem.AutoId)==1,"startup recovery is idempotent");
+        }
+        finally
+        {
+            db.GetTable<InventoryTradeRow>().Where(r=>r.First==firstTrade||r.Second==firstTrade||r.First==secondTrade||r.Second==secondTrade).Delete();
+            db.ItemsData.Where(r=>r.DataId==firstName||r.DataId==secondName||r.DataId==firstWarehouse||r.DataId==secondWarehouse).Delete();
+            db.Characters.Where(c=>c.Uuid==firstTrade||c.Uuid==secondTrade||c.Uuid==foreignTrade).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
+        string promoName=tag+"_Promo",p1=tag+"_P1",p2=tag+"_P2",p3=tag+"_P3";
+        int RewardChar(string name)
+        {
+            db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,SelectedQuest,biz) VALUES (@name,'Reward',100,3,'','[]')",new LinqToDB.Data.DataParameter("name",name));
+            return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        int rewardOne=RewardChar("RewardOne"),rewardTwo=RewardChar("RewardTwo"),rewardThree=RewardChar("RewardThree"),creator=RewardChar("Creator");
+        // Use second precision matching the legacy DATETIME columns.
+        var start=new DateTime(now.Ticks-now.Ticks%TimeSpan.TicksPerSecond);
+        foreach(var pair in new[]{(p1,rewardOne),(p2,rewardTwo),(p3,rewardThree)})
+        {
+            var aReward=NewAccount(pair.Item1,pair.Item1+"@example.invalid");
+            aReward.Character1=pair.Item2;aReward.Redbucks=100;aReward.Promocodes="""["noref"]""";
+            aReward.SubscribeTime=start;aReward.SubscribeEndTime=start;
+            db.Insert(aReward);
+        }
+        db.Insert(new PromocodesNews{Promo=promoName,Used=0,Rewardreceived=0,Rewardlimit=1,Createdby=(uint)creator,
+            MoneyR=50,VipR=2,VipdaysR=7,MsgR="Promo",ItemsR="""[{"ID":10,"Count":3,"Data":"legacy"},{"ItemId":3,"Count":2,"Data":"test"}]"""});
+        (int stack,string data) Define(int id,string data)=>(id==10||id==3?2:0,data);
+        RewardResult Promo(ServerBD conn,string login,int uuid)=>RewardStore.ClaimPromo(conn,login,uuid,promoName,100,100,0,start,Array.Empty<int>(),Define,start);
+        string sourceP1="promo-owner:"+p1.ToLowerInvariant()+":"+promoName.ToLowerInvariant(),sourceP2="promo-owner:"+p2.ToLowerInvariant()+":"+promoName.ToLowerInvariant(),sourceP3="promo-owner:"+p3.ToLowerInvariant()+":"+promoName.ToLowerInvariant();
+        try
+        {
+            Check(RewardStore.SelectPromo(db,p1,rewardOne,promoName.ToLowerInvariant()).Status==RewardStatus.Applied,"promo selection resolves exact mixed-case keys");
+            Check(RewardStore.SelectPromo(db,p2,rewardTwo,promoName).Status==RewardStatus.Applied,"second qualifying account selects promo before cap");
+            Check(RewardStore.SelectPromo(db,p1,rewardOne,promoName).Status==RewardStatus.Already&&db.PromocodesNew.Single(r=>r.Promo==promoName).Used==2,"duplicate promo entry cannot increment used");
+            Check(RewardStore.SelectPromo(db,p3,rewardOne,promoName).Status!=RewardStatus.Applied,"foreign character cannot select promo");
+            var triggerReward=tag+"_promo_fail";
+            db.Execute($"CREATE TRIGGER {triggerReward} BEFORE UPDATE ON accounts FOR EACH ROW BEGIN IF NEW.present<>OLD.present THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'; END IF; END");
+            try
+            {
+                bool bad=false;try{Promo(db,p1,rewardOne);}catch(Exception){bad=true;}
+                Check(bad&&db.Characters.Single(r=>r.Uuid==rewardOne).Money==100&&db.Accounts.Single(r=>r.Login==p1).Present==0&&
+                    !db.ItemsData.Any(r=>r.DataId==WarehouseStore.LocationName(rewardOne))&&!db.GetTable<PayoutRow>().Any(r=>r.Source==sourceP1)&&db.PromocodesNew.Single(r=>r.Promo==promoName).Rewardreceived==0,
+                    "promo receipt failure rolls back cash VIP items cap and creator obligation");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {triggerReward}");}
+            var outcomes=await Task.WhenAll(new[]{(p1,rewardOne),(p2,rewardTwo)}.Select(pair=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");return Promo(conn,pair.Item1,pair.Item2);
+            })));
+            Check(outcomes.Count(r=>r.Status==RewardStatus.Applied)==1&&outcomes.Count(r=>r.Status==RewardStatus.Exhausted)==1,"concurrent promo cap permits exactly one player");
+            var winner=outcomes[0].Status==RewardStatus.Applied?(p1,rewardOne):(p2,rewardTwo);
+            var paid=outcomes.Single(r=>r.Status==RewardStatus.Applied);
+            string winnerSource=outcomes[0].Status==RewardStatus.Applied?sourceP1:sourceP2;
+            Check(paid.Cash==150&&paid.VipRank==2&&paid.VipDate==start.AddDays(7)&&paid.Items.Sum(x=>x.ItemCount)==5&&paid.Items.Count==3,"promo cash VIP and both legacy/current item formats committed");
+            Check(db.PromocodesNew.Single(r=>r.Promo==promoName).Rewardreceived==1&&db.Accounts.Single(r=>r.Login==winner.Item1).Present==1&&
+                db.GetTable<PayoutRow>().Single(r=>r.Source==winnerSource).Uuid==creator&&
+                db.GetTable<PayoutRow>().Count(r=>r.Source==sourceP1||r.Source==sourceP2)==1,"promo cap flag and one creator payout commit together");
+            Check(RewardStore.ClaimPromo(db,winner.Item1,winner.Item2,promoName,150,100,2,start.AddDays(7),Array.Empty<int>(),Define,start).Status==RewardStatus.Already,"promo receipt replay refused");
+            Check(RewardStore.SelectPromo(db,p3,rewardThree,promoName).Status==RewardStatus.Exhausted,"exhausted code cannot be newly selected");
+            db.PromocodesNew.Where(r=>r.Promo==promoName).Set(r=>r.Rewardlimit,3UL).Update();
+            Check(RewardStore.SelectPromo(db,p3,rewardThree,promoName).Status==RewardStatus.Applied,"new cap permits selection");
+            PayoutStore.Enqueue(db,sourceP3,creator,500,false);
+            Check(Promo(db,p3,rewardThree).Status==RewardStatus.Ambiguous&&db.Accounts.Single(r=>r.Login==p3).Present==0,"legacy creator-only payout not replayed");
+            Check(RewardStore.PromoVip(4,start.AddDays(10),2,7,start)==(4,start.AddDays(13)),"different active VIP receives established shortened extension");
+            Check(RewardStore.PromoVip(4,start.AddDays(-1),2,7,start)==(2,start.AddDays(7)),"expired VIP starts from current date");
+            string subFail=tag+"_sub_fail";
+            db.Execute($"CREATE TRIGGER {subFail} BEFORE INSERT ON items_data FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'");
+            try
+            {
+                bool bad=false;try{RewardStore.Subscription(db,p3,rewardThree,100,100,50,20,10,true,Array.Empty<int>(),start);}catch(Exception){bad=true;}
+                Check(bad&&db.Accounts.Single(r=>r.Login==p3).Redbucks==100&&!db.Accounts.Single(r=>r.Login==p3).IsSubscribe&&db.Characters.Single(r=>r.Uuid==rewardThree).Money==100,"failed subscription case insert rolls back debit and entitlement");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {subFail}");}
+            var subscription=RewardStore.Subscription(db,p3,rewardThree,100,100,50,20,10,true,Array.Empty<int>(),start);
+            Check(subscription.Status==RewardStatus.Applied&&subscription.Rb==60&&subscription.Cash==120&&subscription.SubscribeEnd==start.AddDays(30)&&
+                subscription.SubscribeTime==start.AddDays(1)&&subscription.Items.Single().ItemId==255,"subscription purchase and first daily reward commit together");
+            Check(RewardStore.Subscription(db,p3,rewardThree,120,60,50,20,10,true,Array.Empty<int>(),start).Status==RewardStatus.Active,"active subscription cannot be charged twice");
+            Check(RewardStore.Subscription(db,p3,rewardThree,120,60,0,20,10,false,Array.Empty<int>(),start).Status==RewardStatus.NotDue,"daily bonus cannot repeat immediately");
+            var daily=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");return RewardStore.Subscription(conn,p3,rewardThree,120,60,0,20,10,false,Array.Empty<int>(),start.AddDays(1));
+            })));
+            Check(daily.Count(r=>r.Status==RewardStatus.Applied)==1&&db.Accounts.Single(r=>r.Login==p3).Redbucks==70&&db.Characters.Single(r=>r.Uuid==rewardThree).Money==140&&
+                db.ItemsData.Count(r=>r.DataId==WarehouseStore.LocationName(rewardThree)&&r.ItemId==255)==2,"concurrent daily claim credits exactly one reward");
+            Check(RewardStore.Subscription(db,p3,rewardThree,140,70,0,20,10,false,Array.Empty<int>(),start.AddDays(30)).Status==RewardStatus.Expired,"expired subscription cannot grant daily reward");
+            var vip=RewardStore.BuyVip(db,p3,rewardThree,140,70,20,3,0,start,start);
+            Check(vip.Status==RewardStatus.Applied&&vip.Rb==50&&db.Accounts.Single(r=>r.Login==p3).Viplvl==3,"VIP purchase commits debit and entitlement");
+            Check(RewardStore.BuyVip(db,p3,rewardThree,140,50,20,4,3,start.AddDays(30),start).Status==RewardStatus.Active,"active VIP follows original purchase restriction");
+            Check(RewardStore.BuyVip(db,p3,rewardThree,140,50,20,4,0,start,start).Status==RewardStatus.Active&&
+                db.Accounts.Single(r=>r.Login==p3).Redbucks==50,"persisted active VIP blocks stale cache repurchase");
+            db.Accounts.Where(r=>r.Login==p3).Set(r=>r.IsSubscribe,false).Set(r=>r.SubscribeEndTime,start).Set(r=>r.SubscribeTime,start.AddDays(1)).Update();
+            var renewed=RewardStore.Subscription(db,p3,rewardThree,140,50,20,20,10,true,Array.Empty<int>(),start);
+            Check(renewed.Status==RewardStatus.Applied&&renewed.Rb==30&&renewed.Cash==140&&renewed.Items.Count==0&&renewed.SubscribeTime==start.AddDays(1),
+                "renewal during existing cooldown does not repeat daily reward");
+            Check(RewardStore.Subscription(db,p3,rewardThree,140,30,0,20,10,false,Enumerable.Range(0,short.MaxValue+1),start.AddDays(1)).Status!=RewardStatus.Applied&&
+                db.Accounts.Single(r=>r.Login==p3).SubscribeTime==start.AddDays(1)&&db.Characters.Single(r=>r.Uuid==rewardThree).Money==140,
+                "full warehouse does not consume due subscription claim");
+        }
+        finally
+        {
+            db.GetTable<PayoutRow>().Where(r=>r.Source==sourceP1||r.Source==sourceP2||r.Source==sourceP3).Delete();
+            db.PromocodesNew.Where(r=>r.Promo==promoName).Delete();
+            db.ItemsData.Where(r=>r.DataId==WarehouseStore.LocationName(rewardOne)||r.DataId==WarehouseStore.LocationName(rewardTwo)||r.DataId==WarehouseStore.LocationName(rewardThree)).Delete();
+            db.Accounts.Where(a=>a.Login==p1||a.Login==p2||a.Login==p3).Delete();
+            db.Characters.Where(c=>c.Uuid==rewardOne||c.Uuid==rewardTwo||c.Uuid==rewardThree||c.Uuid==creator).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
+        string loginOne=tag+"_Buy1",loginTwo=tag+"_Buy2";
+        int PurchaseChar(string name)
+        {
+            db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,warns,SelectedQuest,biz) VALUES (@name,'Purchase',1000,3,1,'','[]')",new LinqToDB.Data.DataParameter("name",name));
+            return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        int pOne=PurchaseChar("PurchaseOne"),pTwo=PurchaseChar("PurchaseTwo");
+        var first=NewAccount(loginOne,loginOne+"@example.invalid");first.Character1=pOne;first.Character3=-2;first.Redbucks=1000;first.Unique="cases_3_0";
+        var second=NewAccount(loginTwo,loginTwo+"@example.invalid");second.Character1=pTwo;second.Character3=-2;second.Redbucks=1000;second.Unique="cases_3_0";
+        db.Insert(first);db.Insert(second);
+        string plate="Z"+Guid.NewGuid().ToString("N")[..7].ToUpperInvariant();int sim=Random.Shared.Next(100000000,999999999);
+        int Rb(string login)=>db.Accounts.Single(x=>x.Login==login).Redbucks;
+        int Cash(int uuid)=>db.Characters.Single(x=>x.Uuid==uuid).Money.Value;
+        try
+        {
+            Check(PurchaseStore.TryPrice("cases_3_0","cases",3,495,out int quoted,out string consumed)&&quoted==347&&consumed=="cases_3_1","discount rounds to displayed half-up price");
+            Check(PurchaseStore.TryPrice("cases_3_1","cases",3,495,out quoted,out consumed)&&quoted==495&&consumed=="cases_3_1","used discount does not apply twice");
+            Check(!PurchaseStore.TryPrice("cases_3_0","cases",3,-1,out _,out _),"negative base price rejected");
+            Check(PurchaseStore.PlateTier("A123B")==0&&PurchaseStore.PlateTier("A123A")==1&&PurchaseStore.PlateTier("A121B")==2&&PurchaseStore.PlateTier("A111A")==4&&PurchaseStore.PlateTier("A123BC")==5,"identical server plate tiers");
+            Check(!PurchaseStore.ValidPlate("0BAD")&&!PurchaseStore.ValidPlate("TOOLONG99")&&PurchaseStore.ValidPlate("A123BC"),"plate format limits");
+            var triggered=tag+"_purchase_fail";
+            db.Execute($"CREATE TRIGGER {triggered} BEFORE INSERT ON items_data FOR EACH ROW BEGIN IF NEW.item_id=253 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced failure'; END IF; END");
+            try
+            {
+                bool bad=false;try{PurchaseStore.BuyItem(db,loginOne,pOne,1000,1000,"cases_3_0","cases",3,100,false,253,2,1,"",Array.Empty<int>());}catch(Exception){bad=true;}
+                Check(bad&&Rb(loginOne)==1000&&db.Accounts.Single(a=>a.Login==loginOne).Unique=="cases_3_0"&&!db.ItemsData.Any(i=>i.DataId==WarehouseStore.LocationName(pOne)),
+                    "failed paid item insertion rolls back debit and discount");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {triggered}");}
+            var bought=PurchaseStore.BuyItem(db,loginOne,pOne,1000,1000,"cases_3_0","cases",3,100,false,253,2,1,"",Array.Empty<int>());
+            Check(bought.Applied&&bought.Price==70&&bought.Rb==930&&bought.Items.Count==2&&db.Accounts.Single(a=>a.Login==loginOne).Unique=="cases_3_1",
+                "paid cases and one-time discount commit together");
+            Check(!PurchaseStore.BuyItem(db,loginOne,pOne,1000,930,"cases_3_0","cases",3,100,false,253,2,1,"",Array.Empty<int>()).Applied,"stale client discount cannot be replayed");
+            Check(!PurchaseStore.BuyItem(db,loginOne,pOne,1000,930,"cases_3_1",null,0,100,false,3,0,1,"",Array.Empty<int>()).Applied,"zero purchase count rejected");
+            Check(!PurchaseStore.BuyItem(db,loginOne,pOne,1000,930,"cases_3_1",null,0,100,false,3,1,1,"",Enumerable.Range(0,short.MaxValue+1)).Applied&&Rb(loginOne)==930,"full warehouse cannot charge buyer");
+            var plateResult=await Task.WhenAll(new[]{(loginOne,pOne,930),(loginTwo,pTwo,1000)}.Select(p=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return PurchaseStore.BuyItem(conn,p.Item1,p.Item2,1000,p.Item3,null,null,0,100,true,272,1,1,plate,Array.Empty<int>());}
+                catch(MySql.Data.MySqlClient.MySqlException){return new PurchaseResult();}
+                catch(MySqlConnector.MySqlException){return new PurchaseResult();}
+            })));
+            Check(plateResult.Count(x=>x.Applied)==1&&db.ItemsData.Count(i=>i.ItemId==272&&i.ItemData==plate)==1&&Cash(pOne)+Cash(pTwo)==1900,
+                "concurrent same license plate purchases charge exactly one buyer");
+            var simBuy=PurchaseStore.BuyItem(db,loginTwo,pTwo,Cash(pTwo),1000,null,null,0,100,false,271,1,1,sim.ToString(),Array.Empty<int>());
+            Check(simBuy.Applied&&Rb(loginTwo)==900,"SIM card and RB debit commit");
+            Check(!PurchaseStore.BuyItem(db,loginOne,pOne,Cash(pOne),930,null,null,0,100,false,271,1,1,sim.ToString(),Array.Empty<int>()).Applied&&Rb(loginOne)==930,"duplicate SIM cannot charge another account");
+            Check(!PurchaseStore.BuySlot(db,loginOne,3,false,930,100,0,now,now).Applied&&!PurchaseStore.BuySlot(db,loginOne,0,true,930,100,0,now,now).Applied,
+                "disabled merger and existing character slots reject charge");
+            var slot=PurchaseStore.BuySlot(db,loginOne,2,false,930,100,0,now,now);
+            Check(slot.Applied&&slot.Rb==830&&slot.VipRank==3&&db.Accounts.Single(a=>a.Login==loginOne).Character3==-1,"slot and VIP bonus commit with debit");
+            Check(!PurchaseStore.BuySlot(db,loginOne,2,false,830,100,3,slot.VipDate,now).Applied,"unlocked slot cannot be purchased twice");
+            var extra=PurchaseStore.BuySlot(db,loginOne,8,true,830,100,3,slot.VipDate,now);
+            Check(extra.Applied&&extra.Rb==730&&System.Text.Json.JsonSerializer.Deserialize<int[]>(db.Accounts.Single(a=>a.Login==loginOne).Characters)[5]==-1&&extra.VipDate==slot.VipDate.AddDays(30),
+                "merger slot and extension committed");
+            var warn=PurchaseStore.RemoveWarn(db,loginOne,pOne,730,100,1);
+            Check(warn.Applied&&warn.Warns==0&&Rb(loginOne)==630&&db.Characters.Single(c=>c.Uuid==pOne).Warns==0,"warn removal and debit commit together");
+            Check(!PurchaseStore.RemoveWarn(db,loginOne,pOne,630,100,1).Applied&&Rb(loginOne)==630,"stale warning cannot be purchased twice");
+            db.Accounts.Where(a=>a.Login==loginTwo).Set(a=>a.Unique,"packages_0_0").Update();
+            Check(!PurchaseStore.Debit(db,loginTwo,900,"packages_0_0","packages",0,2000).Applied&&db.Accounts.Single(a=>a.Login==loginTwo).Unique=="packages_0_0","failed debit retains one-time discount");
+        }
+        finally
+        {
+            db.ItemsData.Where(i=>i.DataId==WarehouseStore.LocationName(pOne)||i.DataId==WarehouseStore.LocationName(pTwo)).Delete();
+            db.Execute("DELETE FROM purchase_identifier_locks WHERE value=@plate OR value=@sim",new LinqToDB.Data.DataParameter("plate",plate),new LinqToDB.Data.DataParameter("sim",sim.ToString()));
+            db.Accounts.Where(a=>a.Login==loginOne||a.Login==loginTwo).Delete();db.Characters.Where(c=>c.Uuid==pOne||c.Uuid==pTwo).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
+        string name=tag+"Pack",holder=name+"_Tester",login=name+"Login";
+        db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,exp,warns,licenses,earnedmoney,SelectedQuest,biz) VALUES (@name,'Tester',1000,3,2,0,'[false,false,false,false,false,false,false,false,false]',0,'','[]')",new LinqToDB.Data.DataParameter("name",name));
+        int uuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        var account=NewAccount(login,login+"@example.invalid");account.Character1=uuid;account.Redbucks=10000;account.Unique="packages_0_0";db.Insert(account);
+        var start=new DateTime(2026,12,28,12,0,0);
+        int cash=1000,rb=10000,level=3,exp=2,rank=0;ulong earned=0;DateTime vipDate=start;
+        var licenses=Enumerable.Repeat(false,9).ToList();string unique="packages_0_0";
+        PackageResult Buy(int id,int maxCars=38,IEnumerable<int> reserved=null,string requestUnique=null,int cost=100,int? requestUuid=null,ServerBD conn=null)=>
+            PackageStore.Buy(conn??db,login,requestUuid??uuid,holder,cash,rb,requestUnique??unique,rank,vipDate,level,exp,earned,licenses,id,cost,100,maxCars,"{}",_=>false,_=>1,reserved??Array.Empty<int>(),start);
+        int Items()=>db.ItemsData.Count(i=>i.DataId==WarehouseStore.LocationName(uuid));
+        int Cars()=>db.Vehicles.Count(v=>v.Holder==holder);
+        int PersistedRb()=>db.Accounts.Single(a=>a.Login==login).Redbucks;
+        try
+        {
+            Check(PackageStore.Define(-1)==null&&PackageStore.Define(11)==null&&Enumerable.Range(0,11).All(i=>PackageStore.Define(i)!=null),"exactly eleven original donation packages");
+            Check(PackageStore.Progress(3,2,30)==(4,20),"package XP preserves original one-level grant behavior");
+            Check(!Buy(0,cost:20000).Applied&&!Buy(0,requestUnique:"packages_0_1").Applied&&PersistedRb()==10000&&Items()==0,"stale discount and insufficient RB do not grant any package component");
+            Check(!Buy(0,requestUuid:uuid+100000).Applied&&PersistedRb()==10000,"foreign character rejects package");
+            Check(!Buy(0,reserved:Enumerable.Range(0,short.MaxValue+1)).Applied&&Items()==0&&PersistedRb()==10000,"full warehouse cancels whole package");
+            var fail=tag+"_pkg_item";
+            db.Execute($"CREATE TRIGGER {fail} BEFORE INSERT ON items_data FOR EACH ROW BEGIN IF NEW.item_id=253 OR NEW.item_id=19 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced package failure'; END IF; END");
+            try
+            {
+                bool itemFailed=false;try{Buy(0);}catch(Exception){itemFailed=true;}
+                Check(itemFailed&&Items()==0&&PersistedRb()==10000&&db.Accounts.Single(a=>a.Login==login).Unique==unique,"second item failure rolls back first item and discount");
+                bool vehicleFailed=false;try{Buy(4);}catch(Exception){vehicleFailed=true;}
+                Check(vehicleFailed&&Cars()==0&&Items()==0&&PersistedRb()==10000,"vehicle key failure rolls back vehicle and debit");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fail}");}
+            Check(!Buy(4,maxCars:0).Applied&&Cars()==0&&PersistedRb()==10000,"garage capacity prevents package charge");
+            for(int id=0;id<=10;id++)
+            {
+                var def=PackageStore.Define(id);int before=Items(),carBefore=Cars(),expectedPrice=id==0?70:100;
+                var result=Buy(id);
+                Check(result.Applied&&result.Price==expectedPrice&&result.Cash==cash+100&&result.Rb==rb-expectedPrice&&result.Rank==def.Rank&&result.Earned==earned+100&&def.Licenses.All(x=>result.Licenses[x]),$"package {id} money, VIP, XP, licenses and debit commit");
+                var progress=PackageStore.Progress(level,exp,def.Exp);
+                Check(result.Level==progress.level&&result.Exp==progress.exp&&db.Characters.Single(c=>c.Uuid==uuid).Exp==progress.exp&&db.Characters.Single(c=>c.Uuid==uuid).Money==result.Cash,$"package {id} persisted progression and cash");
+                Check(def.Items.All(x=>result.Items.Where(y=>y.ItemId==x.id&&y.ItemData==x.data).Sum(y=>y.ItemCount??0)==x.count)&&
+                    Items()==before+def.Items.Sum(x=>x.count)+(def.SimMin>0?1:0)+(def.Vehicle!=null?1:0),$"package {id} all items delivered with exact quantities");
+                if(def.Vehicle!=null)Check(Cars()==carBefore+1&&result.Vehicle.Model==def.Vehicle&&db.Vehicles.Any(v=>v.AutoId==result.Vehicle.AutoId)&&result.Items.Any(x=>x.ItemId==19&&x.ItemData==$"{result.Vehicle.AutoId}_0"),$"package {id} actual vehicle and its matching key persisted");
+                if(def.SimMin>0){var simItem=result.Items.Single(x=>x.ItemId==271);int num=int.Parse(simItem.ItemData);Check(num>=def.SimMin&&num<=def.SimMax&&db.ItemsData.Count(x=>x.ItemId==271&&x.ItemData==simItem.ItemData)==1,$"package {id} unique SIM in original range");}
+                cash=result.Cash;rb=result.Rb;unique=result.Unique;rank=result.Rank;vipDate=result.VipDate;level=result.Level;exp=result.Exp;earned=result.Earned;licenses=result.Licenses;
+            }
+            Check(!Buy(4,maxCars:3).Applied&&Cars()==3&&PersistedRb()==rb,"persisted garage capacity checked after previous packages");
+            int expectedRb=rb-100;
+            var packageConcurrent=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");return Buy(5,conn:conn);})));
+            Check(packageConcurrent.Count(x=>x.Applied)==1&&PersistedRb()==expectedRb,"concurrent stale package requests cannot double charge/grant");
+        }
+        finally
+        {
+            db.ItemsData.Where(i=>i.DataId==WarehouseStore.LocationName(uuid)).Delete();db.Vehicles.Where(v=>v.Holder==holder).Delete();
+            db.Accounts.Where(a=>a.Login==login).Delete();db.Characters.Where(c=>c.Uuid==uuid).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");string login=tag+"Case",holder=tag+"CasePlayer";
+        db.Execute("INSERT INTO characters(firstname,lastname,money,lvl,exp,earnedmoney,licenses,SelectedQuest,biz) VALUES (@name,'Tester',1000,3,2,0,'[false,false,false,false,false,false,false,false,false]','','[]')",new DataParameter("name",holder));
+        int uuid=db.Execute<int>("SELECT LAST_INSERT_ID()");var acc=NewAccount(login,login+"@example.invalid");acc.Character1=uuid;acc.Redbucks=100;db.Insert(acc);
+        var source=new ItemsData{DataId="char_"+uuid,Location="inventory",SlotId=0,ItemId=253,ItemCount=9,ItemData=""};source.AutoId=db.InsertWithInt32Identity(source);
+        string round=Guid.NewGuid().ToString("N");int sim=Random.Shared.Next(100000000,999999999);
+        var prizes=new[]{new CasePrize{Kind="cash",Amount=50,Bonus=true,CaseId=3},new CasePrize{Kind="rb",Amount=10,CaseId=3},
+            new CasePrize{Kind="item",Target=220,Amount=1,Data="Casco",Sell=30,CaseId=3},new CasePrize{Kind="sim",Amount=sim,Sell=20,CaseId=3},
+            new CasePrize{Kind="exp",Amount=30,Sell=8,CaseId=3},new CasePrize{Kind="license",Target=4,Amount=1,Sell=19,CaseId=3},
+            new CasePrize{Kind="vip",Target=3,Amount=7,Sell=21,CaseId=3},new CasePrize{Kind="item",Target=256,Amount=2,Sell=40,CaseId=3}};
+        int cash=1000,rb=100,level=3,exp=2,rank=0;ulong earned=0;DateTime vip=now;var licenses=Enumerable.Repeat(false,9).ToList();
+        CaseClaim Claim(int idx,bool sell=false,string id=null,IEnumerable<int> reserved=null,ServerBD conn=null)=>CaseRewardStore.Claim(conn??db,login,uuid,id??round,idx,sell,cash,rb,level,exp,earned,rank,vip,licenses,_=>1,reserved??Array.Empty<int>(),now);
+        void Publish(CaseClaim c){cash=c.Cash;rb=c.Rb;level=c.Level;exp=c.Exp;rank=c.Rank;earned=c.Earned;vip=c.VipDate;licenses=c.Licenses;}
+        int Remaining()=>db.ItemsData.Single(i=>i.AutoId==source.AutoId).ItemCount.Value;
+        int Pending()=>CaseRewardStore.Pending(db,uuid).Count;
+        try
+        {
+            Check(!CaseRewardStore.Open(db,login,uuid,round,source,254,prizes,now)&&Remaining()==9&&Pending()==0,"wrong case item cannot create reward receipt");
+            var fail=tag+"_case_open";
+            db.Execute($"CREATE TRIGGER {fail} BEFORE INSERT ON case_rewards FOR EACH ROW BEGIN IF NEW.reward_index=1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced opening failure'; END IF; END");
+            try{bool openFailed=false;try{CaseRewardStore.Open(db,login,uuid,round,source,253,prizes,now);}catch(Exception){openFailed=true;}Check(openFailed&&Remaining()==9&&Pending()==0,"failed receipt creation rolls back all receipts and case consumption");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fail}");}
+            Check(CaseRewardStore.Open(db,login,uuid,round,source,253,prizes,now)&&Remaining()==1&&Pending()==8,"case consumption and all eight prize receipts commit together");
+            Check(!CaseRewardStore.Open(db,login,uuid,Guid.NewGuid().ToString("N"),source,253,new[]{prizes[0]},now)&&Pending()==8,"pending round blocks a competing opening");
+            Check(!Claim(0,id:Guid.NewGuid().ToString("N")).Applied&&!Claim(8).Applied&&Pending()==8,"wrong round and out-of-range claim cannot grant");
+            Check(!PurchaseStore.BuyItem(db,login,uuid,cash,rb,null,null,0,10,false,271,1,1,sim.ToString(),Array.Empty<int>()).Applied,"pending case SIM is reserved against paid purchase");
+            Check(!Claim(0,reserved:Enumerable.Range(0,short.MaxValue+1)).Applied&&Pending()==8&&db.Characters.Single(c=>c.Uuid==uuid).Money==1000,"bonus capacity failure leaves cash reward pending and uncredited");
+            var failClaim=tag+"_case_claim";
+            db.Execute($"CREATE TRIGGER {failClaim} BEFORE UPDATE ON case_rewards FOR EACH ROW BEGIN IF NEW.claimed=1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced claim failure'; END IF; END");
+            try{bool claimFailed=false;try{Claim(0);}catch(Exception){claimFailed=true;}Check(claimFailed&&Pending()==8&&db.Characters.Single(c=>c.Uuid==uuid).Money==1000&&!db.ItemsData.Any(i=>i.DataId==WarehouseStore.LocationName(uuid)),"receipt transition failure rolls back cash and free case reward");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {failClaim}");}
+            var c0=Claim(0);Check(c0.Applied&&c0.Cash==1050&&c0.Items.Single().ItemId==250&&Pending()==7,"cash and bonus item settle once");Publish(c0);
+            Check(Claim(0).Already&&db.Characters.Single(c=>c.Uuid==uuid).Money==1050,"replayed reward already settled, no duplicate cash");
+            var c1=Claim(1);Check(c1.Applied&&c1.Rb==110,"virtual RB award persisted");Publish(c1);
+            var c2=Claim(2);Check(c2.Applied&&c2.Items.Single().ItemId==220&&c2.Items.Single().ItemData=="Casco","car coupon exact metadata persisted");Publish(c2);
+            var c3=Claim(3);Check(c3.Applied&&c3.Items.Single().ItemId==271&&c3.Items.Single().ItemData==sim.ToString(),"reserved SIM is issued with exact number");Publish(c3);
+            var c4=Claim(4);Check(c4.Applied&&c4.Level==4&&c4.Exp==20,"XP receipt settles with persisted level");Publish(c4);
+            var c5=Claim(5);Check(c5.Applied&&c5.Licenses[4],"license receipt settles");Publish(c5);
+            var c6=Claim(6);Check(c6.Applied&&c6.Rank==3&&c6.VipDate==now.AddDays(7),"VIP receipt settles");Publish(c6);
+            var c7=Claim(7,true);Check(c7.Applied&&c7.Rb==rb+40&&c7.Items.Count==0&&Pending()==0,"sale grants only authoritative receipt price");Publish(c7);
+            var row=db.ItemsData.Single(i=>i.AutoId==source.AutoId);var second=Guid.NewGuid().ToString("N");
+            Check(CaseRewardStore.Open(db,login,uuid,second,row,253,new[]{prizes[0]},now)&&!db.ItemsData.Any(i=>i.AutoId==source.AutoId),"last case consumed and new round allowed after settlement");
+            Check(!Claim(0,id:round).Applied,"old round cannot settle new prize");
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");return Claim(0,id:second,conn:conn);})));
+            Check(race.Count(x=>x.Applied)==1&&Pending()==0&&db.Characters.Single(c=>c.Uuid==uuid).Money==cash+50,"concurrent receipt confirmation only credits once");
+        }
+        finally
+        {
+            db.GetTable<CaseRewardRow>().Where(r=>r.Uuid==uuid).Delete();db.ItemsData.Where(i=>i.DataId==WarehouseStore.LocationName(uuid)||i.DataId=="char_"+uuid).Delete();db.Accounts.Where(a=>a.Login==login).Delete();db.Characters.Where(c=>c.Uuid==uuid).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");string login=tag+"Creator",other=tag+"Creator2",first="Z"+Guid.NewGuid().ToString("N").Substring(0,12).Replace('0','a').Replace('1','b').Replace('2','c').Replace('3','d').Replace('4','e').Replace('5','f').Replace('6','g').Replace('7','h').Replace('8','i').Replace('9','j'),last="Verifier";
+        var a1=NewAccount(login,login+"@example.invalid");a1.Redbucks=3000;a1.Characters="[-1,-2,-2,-2,-2,-2]";
+        var a2=NewAccount(other,other+"@example.invalid");a2.Redbucks=3000;db.Insert(a1);db.Insert(a2);
+        Customizations Look(int uuid=0,sbyte gender=1)=>new(){Uuid=uuid,Gender=gender,Parents="{}",Features="[]",Appearance="[]",Hair="{}",Tattoos="{}",Eyec=1,Iscreated=1};
+        Characters Character(string f,string l)=>new(){Firstname=f,Lastname=l,Gender=1,Money=1000,Bank=0,Lvl=0,Exp=0,SelectedQuest="",Biz="[]",PetName="null",WeddingName="",MissionTask="{}",BanMPReason="",BanCrimeReason="",FractionTasksData="[]"};
+        var clothes=new[]{(0,-12,"3_1_True"),(5,-11,"0_0_True"),(9,-4,"1_1_True"),(13,-6,"1_0_True")};
+        int uuid=0,bank=0,otherUuid=0,otherBank=0,raceUuid=0,raceBank=0,bagId=0,noteItem=0;
+        CreatorCreation New(string owner,int slot=0,bool merger=false,string f=null,string l=null)=>CreatorStore.Create(db,owner,slot,merger,Character(f??first,l??last),Look(),clothes);
+        int RB()=>db.Accounts.Single(x=>x.Login==login).Redbucks;
+        try
+        {
+            Check(CreatorStore.ValidName("Artem","Hayes")&&!CreatorStore.ValidName("",last)&&!CreatorStore.ValidName("null",last)&&!CreatorStore.ValidName("Bad_Name",last)&&!CreatorStore.ValidName(new string('A',25),last),"character names validate ASCII components and length");
+            Check(CreatorInputRules.Face(0,21,0.5f,0.3f,new float[20])&&!CreatorInputRules.Face(46,21,0.5f,0.3f,new float[20])&&!CreatorInputRules.Face(0,21,float.NaN,0,new float[20]),"creator parents and finite values validated");
+            Check(CreatorInputRules.Overlay(255,100,0)&&CreatorInputRules.Overlay(1,100,0)&&!CreatorInputRules.Overlay(1,99,0)&&!CreatorInputRules.Overlay(256,0,0)&&!CreatorInputRules.Hair(new int[8]),"creator overlay and array bounds validated");
+            Check(CreatorInputRules.Outfit(true,0,3,1)&&!CreatorInputRules.Outfit(true,0,999,1)&&CreatorInputRules.Outfit(false,3,13,0),"starter outfit enforces creator allowlist");
+            Check(New(login,-1)==null&&New(login,2)==null&&New(login,3,false)==null,"out of range, disabled and non-merger slots refused");
+            var createFail=tag+"_creator_clothes";
+            db.Execute($"CREATE TRIGGER {createFail} BEFORE INSERT ON items_data FOR EACH ROW BEGIN IF NEW.item_id=-11 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced creator failure'; END IF; END");
+            try{bool clothingFailed=false;try{New(login);}catch(Exception){clothingFailed=true;}
+                Check(clothingFailed&&!db.Characters.Any(x=>x.Firstname==first&&x.Lastname==last)&&!db.Money.Any(x=>x.Holder==first+"_"+last)&&db.Accounts.Single(x=>x.Login==login).Character1==-1,"failed starter item rolls back bank character appearance and slot");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {createFail}");}
+            var created=New(login);uuid=created.Uuid;bank=created.Bank;
+            Check(uuid>0&&bank>0&&db.Accounts.Single(x=>x.Login==login).Character1==uuid&&db.Characters.Single(x=>x.Uuid==uuid).Bank==bank&&db.Money.Single(x=>x.Id==bank).Holder==first+"_"+last&&db.Customization.Single(x=>x.Uuid==uuid).Iscreated==1&&created.Clothes.Count==4,"character bank starter clothes appearance and slot committed together");
+            Check(New(login,0)==null&&New(other,0,false,first,"VerIfier")==null&&db.Accounts.Single(x=>x.Login==other).Character1==-1,"occupied slot and case-insensitive duplicate name rejected");
+            string extraLast="Extra";var extra=New(login,3,true,first,extraLast);otherUuid=extra.Uuid;otherBank=extra.Bank;
+            Check(otherUuid>0&&System.Text.Json.JsonSerializer.Deserialize<int[]>(db.Accounts.Single(x=>x.Login==login).Characters)[0]==otherUuid,"unlocked merger slot persisted atomically");
+            var nameRace=await Task.WhenAll(new[]{(login,1),(other,0)}.Select(p=>Task.Run(()=>{using var conn=new ServerBD("MainDB");return CreatorStore.Create(conn,p.Item1,p.Item2,false,Character(first,"Race"),Look(),clothes);})));
+            var winner=nameRace.Single(c=>c!=null);raceUuid=winner.Uuid;raceBank=winner.Bank;
+            Check(nameRace.Count(c=>c!=null)==1&&db.Characters.Count(c=>c.Firstname==first&&c.Lastname=="Race")==1&&db.Money.Count(m=>m.Holder==first+"_Race"&&m.Type==1)==1,"concurrent accounts competing for one name create a single character and bank");
+            Check(!CreatorStore.Purchase(db,other,uuid,3000,1000,now).Pending&&RB()==3000,"foreign owner cannot purchase editor");
+            var purchaseFail=tag+"_creator_buy";
+            db.Execute($"CREATE TRIGGER {purchaseFail} BEFORE INSERT ON creator_entitlements FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced entitlement failure'");
+            try{bool entitlementFailed=false;try{CreatorStore.Purchase(db,login,uuid,3000,1000,now);}catch(Exception){entitlementFailed=true;}Check(entitlementFailed&&RB()==3000&&!CreatorStore.HasPending(db,login,uuid),"entitlement insertion failure does not charge RB");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {purchaseFail}");}
+            var purchase=CreatorStore.Purchase(db,login,uuid,3000,1000,now);
+            Check(purchase.Applied&&purchase.Pending&&purchase.Rb==2000&&RB()==2000&&CreatorStore.HasPending(db,login,uuid),"paid editor entitlement and RB debit atomic");
+            var repeat=CreatorStore.Purchase(db,login,uuid,2000,1000,now);
+            Check(!repeat.Applied&&repeat.Pending&&RB()==2000,"opening same paid editor does not charge twice");
+            Check(!CreatorStore.Complete(db,other,uuid,1,Look(uuid))&&!CreatorStore.Complete(db,login,uuid,0,Look(uuid)),"foreign and unauthorized initial mode cannot edit existing appearance");
+            // Preserve model-independent armour/backpack and every existing inventory/container item.
+            string inventory="char_"+uuid,storage=WarehouseStore.LocationName(uuid);
+            int armourId=db.InsertWithInt32Identity(new ItemsData{DataId=inventory,Location="accessories",SlotId=7,ItemId=-9,ItemCount=1,ItemData="79"});
+            bagId=db.InsertWithInt32Identity(new ItemsData{DataId=inventory,Location="accessories",SlotId=8,ItemId=-5,ItemCount=1,ItemData="92_0_True"});
+            int nested=db.InsertWithInt32Identity(new ItemsData{DataId="backpack_"+bagId,Location="backpack",SlotId=0,ItemId=-11,ItemCount=1,ItemData="194_0_True"});
+            int carried=db.InsertWithInt32Identity(new ItemsData{DataId=inventory,Location="inventory",SlotId=4,ItemId=-12,ItemCount=1,ItemData="5_0_True"});
+            int warehouseExisting=db.InsertWithInt32Identity(new ItemsData{DataId=storage,Location="warehouse",SlotId=3,ItemId=-4,ItemCount=1,ItemData="1_2_True"});
+            var original=created.Clothes.ToArray();noteItem=original[0].AutoId;db.Insert(new Notes{ItemId=noteItem,Name="keepsake",Text="preserve"});
+            var female=new[]{(0,-12,"5_0_False"),(5,-11,"0_1_False"),(9,-4,"0_0_False"),(13,-6,"1_0_False")};
+            WardrobePlan Plan(bool gender,IEnumerable<int> reserved=null)=>new(){Gender=gender,Equipped=db.ItemsData.Where(r=>r.DataId==inventory&&r.Location=="accessories").ToList(),Starter=gender?clothes:female,Reserved=reserved??Array.Empty<int>()};
+            Check(!CreatorStore.Complete(db,login,uuid,1,Look(uuid,0)),"gender change requires a wardrobe plan, even with paid entitlement");
+            Check(!CreatorStore.Complete(db,login,uuid,1,Look(uuid,0),Plan(true)),"wardrobe plan must match target gender");
+            var invalidStarter=Plan(false);invalidStarter.Starter=new[]{(5,-11,"999_0_False"),(9,-4,"0_0_False"),(13,-6,"1_0_False")};
+            Check(!CreatorStore.Complete(db,login,uuid,1,Look(uuid,0),invalidStarter)&&CreatorStore.HasPending(db,login,uuid),"arbitrary out-of-catalog starter outfit is refused");
+            var stale=Plan(false);stale.Equipped=stale.Equipped.Skip(1).ToList();
+            Check(!CreatorStore.Complete(db,login,uuid,1,Look(uuid,0),stale)&&CreatorStore.HasPending(db,login,uuid),"stale equipped snapshot refuses gender change without consumption");
+            Check(!CreatorStore.Complete(db,login,uuid,1,Look(uuid,0),Plan(false,Enumerable.Range(0,short.MaxValue+1)))&&CreatorStore.HasPending(db,login,uuid)&&db.Characters.Single(c=>c.Uuid==uuid).Gender==1,"full warehouse keeps old appearance and paid entitlement");
+            var failStarter=tag+"_wardrobe_clothes";
+            db.Execute($"CREATE TRIGGER {failStarter} BEFORE INSERT ON items_data FOR EACH ROW BEGIN IF NEW.item_id=-11 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced wardrobe grant failure'; END IF; END");
+            try{bool outfitFailed=false;try{CreatorStore.Complete(db,login,uuid,1,Look(uuid,0),Plan(false));}catch(Exception){outfitFailed=true;}
+                Check(outfitFailed&&CreatorStore.HasPending(db,login,uuid)&&original.All(r=>db.ItemsData.Single(z=>z.AutoId==r.AutoId).Location=="accessories"),"failed starter grant rolls back moves and entitlement");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {failStarter}");}
+            var failEdit=tag+"_creator_edit";
+            db.Execute($"CREATE TRIGGER {failEdit} BEFORE UPDATE ON creator_entitlements FOR EACH ROW BEGIN IF NEW.pending=0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced edit failure'; END IF; END");
+            try{bool editFailed=false;try{CreatorStore.Complete(db,login,uuid,1,Look(uuid,0),Plan(false));}catch(Exception){editFailed=true;}
+                Check(editFailed&&CreatorStore.HasPending(db,login,uuid)&&db.Customization.Single(x=>x.Uuid==uuid).Gender==1&&db.Characters.Single(x=>x.Uuid==uuid).Gender==1&&original.All(r=>db.ItemsData.Single(z=>z.AutoId==r.AutoId).Location=="accessories"),"appearance failure rolls back wardrobe and gender and retains paid entitlement");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {failEdit}");}
+            var femalePlan=Plan(false);
+            Check(CreatorStore.Complete(db,login,uuid,1,Look(uuid,0),femalePlan)&&!CreatorStore.HasPending(db,login,uuid)&&db.Characters.Single(x=>x.Uuid==uuid).Gender==0&&db.Customization.Single(x=>x.Uuid==uuid).Gender==0,"paid appearance gender starter and wardrobe commit; entitlement consumed once");
+            Check(femalePlan.Moves.Count==4&&femalePlan.Grants.Count==4&&original.All(r=>{var after=db.ItemsData.Single(z=>z.AutoId==r.AutoId);return after.DataId==storage&&after.Location=="warehouse"&&after.ItemData==r.ItemData&&after.ItemCount==r.ItemCount;}),"original equipped clothing preserved by SQL identity, quantity and metadata");
+            Check(db.Notes.Any(n=>n.ItemId==noteItem&&n.Text=="preserve")&&db.ItemsData.Single(z=>z.AutoId==warehouseExisting).SlotId==3,"item notes retained and occupied warehouse slot protected");
+            Check(db.ItemsData.Single(z=>z.AutoId==bagId).Location=="accessories"&&db.ItemsData.Single(z=>z.AutoId==armourId).ItemData=="79"&&db.ItemsData.Single(z=>z.AutoId==nested).DataId=="backpack_"+bagId&&db.ItemsData.Single(z=>z.AutoId==carried).Location=="inventory","backpack armour nested and carried property unchanged");
+            Check(femalePlan.Grants.All(r=>r.ItemData.EndsWith("_False")&&db.ItemsData.Any(z=>z.AutoId==r.AutoId&&z.Location=="accessories")),"complete validated new-gender starter outfit persisted");
+            Check(!CreatorStore.Complete(db,login,uuid,1,Look(uuid,1))&&db.Customization.Single(x=>x.Uuid==uuid).Gender==0,"replayed paid edit rejected");
+            Check(CreatorStore.Complete(db,login,uuid,2,Look(uuid,1),Plan(true))&&RB()==2000,"explicit server admin edit has no paid debit");
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");return CreatorStore.Purchase(conn,login,uuid,2000,1000,now);})));
+            Check(race.Count(x=>x.Applied)==1&&RB()==1000&&CreatorStore.HasPending(db,login,uuid),"concurrent paid editor requests charge once");
+        }
+        finally
+        {
+            db.GetTable<CreatorEntitlement>().Where(x=>x.Uuid==uuid||x.Uuid==otherUuid||x.Uuid==raceUuid).Delete();db.Customization.Where(x=>x.Uuid==uuid||x.Uuid==otherUuid||x.Uuid==raceUuid).Delete();
+            db.Notes.Where(x=>x.ItemId==noteItem).Delete();db.ItemsData.Where(x=>x.DataId=="char_"+uuid||x.DataId=="char_"+otherUuid||x.DataId=="char_"+raceUuid||x.DataId==WarehouseStore.LocationName(uuid)||x.DataId=="backpack_"+bagId).Delete();db.Characters.Where(x=>x.Uuid==uuid||x.Uuid==otherUuid||x.Uuid==raceUuid).Delete();
+            db.Money.Where(x=>x.Id==bank||x.Id==otherBank||x.Id==raceBank).Delete();db.Accounts.Where(x=>x.Login==login||x.Login==other).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");string first="Rename"+Guid.NewGuid().ToString("N").Substring(0,8).Replace('0','a').Replace('1','b').Replace('2','c').Replace('3','d').Replace('4','e').Replace('5','f').Replace('6','g').Replace('7','h').Replace('8','i').Replace('9','j'),oldName=first+"_Old",newName=first+"_New",login=tag+"Rename";
+        int MakeCharacter(string last,int rank=0)
+        {
+            db.Execute("INSERT INTO characters(firstname,lastname,money,lvl,adminlvl,SelectedQuest,biz) VALUES (@first,@last,1000,3,@rank,'','[]')",new DataParameter("first",first),new DataParameter("last",last),new DataParameter("rank",rank));return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        int uuid=MakeCharacter("Old"),spouse=MakeCharacter("Spouse"),duplicate=MakeCharacter("Taken"),other=MakeCharacter("Other",9);
+        var account=NewAccount(login,login+"@example.invalid");account.Character1=uuid;account.Redbucks=3000;db.Insert(account);
+        int bank=db.InsertWithInt32Identity(new Moneys{Type=1,Holder=oldName,Balance=420});
+        int veh=db.InsertWithInt32Identity(new Vehicles{Number="R"+Guid.NewGuid().ToString("N")[..7],Holder=oldName,Model="Komoda",Health=1000,Fuel=100,Components="{}",Tag="null"});
+        int escrowVeh=db.InsertWithInt32Identity(new Vehicles{Number="S"+Guid.NewGuid().ToString("N")[..7],Holder=oldName+"_Auction",Model="Neon",Health=1000,Fuel=100,Components="{}",Tag="null"});
+        int biz=1000000+Random.Shared.Next(100000);string house=(2000000+Random.Shared.Next(100000)).ToString(),room=(3000000+Random.Shared.Next(100000)).ToString();
+        db.Insert(new Businesses{Id=biz,Owner=oldName,Sellprice=1,Type=1,Products="[]",Enterpoint="{}",Unloadpoint="{}",Money=bank,Orders="[]"});
+        db.Insert(new Houses{Id=house,Owner=oldName,Type=0,Position="{}",Price=100,Garage=0,Bank=bank,Roommates="{}"});
+        string permissions="{\"isFurniture\":true,\"isPark\":false,\"Date\":\"2026-12-28T00:00:00\"}";
+        db.Insert(new Houses{Id=room,Owner="Another_Owner",Type=0,Position="{}",Price=100,Garage=0,Bank=bank,Roommates="{\""+oldName+"\":"+permissions+"}"});
+        db.Insert(new Fracranks{Uuid=uuid,Name=oldName,Id=1,Rank=1,Date=now,Avatar="",Access="[]",@lock="[]",Time="{}",Tasks="[]",LastLoginDate=now});
+        db.Insert(new Orgranks{Uuid=uuid,Name=oldName,Id=1,Rank=1,Date=now,Avatar="",Access="[]",@lock="[]",Time="{}",Tasks="[]",LastLoginDate=now});
+        db.Insert(new Friends{First=oldName,Second=first+"_Spouse",Fullname=true});
+        db.Insert(new Friends{First=first+"_Other",Second=oldName,Fullname=false});
+        db.Characters.Where(c=>c.Uuid==spouse).Set(c=>c.WeddingUUID,uuid).Set(c=>c.WeddingName,oldName).Update();
+        var scope=new RenameScope{Vehicles=new[]{veh},Businesses=new[]{biz},Banks=new[]{bank},Houses=new[]{house},Roommates=new[]{room}};
+        int Rb()=>db.Accounts.Single(a=>a.Login==login).Redbucks;
+        string Holder()=>db.Vehicles.Single(v=>v.AutoId==veh).Holder;
+        string Name()=>db.Characters.Single(c=>c.Uuid==uuid).Lastname;
+        RenameResult Rename(string name,int current=3000,int price=800,RenameScope expected=null,ServerBD conn=null)=>RenameStore.Change(conn??db,login,uuid,oldName,name,current,price,0,0,expected??scope);
+        try
+        {
+            Check(!RenameStore.ValidName("Bad_Name_Extra")&&!RenameStore.ValidName("A_B")&&RenameStore.ValidName(newName),"server rename validates exact name components");
+            Check(!Rename(first+"_Taken").Applied&&Rb()==3000&&Holder()==oldName,"duplicate name cannot charge or change ownership");
+            Check(!Rename(newName,current:2000).Applied&&!Rename(newName,price:4000).Applied&&!Rename(newName,expected:new RenameScope()).Applied&&Rb()==3000,"stale or insufficient RB and stale asset cache reject rename");
+            Check(!RenameStore.Change(db,login,other,first+"_Other",first+"_Admin",3000,800,0,0).Applied,"foreign character rename refused");
+            Check(!RenameStore.Change(db,null,other,first+"_Other",first+"_Admin",0,0,5,uuid).Applied,"offline administrator cannot rename higher-ranked target");
+            var failRename=tag+"_rename";
+            db.Execute($"CREATE TRIGGER {failRename} BEFORE UPDATE ON accounts FOR EACH ROW BEGIN IF NEW.redbucks<OLD.redbucks THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced rename debit failure'; END IF; END");
+            try{bool renameFailed=false;try{Rename(newName);}catch(Exception){renameFailed=true;}
+                Check(renameFailed&&Rb()==3000&&Name()=="Old"&&Holder()==oldName&&db.Houses.Single(h=>h.Id==room).Roommates.Contains(oldName)&&db.Money.Single(m=>m.Id==bank).Holder==oldName,"failed debit rolls back name, ownership and related references");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {failRename}");}
+            var requests=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");return Rename(newName,conn:conn);})));
+            Check(requests.Count(r=>r.Applied)==1&&Rb()==2200&&Name()=="New","concurrent rename debits once and commits identity");
+            Check(Holder()==newName&&db.Businesses.Single(b=>b.Id==biz).Owner==newName&&db.Houses.Single(h=>h.Id==house).Owner==newName&&db.Money.Single(m=>m.Id==bank).Holder==newName&&db.Money.Single(m=>m.Id==bank).Balance==420,"vehicle business house and bank ownership preserved");
+            var json=db.Houses.Single(h=>h.Id==room).Roommates;using var doc=System.Text.Json.JsonDocument.Parse(json);var elem=doc.RootElement.GetProperty(newName);
+            Check(elem.GetProperty("isFurniture").GetBoolean()&&!elem.GetProperty("isPark").GetBoolean()&&!json.Contains(oldName),"roommate key replaced without changing permissions");
+            Check(db.Fracranks.Single(r=>r.Uuid==uuid).Name==newName&&db.Orgranks.Single(r=>r.Uuid==uuid).Name==newName&&db.Characters.Single(c=>c.Uuid==spouse).WeddingName==newName&&db.Friends.Count(f=>f.First==newName||f.Second==newName)==2,"membership, spouse and both friend reference sides persist");
+            Check(db.Vehicles.Single(v=>v.AutoId==escrowVeh).Holder==oldName+"_Auction","active auction escrow holder remains stable");
+            Check(!Rename(newName,current:2200).Applied&&Rb()==2200,"replayed old name cannot charge again");
+            db.Friends.Insert(()=>new Friends{First=first+"_Blocked",Second=first+"_Other",Fullname=true});
+            Check(!RenameStore.Change(db,null,uuid,newName,first+"_Blocked",0,0,9,other).Applied,"stale friend links under proposed new name reject rename");
+            var admin=RenameStore.Change(db,null,uuid,newName,first+"_Final",0,0,9,other);
+            Check(admin.Applied&&Rb()==2200&&Name()=="Final"&&Holder()==first+"_Final","authorized free offline rename preserves ownership without RB debit");
+            Check(!RenameStore.Change(db,login,uuid,first+"_Final","Another_Surname",2200,0,0,uuid,null,true).Applied,"wedding surname path cannot change first name");
+            Check(RenameStore.Change(db,login,uuid,first+"_Final",first+"_Married",2200,0,0,uuid,null,true).Applied&&Rb()==2200&&Name()=="Married","server wedding surname rename preserves ownership without RB debit");
+        }
+        finally
+        {
+            db.Friends.Where(f=>f.First.StartsWith(first)||f.Second.StartsWith(first)).Delete();db.Fracranks.Where(r=>r.Uuid==uuid).Delete();db.Orgranks.Where(r=>r.Uuid==uuid).Delete();
+            db.Houses.Where(h=>h.Id==house||h.Id==room).Delete();db.Businesses.Where(b=>b.Id==biz).Delete();db.Vehicles.Where(v=>v.AutoId==veh||v.AutoId==escrowVeh).Delete();db.Money.Where(m=>m.Id==bank).Delete();db.Accounts.Where(a=>a.Login==login).Delete();db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==spouse||c.Uuid==duplicate||c.Uuid==other).Delete();
+        }
+    }
+    Console.WriteLine($"{count} database integration checks passed.");
+} finally {
+    using var db=new ServerBD("MainDB");
+    db.Execute($"DROP TRIGGER IF EXISTS {trigger}");
+    if(itemId>0) { db.Notes.Where(x=>x.ItemId==itemId).Delete(); db.ItemsData.Where(x=>x.AutoId==itemId).Delete(); }
+    db.Sessions.Where(x=>x.Login==tag).Delete();
+    db.GetTable<SapperRoundRow>().Where(r=>r.Login==tag).Delete();
+    db.Accounts.Where(x=>x.Login==tag || x.Login==tag+"x").Delete();
+    db.PromocodesNew.Where(x=>x.Promo==tag).Delete();
+    db.Money.Where(x=>x.Holder==tag).Delete();
+}

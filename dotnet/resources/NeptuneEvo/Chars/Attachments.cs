@@ -169,7 +169,7 @@ namespace NeptuneEvo.Chars
         {
             try
             {
-                if (!CommandsAccess.CanUseCmd(player, AdminCommands.Att) && Main.ServerNumber != 0) return;
+                if (!CommandsAccess.CanUseCmd(player, AdminCommands.Att) && !DeveloperAccess.CanUse(player)) return;
                 Trigger.ClientEvent(player, "objecteditor:start", id, boneName);
             }
             catch (Exception e)
@@ -182,7 +182,7 @@ namespace NeptuneEvo.Chars
         {
             try
             {
-                if (Main.ServerNumber != 0) return;
+                if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
                 Trigger.ClientEvent(player, "createAnimList", text);
             }
             catch (Exception e)
@@ -195,7 +195,7 @@ namespace NeptuneEvo.Chars
         {
             try
             {
-                if (Main.ServerNumber != 0) return;
+                if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
                 Trigger.ClientEvent(player, "findAnim", dist, name);
             }
             catch (Exception e)
@@ -208,7 +208,7 @@ namespace NeptuneEvo.Chars
         {
             try
             {
-                if (Main.ServerNumber != 0) return;
+                if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
                 Trigger.ClientEvent(player, "animFlag", flag);
             }
             catch (Exception e)
@@ -221,7 +221,7 @@ namespace NeptuneEvo.Chars
         {
             try
             {
-                if (Main.ServerNumber != 0) return;
+                if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
                 if (flag == "up" || flag == "down") Trigger.ClientEvent(player, "animFlag", flag);
             }
             catch (Exception e)

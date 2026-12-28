@@ -16,6 +16,6 @@
     </div>
 
     <div class="button aligncenter">
-        <div class="btn" on:click={onWayPoint}>Показать на карте <span class="icon map"/></div>
+        <div class="btn" on:click={onWayPoint}>Показать на карте <span class="icon map"></span></div>
     </div>
 </div>
