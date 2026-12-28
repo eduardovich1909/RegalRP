@@ -1,0 +1,27 @@
+-- Apply only to an authorized stopped server or disposable test DB.
+CREATE TABLE IF NOT EXISTS `ems_heal_receipts` (
+  `operation` char(32) NOT NULL,
+  `patient` int(11) NOT NULL,
+  `medic` int(11) NOT NULL,
+  `issuer_fraction` int(11) NOT NULL,
+  `amount` int(11) NOT NULL CHECK (`amount`>0),
+  `mode` int(11) NOT NULL,
+  `vehicle_model` int(10) unsigned NOT NULL,
+  `patient_before` int(11) NOT NULL,
+  `patient_after` int(11) NOT NULL,
+  `medic_before` int(11) NOT NULL,
+  `medic_after` int(11) NOT NULL,
+  `native_hp_before` int(11) NOT NULL CHECK (`native_hp_before` BETWEEN 1 AND 99),
+  `persisted_hp_before` int(11) DEFAULT NULL,
+  `revision_before` bigint(20) unsigned NOT NULL,
+  `revision_after` bigint(20) unsigned NOT NULL,
+  `published` tinyint(1) NOT NULL DEFAULT 0,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`operation`),
+  KEY `idx_ems_heal_patient` (`patient`,`published`),
+  KEY `idx_ems_heal_medic` (`medic`,`published`),
+  CHECK (`patient`>0 AND `medic`>0 AND `patient`<>`medic`),
+  CHECK (`patient_before`-`patient_after`=`amount` AND `patient_after`>=0 AND `medic_after`-`medic_before`=`amount`),
+  CHECK (`revision_after`-`revision_before`=1),
+  CHECK ((`mode`=1 AND `vehicle_model`=0) OR (`mode`=2 AND `vehicle_model`<>0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

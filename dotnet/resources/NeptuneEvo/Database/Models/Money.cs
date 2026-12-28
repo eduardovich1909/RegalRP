@@ -1150,6 +1150,58 @@ namespace NeptuneEvo.Database.Models
             }
             finally{WriteGate.Release();}
         }
+        internal static EmsHealStatus CommitEmsHeal(ExtPlayer medic,ExtPlayer patient,EmsHealSnapshot quote,Guid operation,
+            Func<bool> current,out EmsHealReceipt result)
+        {
+            result=null;
+            var oa=medic.GetAccountData();var pa=patient.GetAccountData();var oc=medic.GetCharacterData();var pc=patient.GetCharacterData();
+            var os=medic.GetSessionData();var ps=patient.GetSessionData();var survival=ps?.SurvivalPlaytime;
+            bool Exact()=>oa!=null&&pa!=null&&oc!=null&&pc!=null&&os!=null&&ps!=null&&
+                ReferenceEquals(medic.GetAccountData(),oa)&&ReferenceEquals(patient.GetAccountData(),pa)&&ReferenceEquals(medic.GetCharacterData(),oc)&&ReferenceEquals(patient.GetCharacterData(),pc)&&
+                ReferenceEquals(medic.GetSessionData(),os)&&ReferenceEquals(patient.GetSessionData(),ps)&&os.IsConnect&&ps.IsConnect&&os.BalanceWritesOpen&&ps.BalanceWritesOpen&&SurvivalRuntime.ExactActor(survival);
+            bool Current()=>Exact()&&!pc.SurvivalStateUncertain&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(quote==null||!Current()||!Monitor.IsEntered(oa)||!Monitor.IsEntered(pa)||!Monitor.IsEntered(oc)||!Monitor.IsEntered(pc)||
+                !EmsHealRules.Price(quote.Amount,quote.Minimum,quote.Maximum)||pc.Money<quote.Amount||pc.Money>int.MaxValue||oc.Money<0||
+                oc.Money>int.MaxValue-quote.Amount||oc.EarnedMoney>ulong.MaxValue-(ulong)quote.Amount||!pc.Survival.Valid)return EmsHealStatus.Rejected;
+            void FreezeActors()
+            {
+                if(ReferenceEquals(medic.GetSessionData(),os))os.BalanceWritesOpen=false;
+                if(ReferenceEquals(patient.GetSessionData(),ps))ps.BalanceWritesOpen=false;
+                if(ReferenceEquals(patient.GetCharacterData(),pc))pc.SurvivalStateUncertain=true;
+            }
+            if(!WriteGate.Wait(2000))return EmsHealStatus.Rejected;
+            bool started=false;
+            try
+            {
+                if(!Current())return EmsHealStatus.Rejected;
+                using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,pc.UUID,pc.Money)||!FlushWalletSnapshot(db,oc.UUID,oc.Money)||!Current())return EmsHealStatus.Rejected;
+                var expected=pc.Survival;int health=patient.Health;
+                if(!EmsHealRules.CanHeal(health))return EmsHealStatus.Rejected;
+                started=true;
+                var status=EmsHealStore.Settle(db,quote,operation,(int)pc.Money,(int)oc.Money,expected,health,out result);
+                if(status==EmsHealStatus.Applied)
+                {
+                    if(result==null||!Exact())throw new InvalidOperationException("Committed EMS healing actor changed.");
+                    pc.Money=result.PatientAfter;oc.Money=result.MedicAfter;oc.EarnedMoney+=(ulong)result.Amount;
+                    pc.Survival=new SurvivalSnapshot(expected.Hunger,expected.Thirst,expected.Milliseconds,result.RevisionAfter);
+                    pc.Health=100;
+                    // Main-thread actor locks protect native health and the durable revision.
+                    // An uncertain native publication is explicitly left pending, never charged again.
+                    patient.Health=100;
+                    if(patient.Health!=100||!Exact()||!EmsHealStore.MarkPublished(db,result))throw new InvalidOperationException("EMS heal publication uncertain.");
+                }
+                else if(status==EmsHealStatus.ReloadRequired)FreezeActors();
+                return status;
+            }
+            catch(Exception e)
+            {
+                if(started)FreezeActors();
+                Log.Write($"EMS heal settlement failed: {e.GetType().Name}",nLog.Type.Error);
+                return started?EmsHealStatus.ReloadRequired:EmsHealStatus.Rejected;
+            }
+            finally{WriteGate.Release();}
+        }
         private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
         {
             if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;

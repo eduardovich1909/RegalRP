@@ -1296,7 +1296,7 @@ namespace NeptuneEvo.Core
                             return;
                         }
                         
-                        Trigger.ClientEvent(player, "openInput", LangFunc.GetText(LangType.Ru, DataName.OfferHeal), LangFunc.GetText(LangType.Ru, DataName.SumBucks), 4, "player_heal");
+                        EmsHeal.StartDraft(player,target);
                         return;
                     case "heal":
                         if (player.IsInVehicle)

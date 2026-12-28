@@ -846,7 +846,7 @@ namespace NeptuneEvo
                 Organizations.Manager.onResourceStart();
                 Log.Write($"Organizations loaded.", nLog.Type.Success);
 
-                // Read-only startup schema gate. Apply the passive XP, survival, paid-license, mechanic-receipt and ticket-receipt migrations before deployment.
+                // Read-only startup schema gate. Apply the passive XP, survival, paid-license, mechanic-receipt, ticket, medkit and EMS-heal migrations before deployment.
                 using (var passiveSchema = new ServerBD("MainDB"))
                 {
                     passiveSchema.Characters.Select(c => new { c.PassiveXpMs, c.PassiveXpRevision, c.SurvivalHunger, c.SurvivalThirst, c.SurvivalMs, c.SurvivalRevision }).Take(1).ToList();
@@ -854,6 +854,9 @@ namespace NeptuneEvo
                     passiveSchema.GetTable<MechanicServiceReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<TicketPaymentReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<MedkitSaleReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<EmsHealReceipt>().Take(1).ToList();
+                    int pendingEmsHealReceipts=passiveSchema.GetTable<EmsHealReceipt>().Count(r=>!r.Published);
+                    if(pendingEmsHealReceipts>0)Log.Write($"EMS heal receipts need reconciliation: {pendingEmsHealReceipts}.",nLog.Type.Error);
                     int pendingMechanicReceipts=passiveSchema.GetTable<MechanicServiceReceipt>().Count(r=>!r.Published);
                     if(pendingMechanicReceipts>0)Log.Write($"Mechanic service receipts need reconciliation: {pendingMechanicReceipts}.",nLog.Type.Error);
                 }
@@ -1528,6 +1531,8 @@ namespace NeptuneEvo
                 if (characterData == null) return;
                 if(arguments==null||arguments.Length<2||arguments[0]==null||arguments[1]==null)return;
                 string callback=arguments[0].ToString(),text=arguments[1].ToString();
+                if(callback.StartsWith("EmsHealDraft:",StringComparison.Ordinal)){Core.EmsHeal.DraftInput(player,callback,text);return;}
+                if(callback=="player_heal")return;
                 if(callback.StartsWith("MedkitDraft:",StringComparison.Ordinal)){Core.MedkitSale.DraftInput(player,callback,text);return;}
                 if(callback=="player_medkit")return;
                 if(callback.StartsWith("TicketDraft:",StringComparison.Ordinal)){Core.TicketPayment.DraftInput(player,callback,text);return;}
@@ -1743,22 +1748,6 @@ namespace NeptuneEvo
                         break;
                     case "player_givemoney":
                         Selecting.playerTransferMoney(player, text);
-                        return;
-                    case "player_heal":
-                        limit = 0;
-                        if (text.Contains('.')) text = text.Replace(".", null);
-                        if (!int.TryParse(text, out limit) || limit <= 0)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                            return;
-                        }
-                        target = sessionData.SelectData.SelectedPlayer;
-                        if (!target.IsCharacterData() || player.Position.DistanceTo(target.Position) > 5)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerTooFar), 3000);
-                            return;
-                        }
-                        FractionCommands.healTarget(player, target, limit);
                         return;
                     case "put_stock":
                     case "take_stock":
@@ -2287,6 +2276,12 @@ namespace NeptuneEvo
                     Core.MedkitSale.Confirm(player,medkitToken,yes&&!IHaveDemorgan(player,true));return;
                 }
                 if(callback=="PAY_MEDKIT")return;
+                if(callback!=null&&callback.StartsWith("EmsHeal:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=40||!Guid.TryParseExact(callback.Substring(8),"N",out var healToken))return;
+                    Core.EmsHeal.Confirm(player,healToken,yes&&!IHaveDemorgan(player,true));return;
+                }
+                if(callback=="PAY_HEAL")return;
                 if(callback!=null&&callback.StartsWith("MechanicService:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=48||!Guid.TryParseExact(callback.Substring(16),"N",out var mechanicServiceToken))return;
@@ -2408,9 +2403,6 @@ namespace NeptuneEvo
                             }
                             Character.Friend.Repository.ClearFriends(player, player.Name);
                             Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ForgotFriends), 3000);
-                            return;
-                        case "PAY_HEAL":
-                            Ems.payHeal(player);
                             return;
                         case "STOP_SERVER":
                             Admin.stopServer(player);
@@ -2699,17 +2691,6 @@ namespace NeptuneEvo
                     switch (callback)
                     {
                         case "BUSINESS_BUY":
-                            return;
-                        case "PAY_HEAL":
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelHeal), 3000);
-                            if (sellerSessionData == null)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                return;
-                            }
-                            Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelHeal), 3000);
-                            sellerSessionData.SellItemData = new SellItemData();
-                            sessionData.SellItemData = new SellItemData();
                             return;
                         case "BUY_CAR":
                             return;

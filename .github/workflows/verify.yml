@@ -101,3 +101,5 @@ jobs:
       - run: dotnet run --project tests/Regal.Ticket.Database.Tests/Regal.Ticket.Database.Tests.csproj
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_medkit_sales.sql
       - run: dotnet run --project tests/Regal.Medkit.Database.Tests/Regal.Medkit.Database.Tests.csproj
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_ems_heal_receipts.sql
+      - run: dotnet run --project tests/Regal.EmsHeal.Database.Tests/Regal.EmsHeal.Database.Tests.csproj
