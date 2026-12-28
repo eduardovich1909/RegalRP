@@ -223,72 +223,76 @@ namespace NeptuneEvo.Jobs
 
                 var biz = BusinessManager.BizList[bizId];
                 if (biz == null) return;
-                var bizOrder = biz.Orders.FirstOrDefault(o => o.UID == uid);
-                if (bizOrder == null)
+                lock(biz)
                 {
-                    CancelOrder(player);
-                    return;
-                }
-
-                var coef = Group.GroupPayAdd[accountData.VipLvl];
-                var payment = Players.Phone.Property.Businesses.Orders.Repository.GetPrice(bizOrder.Amount, bizOrder.Name, coef);
-                
-                MoneySystem.Wallet.Change(player, payment);
-                GameLog.Money($"server", $"player({characterData.UUID})", payment, $"truckerCheck");
-                var ow = (ExtPlayer) NAPI.Player.GetPlayerFromName(biz.Owner);
-                sessionData.OrderData.WayPoint = null;
-                if (ow != null) 
-                    Notify.Send(ow, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouOrderDeliveried, bizOrder.Name), 3000);
-                
-                if (qMain.GetQuestsLine(player, Zdobich.QuestName) == (int)zdobich_quests.Stage11)
-                {
-                    sessionData.WorkData.PointsCount += payment;
-                    if (sessionData.WorkData.PointsCount < qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11))
-                        sessionData.WorkData.PointsCount = qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11) + payment;
-                    
-                    if (sessionData.WorkData.PointsCount >= 500)
+                    if(Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID))return;
+                    var bizOrder = biz.Orders.FirstOrDefault(o => o.UID == uid);
+                    if (bizOrder == null)
                     {
-                        qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, 1, isUpdateHud: true);
-                        qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage11, true);
-                        Trigger.SendChatMessage(player, "!{#fc0}" + LangFunc.GetText(LangType.Ru, DataName.QuestPartComplete));
+                        CancelOrder(player);
+                        return;
                     }
-                    else
+
+                    var coef = Group.GroupPayAdd[accountData.VipLvl];
+                    var payment = Players.Phone.Property.Businesses.Orders.Repository.GetPrice(bizOrder.Amount, bizOrder.Name, coef);
+
+                    MoneySystem.Wallet.Change(player, payment);
+                    GameLog.Money($"server", $"player({characterData.UUID})", payment, $"truckerCheck");
+                    var ow = (ExtPlayer) NAPI.Player.GetPlayerFromName(biz.Owner);
+                    sessionData.OrderData.WayPoint = null;
+                    if (ow != null)
+                        Notify.Send(ow, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouOrderDeliveried, bizOrder.Name), 3000);
+
+                    if (qMain.GetQuestsLine(player, Zdobich.QuestName) == (int)zdobich_quests.Stage11)
                     {
-                        qMain.UpdateQuestsData(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, sessionData.WorkData.PointsCount.ToString());
-                        //todo translate (было DataName.PointsQuestGot)
-                        Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.YouEarnedJob, sessionData.WorkData.PointsCount, 500 - sessionData.WorkData.PointsCount));
+                        sessionData.WorkData.PointsCount += payment;
+                        if (sessionData.WorkData.PointsCount < qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11))
+                            sessionData.WorkData.PointsCount = qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11) + payment;
+
+                        if (sessionData.WorkData.PointsCount >= 500)
+                        {
+                            qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, 1, isUpdateHud: true);
+                            qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage11, true);
+                            Trigger.SendChatMessage(player, "!{#fc0}" + LangFunc.GetText(LangType.Ru, DataName.QuestPartComplete));
+                        }
+                        else
+                        {
+                            qMain.UpdateQuestsData(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, sessionData.WorkData.PointsCount.ToString());
+                            //todo translate (было DataName.PointsQuestGot)
+                            Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.YouEarnedJob, sessionData.WorkData.PointsCount, 500 - sessionData.WorkData.PointsCount));
+                        }
                     }
-                }
 
-                var product = biz.Products.FirstOrDefault(p => p.Name == bizOrder.Name);
-                if (product != null) 
-                {
-                    product.Ordered = false;
-                    product.Lefts += bizOrder.Amount;
-                }
-                
-                biz.Orders.Remove(bizOrder);
-                BusinessManager.Orders.TryRemove(uid, out _);
-                Trigger.ClientEvent(player, "deleteCheckpoint", 10);
-                sessionData.OrderData.GotProduct = false;
-                sessionData.OrderData.Order = -1;
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TrucSuccDelivery), 3000);
+                    var product = biz.Products.FirstOrDefault(p => p.Name == bizOrder.Name);
+                    if (product != null)
+                    {
+                        product.Ordered = false;
+                        product.Lefts += bizOrder.Amount;
+                    }
 
-                if (sessionData.LastPointTime > DateTime.Now)
-                    Trigger.SendToAdmins(1, LangFunc.GetText(LangType.Ru, DataName.AnticheatDostavka, player.Name, player.Value));
-                
-                sessionData.LastPointTime = DateTime.Now.AddSeconds(59);
+                    biz.Orders.Remove(bizOrder);biz.IsSave=true;
+                    BusinessManager.Orders.TryRemove(uid, out _);
+                    Trigger.ClientEvent(player, "deleteCheckpoint", 10);
+                    sessionData.OrderData.GotProduct = false;
+                    sessionData.OrderData.Order = -1;
+                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TrucSuccDelivery), 3000);
 
-                if (characterData.JobSkills.ContainsKey((int)JobsId.Trucker))
-                {
-                    if (characterData.JobSkills[(int)JobsId.Trucker] < 700)
-                        characterData.JobSkills[(int)JobsId.Trucker] += 1;
+                    if (sessionData.LastPointTime > DateTime.Now)
+                        Trigger.SendToAdmins(1, LangFunc.GetText(LangType.Ru, DataName.AnticheatDostavka, player.Name, player.Value));
+
+                    sessionData.LastPointTime = DateTime.Now.AddSeconds(59);
+
+                    if (characterData.JobSkills.ContainsKey((int)JobsId.Trucker))
+                    {
+                        if (characterData.JobSkills[(int)JobsId.Trucker] < 700)
+                            characterData.JobSkills[(int)JobsId.Trucker] += 1;
+                    }
+                    else characterData.JobSkills.Add((int)JobsId.Trucker, 1);
+
+                    var wrench = Chars.Repository.isItem(player, "inventory", ItemId.Wrench);
+                    if (wrench != null)
+                        Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", wrench.Item.ItemId, 1);
                 }
-                else characterData.JobSkills.Add((int)JobsId.Trucker, 1);
-                
-                var wrench = Chars.Repository.isItem(player, "inventory", ItemId.Wrench);
-                if (wrench != null)
-                    Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", wrench.Item.ItemId, 1);
             }
             catch (Exception e)
             {

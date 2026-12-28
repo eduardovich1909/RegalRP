@@ -1,4 +1,4 @@
-﻿using GTANetworkAPI;
+using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using System.Collections.Generic;
 using Redage.SDK;
@@ -52,11 +52,15 @@ namespace NeptuneEvo.MoneySystem
         // stock/profit are still the existing in-memory business bookkeeping.
         public static LotteryTicketResult Purchase(ExtPlayer player,Business biz,Product product)
         {
+            var character=player.GetCharacterData();
+            if(character==null)return null;
             lock(Sync)
             lock(biz)
+            lock(character)
             lock(Bank.BalanceLock)
             {
-                if(!Ready||Core.Admin.IsServerStoping||product.Lefts<1||product.Name!="Лотерейный билет")return null;
+                if(!Ready||Core.Admin.IsServerStoping||biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID)||
+                    product.Lefts<1||product.Name!="Лотерейный билет")return null;
                 if(biz.IsOwner()&&(!Main.PlayerBankAccs.TryGetValue(biz.Owner,out int bankId)||!Bank.CanCredit(bankId,LotteryStore.TicketPrice)))return null;
                 var result=NeptuneEvo.Database.Models.Money.BuyLotteryTicket(player,ID);
                 if(result==null){Reload();return null;}

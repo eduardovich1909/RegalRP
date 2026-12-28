@@ -452,7 +452,7 @@ namespace NeptuneEvo.Players.Phone.Auction
                         }
                         else if(asset is Business biz)
                         {
-                            biz.Owner=result.Owner;biz.IsAuction=false;biz.Products=products;
+                            biz.Owner=result.Owner;biz.IsAuction=false;biz.Products=products;biz.LastSavedProducts=productJson;
                             foreach(var order in biz.Orders.Where(o=>!o.Taked))BusinessManager.Orders.TryRemove(order.UID,out _);
                             biz.Orders=orders;biz.IsSave=true;biz.UpdateLabel();
                             if(result.SellerBusinesses!=null&&seller!=null)seller.BizIDs=JsonConvert.DeserializeObject<List<int>>(result.SellerBusinesses);

@@ -169,59 +169,64 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
             }
 
             var biz = BusinessManager.BizList[bizId];
-            
-            var product = biz.Products.FirstOrDefault(p => p.Name == name);
-            
-            if (product == null)
-                return;
+            lock(biz)
+            {
+                if(biz.Owner!=player.Name||biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID))return;
 
-            if (product.Ordered)
-            {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyOrderedThis), 3000);
-                return;
+
+                var product = biz.Products.FirstOrDefault(p => p.Name == name);
+
+                if (product == null)
+                    return;
+
+                if (product.Ordered)
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyOrderedThis), 3000);
+                    return;
+                }
+
+                var productsData = BusinessManager.BusProductsData[product.Name];
+
+                if (value < CountMinOrder(biz.Type))
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Enter10To, productsData.MaxCount - product.Lefts), 5000);
+                    return;
+                }
+
+                if (product.Lefts + value > productsData.MaxCount)
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MaxCol, productsData.MaxCount - product.Lefts), 5000);
+                    return;
+                }
+
+                var price = productsData.OtherPrice > 0 ? productsData.OtherPrice : productsData.Price;
+                price = value * price;
+
+                if (!Bank.Change(characterData.Bank, -price))
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoBankMoney), 3000);
+                    return;
+                }
+
+                biz.Zatratq += price;
+                GameLog.Money($"bank({characterData.Bank})", $"server", price, "bizOrder");
+                var order = new Order(product.Name, value);
+
+                var random = new Random();
+                do
+                {
+                    order.UID = random.Next(000000, 999999);
+                } while (BusinessManager.Orders.ContainsKey(order.UID));
+
+                product.Ordered = true;biz.IsSave=true;
+                biz.Orders.Add(order);
+                BusinessManager.Orders.TryAdd(order.UID, biz.ID);
+
+                Trigger.ClientEvent(player, "client.phone.business.cAddOrder", order.UID, order.Name, order.Amount);
+
+                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.OrderedAmount, product.Name, value, order.UID), 3000);
+                Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.ZakazNumber, order.UID));
             }
-            
-            var productsData = BusinessManager.BusProductsData[product.Name];
-            
-            if (value < CountMinOrder(biz.Type))
-            {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Enter10To, productsData.MaxCount - product.Lefts), 5000);
-                return;
-            }
-                        
-            if (product.Lefts + value > productsData.MaxCount)
-            {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MaxCol, productsData.MaxCount - product.Lefts), 5000);
-                return;
-            }
-            
-            var price = productsData.OtherPrice > 0 ? productsData.OtherPrice : productsData.Price;
-            price = value * price;
-            
-            if (!Bank.Change(characterData.Bank, -price))
-            {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoBankMoney), 3000);
-                return;
-            }
-            
-            biz.Zatratq += price;
-            GameLog.Money($"bank({characterData.Bank})", $"server", price, "bizOrder");
-            var order = new Order(product.Name, value);
-            
-            var random = new Random();
-            do
-            {
-                order.UID = random.Next(000000, 999999);
-            } while (BusinessManager.Orders.ContainsKey(order.UID));
-            
-            product.Ordered = true;
-            biz.Orders.Add(order);
-            BusinessManager.Orders.TryAdd(order.UID, biz.ID);
-            
-            Trigger.ClientEvent(player, "client.phone.business.cAddOrder", order.UID, order.Name, order.Amount);
-            
-            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.OrderedAmount, product.Name, value, order.UID), 3000);
-            Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.ZakazNumber, order.UID));
         }
 
         public static void MaxProducts(ExtPlayer player)
@@ -317,54 +322,59 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
             }
 
             var biz = BusinessManager.BizList[bizId];
-            var random = new Random();
-
-            foreach (var product in biz.Products)
+            lock(biz)
             {
-                if (product.Ordered)
-                    continue;
-                
-                var productsData = BusinessManager.BusProductsData[product.Name];
-                var itemPrice = productsData.OtherPrice > 0 ? productsData.OtherPrice : productsData.Price;
-                
-                var count = 0;
-                
-                if (biz.Type >= 2 && biz.Type <= 5) 
-                    count = 3;
-                else
-                {
-                    if (product.Lefts >= productsData.MaxCount) continue;
-                    count = productsData.MaxCount - product.Lefts;
-                }
+                if(biz.Owner!=player.Name||biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID))return;
 
-                if (count > 0)
+                var random = new Random();
+
+                foreach (var product in biz.Products)
                 {
-                    var cost = count * itemPrice;
-                    
-                    if (!Bank.Change(characterData.Bank, -cost))
+                    if (product.Ordered)
+                        continue;
+
+                    var productsData = BusinessManager.BusProductsData[product.Name];
+                    var itemPrice = productsData.OtherPrice > 0 ? productsData.OtherPrice : productsData.Price;
+
+                    var count = 0;
+
+                    if (biz.Type >= 2 && biz.Type <= 5)
+                        count = 3;
+                    else
                     {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoBankMoney), 3000);
-                        return;
+                        if (product.Lefts >= productsData.MaxCount) continue;
+                        count = productsData.MaxCount - product.Lefts;
                     }
-                    biz.Zatratq += cost;
-                    
-                    GameLog.Money($"bank({characterData.Bank})", $"server", cost, "bizOrder");
-                    var order = new Order(product.Name, count);
-                    do
+
+                    if (count > 0)
                     {
-                        order.UID = random.Next(000000, 999999);
-                    } while (BusinessManager.Orders.ContainsKey(order.UID));
-                    
-                    product.Ordered = true;
-                    biz.Orders.Add(order);
-                    BusinessManager.Orders.TryAdd(order.UID, biz.ID);
+                        var cost = count * itemPrice;
+
+                        if (!Bank.Change(characterData.Bank, -cost))
+                        {
+                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoBankMoney), 3000);
+                            return;
+                        }
+                        biz.Zatratq += cost;
+
+                        GameLog.Money($"bank({characterData.Bank})", $"server", cost, "bizOrder");
+                        var order = new Order(product.Name, count);
+                        do
+                        {
+                            order.UID = random.Next(000000, 999999);
+                        } while (BusinessManager.Orders.ContainsKey(order.UID));
+
+                        product.Ordered = true;biz.IsSave=true;
+                        biz.Orders.Add(order);
+                        BusinessManager.Orders.TryAdd(order.UID, biz.ID);
+                    }
                 }
+
+                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AllTovarSucOrder), 3000);
+
+                GetData(player, bizId);
+
             }
-            
-            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AllTovarSucOrder), 3000);
-
-            GetData(player, bizId);
-
         }
         public static void CancelOrder(ExtPlayer player, int uid)
         {
@@ -385,42 +395,47 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
             }
 
             var biz = BusinessManager.BizList[bizId];
-
-            var order = biz.Orders.FirstOrDefault(o => o.UID == uid);
-
-            if (order == null)
+            lock(biz)
             {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не заказывали этот товар", 3000);
-                return;
+                if(biz.Owner!=player.Name||biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID))return;
+
+
+                var order = biz.Orders.FirstOrDefault(o => o.UID == uid);
+
+                if (order == null)
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не заказывали этот товар", 3000);
+                    return;
+                }
+
+                var product = biz.Products.FirstOrDefault(p => p.Name == order.Name);
+                if (product == null)
+                    return;
+
+                var productsData = BusinessManager.BusProductsData[order.Name];
+
+                if (order.Taked)
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не можете отменить заказ, пока его доставляют", 3000);
+                    return;
+                }
+
+                product.Ordered = false;biz.IsSave=true;
+                biz.Orders.Remove(order);
+                if (BusinessManager.Orders.ContainsKey(order.UID))
+                    BusinessManager.Orders.TryRemove(order.UID, out _);
+
+                Trigger.ClientEvent(player, "client.phone.business.successCancel", order.UID);
+
+                var price = productsData.OtherPrice > 0 ? productsData.OtherPrice : productsData.Price;
+                price = order.Amount * price;
+
+                Bank.Change(characterData.Bank, price);
+                //Wallet.Change(player, price);
+                GameLog.Money($"server", $"player({characterData.UUID})", price, $"orderCancel");
+                biz.Zatratq -= price;
+                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы отменили заказ на {order.Name}", 3000);
             }
-            
-            var product = biz.Products.FirstOrDefault(p => p.Name == order.Name);
-            if (product == null)
-                return;
-
-            var productsData = BusinessManager.BusProductsData[order.Name];
-
-            if (order.Taked)
-            {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не можете отменить заказ, пока его доставляют", 3000);
-                return;
-            }
-            
-            product.Ordered = false;
-            biz.Orders.Remove(order);
-            if (BusinessManager.Orders.ContainsKey(order.UID))
-                BusinessManager.Orders.TryRemove(order.UID, out _);
-            
-            Trigger.ClientEvent(player, "client.phone.business.successCancel", order.UID);
-            
-            var price = productsData.OtherPrice > 0 ? productsData.OtherPrice : productsData.Price;
-            price = order.Amount * price;
-
-            Bank.Change(characterData.Bank, price);
-            //Wallet.Change(player, price);
-            GameLog.Money($"server", $"player({characterData.UUID})", price, $"orderCancel");
-            biz.Zatratq -= price;
-            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы отменили заказ на {order.Name}", 3000);
         }
 
 
@@ -449,32 +464,37 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
             }
             
             var biz = BusinessManager.BizList[bizId];
-            
-            var product = biz.Products.FirstOrDefault(p => p.Name == name);
-            
-            if (product == null)
-                return;
-
-            var productsData = BusinessManager.BusProductsData[product.Name];
-
-            var minPrice = GetPriceMin(product.Name, biz.Type, productsData.Price);
-            var maxPrice = GetPriceMax(product.Name, biz.Type, productsData.Price);
-            
-            if (value < minPrice || value > maxPrice)
+            lock(biz)
             {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantSetThisPrice), 3000);
-                return;
+                if(biz.Owner!=player.Name||biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID))return;
+
+
+                var product = biz.Products.FirstOrDefault(p => p.Name == name);
+
+                if (product == null)
+                    return;
+
+                var productsData = BusinessManager.BusProductsData[product.Name];
+
+                var minPrice = GetPriceMin(product.Name, biz.Type, productsData.Price);
+                var maxPrice = GetPriceMax(product.Name, biz.Type, productsData.Price);
+
+                if (value < minPrice || value > maxPrice)
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantSetThisPrice), 3000);
+                    return;
+                }
+
+                product.Price = value;biz.IsSave=true;
+
+                var ch = (biz.Type == 7 || biz.Type == 11 || biz.Type == 12 || product.Name == "Татуировки" || product.Name == "Парики") ? "%" : "$";
+                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ThenThisCosts, product.Name, product.Price, ch), 3000);
+
+                if (product.Name == "Бензин")
+                    biz.UpdateLabel();
+
+                Trigger.ClientEvent(player, "client.phone.business.cExtraCharge", product.Name, value);
             }
-            
-            product.Price = value;
-            
-            var ch = (biz.Type == 7 || biz.Type == 11 || biz.Type == 12 || product.Name == "Татуировки" || product.Name == "Парики") ? "%" : "$";
-            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ThenThisCosts, product.Name, product.Price, ch), 3000);
-            
-            if (product.Name == "Бензин") 
-                biz.UpdateLabel();
-            
-            Trigger.ClientEvent(player, "client.phone.business.cExtraCharge", product.Name, value);
         }
 
         public static void OnSell(ExtPlayer player)

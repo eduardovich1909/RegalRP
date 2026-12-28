@@ -1463,6 +1463,81 @@ try {
             db.Accounts.Where(a=>a.Login==login||a.Login==foreign).Delete();db.Characters.Where(c=>c.Uuid==uid||c.Uuid==other).Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        string login=tag+"_Shop",otherLogin=tag+"_ShopOther",owner=tag+"_ShopOwner";
+        int MakeShopChar(string surname,int cash=1000)
+        {
+            db.Execute("INSERT INTO characters (firstname,lastname,sim,money,SelectedQuest,biz) VALUES (@name,@last,-1,@cash,'','[]')",
+                new DataParameter("name",tag),new DataParameter("last",surname),new DataParameter("cash",cash));
+            return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        int uid=MakeShopChar("Shop"),other=MakeShopChar("ShopOther"),ownerUuid=MakeShopChar("ShopOwner");
+        string name="char_"+uid,otherName="char_"+other;
+        var account=NewAccount(login,login+"@example.invalid");account.Character1=uid;db.Insert(account);
+        var account2=NewAccount(otherLogin,otherLogin+"@example.invalid");account2.Character1=other;db.Insert(account2);
+        int profitBank=db.InsertWithInt32Identity(new Moneys{Type=1,Holder=owner,Balance=200});
+        db.Characters.Where(c=>c.Uuid==ownerUuid).Set(c=>c.Bank,profitBank).Update();
+        int shopBank=db.InsertWithInt32Identity(new Moneys{Type=3,Holder=owner,Balance=0});
+        int shopId=Random.Shared.Next(2000000,20000000);
+        const string productName="Сим-карта";
+        const string products="[{\"Price\":200,\"Lefts\":1,\"Autosell\":1,\"Name\":\"Сим-карта\",\"Ordered\":false},{\"Price\":80,\"Lefts\":3,\"Autosell\":1,\"Name\":\"Other\",\"Ordered\":true}]";
+        db.Insert(new Businesses{Id=shopId,Owner=owner,Type=0,Sellprice=10000,Products=products,Enterpoint="{}",Unloadpoint="{}",Money=shopBank,Mafia=-1,Orders="[]",Tax=0.013});
+        int sim=Random.Shared.Next(200000000,850000000);
+        int ShopCash(int id)=>db.Characters.Single(c=>c.Uuid==id).Money.Value;
+        int Profit()=>db.Money.Single(m=>m.Id==profitBank).Balance;
+        string Stock()=>db.Businesses.Single(b=>b.Id==shopId).Products;
+        int ShopItems()=>db.ItemsData.Count(i=>i.DataId==name&&i.ItemId==271);
+        string fault=tag+"_sim_shop_fault";
+        SimShopResult Buy(string expectedOwner=null,int cash=1000,int stock=1,int price=200,int bankBalance=200,int slot=0,int number=0,string snapshot=null,int bankId=-1)=>
+            SimShopStore.Buy(db,login,uid,cash,shopId,expectedOwner??owner,shopBank,snapshot??products,0,price,stock,bankId<0?profitBank:bankId,bankBalance,slot,number==0?sim:number,now);
+        try
+        {
+            Check(Buy(expectedOwner:owner+"X")==null&&ShopCash(uid)==1000&&Profit()==200,"shop owner mismatch cannot charge or grant");
+            Check(Buy(price:201)==null&&Buy(stock:2)==null&&Buy(cash:999)==null&&Buy(bankBalance:199)==null&&ShopItems()==0,"stale price stock buyer and bank balance all fail closed");
+            Check(Buy(cash:100)==null&&Buy(slot:35)==null&&Buy(bankId:shopBank)==null,"insufficient funds slot bounds and wrong profit bank rejected");
+            var occupied=new ItemsData{DataId=name,Location="inventory",SlotId=0,ItemId=3,ItemCount=1,ItemData=""};occupied.AutoId=db.InsertWithInt32Identity(occupied);
+            Check(Buy()==null&&ShopCash(uid)==1000&&Stock()==products,"occupied inventory slot leaves stock and cash unchanged");
+            db.ItemsData.Where(i=>i.AutoId==occupied.AutoId).Delete();
+            var alias=new ItemsData{DataId=otherName,Location="inventory",SlotId=1,ItemId=271,ItemCount=1,ItemData="0"+sim};alias.AutoId=db.InsertWithInt32Identity(alias);
+            Check(Buy()==null&&ShopItems()==0&&Profit()==200,"legacy numeric SIM alias rejected without collecting revenue");
+            db.ItemsData.Where(i=>i.AutoId==alias.AutoId).Delete();
+            string round=Guid.NewGuid().ToString("N");db.Insert(new CaseRewardRow{RoundId=round,Index=0,Uuid=other,Sim=sim,Payload="{}",Created=now});
+            Check(Buy()==null&&ShopItems()==0&&Stock()==products,"pending case SIM reservation blocks shop purchase");
+            db.GetTable<CaseRewardRow>().Where(r=>r.RoundId==round).Delete();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={uid} AND NEW.money != OLD.money THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced buyer debit failure'; END IF; END");
+            try
+            {
+                bool shopFailed=false;try{Buy();}catch(Exception){shopFailed=true;}
+                Check(shopFailed&&ShopCash(uid)==1000&&Profit()==200&&Stock()==products&&ShopItems()==0&&db.Businesshistory.Count(h=>h.Bizid==shopId)==0,"late buyer debit failure rolls inventory profit stock and history back");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(new[]{(login,uid,sim),(otherLogin,other,sim+1)}.Select(b=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return SimShopStore.Buy(conn,b.Item1,b.Item2,1000,shopId,owner,shopBank,products,0,200,1,profitBank,200,0,b.Item3,now);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            Check(race.Count(x=>x!=null)==1&&ShopCash(uid)+ShopCash(other)==1800&&Profit()==400&&db.ItemsData.Count(i=>(i.DataId==name||i.DataId==otherName)&&i.ItemId==271)==1,"two buyers competing for last SIM stock settle exactly one transaction");
+            var won=race.First(x=>x!=null);
+            Check(won.Item.AutoId>0&&won.Item.SlotId==0&&won.Cash==800&&won.Bank==400&&won.Stock==0&&won.Products==Stock()&&
+                db.Businesshistory.Count(h=>h.Bizid==shopId&&h.Item==productName&&h.Price==200)==1,"winning sale publishes exact durable item and one history row");
+            Check(System.Text.Json.JsonDocument.Parse(Stock()).RootElement[1].GetProperty("Ordered").GetBoolean()&&
+                System.Text.Json.JsonDocument.Parse(Stock()).RootElement[1].GetProperty("Lefts").GetInt32()==3,"unrelated product fields remain unchanged");
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Owner,"Государство").Set(b=>b.Products,products).Update();
+            int balance=ShopCash(uid);
+            var government=Buy(expectedOwner:"Государство",cash:balance,bankBalance:0,bankId:0,slot:2,number:sim+3);
+            Check(government!=null&&ShopCash(uid)==balance-200&&Profit()==400&&government.Bank==0&&government.Stock==0,"government shop debits buyer and stock without redirecting revenue");
+            Check(Buy(expectedOwner:"Государство",cash:balance-200,bankBalance:0,bankId:0,slot:3,number:sim+4)==null,"stale stock snapshot cannot replay government sale");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            db.Businesshistory.Where(h=>h.Bizid==shopId).Delete();db.Businesses.Where(b=>b.Id==shopId).Delete();
+            db.GetTable<CaseRewardRow>().Where(r=>r.Uuid==other).Delete();db.ItemsData.Where(i=>i.DataId==name||i.DataId==otherName).Delete();
+            db.Money.Where(m=>m.Id==profitBank||m.Id==shopBank).Delete();db.Accounts.Where(a=>a.Login==login||a.Login==otherLogin).Delete();
+            db.Characters.Where(c=>c.Uuid==uid||c.Uuid==other||c.Uuid==ownerUuid).Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");

@@ -92,6 +92,31 @@ namespace NeptuneEvo.MoneySystem
             return true;
         }
 
+        // The shop holds BalanceLock through the durable sale and publication.
+        // Flush only an existing matching personal owner account; a stale
+        // cached bank holder is not permission to overwrite persisted ownership.
+        internal static bool PrepareShopProfit(ServerBD db,int bankId,string owner,int price,out int balance)
+        {
+            balance=0;
+            lock(BalanceLock)
+            {
+                if(FrozenPayoutBanks.Contains(bankId)||!Accounts.TryGetValue(bankId,out var bank)||bank.Type!=1||
+                    bank.Holder!=owner||bank.Balance<0||bank.Balance>int.MaxValue||!BalanceRules.TryChange(bank.Balance,price,out _)||
+                    !db.Money.Any(m=>m.Id==bankId&&m.Type==1&&m.Holder==owner))return false;
+                if(bank.IsSave){Save(db,bankId).GetAwaiter().GetResult();if(bank.IsSave)return false;}
+                balance=(int)bank.Balance;return true;
+            }
+        }
+        internal static void PublishShopProfit(int bankId,string owner,int balance)
+        {
+            lock(BalanceLock)
+            {
+                if(FrozenPayoutBanks.Contains(bankId)||!Accounts.TryGetValue(bankId,out var bank)||bank.Type!=1||bank.Holder!=owner)
+                    throw new InvalidOperationException("Committed shop bank requires reconciliation.");
+                bank.Balance=balance;bank.IsSave=bank.IsSaveHolder;
+            }
+        }
+
         internal static bool CanCredit(int bankId,int amount)
         {
             lock(BalanceLock)

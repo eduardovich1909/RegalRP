@@ -3420,6 +3420,98 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             ItemsOtherUpdate(player,slot.DataId,slot.Location,slot.SlotId.Value,item);
         }
 
+        // The server menu quote is consumed once. One durable transaction
+        // covers the buyer, business, bank, SIM item and business history.
+        public static bool? PurchaseShopSim(ExtPlayer player,Business biz,int index,string owner,int price,out SimShopResult result)
+        {
+            result=null;
+            var session=player.GetSessionData();var character=player.GetCharacterData();var account=player.GetAccountData();
+            if(session==null||character==null||account==null||biz==null||price<=0)return false;
+            string name=$"char_{character.UUID}";
+            int profitBankId=0;
+            lock(Players.Phone.Auction.Repository.AuctionGate)
+            lock(biz)
+            lock(InventoryDragGate)
+            lock(account)
+            lock(character)
+            lock(WarehouseCache.Gate(name))
+            lock(Bank.BalanceLock)
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||
+                    session.DeathData.InDeath||session.CuffedData.Cuffed||session.CreatorData?.Inside==true||
+                    session.ItemsTrade!=null||InventoryAccess.IsBlocked(name)||Admin.IsServerStoping||
+                    session.BizID!=biz.ID||biz.Type!=0||biz.Owner!=owner||biz.IsAuction||
+                    Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID)||
+                    Players.Phone.Auction.Repository.IsElement(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID)||
+                    player.Dimension!=0||player.Position.DistanceTo(biz.EnterPoint)>5||
+                    index<0||index>=biz.Products.Count||character.Money<price)return false;
+                var product=biz.Products[index];
+                if(product.Name!=SimShopStore.ProductName||product.Price!=price||product.Lefts<=0||isFreeSlots(player,ItemId.SimCard)!=0)return false;
+                int stock=product.Lefts;
+                int slot=Enumerable.Range(0,MaxSlotsInventory).Where(i=>ReadCommittedCacheSlot(name,"inventory",i).ItemId==ItemId.Debug).DefaultIfEmpty(-1).First();
+                if(slot<0)return false;
+                if(biz.IsOwner()&&(!Main.PlayerBankAccs.TryGetValue(owner,out profitBankId)||profitBankId<=0))return false;
+                int number=Players.Phone.Sim.Repository.GenerateSimCard();
+                if(!PurchaseStore.ValidSimNumber(number))return false;
+                var committed=Database.Models.Money.CommitSimShop(player,(db,cash)=>
+                {
+                    var shop=db.Businesses.Where(b=>b.Id==biz.ID&&b.Type==biz.Type&&b.Owner==owner&&b.Money==biz.BankID);
+                    var persisted=shop.SingleOrDefault();
+                    if(persisted==null||persisted.Products!=biz.LastSavedProducts)return null;
+                    // Legacy legitimate stock changes are queued on the locked
+                    // business. Persist that pending snapshot conditionally,
+                    // separately from the new sale, before its exact DB CAS.
+                    string cache=JsonConvert.SerializeObject(biz.Products),expected=persisted.Products;
+                    if(!Newtonsoft.Json.Linq.JToken.DeepEquals(Newtonsoft.Json.Linq.JToken.Parse(cache),Newtonsoft.Json.Linq.JToken.Parse(expected)))
+                    {
+                        if(!biz.IsSave||shop.Where(b=>b.Products==expected).Set(b=>b.Products,cache).Update()!=1)return null;
+                        expected=cache;biz.LastSavedProducts=cache;
+                    }
+                    int profitBalance=0;
+                    if(profitBankId>0&&!Bank.PrepareShopProfit(db,profitBankId,owner,price,out profitBalance))return null;
+                    SimShopResult sale=null;
+                    return Database.Models.Items.CommitBatch(db,Array.Empty<global::Database.ItemsData>(),()=>
+                    {
+                        sale=SimShopStore.Buy(db,account.Login,character.UUID,cash,biz.ID,owner,biz.BankID,expected,index,price,stock,
+                            profitBankId,profitBalance,slot,number,DateTime.Now);
+                        return sale!=null;
+                    })?sale:null;
+                },out bool uncertain);
+                if(committed==null&&!uncertain)return false;
+                result=committed;
+                try
+                {
+                    if(committed==null)throw new InvalidOperationException("Unknown SIM shop result.");
+                    if(product.Lefts!=stock||product.Price!=price||
+                        ReadCommittedCacheSlot(name,"inventory",slot).ItemId!=ItemId.Debug)
+                        throw new InvalidOperationException("Committed SIM sale cache conflict.");
+                    product.Lefts=committed.Stock;biz.LastSavedProducts=committed.Products;
+                    if(profitBankId>0)Bank.PublishShopProfit(profitBankId,owner,committed.Bank);
+                    PublishBatchSlot(player,new InventorySlotChange{After=committed.Item},0,true);
+                    // History was inserted in the transaction, not enqueued again.
+                    biz.Pribil=(int)Math.Min(int.MaxValue,(long)biz.Pribil+price);
+                    OnAddItem(ItemId.SimCard,committed.Item.ItemData);
+                }
+                catch(Exception e)
+                {
+                    session.BalanceWritesOpen=false;InventoryAccess.Block(name);
+                    if(profitBankId>0)Bank.FreezeRenameBanks(new[]{profitBankId});
+                    Players.Phone.Auction.Repository.BlockAsset(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID,biz);
+                    Log.Write($"SIM shop sale needs reconciliation: business {biz.ID}: {e.GetType().Name}",nLog.Type.Error);
+                    return null;
+                }
+                try
+                {
+                    Trigger.ClientEvent(player,"client.charStore.Money",committed.Cash);
+                    GameLog.Items($"newItem({committed.Item.AutoId})",name,271,1,committed.Item.ItemData);
+                    GameLog.Money($"player({character.UUID})",$"biz({biz.ID})",price,$"buyShopSim({number})");
+                    if(profitBankId>0)GameLog.Money($"biz({biz.ID})",$"bank({profitBankId})",price,"bizProfit");
+                }
+                catch(Exception e){Log.Write($"SIM shop post-commit notification failed: {e.GetType().Name}");}
+                return true;
+            }
+        }
+
         // Auction and vehicle persistence acquire the asset before its owner;
         // inventory snapshots are then protected by the same gates as normal moves.
         public static bool SwapHeldPlate(ExtPlayer player,ExtVehicle vehicle)

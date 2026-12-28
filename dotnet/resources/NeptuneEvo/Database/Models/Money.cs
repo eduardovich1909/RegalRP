@@ -742,6 +742,36 @@ namespace NeptuneEvo.Database.Models
             if(entry.Value!=expected || db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete).Set(c=>c.Money,entry.Value).Update()!=1)return false;
             return MoneyUpdateList.Acknowledge(entry);
         }
+        // Caller holds the business, inventory and bank gates while the
+        // wallet writer is flushed and the shop transaction settles.
+        public static SimShopResult CommitSimShop(ExtPlayer player,Func<ServerBD,int,SimShopResult> commit,out bool uncertain)
+        {
+            uncertain=false;
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||commit==null||Core.Admin.IsServerStoping)return null;
+            lock(account)
+            lock(character)
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue)return null;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money))return null;
+                    started=true;
+                    var result=commit(db,(int)character.Money);
+                    if(result!=null)character.Money=result.Cash;
+                    return result;
+                }
+                catch(Exception e)
+                {
+                    uncertain=started;if(started)session.BalanceWritesOpen=false;
+                    Log.Write($"SIM shop purchase failed: {e.GetType().Name}",nLog.Type.Error);return null;
+                }
+                finally{WriteGate.Release();}
+            }
+        }
+
         // The caller holds both exact vehicle locks while this method
         // serializes the character wallet writer and commits the exchange.
         public static bool? CommitPlateExchange(ExtPlayer player,string holder,int firstId,string firstNumber,int secondId,string secondNumber)

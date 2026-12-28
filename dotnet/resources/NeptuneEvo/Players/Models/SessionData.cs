@@ -61,6 +61,7 @@ namespace NeptuneEvo.Players.Models
         public bool IsHicjacking { get; set; } = false;
         public int SitPos { get; set; } = -1;
         public int BizID { get; set; } = -1;
+        public (int BizId,int Index,string Owner,int Price,DateTime Expires)? SimShopQuote { get; set; }
         public int TempBizID { get; set; } = -1;
         public int TempSafeID { get; set; } = -1;
         public int CurrentStage { get; set; } = -1;

@@ -134,161 +134,165 @@ namespace NeptuneEvo.Core
             try
             {
                 if (data == null) return;
-                bool changed = false;
-
-                double minPrice;
-                double maxPrice;
-
-                foreach (Product prod in data.Products)
+                lock(data)
                 {
-                    if (!BusProductsData.ContainsKey(prod.Name)) continue;
-                    if (data.Type == 0 && prod.Name == "Лотерейный билет")
+                    if(Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,data.ID))return;
+                    bool changed = false;
+
+                    double minPrice;
+                    double maxPrice;
+
+                    foreach (Product prod in data.Products)
                     {
-                        if (prod.Price != 500)
+                        if (!BusProductsData.ContainsKey(prod.Name)) continue;
+                        if (data.Type == 0 && prod.Name == "Лотерейный билет")
                         {
-                            prod.Price = 500; // Цена за штуку лотерейного билета.
-                            changed = true;
-                        }
-                    }
-                    else
-                    {
-                        minPrice = BusProductsData[prod.Name].Price * Main.BusinessMinPrice;
-                        if (data.Type == 1) minPrice = Main.PricesSettings.ZapravkaMinPrice;
-                        else if (data.Type == 7) minPrice = Main.PricesSettings.ClothesMinPrice;
-                        else if (data.Type == 9 || data.Type == 10 || data.Type == 11 || data.Type == 12) minPrice = Main.PricesSettings.TattooBarberMasksLscMinPrice;
-                        
-                        maxPrice = BusProductsData[prod.Name].Price * Main.BusinessMaxPrice;
-                        if (data.Type == 1) maxPrice = Main.PricesSettings.ZapravkaMaxPrice;
-                        else if (data.Type == 7) maxPrice = Main.PricesSettings.ClothesMaxPrice;
-                        else if (data.Type == 9 || data.Type == 10 || data.Type == 11 || data.Type == 12) maxPrice = Main.PricesSettings.TattooBarberMasksLscMaxPrice;
-                        
-                        if (prod.Price < minPrice || prod.Price > maxPrice)
-                        {
-                            if (prod.Price < minPrice) prod.Price = Convert.ToInt32(minPrice);
-                            else if (prod.Price > maxPrice) prod.Price = Convert.ToInt32(maxPrice);
-                            changed = true;
-                        }
-                    }
-                }
-                // UNCOMMENT
-                switch (data.Type)
-                {
-                    case 0:
-                        foreach (KeyValuePair<string, BusProductData> busProductData in BusProductsData)
-                        {
-                            var product = data.Products.FirstOrDefault(x => x.Name == busProductData.Key);
-                            if (product == null)
+                            if (prod.Price != 500)
                             {
-                                if (busProductData.Value.Type != BusProductToType.Market) continue;
-                                if (busProductData.Key == "Лотерейный билет") data.Products.Add(new Product(500, 0, 0, busProductData.Key, false));
-                                else data.Products.Add(new Product(busProductData.Value.Price, 0, 1, busProductData.Key, false));
+                                prod.Price = 500; // Цена за штуку лотерейного билета.
                                 changed = true;
                             }
-                            else if (data.Products.Contains(product))
+                        }
+                        else
+                        {
+                            minPrice = BusProductsData[prod.Name].Price * Main.BusinessMinPrice;
+                            if (data.Type == 1) minPrice = Main.PricesSettings.ZapravkaMinPrice;
+                            else if (data.Type == 7) minPrice = Main.PricesSettings.ClothesMinPrice;
+                            else if (data.Type == 9 || data.Type == 10 || data.Type == 11 || data.Type == 12) minPrice = Main.PricesSettings.TattooBarberMasksLscMinPrice;
+
+                            maxPrice = BusProductsData[prod.Name].Price * Main.BusinessMaxPrice;
+                            if (data.Type == 1) maxPrice = Main.PricesSettings.ZapravkaMaxPrice;
+                            else if (data.Type == 7) maxPrice = Main.PricesSettings.ClothesMaxPrice;
+                            else if (data.Type == 9 || data.Type == 10 || data.Type == 11 || data.Type == 12) maxPrice = Main.PricesSettings.TattooBarberMasksLscMaxPrice;
+
+                            if (prod.Price < minPrice || prod.Price > maxPrice)
                             {
-                                if (busProductData.Value.Type == BusProductToType.Market) continue;
+                                if (prod.Price < minPrice) prod.Price = Convert.ToInt32(minPrice);
+                                else if (prod.Price > maxPrice) prod.Price = Convert.ToInt32(maxPrice);
+                                changed = true;
+                            }
+                        }
+                    }
+                    // UNCOMMENT
+                    switch (data.Type)
+                    {
+                        case 0:
+                            foreach (KeyValuePair<string, BusProductData> busProductData in BusProductsData)
+                            {
+                                var product = data.Products.FirstOrDefault(x => x.Name == busProductData.Key);
+                                if (product == null)
+                                {
+                                    if (busProductData.Value.Type != BusProductToType.Market) continue;
+                                    if (busProductData.Key == "Лотерейный билет") data.Products.Add(new Product(500, 0, 0, busProductData.Key, false));
+                                    else data.Products.Add(new Product(busProductData.Value.Price, 0, 1, busProductData.Key, false));
+                                    changed = true;
+                                }
+                                else if (data.Products.Contains(product))
+                                {
+                                    if (busProductData.Value.Type == BusProductToType.Market) continue;
+                                    data.Products.Remove(product);
+                                    changed = true;
+                                }
+                            }
+
+                            //Проверяем если на нахождение продукта в базе продуктов)
+                            foreach (var product in data.Products.ToList())
+                            {
+                                if (product == null) continue;
+                                else if (BusProductsData.ContainsKey (product.Name)) continue;
                                 data.Products.Remove(product);
                                 changed = true;
                             }
-                        }
+                            break;
+                        case 6:
+                            foreach (KeyValuePair<string, BusProductData> busProductData in BusProductsData)
+                            {
+                                if (busProductData.Value.Type != BusProductToType.Gun) continue;
+                                if (data.Products.FirstOrDefault(x => x.Name == busProductData.Key) == null)
+                                {
+                                    data.Products.Add(new Product(busProductData.Value.Price, 0, 0, busProductData.Key, false));
+                                    changed = true;
+                                }
+                            }
+                            break;
+                        case 2:
+                            foreach (string name in CarsNames[0])
+                            {
+                                if (!BusProductsData.ContainsKey(name)) continue;
+                                if (BusProductsData[name].Price == 0) continue;
+                                if (data.Products.FirstOrDefault(x => x.Name == name) == null)
+                                {
+                                    data.Products.Add(new Product(BusProductsData[name].Price, 0, 0, name, false));
+                                    changed = true;
+                                }
+                            }
+                            break;
+                        case 3:
+                            foreach (string name in CarsNames[1])
+                            {
+                                if (!BusProductsData.ContainsKey(name)) continue;
+                                else if (BusProductsData[name].Price == 0) continue;
+                                if (data.Products.FirstOrDefault(x => x.Name == name) == null)
+                                {
+                                    data.Products.Add(new Product(BusProductsData[name].Price, 0, 0, name, false));
+                                    changed = true;
+                                }
+                            }
+                            break;
+                        case 4:
+                            foreach (string name in CarsNames[2])
+                            {
+                                if (!BusProductsData.ContainsKey(name)) continue;
+                                else if (BusProductsData[name].Price == 0) continue;
+                                if (data.Products.FirstOrDefault(x => x.Name == name) == null)
+                                {
+                                    data.Products.Add(new Product(BusProductsData[name].Price, 0, 0, name, false));
+                                    changed = true;
+                                }
+                            }
+                            break;
+                        case 5:
+                            foreach (string name in CarsNames[3])
+                            {
+                                if (!BusProductsData.ContainsKey(name)) continue;
+                                else if (BusProductsData[name].Price == 0) continue;
+                                if (data.Products.FirstOrDefault(x => x.Name == name) == null)
+                                {
+                                    data.Products.Add(new Product(BusProductsData[name].Price, 0, 0, name, false));
+                                    changed = true;
+                                }
+                            }
+                            break;
 
-                        //Проверяем если на нахождение продукта в базе продуктов)
-                        foreach (var product in data.Products.ToList())
-                        {
-                            if (product == null) continue;
-                            else if (BusProductsData.ContainsKey (product.Name)) continue;
-                            data.Products.Remove(product);
-                            changed = true;
-                        }
-                        break;
-                    case 6:
-                        foreach (KeyValuePair<string, BusProductData> busProductData in BusProductsData)
-                        {
-                            if (busProductData.Value.Type != BusProductToType.Gun) continue;
-                            if (data.Products.FirstOrDefault(x => x.Name == busProductData.Key) == null)
-                            {
-                                data.Products.Add(new Product(busProductData.Value.Price, 0, 0, busProductData.Key, false));
-                                changed = true;
-                            }
-                        }
-                        break;
-                    case 2:
-                        foreach (string name in CarsNames[0])
-                        {
-                            if (!BusProductsData.ContainsKey(name)) continue;
-                            if (BusProductsData[name].Price == 0) continue;
-                            if (data.Products.FirstOrDefault(x => x.Name == name) == null)
-                            {
-                                data.Products.Add(new Product(BusProductsData[name].Price, 0, 0, name, false));
-                                changed = true;
-                            }
-                        }
-                        break;
-                    case 3:
-                        foreach (string name in CarsNames[1])
-                        {
-                            if (!BusProductsData.ContainsKey(name)) continue;
-                            else if (BusProductsData[name].Price == 0) continue;
-                            if (data.Products.FirstOrDefault(x => x.Name == name) == null)
-                            {
-                                data.Products.Add(new Product(BusProductsData[name].Price, 0, 0, name, false));
-                                changed = true;
-                            }
-                        }
-                        break;
-                    case 4:
-                        foreach (string name in CarsNames[2])
-                        {
-                            if (!BusProductsData.ContainsKey(name)) continue;
-                            else if (BusProductsData[name].Price == 0) continue;
-                            if (data.Products.FirstOrDefault(x => x.Name == name) == null)
-                            {
-                                data.Products.Add(new Product(BusProductsData[name].Price, 0, 0, name, false));
-                                changed = true;
-                            }
-                        }
-                        break;
-                    case 5:
-                        foreach (string name in CarsNames[3])
-                        {
-                            if (!BusProductsData.ContainsKey(name)) continue;
-                            else if (BusProductsData[name].Price == 0) continue;
-                            if (data.Products.FirstOrDefault(x => x.Name == name) == null)
-                            {
-                                data.Products.Add(new Product(BusProductsData[name].Price, 0, 0, name, false));
-                                changed = true;
-                            }
-                        }
-                        break;
-
-                }
-                if (data.Products.Count != 0)
-                {
-                    string nameprod = "";
-                    for (byte i = 0; i < data.Products.Count; i++)
+                    }
+                    if (data.Products.Count != 0)
                     {
-                        nameprod = data.Products[i].Name;
-                        if (!BusProductsData.ContainsKey(nameprod)) continue;
-                        
-                        minPrice = BusProductsData[nameprod].Price * Main.BusinessMinPrice;
-                        if (data.Type == 1) minPrice = Main.PricesSettings.ZapravkaMinPrice;
-                        else if (data.Type == 7) minPrice = Main.PricesSettings.ClothesMinPrice;
-                        else if (data.Type == 9 || data.Type == 10 || data.Type == 11 || data.Type == 12) minPrice = Main.PricesSettings.TattooBarberMasksLscMinPrice;
-                        
-                        maxPrice = BusProductsData[nameprod].Price * Main.BusinessMaxPrice;
-                        if (data.Type == 1) maxPrice = Main.PricesSettings.ZapravkaMaxPrice;
-                        else if (data.Type == 7) maxPrice = Main.PricesSettings.ClothesMaxPrice;
-                        else if (data.Type == 9 || data.Type == 10 || data.Type == 11 || data.Type == 12) maxPrice = Main.PricesSettings.TattooBarberMasksLscMaxPrice;
-                        
-                        if (data.Products[i].Price < minPrice || data.Products[i].Price > maxPrice)
+                        string nameprod = "";
+                        for (byte i = 0; i < data.Products.Count; i++)
                         {
-                            data.Products[i].Price = BusProductsData[nameprod].Price;
-                            changed = true;
+                            nameprod = data.Products[i].Name;
+                            if (!BusProductsData.ContainsKey(nameprod)) continue;
+
+                            minPrice = BusProductsData[nameprod].Price * Main.BusinessMinPrice;
+                            if (data.Type == 1) minPrice = Main.PricesSettings.ZapravkaMinPrice;
+                            else if (data.Type == 7) minPrice = Main.PricesSettings.ClothesMinPrice;
+                            else if (data.Type == 9 || data.Type == 10 || data.Type == 11 || data.Type == 12) minPrice = Main.PricesSettings.TattooBarberMasksLscMinPrice;
+
+                            maxPrice = BusProductsData[nameprod].Price * Main.BusinessMaxPrice;
+                            if (data.Type == 1) maxPrice = Main.PricesSettings.ZapravkaMaxPrice;
+                            else if (data.Type == 7) maxPrice = Main.PricesSettings.ClothesMaxPrice;
+                            else if (data.Type == 9 || data.Type == 10 || data.Type == 11 || data.Type == 12) maxPrice = Main.PricesSettings.TattooBarberMasksLscMaxPrice;
+
+                            if (data.Products[i].Price < minPrice || data.Products[i].Price > maxPrice)
+                            {
+                                data.Products[i].Price = BusProductsData[nameprod].Price;
+                                changed = true;
+                            }
                         }
                     }
+                    if (changed)
+                        data.IsSave = true;
                 }
-                if (changed) 
-                    data.IsSave = true;
             }
             catch (Exception e)
             {
@@ -296,7 +300,7 @@ namespace NeptuneEvo.Core
             }
         }
 
-        public static void Init()
+public static void Init()
         {
             try
             {
@@ -332,6 +336,7 @@ namespace NeptuneEvo.Core
                         Business data = new Business(id, Row["owner"].ToString(), Convert.ToInt32(Row["sellprice"]), Convert.ToInt32(Row["type"]), prodlist, enterpoint, unloadpoint, bankmoney,
                             Convert.ToInt32(Row["mafia"]), JsonConvert.DeserializeObject<List<Order>>(Row["orders"].ToString()), Convert.ToDouble(Row["tax"]));
                         lastBizID = id;
+                        data.LastSavedProducts=Row["products"].ToString();
 
                         UpdateBusProd(data);
                         if (data.Type == 12)
@@ -1922,6 +1927,7 @@ namespace NeptuneEvo.Core
                 if(amount<=0||addMoney<0||!BizList.TryGetValue(bizid,out var biz))return false;
                 lock(biz)
                 {
+                    if(biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,biz.ID))return false;
                     var p=biz.Products.FirstOrDefault(x=>x.Name==prodname);
                     if(p==null||p.Lefts<amount)return false;
                     int bankId=0;
@@ -2980,68 +2986,73 @@ namespace NeptuneEvo.Core
                     return;
                 }
                 var biz = BusinessManager.BizList[id];
-                if (!Main.PlayerUUIDs.ContainsKey(player.Name)) return;
-                if (characterData.BizIDs.Count >= Group.GroupMaxBusinesses[accountData.VipLvl])
+                lock(Players.Phone.Auction.Repository.AuctionGate)
+                lock(biz)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantGetMoreThanBiz, Group.GroupMaxBusinesses[accountData.VipLvl]), 3000);
-                    return;
-                }
-                if (biz.IsAuction)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizAuc), 3000);
-                    return;
-                }
+                    if(Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,biz.ID))return;
+                    if (!Main.PlayerUUIDs.ContainsKey(player.Name)) return;
+                    if (characterData.BizIDs.Count >= Group.GroupMaxBusinesses[accountData.VipLvl])
+                    {
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantGetMoreThanBiz, Group.GroupMaxBusinesses[accountData.VipLvl]), 3000);
+                        return;
+                    }
+                    if (biz.IsAuction)
+                    {
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizAuc), 3000);
+                        return;
+                    }
 
-                if (Players.Phone.Auction.Repository.IsBet(characterData.UUID, AuctionType.Biz))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBizAuc), 6000);
-                    return;
-                }
-                if (biz.Owner.Equals(player.Name))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizYours), 3000);
-                    return;
-                }
-                if (biz.IsOwner())
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizOtherPlayer), 3000);
-                    return;
-                }
-                if (UpdateData.CanIChange(player, biz.SellPrice, true) != 255) return;
-                if (Main.ServerNumber != 0 && (characterData.AdminLVL >= 1 && characterData.AdminLVL <= 6))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AdminTransferRestricted), 3000);
-                    return;
-                }
-                Wallet.Change(player, -biz.SellPrice);
-                GameLog.Money($"player({characterData.UUID})", $"server", biz.SellPrice, $"buyBiz({biz.ID})");
-                //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizBuy, BusinessManager.BusinessTypeNames[biz.Type]), 3000);
-                Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.BizBuy, BusinessManager.BusinessTypeNames[biz.Type], biz.SellPrice), DateTime.Now);
-                Trigger.ClientEvent(player, "client.rieltagency.delBlip", 464, biz.ID);
+                    if (Players.Phone.Auction.Repository.IsBet(characterData.UUID, AuctionType.Biz))
+                    {
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBizAuc), 6000);
+                        return;
+                    }
+                    if (biz.Owner.Equals(player.Name))
+                    {
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizYours), 3000);
+                        return;
+                    }
+                    if (biz.IsOwner())
+                    {
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizOtherPlayer), 3000);
+                        return;
+                    }
+                    if (UpdateData.CanIChange(player, biz.SellPrice, true) != 255) return;
+                    if (Main.ServerNumber != 0 && (characterData.AdminLVL >= 1 && characterData.AdminLVL <= 6))
+                    {
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AdminTransferRestricted), 3000);
+                        return;
+                    }
+                    Wallet.Change(player, -biz.SellPrice);
+                    GameLog.Money($"player({characterData.UUID})", $"server", biz.SellPrice, $"buyBiz({biz.ID})");
+                    //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizBuy, BusinessManager.BusinessTypeNames[biz.Type]), 3000);
+                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.BizBuy, BusinessManager.BusinessTypeNames[biz.Type], biz.SellPrice), DateTime.Now);
+                    Trigger.ClientEvent(player, "client.rieltagency.delBlip", 464, biz.ID);
 
-                foreach (var product in biz.Products) 
-                    product.Lefts = 0;
-                
-                var orders = new List<Order>();
-                
-                foreach (var order in biz.Orders)
-                {
-                    if (order.Taked) 
-                        orders.Add(order);
-                    else 
-                        Orders.TryRemove(order.UID, out _);
+                    foreach (var product in biz.Products)
+                        product.Lefts = 0;
+
+                    var orders = new List<Order>();
+
+                    foreach (var order in biz.Orders)
+                    {
+                        if (order.Taked)
+                            orders.Add(order);
+                        else
+                            Orders.TryRemove(order.UID, out _);
+                    }
+
+                    biz.Orders = orders;
+                    biz.SetOwner (player.Name);
+                    characterData.BizIDs.Add(id);
+
+                    int tax = Convert.ToInt32(biz.SellPrice / 100f * biz.Tax);
+                    var bizBalance = Bank.Accounts[biz.BankID];
+                    bizBalance.Balance = tax * 2;
+                    bizBalance.IsSave = true;
+
+                    Character.Save.Repository.SaveBiz(player);
                 }
-                
-                biz.Orders = orders;
-                biz.SetOwner (player.Name);
-                characterData.BizIDs.Add(id);
-                
-                int tax = Convert.ToInt32(biz.SellPrice / 100f * biz.Tax);
-                var bizBalance = Bank.Accounts[biz.BankID];
-                bizBalance.Balance = tax * 2;
-                bizBalance.IsSave = true;
-                
-                Character.Save.Repository.SaveBiz(player);
             }
             catch (Exception e)
             {
@@ -3049,7 +3060,7 @@ namespace NeptuneEvo.Core
             }
         }
 
-        public static async void createBusinessCommand(ExtPlayer player, int govPrice, int type, double taxes)
+public static async void createBusinessCommand(ExtPlayer player, int govPrice, int type, double taxes)
         {
             try
             {
@@ -3087,6 +3098,7 @@ namespace NeptuneEvo.Core
                 NAPI.Task.Run(() =>
                 {
                     Business biz = new Business(lastBizID, "Государство", govPrice, type, products_list, pos, new Vector3(), bankID, -1, new List<Order>(), taxes);
+                    biz.LastSavedProducts=productlist;
                     biz.UpdateLabel();
                     BizList.TryAdd(lastBizID, biz);
 
@@ -3425,24 +3437,33 @@ namespace NeptuneEvo.Core
                 if (!player.IsCharacterData()) return;
                 if (sessionData.BizID == -1 || !BizList.ContainsKey(sessionData.BizID)) return;
                 var biz = BizList[sessionData.BizID];
-                var jsonData = new List<Fractions.Manager.FracMatsData>();
-                int index = 0;
-                foreach (var p in biz.Products)
+                lock(biz)
                 {
-                    var busProductData = BusProductsData[p.Name];
-                    if (busProductData.ItemId != ItemId.Debug) jsonData.Add(new Fractions.Manager.FracMatsData(index, Chars.Repository.ItemsInfo[busProductData.ItemId].Name, Chars.Repository.ItemsInfo[busProductData.ItemId].Icon, $"{p.Price}$", (int)busProductData.ItemId));
-                    else if (p.Name == "Сим-карта") jsonData.Add(new Fractions.Manager.FracMatsData(index, "Сим-карта", "sm-icon-sim", $"{p.Price}$"));
-                    else if (p.Name == "Лотерейный билет") jsonData.Add(new Fractions.Manager.FracMatsData(index, "Лотерейный билет", "sm-icon-lotary", $"{NeptuneEvo.Database.LotteryStore.TicketPrice}$"));
-                    index++;
+                    lock(sessionData)sessionData.SimShopQuote=null;
+                    if(biz.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,biz.ID))return;
+                    var jsonData = new List<Fractions.Manager.FracMatsData>();
+                    int index = 0;
+                    foreach (var p in biz.Products)
+                    {
+                        var busProductData = BusProductsData[p.Name];
+                        if (busProductData.ItemId != ItemId.Debug) jsonData.Add(new Fractions.Manager.FracMatsData(index, Chars.Repository.ItemsInfo[busProductData.ItemId].Name, Chars.Repository.ItemsInfo[busProductData.ItemId].Icon, $"{p.Price}$", (int)busProductData.ItemId));
+                        else if (p.Name == "Сим-карта")
+                        {
+                            jsonData.Add(new Fractions.Manager.FracMatsData(index,"Сим-карта","sm-icon-sim",$"{p.Price}$"));
+                            if(biz.Type==0&&p.Price>0)lock(sessionData)sessionData.SimShopQuote=(biz.ID,index,biz.Owner,p.Price,DateTime.UtcNow.AddMinutes(2));
+                        }
+                        else if (p.Name == "Лотерейный билет") jsonData.Add(new Fractions.Manager.FracMatsData(index, "Лотерейный билет", "sm-icon-lotary", $"{NeptuneEvo.Database.LotteryStore.TicketPrice}$"));
+                        index++;
+                    }
+                    Trigger.ClientEvent(player, "client.sm.openShop", JsonConvert.SerializeObject(jsonData));
                 }
-                Trigger.ClientEvent(player, "client.sm.openShop", JsonConvert.SerializeObject(jsonData));
             }
             catch (Exception e)
             {
                 Log.Write($"OpenBizShopMenu Exception: {e.ToString()}");
             }
         }
-        [RemoteEvent("server.sm.shop")]
+[RemoteEvent("server.sm.shop")]
         public static void Event_ShopCallback(ExtPlayer player, int index)
         {
             try
@@ -3456,34 +3477,32 @@ namespace NeptuneEvo.Core
                 if(index<0||index>=biz.Products.Count)return;
                 var prod = biz.Products[index];
                 
-                if (UpdateData.CanIChange(player, prod.Name=="Лотерейный билет"?NeptuneEvo.Database.LotteryStore.TicketPrice:prod.Price, true) != 255) return;
-                
-                if (prod.Name == "Сим-карта")
+                (int BizId,int Index,string Owner,int Price,DateTime Expires)? quote;
+                lock(sessionData)quote=sessionData.SimShopQuote;
+                bool simRoute=prod.Name=="Сим-карта"||(quote.HasValue&&quote.Value.BizId==biz.ID&&quote.Value.Index==index);
+                if(simRoute)
                 {
-                    if (Chars.Repository.isFreeSlots(player, ItemId.SimCard) != 0) return;
-                    
-                    var number = Players.Phone.Sim.Repository.GenerateSimCard();
-                    if(number<1)return;
-                    if (!takeProd(biz.ID, 1, prod.Name, prod.Price))
+                    lock(sessionData){quote=sessionData.SimShopQuote;sessionData.SimShopQuote=null;}
+                    if(!quote.HasValue||quote.Value.BizId!=biz.ID||quote.Value.Index!=index||quote.Value.Expires<DateTime.UtcNow||
+                        quote.Value.Owner!=biz.Owner||prod.Name!="Сим-карта"||quote.Value.Price!=prod.Price)
                     {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                        return;
+                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Обновите меню магазина перед покупкой SIM-карты.",3000);return;
                     }
-                    if(Chars.Repository.AddNewItem(player,$"char_{characterData.UUID}","inventory",ItemId.SimCard,1,number.ToString())<0)
+                    if(UpdateData.CanIChange(player,quote.Value.Price,true)!=255)return;
+                    var applied=Chars.Repository.PurchaseShopSim(player,biz,index,quote.Value.Owner,quote.Value.Price,out var sale);
+                    if(applied==null)
                     {
-                        Log.Write($"SIM purchase grant failed after business stock reservation; biz {biz.ID} requires reconciliation.",nLog.Type.Error);
-                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Сим-карта не выдана, деньги не списаны.",3000);
-                        return;
+                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Результат покупки требует сверки. Не повторяйте операцию.",5000);return;
                     }
-
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили сим-карту с номером {number}. Она добавлена вам в инвентарь", 3000);
-                    //Chars.Repository.PlayerStats(player);
-                    biz.BuyItemBusiness(characterData.UUID, "Сим-карта", prod.Price);
-                    Wallet.Change(player, -prod.Price);
-                    GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", prod.Price, $"buyShopSim({number})");
-                
+                    if(applied==false)
+                    {
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"SIM-карта не куплена. Проверьте цену, остаток, баланс и место в инвентаре.",3000);return;
+                    }
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы купили сим-карту с номером {sale.Item.ItemData}. Для следующей SIM-карты снова откройте магазин.",3000);
+                    return;
                 }
-                else if (prod.Name == "Лотерейный билет")
+                if(UpdateData.CanIChange(player,prod.Name=="Лотерейный билет"?NeptuneEvo.Database.LotteryStore.TicketPrice:prod.Price,true)!=255)return;
+                if (prod.Name == "Лотерейный билет")
                 {
                     var ticket=Lottery.Purchase(player,biz,prod);
                     if(ticket==null)
@@ -3982,6 +4001,8 @@ namespace NeptuneEvo.Core
 
         public bool IsAuction = false;
         public bool IsSave = false;
+        [JsonIgnore]
+        internal string LastSavedProducts;
 
         public Business(int id, string owner, int sellPrice, int type, List<Product> products, Vector3 enterPoint, Vector3 unloadPoint, int bankID, int mafia, List<Order> orders, double tax = 0.026)
         {
@@ -3998,7 +4019,7 @@ namespace NeptuneEvo.Core
                 if (orders.Any(o => o.Name == product.Name))
                     continue;
 
-                product.Ordered = false;
+                product.Ordered = false;IsSave=true;
             }
             
             Products = products;
@@ -4093,17 +4114,23 @@ namespace NeptuneEvo.Core
                 
                 Bank.SetSave(BankID);
 
+                string snapshot=JsonConvert.SerializeObject(Products);
+                if(LastSavedProducts==null){IsSave=true;return Task.CompletedTask;}
                 int affected = db.Businesses
-                    .Where(b => b.Id == ID)
+                    .Where(b => b.Id == ID&&b.Products==LastSavedProducts)
                     .Set(b => b.Owner, Owner)
                     .Set(b => b.Sellprice, SellPrice)
-                    .Set(b => b.Products, JsonConvert.SerializeObject(Products))
+                    .Set(b => b.Products, snapshot)
                     .Set(b => b.Money, BankID)
                     .Set(b => b.Mafia, Mafia)
                     .Set(b => b.Orders, JsonConvert.SerializeObject(Orders))
                     .Update();
-                if (affected != 1) IsSave = true;
-                
+                if(affected==1)LastSavedProducts=snapshot;
+                else
+                {
+                    IsSave=true;
+                    BusinessManager.Log.Write($"Business {ID} stock snapshot changed; save requires reconciliation.",nLog.Type.Error);
+                }
             }
             catch (Exception e)
             {

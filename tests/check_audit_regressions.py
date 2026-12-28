@@ -3,6 +3,18 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 SERVER=ROOT/'dotnet/resources/NeptuneEvo'
 def read(p):return (ROOT/p).read_text(encoding='utf-8-sig')
 class Regression(unittest.TestCase):
+ def test_sim_shop_has_one_durable_sale(self):
+  shop=(SERVER/'Core/Businesses.cs').read_text(encoding='utf-8-sig').split('public static void Event_ShopCallback',1)[1].split('if (prod.Name == "Лотерейный билет")',1)[0]
+  self.assertTrue('PurchaseShopSim' in shop and 'takeProd(' not in shop and 'Wallet.Change' not in shop and 'AddNewItem' not in shop)
+  chars=(SERVER/'Chars/Repository.cs').read_text(encoding='utf-8-sig').split('public static bool? PurchaseShopSim',1)[1].split('public static bool SwapHeldPlate',1)[0]
+  self.assertTrue('SimShopStore.Buy' in chars and 'Items.CommitBatch' in chars and 'PublishBatchSlot' in chars)
+  self.assertTrue(chars.index('SimShopStore.Buy')<chars.index('PublishBatchSlot'))
+  money=(SERVER/'Database/Models/Money.cs').read_text(encoding='utf-8-sig').split('public static SimShopResult CommitSimShop',1)[1].split('public static bool? CommitPlateExchange',1)[0]
+  self.assertTrue('FlushWalletSnapshot' in money and 'character.Money=result.Cash' in money)
+  business=(SERVER/'Core/Businesses.cs').read_text(encoding='utf-8-sig')
+  self.assertTrue('b.Products==LastSavedProducts' in business and 'sessionData.SimShopQuote=null' in business)
+  self.assertTrue('biz.LastSavedProducts=committed.Products' in chars)
+
  def test_plate_exchange_and_admin_use_durable_writer(self):
   chars=(SERVER/'Chars/Repository.cs').read_text(encoding='utf-8-sig').split('public static void ChangeAutoNumberConfirm',1)[1].split('public static void ChangeAutoNumberClear',1)[0]
   self.assertTrue('CommitPlateExchange' in chars and 'Wallet.Change' not in chars)

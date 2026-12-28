@@ -1929,7 +1929,12 @@ namespace NeptuneEvo.Core
                 string login = accountData.Login;
                 if (!BusinessManager.BizList.ContainsKey(id)) return;
                 Business biz = BusinessManager.BizList[id];
-                foreach (Product p in biz.Products) p.Lefts = BusinessManager.BusProductsData[p.Name].MaxCount;
+                lock(biz)
+                {
+                    if(Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID))return;
+                    foreach(Product p in biz.Products)p.Lefts=BusinessManager.BusProductsData[p.Name].MaxCount;
+                    biz.IsSave=true;
+                }
                 Trigger.SendChatMessage(player, "~r~Вы полностью пополнили склад бизнеса!");
             }
             catch (Exception e)
@@ -1943,9 +1948,12 @@ namespace NeptuneEvo.Core
             try
             {
                 if (!CommandsAccess.CanUseCmd(player, AdminCommands.Setproductbyindex)) return;
-                if (!BusinessManager.BizList.ContainsKey(id)) return;
-                else if (BusinessManager.BizList[id].Products.Count <= index) return;
-                BusinessManager.BizList[id].Products[index].Lefts = product;
+                if(!BusinessManager.BizList.TryGetValue(id,out var biz)||index<0||product<0)return;
+                lock(biz)
+                {
+                    if(index>=biz.Products.Count||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID))return;
+                    biz.Products[index].Lefts=product;biz.IsSave=true;
+                }
             }
             catch (Exception e)
             {
@@ -1960,7 +1968,12 @@ namespace NeptuneEvo.Core
                 if (!CommandsAccess.CanUseCmd(player, AdminCommands.Deleteproducts)) return;
                 if (!BusinessManager.BizList.ContainsKey(id)) return;
                 Business biz = BusinessManager.BizList[id];
-                foreach (Product p in biz.Products) p.Lefts = 0;
+                lock(biz)
+                {
+                    if(Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID))return;
+                    foreach(Product p in biz.Products)p.Lefts=0;
+                    biz.IsSave=true;
+                }
             }
             catch (Exception e)
             {
