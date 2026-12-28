@@ -2150,6 +2150,122 @@ try {
             db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==other).Delete();db.Accounts.Where(a=>a.Login==login||a.Login==login+"_other").Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        const string owner="Clear_Target";
+        string login=tag+"_clear",fault=tag+"_clear_fault",clearPending=tag+"_clear_pending";
+        db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz,adminlvl) VALUES ('Clear','Actor',100,'','[]',9)");
+        int actor=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz,adminlvl,sim,hotel,hotelleft,PetName) VALUES ('Clear','Target',500,'','[]',0,8000000,1,10,'Pet')");
+        int uuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters (firstname,lastname,money,SelectedQuest,biz,adminlvl) VALUES ('Clear','Other',200,'','[]',0)");
+        int other=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        int sim=8000000+uuid%10000;db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Sim,sim).Update();
+        var account=NewAccount(login,login+"@example.invalid");account.Character1=uuid;account.Character2=other;account.Redbucks=1234;db.Insert(account);
+        int personal=db.InsertWithInt32Identity(new Moneys{Type=1,Holder=owner,Balance=900});
+        int reserve1=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=250}),reserve2=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=300});
+        int id=960000+uuid*2,id2=id+1,clearLot=0,clearItem=0,clearVehicle=0;
+        string list="["+id+","+id2+"]",clearHouseId=(id+2).ToString();
+        var s1=new AdminClearBusinessSnapshot{Id=id,Type=0,Price=10000,BankId=reserve1,BankHolder="",Balance=250,Products="[]",Orders="[]"};
+        var s2=new AdminClearBusinessSnapshot{Id=id2,Type=1,Price=20000,BankId=reserve2,BankHolder="",Balance=300,Products="[]",Orders="[]"};
+        var scope=new AdminClearCoreSnapshot{Uuid=uuid,Owner=owner,Login=login,ActorUuid=actor,ActorRank=9,TargetRank=0,ExpectedCash=500,
+            ExpectedRedbucks=1234,PersonalBank=personal,PersonalBalance=900,ExpectedSim=sim,OwnerBusinesses=list,Businesses=new[]{s1,s2}};
+        try
+        {
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Biz,list).Set(c=>c.Bank,personal).Update();
+            db.Insert(new Businesses{Id=id,Owner=owner,Type=0,Sellprice=10000,Money=reserve1,Products="[]",Orders="[]",Enterpoint="{}",Unloadpoint="{}"});
+            db.Insert(new Businesses{Id=id2,Owner=owner,Type=1,Sellprice=20000,Money=reserve2,Products="[]",Orders="[]",Enterpoint="{}",Unloadpoint="{}"});
+            bool Unchanged()=>db.Businesses.Single(b=>b.Id==id).Owner==owner&&db.Businesses.Single(b=>b.Id==id2).Owner==owner&&
+                db.Characters.Single(c=>c.Uuid==uuid).Biz==list&&db.Characters.Single(c=>c.Uuid==uuid).Money==500&&
+                db.Characters.Single(c=>c.Uuid==uuid).Sim==sim&&db.Accounts.Single(a=>a.Login==login).Redbucks==1234&&
+                db.Money.Single(m=>m.Id==personal).Balance==900&&db.Money.Single(m=>m.Id==reserve1).Balance==250&&db.Money.Single(m=>m.Id==reserve2).Balance==300;
+            scope.ActorRank=8;Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear rejects stale actor authority");scope.ActorRank=9;
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Adminlvl,9).Update();
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear rejects equal or higher target administrator");
+            db.Characters.Where(c=>c.Uuid==uuid).Set(c=>c.Adminlvl,0).Update();
+            scope.Owner="Clear_Other";Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear rejects mismatched target");scope.Owner=owner;
+            scope.Login=login+"_wrong";Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear rejects wrong owning account");scope.Login=login;
+            scope.Businesses=new[]{s1};Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear rejects incomplete business scope");scope.Businesses=new[]{s1,s2};
+            s2.Price=19999;Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear rejects stale second asset without touching first");s2.Price=20000;
+            scope.ExpectedCash=501;Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear rejects stale cash");scope.ExpectedCash=500;
+            scope.ExpectedRedbucks=1;Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear rejects stale account balance");scope.ExpectedRedbucks=1234;
+            db.Characters.Where(c=>c.Uuid==other).Set(c=>c.Biz,"["+id+"]").Update();
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear rejects conflicting owner list");db.Characters.Where(c=>c.Uuid==other).Set(c=>c.Biz,"[]").Update();
+            db.Businesses.Where(b=>b.Id==id2).Set(b=>b.Money,reserve1).Update();s2.BankId=reserve1;s2.Balance=250;
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&db.Businesses.Single(b=>b.Id==id).Owner==owner,"bulk clear rejects shared business reserve");
+            db.Businesses.Where(b=>b.Id==id2).Set(b=>b.Money,reserve2).Update();s2.BankId=reserve2;s2.Balance=300;
+            PayoutStore.Enqueue(db,clearPending,uuid,99,false);
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear refuses existing unpaid obligation");
+            db.GetTable<PayoutRow>().Where(r=>r.Source==clearPending).Delete();
+            string caseRound=Guid.NewGuid().ToString("N");db.Insert(new CaseRewardRow{RoundId=caseRound,Index=0,Uuid=uuid,Payload="{}",Created=now});
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear refuses unfinished case reward");
+            db.GetTable<CaseRewardRow>().Where(r=>r.RoundId==caseRound).Delete();
+            db.Insert(new SapperRoundRow{Login=login,Id=Guid.NewGuid().ToString("N"),Stake=1,Mines="[]",Settled=false});
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear refuses unfinished account round");
+            db.GetTable<SapperRoundRow>().Where(r=>r.Login==login).Delete();
+            uint currentRound=db.Lottery.Select(l=>l.Number).Single();
+            uint ticketNumber=(db.LotteryPlayers.Where(t=>t.Number==currentRound).Select(t=>(uint?)t.Ticket).Max()??0)+1;
+            db.Insert(new LotteryPlayers{Number=currentRound,Ticket=ticketNumber,Player=uuid});
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear refuses live lottery ticket");
+            db.LotteryPlayers.Where(t=>t.Number==currentRound&&t.Ticket==ticketNumber&&t.Player==uuid).Delete();
+            db.Characters.Where(c=>c.Uuid==other).Set(c=>c.Sim,sim).Update();
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear refuses conflicting installed SIM");
+            db.Characters.Where(c=>c.Uuid==other).Set(c=>c.Sim,-1).Update();
+            db.Money.Where(m=>m.Id==personal).Set(m=>m.Holder,"Foreign_Owner").Update();
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear refuses foreign personal bank");
+            db.Money.Where(m=>m.Id==personal).Set(m=>m.Holder,owner).Update();
+
+            clearLot=db.InsertWithInt32Identity(new Auctions{Type=1,ElementId=id,CreateUUID=uuid,Title="clear conflict",Text="",Image="",Time=now.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="Государство",IsEnd=false});
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"bulk clear refuses active escrow");
+            db.Auctions.Where(x=>x.AutoId==clearLot).Delete();
+            db.Insert(new Houses{Id=clearHouseId,Owner=owner,Type=1,Position="{}",Price=100,Garage=0,Bank=0,Roommates="{}"});
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"core clear fails closed on unsupported house scope");
+            db.Houses.Where(h=>h.Id==clearHouseId).Delete();
+            clearVehicle=db.InsertWithInt32Identity(new Vehicles{Number="CLR123",Holder=owner,Model="test",Health=100,Fuel=50,Components="{}",Tag=""});
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"core clear fails closed on unsupported vehicle scope");
+            db.Vehicles.Where(v=>v.AutoId==clearVehicle).Delete();
+            clearItem=db.InsertWithInt32Identity(new ItemsData{DataId="char_"+uuid,Location="inventory",SlotId=0,ItemId=1,ItemCount=1,ItemData=""});
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&Unchanged(),"core clear fails closed on unsupported inventory scope");
+            db.ItemsData.Where(i=>i.AutoId==clearItem).Delete();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON money FOR EACH ROW BEGIN IF OLD.id={reserve2} AND NEW.balance<>OLD.balance THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced late bulk clear failure'; END IF; END");
+            try
+            {
+                bool resetFailed=false;try{AdminClearCoreStore.Clear(db,scope);}catch(Exception){resetFailed=true;}
+                Check(resetFailed&&Unchanged(),"late reserve failure rolls back every business, account and cash mutation");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON accounts FOR EACH ROW BEGIN IF OLD.login='{login}' AND NEW.redbucks<>OLD.redbucks THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced final account reset failure'; END IF; END");
+            try
+            {
+                bool accountResetFailed=false;try{AdminClearCoreStore.Clear(db,scope);}catch(Exception){accountResetFailed=true;}
+                Check(accountResetFailed&&Unchanged(),"final account reset failure rolls back cash, SIM, both businesses and all reserves");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return AdminClearCoreStore.Clear(conn,scope);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            var done=race.Single(x=>x!=null);
+            Check(done.ReleasedBusinesses.SequenceEqual(new[]{id,id2})&&done.ReleasedSim==sim&&
+                db.Businesses.Where(b=>b.Id==id||b.Id==id2).All(b=>b.Owner=="Государство")&&db.Characters.Single(c=>c.Uuid==uuid).Biz=="[]"&&
+                db.Characters.Single(c=>c.Uuid==uuid).Money==0&&db.Characters.Single(c=>c.Uuid==uuid).Sim==-1&&db.Characters.Single(c=>c.Uuid==uuid).Hotel==-1&&
+                db.Characters.Single(c=>c.Uuid==uuid).PetName=="null"&&db.Accounts.Single(a=>a.Login==login).Redbucks==0&&
+                db.Money.Where(m=>m.Id==personal||m.Id==reserve1||m.Id==reserve2).All(m=>m.Balance==0)&&
+                db.Characters.Single(c=>c.Uuid==other).Money==200&&!db.GetTable<PayoutRow>().Any(r=>r.Uuid==uuid),
+                "bulk core clear commits all businesses and exact balances once with no refund");
+            Check(AdminClearCoreStore.Clear(db,scope)==null&&db.Characters.Single(c=>c.Uuid==uuid).Money==0,"old bulk clear snapshot cannot repeat");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");db.GetTable<PayoutRow>().Where(r=>r.Source==clearPending).Delete();
+            db.GetTable<CaseRewardRow>().Where(r=>r.Uuid==uuid).Delete();db.GetTable<SapperRoundRow>().Where(r=>r.Login==login).Delete();db.LotteryPlayers.Where(t=>t.Player==uuid).Delete();
+            if(clearLot>0)db.Auctions.Where(a=>a.AutoId==clearLot).Delete();if(clearVehicle>0)db.Vehicles.Where(v=>v.AutoId==clearVehicle).Delete();
+            if(clearItem>0)db.ItemsData.Where(i=>i.AutoId==clearItem).Delete();db.Houses.Where(h=>h.Id==clearHouseId).Delete();
+            db.Businesses.Where(b=>b.Id==id||b.Id==id2).Delete();db.Money.Where(m=>m.Id==personal||m.Id==reserve1||m.Id==reserve2).Delete();
+            db.Characters.Where(c=>c.Uuid==uuid||c.Uuid==actor||c.Uuid==other).Delete();db.Accounts.Where(a=>a.Login==login).Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");

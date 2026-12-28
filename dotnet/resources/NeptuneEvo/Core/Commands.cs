@@ -3624,6 +3624,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                if(!CommandsAccess.CanUseCmd(player,AdminCommands.Aclear)||string.IsNullOrWhiteSpace(targetName)||string.IsNullOrWhiteSpace(reason))return;
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) 
                     return;
@@ -3653,163 +3654,19 @@ namespace NeptuneEvo.Core
                 if (!Admin.CheckMe(player, 5)) return;
                 int tuuid = Main.PlayerUUIDs[targetName];
                 
-                Trigger.SetTask(() =>
+                // The verified core supports business/financial reset. Until
+                // the remaining ownership and inventory scopes are durably
+                // integrated, unsupported data is rejected before mutation.
+                if(!OfflineAdminClear.TryClear(player,tuuid,targetName,out bool committed))
                 {
-                    try
-                    {
-                        // CLEAR BIZ
-
-                        using MySqlCommand cmd1 = new MySqlCommand
-                        {
-                            CommandText = "SELECT adminlvl,biz FROM `characters` WHERE uuid=@val0"
-                        };
-                        cmd1.Parameters.AddWithValue("@val0", tuuid);
-
-                        using DataTable result = MySQL.QueryRead(cmd1);
-                        if (result != null && result.Rows.Count != 0)
-                        {
-                            DataRow row = result.Rows[0];
-                            if (Convert.ToInt32(row["adminlvl"]) >= characterData.AdminLVL)
-                            {
-                                Trigger.SendToAdmins(3, "!{#FF0000}" + $"[A] {sessionData.Name} ({sessionData.Value}) попытался очистить {targetName} (offline), который имеет выше уровень администратора.");
-                                return;
-                            }
-                            List<int> TBiz = JsonConvert.DeserializeObject<List<int>>(row["biz"].ToString());
-                            if (TBiz.Count >= 1 && TBiz[0] >= 1)
-                            {
-                                Business biz = BusinessManager.BizList[TBiz[0]];
-                                string owner = biz.Owner;
-
-                                if (Main.PlayerUUIDs.ContainsKey(owner))
-                                {
-                                    int bizownerUuid = Main.PlayerUUIDs[owner];
-                                    using MySqlCommand cmd2 = new MySqlCommand
-                                    {
-                                        CommandText = "SELECT biz,money FROM characters WHERE uuid=@val0"
-                                    };
-                                    cmd2.Parameters.AddWithValue("@val0", bizownerUuid);
-
-                                    using DataTable data = MySQL.QueryRead(cmd2);
-                                    List<int> ownerBizs = new List<int>();
-                                    int money = 0;
-
-                                    foreach (DataRow Row in data.Rows)
-                                    {
-                                        ownerBizs = JsonConvert.DeserializeObject<List<int>>(Row["biz"].ToString());
-                                        money = Convert.ToInt32(Row["money"]);
-                                    }
-
-                                    ownerBizs.Remove(biz.ID);
-
-                                    using MySqlCommand cmd3 = new MySqlCommand
-                                    {
-                                        CommandText = "UPDATE characters SET biz=@val0,money=@val1 WHERE uuid=@val2"
-                                    };
-                                    cmd3.Parameters.AddWithValue("@val0", JsonConvert.SerializeObject(ownerBizs));
-                                    cmd3.Parameters.AddWithValue("@val1", money + Convert.ToInt32(biz.SellPrice * 0.8));
-                                    cmd3.Parameters.AddWithValue("@val2", bizownerUuid);
-                                    MySQL.Query(cmd3);
-                                }
-
-                                var bizBalance = Bank.Accounts[biz.BankID];
-                                bizBalance.Balance = 0;
-                                bizBalance.IsSave = true;
-                                
-                                biz.ClearOwner();
-                                
-                                Houses.Rieltagency.Repository.OnPayDay(new List<House>(), new List<Business>()
-                                {
-                                    biz
-                                });
-                                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы отобрали бизнес у {owner}", 3000);
-                            }
-                        }
-                        else
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Не удалось найти персонажа в базе данных", 3000);
-                            return;
-                        }
-                        // CLEAR HOUSE
-                        using MySqlCommand cmd4 = new MySqlCommand
-                        {
-                            CommandText = "SELECT id FROM `houses` WHERE `owner`=@val0"
-                        };
-                        cmd4.Parameters.AddWithValue("@val0", targetName);
-                        using DataTable result4 = MySQL.QueryRead(cmd4);
-                        if (result4 != null && result4.Rows.Count != 0)
-                        {
-                            int hid = Convert.ToInt32(result4.Rows[0][0]);
-                            var house = HouseManager.Houses.FirstOrDefault(h => h.ID == hid);
-                            if (house != null)
-                            {
-                                if (FurnitureManager.HouseFurnitures.ContainsKey(hid))
-                                {
-                                    house.DestroyFurnitures();
-                                    var furnitures = FurnitureManager.HouseFurnitures[hid];
-                                    foreach (KeyValuePair<int, HouseFurniture> p in furnitures)
-                                    {
-                                        if (Chars.Repository.ItemsData.ContainsKey($"furniture_{hid}_{p.Key}") && Chars.Repository.ItemsData[$"furniture_{hid}_{p.Key}"].ContainsKey("furniture") && Chars.Repository.ItemsData[$"furniture_{hid}_{p.Key}"]["furniture"].Count != 0)
-                                        {
-                                            Chars.Repository.RemoveAll($"furniture_{hid}_{p.Key}");
-                                        }
-                                    }
-                                    furnitures = new Dictionary<int, HouseFurniture>();
-                                    house.IsFurnitureSave = true;
-                                    Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы удалили из дома {targetName} всю мебель", 3000);
-                                }
-                                house.ClearOwner();
-                                Houses.Rieltagency.Repository.OnPayDay(new List<House>()
-                                {
-                                    house
-                                }, new List<Business>());
-                                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы отобрали недвижимость у {targetName}", 3000);
-                                //Chars.Repository.PlayerStats(player);
-                            }
-                        }
-                        // CLEAR VEHICLES
-                        var vehiclesNumber = VehicleManager.GetVehiclesCarNumberToPlayer(targetName);
-                        if (vehiclesNumber.Count > 0)
-                        {
-                            foreach (string number in vehiclesNumber)
-                            {
-                                if (!VehicleManager.IsVehicleToNumber(number)) continue;
-                                VehicleManager.Remove(number);
-                            }
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы отобрали у {targetName} все машины.", 3000);
-                        }
-                        // CLEAR MONEY, HOTEL, FRACTION, SIMCARD, PET
-
-                        using MySqlCommand cmd6 = new MySqlCommand
-                        {
-                            CommandText = "UPDATE `characters` SET `money`=0,`fraction`=0,`fractionlvl`=0,`hotel`=-1,`hotelleft`=0,`sim`=-1,`PetName`='null' WHERE uuid=@val0"
-                        };
-                        cmd6.Parameters.AddWithValue("@val0", tuuid);
-                        MySQL.Query(cmd6);
-                        // CLEAR BANK MONEY
-                        Bank.Data bankAcc = Bank.Get(Main.PlayerBankAccs[targetName]);
-                        if (bankAcc != null)
-                        {
-                            bankAcc.Balance = 0;
-                            bankAcc.IsSave = true;
-                        }
-                        // CLEAR REDBUCKS
-                        using MySqlCommand cmd8 = new MySqlCommand
-                        {
-                            CommandText = $"UPDATE accounts SET redbucks=0 WHERE character1=@val0 OR character2=@val0 OR character3=@val0"
-                        };
-                        cmd8.Parameters.AddWithValue("@val0", tuuid);
-                        MySQL.Query(cmd8);
-                        // CLEAR ITEMS
-                        if (tuuid != 0) Chars.Repository.RemoveAll($"char_{tuuid}");
-                        Trigger.SendPunishment($"{CommandsAccess.AdminPrefix}{sessionData.Name} полностью обнулил персонажа {targetName}. Причина: {reason}");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы забрали у человека все вещи, деньги с рук и банковского счёта у {targetName}", 3000);
-                        GameLog.Admin($"{sessionData.Name}", $"aClear({reason})", $"{targetName}");
-                    }
-                    catch (Exception e)
-                    {
-                        Log.Write($"aclear SetTask Exception: {e.ToString()}");
-                    }
-                });
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,committed?
+                        "База обновлена, требуется сверка игрового состояния.":
+                        "Обнуление не выполнено: проверьте владельца, ожидающие выплаты и неподдержанные владения или инвентарь.",5000);
+                    return;
+                }
+                Trigger.SendPunishment($"{CommandsAccess.AdminPrefix}{sessionData.Name} полностью обнулил персонажа {targetName}. Причина: {reason}");
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Обнуление персонажа {targetName} подтверждено.",3000);
+                GameLog.Admin($"{sessionData.Name}",$"aClear({reason})",$"{targetName}");
             }
             catch (Exception e)
             {

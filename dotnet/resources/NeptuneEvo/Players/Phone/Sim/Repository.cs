@@ -1,7 +1,10 @@
 using System;
+using System.Linq;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using NeptuneEvo.Database;
+using LinqToDB;
+using global::Database;
 
 namespace NeptuneEvo.Players.Phone.Sim
 {
@@ -27,6 +30,18 @@ namespace NeptuneEvo.Players.Phone.Sim
             if(sim>0)SimCards.TryAdd(sim,0);
         }
 
+        // A reset destroys the installed number, not a physical SIM item.
+        // Reconcile the process cache only while holding its durable numeric
+        // mutex, so a newly assigned number cannot be removed by old cleanup.
+        internal static void ReconcileReleased(int sim)
+        {
+            if(!PurchaseStore.ValidSimNumber(sim))return;
+            using var db=new ServerBD("MainDB");
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+            if(!PurchaseStore.AcquireSimMutex(db,sim)||db.Characters.Any(c=>c.Sim==sim)||
+                PurchaseStore.CountSimItems(db,sim)!=0||PurchaseStore.HasPendingSim(db,sim))return;
+            Remove(sim);tx.Commit();
+        }
         public static void Remove(int sim)=>SimCards.TryRemove(sim,out _);
         public static bool Contains(int sim)=>SimCards.ContainsKey(sim);
     }

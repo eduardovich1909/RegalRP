@@ -972,6 +972,23 @@ namespace NeptuneEvo.Database.Models
             return true;
         }
 
+        // The offline login and character request gates are held by the
+        // caller. Never let a still-pending old wallet/RB snapshot overwrite
+        // a committed reset: wait for the worker and retry instead.
+        internal static T CommitOfflineClear<T>(int uuid,string login,Func<T> commit,out bool uncertain) where T:class
+        {
+            uncertain=false;
+            if(uuid<=0||string.IsNullOrWhiteSpace(login)||commit==null||Core.Admin.IsServerStoping)return null;
+            WriteGate.Wait();bool started=false;
+            try
+            {
+                if(MoneyUpdateList.TryPeek(uuid,out _)||DonateUpdateList.TryPeek(login.ToLowerInvariant(),out _))return null;
+                started=true;return commit();
+            }
+            catch(Exception e){uncertain=started;Log.Write($"Offline reset failed: {e.GetType().Name}",nLog.Type.Error);return null;}
+            finally{WriteGate.Release();}
+        }
+
         // All queued balance writes are serialized, and acknowledged only after the
         // actual DB row was updated. Full character/account saves must not write
         // a competing, possibly older balance snapshot.

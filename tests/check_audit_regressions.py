@@ -599,4 +599,20 @@ class Regression(unittest.TestCase):
   self.assertIn('lock(BusinessCatalogGate)',catalog)
   self.assertIn('!ReferenceEquals(current,shop)||shop.IsDeleted',catalog)
   self.assertIn('int newBizId=System.Threading.Interlocked.Increment(ref lastBizID)',repo)
+ def test_bulk_clear_uses_exact_offline_core_and_fails_closed(self):
+  command=read('dotnet/resources/NeptuneEvo/Core/Commands.cs').split('public static void aclear(',1)[1].split('[Command(',1)[0]
+  core=read('dotnet/resources/NeptuneEvo/Core/OfflineAdminClear.cs')
+  store=read('dotnet/resources/NeptuneEvo/Database/AdminClearCoreStore.cs')
+  self.assertIn('OfflineAdminClear.TryClear(player,tuuid,targetName',command)
+  for legacy in ('MySQL.Query(', 'biz.ClearOwner(', 'VehicleManager.Remove(', 'Chars.Repository.RemoveAll(', 'money + Convert.ToInt32'):
+   self.assertNotIn(legacy,command)
+  self.assertIn('LoginRequests.TryEnter(login)',core)
+  self.assertIn('CharacterRequests.TryEnter(uuid)',core)
+  self.assertIn('CommitOfflineClear(uuid,login',core)
+  self.assertIn('AdminClearCoreStore.Clear(db,scope)',core)
+  self.assertIn('db.GetTable<PayoutRow>().Any(r=>r.Uuid==s.Uuid&&!r.Settled)',store)
+  self.assertNotIn('PayoutStore.Enqueue(',store)
+  self.assertIn('db.Houses.Any(h=>h.Owner==s.Owner)',store)
+  self.assertIn('db.ItemsData.Any(i=>i.DataId==inventory)',store)
+  self.assertIn('Core.OfflineAdminClear.IsBlocked(uuid)',read('dotnet/resources/NeptuneEvo/Character/Load/Events.cs'))
 if __name__=='__main__':unittest.main()
