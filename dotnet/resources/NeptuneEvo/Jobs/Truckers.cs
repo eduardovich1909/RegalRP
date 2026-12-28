@@ -68,15 +68,14 @@ namespace NeptuneEvo.Jobs
                 {
                     var uid = sessionData.OrderData.Order;
                     
-                    if (!BusinessManager.Orders.ContainsKey(uid))
-                        return;
-                    
-                    var bizId = BusinessManager.Orders[uid];
-                    var biz = BusinessManager.BizList[bizId];
-                    var bizOrder = biz.Orders.FirstOrDefault(o => o.UID == uid);
-                    if (bizOrder != null)
-                        bizOrder.Taked = false;
-                    
+                    if(BusinessManager.Orders.TryGetValue(uid,out int bizId)&&BusinessManager.BizList.TryGetValue(bizId,out var biz))
+                    {
+                        lock(biz)
+                        {
+                            var bizOrder=biz.Orders.FirstOrDefault(o=>o.UID==uid);
+                            if(bizOrder!=null)bizOrder.Taked=false;
+                        }
+                    }
                     sessionData.OrderData.Order = -1;
                 }
             }

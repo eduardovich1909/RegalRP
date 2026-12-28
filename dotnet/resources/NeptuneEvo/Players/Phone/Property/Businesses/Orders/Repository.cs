@@ -158,17 +158,19 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses.Orders
                 return;
             }
             
-            var bizId = BusinessManager.Orders[uid];
-            var biz = BusinessManager.BizList[bizId];
-            var bizOrder = biz.Orders.FirstOrDefault(o => o.UID == uid);
-            if (bizOrder == null || bizOrder.Taked)
+            if(!BusinessManager.Orders.TryGetValue(uid,out var bizId)||!BusinessManager.BizList.TryGetValue(bizId,out var biz))return;
+            Order bizOrder;
+            lock(biz)
             {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ThisOrderTaken), 3000);
-                Open(player);
-                return;
+                bizOrder=biz.Orders.FirstOrDefault(o=>o.UID==uid);
+                if(biz.IsDeleted||biz.IsAuction||NeptuneEvo.Players.Phone.Auction.Repository.IsAssetBlocked(NeptuneEvo.Players.Phone.Auction.Models.AuctionType.Biz,bizId)||
+                    bizOrder==null||bizOrder.Taked||!BusinessManager.Orders.TryGetValue(uid,out int current)||current!=bizId)
+                {
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.ThisOrderTaken),3000);
+                    return;
+                }
+                bizOrder.Taked=true;sessionData.OrderData.Order=uid;
             }
-            bizOrder.Taked = true;
-            sessionData.OrderData.Order = uid;
             Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.OrderDeliveryTaken, bizOrder.Name, BusinessManager.BusinessTypeNames[biz.Type]), 3000);
             Truckers.playerGotProducts(player);
             Open(player);

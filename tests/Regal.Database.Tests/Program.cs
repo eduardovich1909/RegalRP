@@ -2614,6 +2614,112 @@ try {
             db.Characters.Where(c=>c.Uuid==saleBuyer||c.Uuid==saleSeller).Delete();db.Accounts.Where(a=>a.Login==buyerLogin||a.Login==sellerLogin).Delete();
         }
     }
+    {
+        using var db=new ServerBD("MainDB");
+        const string fromName="Shop_Seller",toName="Shop_Buyer";
+        string fromLogin=tag+"_shop_seller",toLogin=tag+"_shop_buyer",fault=tag+"_biz_sale_fail";
+        db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,adminlvl) VALUES ('Shop','Seller',100,'','[]',0)");
+        int fromUuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,adminlvl) VALUES ('Shop','Buyer',1000,'','[]',0)");
+        int toUuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,adminlvl) VALUES ('Shop','Other',200,'','[]',0)");
+        int otherUuid=db.Execute<int>("SELECT LAST_INSERT_ID()");
+        var fromAccount=NewAccount(fromLogin,fromLogin+"@example.invalid");fromAccount.Character1=fromUuid;db.Insert(fromAccount);
+        var toAccount=NewAccount(toLogin,toLogin+"@example.invalid");toAccount.Character1=toUuid;db.Insert(toAccount);
+        int bank=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=250}),otherBank=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=5});
+        int asset=991000+fromUuid,otherAsset=asset+1,bizLot=0;string fromList="["+asset+"]",otherList="["+otherAsset+"]";
+        const string products="[{\"Name\":\"Test\",\"Lefts\":3}]",orders="[{\"Name\":\"Test\",\"Amount\":1}]";
+        var scope=new BusinessSaleSnapshot{Operation=Guid.NewGuid(),Seller=fromUuid,Buyer=toUuid,SellerName=fromName,BuyerName=toName,SellerLogin=fromLogin,BuyerLogin=toLogin,
+            BuyerVip=0,Id=asset,Type=0,MarketPrice=200,Price=300,BankId=bank,BankHolder="",Balance=250,SellerBusinesses=fromList,BuyerBusinesses="[]",Products=products,Orders=orders};
+        Guid originalToken=scope.Operation;
+        var intents=new PropertyDealIntentStore();var sellerSession=new object();var buyerSession=new object();var bizRef=new object();
+        var offer=intents.Issue(PropertyDealKind.Business,scope,sellerSession,buyerSession,bizRef,2,now);
+        Check(offer!=null&&intents.Take(PropertyDealKind.House,toUuid,offer.Token,now)==null&&intents.Take(PropertyDealKind.Business,fromUuid,offer.Token,now)==null,"property sale token is type and buyer scoped");
+        Check(offer.Matches(sellerSession,buyerSession,bizRef,2)&&!offer.Matches(sellerSession,buyerSession,new object(),2)&&!offer.Matches(sellerSession,buyerSession,bizRef,3),"property sale binds exact session, object and ownership epoch");
+        Check(intents.Issue(PropertyDealKind.Business,scope,sellerSession,buyerSession,bizRef,2,now)==null,"property sale refuses overlapping quote");
+        Check(intents.HasPending(fromUuid,now)&&intents.HasPending(toUuid,now)&&!intents.HasPending(toUuid,now.AddMinutes(2)),"property sale presence expires for both participants");
+        scope.Price=301;Check(offer.Price==300,"property sale quote remains immutable");scope.Price=300;
+        Check(intents.Take(PropertyDealKind.Business,toUuid,offer.Token,now)==offer&&intents.Take(PropertyDealKind.Business,toUuid,offer.Token,now)==null,"property sale token consumed once");
+        offer=intents.Issue(PropertyDealKind.Business,scope,sellerSession,buyerSession,bizRef,2,now);
+        Check(intents.Take(PropertyDealKind.Business,toUuid,offer.Token,now.AddMinutes(2))==null,"property sale token expires");
+        try
+        {
+            db.Characters.Where(c=>c.Uuid==fromUuid).Set(c=>c.Biz,fromList).Update();db.Characters.Where(c=>c.Uuid==otherUuid).Set(c=>c.Biz,otherList).Update();
+            db.Insert(new Businesses{Id=asset,Owner=fromName,Type=0,Sellprice=200,Money=bank,Products=products,Orders=orders,Enterpoint="{}",Unloadpoint="{}"});
+            db.Insert(new Businesses{Id=otherAsset,Owner="Shop_Other",Type=0,Sellprice=100,Money=otherBank,Products="[]",Orders="[]",Enterpoint="{}",Unloadpoint="{}"});
+            bool Unchanged()=>db.Businesses.Single(b=>b.Id==asset).Owner==fromName&&db.Businesses.Single(b=>b.Id==asset).Products==products&&db.Businesses.Single(b=>b.Id==asset).Orders==orders&&
+                db.Characters.Single(c=>c.Uuid==fromUuid).Biz==fromList&&db.Characters.Single(c=>c.Uuid==toUuid).Biz=="[]"&&db.Characters.Single(c=>c.Uuid==fromUuid).Money==100&&
+                db.Characters.Single(c=>c.Uuid==toUuid).Money==1000&&db.Money.Single(m=>m.Id==bank).Balance==250&&
+                !db.GetTable<PropertySaleReceipt>().Any(r=>r.Token==scope.Operation.ToString("N"));
+            BusinessSaleResult Buy(int buyerCash=1000,int sellerCash=100)=>BusinessSaleStore.Buy(db,scope,buyerCash,sellerCash);
+            scope.BuyerLogin=fromLogin;Check(Buy()==null&&Unchanged(),"business sale rejects same/foreign account");scope.BuyerLogin=toLogin;
+            scope.Price=199;Check(Buy()==null&&Unchanged(),"business sale rejects below market price");scope.Price=300;
+            scope.BuyerVip=6;Check(Buy()==null&&Unchanged(),"business sale rejects invalid VIP");scope.BuyerVip=1;Check(Buy()==null&&Unchanged(),"business sale rejects stale VIP");scope.BuyerVip=0;
+            Check(Buy(299)==null&&Buy(999)==null&&Unchanged(),"business sale rejects insufficient and stale cash");
+            scope.SellerBusinesses="[]";Check(Buy()==null&&Unchanged(),"business sale rejects incomplete seller list");scope.SellerBusinesses=fromList;
+            scope.BuyerBusinesses="["+asset+"]";Check(Buy()==null&&Unchanged(),"business sale rejects incorrect buyer list");scope.BuyerBusinesses="[]";
+            scope.SellerName="Shop_Other";Check(Buy()==null&&Unchanged(),"business sale rejects foreign owner");scope.SellerName=fromName;
+            scope.MarketPrice=199;Check(Buy()==null&&Unchanged(),"business sale rejects stale market price");scope.MarketPrice=200;
+            scope.Products="[]";Check(Buy()==null&&Unchanged(),"business sale rejects stale stock");scope.Products=products;
+            scope.Orders="[]";Check(Buy()==null&&Unchanged(),"business sale rejects stale orders");scope.Orders=orders;
+            scope.Balance=249;Check(Buy()==null&&Unchanged(),"business sale rejects stale reserve");scope.Balance=250;
+            scope.BankHolder="Foreign";Check(Buy()==null&&Unchanged(),"business sale rejects wrong reserve holder");scope.BankHolder="";
+            db.Characters.Where(c=>c.Uuid==otherUuid).Set(c=>c.Bank,bank).Update();
+            Check(Buy()==null&&Unchanged(),"business sale rejects reserve shared with character bank");
+            db.Characters.Where(c=>c.Uuid==otherUuid).Set(c=>c.Bank,0).Update();
+            scope.SellerBusinesses="["+asset+","+asset+"]";Check(Buy()==null&&Unchanged(),"business sale rejects duplicate owner list");scope.SellerBusinesses=fromList;
+            string takenOrders="[ {\"Name\":\"Test\",\"Amount\":1,\"Taked\":true} ]";
+            db.Businesses.Where(b=>b.Id==asset).Set(b=>b.Orders,takenOrders).Update();scope.Orders=takenOrders;
+            Check(Buy()==null&&db.Businesses.Single(b=>b.Id==asset).Owner==fromName,"business sale rejects legacy accepted order");
+            db.Businesses.Where(b=>b.Id==asset).Set(b=>b.Orders,orders).Update();scope.Orders=orders;
+            db.Characters.Where(c=>c.Uuid==toUuid).Set(c=>c.Demorgan,1).Update();
+            Check(Buy()==null&&Unchanged(),"business sale rejects imprisoned buyer");db.Characters.Where(c=>c.Uuid==toUuid).Set(c=>c.Demorgan,0).Update();
+            string activeTrade=tag+"_biz_trade";
+            db.Insert(new InventoryTradeRow{Id=activeTrade,First=fromUuid,Second=toUuid,State=0});
+            try{Check(Buy()==null&&Unchanged(),"business sale rejects competing inventory trade");}
+            finally{db.GetTable<InventoryTradeRow>().Where(r=>r.Id==activeTrade).Delete();}
+            db.Businesses.Where(b=>b.Id==otherAsset).Set(b=>b.Money,bank).Update();
+            Check(Buy()==null&&Unchanged(),"business sale rejects shared reserve");db.Businesses.Where(b=>b.Id==otherAsset).Set(b=>b.Money,otherBank).Update();
+            db.Characters.Where(c=>c.Uuid==otherUuid).Set(c=>c.Biz,"["+otherAsset+","+asset+"]").Update();
+            Check(Buy()==null&&Unchanged(),"business sale rejects foreign persisted asset claim");db.Characters.Where(c=>c.Uuid==otherUuid).Set(c=>c.Biz,otherList).Update();
+            db.Businesses.Where(b=>b.Id==otherAsset).Set(b=>b.Owner,toName).Update();
+            db.Characters.Where(c=>c.Uuid==toUuid).Set(c=>c.Biz,otherList).Update();scope.BuyerBusinesses=otherList;
+            Check(Buy()==null&&db.Businesses.Single(b=>b.Id==asset).Owner==fromName,"business sale rejects exhausted buyer capacity");
+            db.Businesses.Where(b=>b.Id==otherAsset).Set(b=>b.Owner,"Shop_Other").Update();db.Characters.Where(c=>c.Uuid==toUuid).Set(c=>c.Biz,"[]").Update();scope.BuyerBusinesses="[]";
+            bizLot=db.InsertWithInt32Identity(new Auctions{Type=1,ElementId=asset,CreateUUID=fromUuid,Title="deal conflict",Text="",Image="",Time=now.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="Государство",IsEnd=false});
+            Check(Buy()==null&&Unchanged(),"business sale rejects active auction");db.Auctions.Where(r=>r.AutoId==bizLot).Delete();
+            bizLot=db.InsertWithInt32Identity(new Auctions{Type=1,ElementId=otherAsset,CreateUUID=otherUuid,LastBetUUID=toUuid,Title="bid conflict",Text="",Image="",Time=now.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="Государство",IsEnd=false});
+            Check(Buy()==null&&Unchanged(),"business sale reserves capacity for active auction bid");db.Auctions.Where(r=>r.AutoId==bizLot).Delete();
+            db.Characters.Where(c=>c.Uuid==fromUuid).Set(c=>c.Money,int.MaxValue-100).Update();
+            Check(Buy(1000,int.MaxValue-100)==null&&db.Businesses.Single(b=>b.Id==asset).Owner==fromName,"business sale rejects seller overflow");db.Characters.Where(c=>c.Uuid==fromUuid).Set(c=>c.Money,100).Update();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={fromUuid} AND OLD.money<>NEW.money THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced seller credit failure'; END IF; END");
+            try{bool bizFailed=false;try{Buy();}catch(Exception){bizFailed=true;}Check(bizFailed&&Unchanged(),"business sale rolls back receipt, both lists, ownership and buyer debit");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");try{return BusinessSaleStore.Buy(conn,scope,1000,100);}
+                catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
+            })));
+            var done=race.Single(x=>x!=null);
+            Check(done.SellerBusinesses.Count==0&&done.BuyerBusinesses.SequenceEqual(new[]{asset})&&db.Businesses.Single(b=>b.Id==asset).Owner==toName&&
+                db.Businesses.Single(b=>b.Id==asset).Products==products&&db.Businesses.Single(b=>b.Id==asset).Orders==orders&&
+                db.Money.Single(m=>m.Id==bank).Balance==250&&db.Characters.Single(c=>c.Uuid==fromUuid).Money==400&&db.Characters.Single(c=>c.Uuid==toUuid).Money==700&&
+                db.GetTable<PropertySaleReceipt>().Count(r=>r.Token==scope.Operation.ToString("N"))==1&&db.Businesses.Single(b=>b.Id==otherAsset).Owner=="Shop_Other",
+                "business sale settles once preserving stock, orders, reserve and unrelated asset");
+            db.Businesses.Where(b=>b.Id==asset).Set(b=>b.Owner,fromName).Update();
+            db.Characters.Where(c=>c.Uuid==fromUuid).Set(c=>c.Biz,fromList).Set(c=>c.Money,100).Update();
+            db.Characters.Where(c=>c.Uuid==toUuid).Set(c=>c.Biz,"[]").Set(c=>c.Money,1000).Update();
+            Check(Buy()==null&&db.Businesses.Single(b=>b.Id==asset).Owner==fromName,"business sale receipt rejects replay after reacquisition");
+            scope.Operation=Guid.NewGuid();
+            Check(Buy()!=null&&db.GetTable<PropertySaleReceipt>().Count(r=>r.AssetId==asset&&r.Kind==1)==2,"a distinct later consent can sell the reacquired business");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");db.Auctions.Where(r=>r.AutoId==bizLot).Delete();
+            db.GetTable<PropertySaleReceipt>().Where(r=>r.Token==scope.Operation.ToString("N")||r.Token==originalToken.ToString("N")).Delete();
+            db.Businesses.Where(b=>b.Id==asset||b.Id==otherAsset).Delete();db.Money.Where(m=>m.Id==bank||m.Id==otherBank).Delete();
+            db.Characters.Where(c=>c.Uuid==fromUuid||c.Uuid==toUuid||c.Uuid==otherUuid).Delete();db.Accounts.Where(a=>a.Login==fromLogin||a.Login==toLogin).Delete();
+        }
+    }
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");

@@ -118,19 +118,20 @@ namespace NeptuneEvo.Character.Save
         
         public static void SaveBiz(ExtPlayer player)
         {
+            var characterData=player.GetCharacterData();
+            if(characterData==null)return;
             Trigger.SetTask(() =>
             {
                 try
                 {
-                    var characterData = player.GetCharacterData();
-                    if (characterData == null) 
-                        return;
-                
                     using var db = new ServerBD("MainDB");//В отдельном потоке
 
+                    lock(NeptuneEvo.Character.Change.Repository.Gate)
                     lock(characterData)
                     {
-                        if(Core.BusinessManager.IsReleaseOwnershipBlocked(characterData.UUID))return;
+                        if(!ReferenceEquals(player.GetCharacterData(),characterData)||
+                            !ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID),player)||
+                            Core.BusinessManager.IsReleaseOwnershipBlocked(characterData.UUID))return;
                         db.Characters
                         .Where(v => v.Uuid == characterData.UUID)
                         .Set(v => v.Biz, JsonConvert.SerializeObject(characterData.BizIDs))

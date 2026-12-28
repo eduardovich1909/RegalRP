@@ -2279,6 +2279,12 @@ namespace NeptuneEvo
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
 
+                if(callback!=null&&callback.StartsWith("BusinessSale:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=45||!Guid.TryParseExact(callback.Substring(13),"N",out var businessDealToken))return;
+                    Core.BusinessSale.Confirm(player,businessDealToken,yes&&!IHaveDemorgan(player,true));
+                    return;
+                }
                 if(callback!=null&&callback.StartsWith("VehicleSale:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=44||!Guid.TryParseExact(callback.Substring(12),"N",out var saleToken))return;
@@ -2636,8 +2642,7 @@ namespace NeptuneEvo
                         case "PM_LIC":
                             FractionCommands.acceptPmLic(player);
                             return;
-                        case "BUSINESS_BUY":
-                            BusinessManager.acceptBuyBusiness(player);
+                        case "BUSINESS_BUY": // Only the exact opaque offer can settle.
                             return;
                         case "ROOM_INVITE":
                             HouseManager.acceptRoomInvite(player);
@@ -2775,15 +2780,6 @@ namespace NeptuneEvo
                             sessionData.SellItemData = new SellItemData();
                             break;
                         case "BUSINESS_BUY":
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelBuyBiz), 3000);
-                            if (sellerSessionData == null)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                return;
-                            }
-                            Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelBuyBiz), 3000);
-                            sellerSessionData.SellItemData = new SellItemData();
-                            sessionData.SellItemData = new SellItemData();
                             return;
                         case "FUEL_CAR":
                             Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelZapravka), 3000);

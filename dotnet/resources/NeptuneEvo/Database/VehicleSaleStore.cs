@@ -63,6 +63,10 @@ namespace NeptuneEvo.Database
                 Pending.Add(s.Buyer,intent);return intent;
             }
         }
+        public bool HasPending(int uuid,DateTime now)
+        {
+            lock(Gate)return Pending.Values.Any(i=>(i.Buyer==uuid||i.Seller==uuid)&&i.Expires>now);
+        }
         public VehicleSaleIntent Take(int uuid,Guid token,DateTime now)
         {
             lock(Gate)

@@ -23,6 +23,7 @@ namespace NeptuneEvo.Core
     internal static class VehicleSale
     {
         private static readonly VehicleSaleIntentStore Intents=new VehicleSaleIntentStore();
+        internal static bool HasPending(int uuid)=>Intents.HasPending(uuid,DateTime.UtcNow);
         private static readonly nLog Log=new nLog("VehicleSale");
         private static void Error(ExtPlayer p)=>Notify.Send(p,NotifyType.Error,NotifyPosition.BottomCenter,"Сделка с автомобилем не выполнена: проверьте условия и попробуйте снова.",4000);
         private static bool Available(ExtPlayer seller,ExtPlayer buyer,bool offer)
@@ -72,7 +73,9 @@ namespace NeptuneEvo.Core
                         buyer.GetCharacterData().Money<price||!Capacity(buyer,out _,out _,out _)){Error(seller);return;}
                     lock(car)
                     {
-                        var intent=Intents.Issue(Quote(seller,buyer,car,price),session,buyer.GetSessionData(),car,car.OwnershipEpoch,DateTime.UtcNow);
+                        var quote=Quote(seller,buyer,car,price);
+                        if(BusinessSale.Intents.HasPending(quote.Seller,DateTime.UtcNow)||BusinessSale.Intents.HasPending(quote.Buyer,DateTime.UtcNow)){Error(seller);return;}
+                        var intent=Intents.Issue(quote,session,buyer.GetSessionData(),car,car.OwnershipEpoch,DateTime.UtcNow);
                         if(intent==null){Error(seller);return;}
                         session.SellItemData=new SellItemData();
                         Trigger.ClientEvent(buyer,"openDialog","VehicleSale:"+intent.Token.ToString("N"),
