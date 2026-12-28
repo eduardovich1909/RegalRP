@@ -2949,137 +2949,16 @@ public static void Init()
             }
         }*/
 
+        // A bare quantity cannot authorize any purchase. New client carries
+        // the current server-issued exact station/vehicle quote.
         [RemoteEvent("petrol")]
-        public static void fillCar(ExtPlayer player, int lvl)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.BizID == -1 || !BizList.ContainsKey(sessionData.BizID) || !player.IsInVehicle) return;
-                var vehicle = (ExtVehicle) player.Vehicle;
-                if (vehicle == null) return;
-                if (player.VehicleSeat != (int)VehicleSeat.Driver) return;
-                var vehicleLocalData = vehicle.GetVehicleLocalData();
-                if (vehicleLocalData != null&&!vehicleLocalData.MechanicServiceBlocked)
-                {
-                    if (lvl <= 0)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                        return;
-                    }
-                    if (vehicleLocalData.Petrol <= -1)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantZapravit), 3000);
-                        return;
-                    }
-                    if (VehicleStreaming.GetEngineState(vehicle))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Zaglushite), 3000);
-                        return;
-                    }
-                    int fuel = vehicleLocalData.Petrol;
-                    if (fuel >= VehicleManager.VehicleTank[vehicle.Class])
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FullFuel), 3000);
-                        return;
-                    }
+        public static void fillCar(ExtPlayer player, int lvl){}
+        [RemoteEvent("petrol.buy")]
+        public static void fillCarQuoted(ExtPlayer player,string token,int lvl)
+            =>StationFuel.Confirm(player,token,lvl);
+        [RemoteEvent("petrol.cancel")]
+        public static void cancelCarFuel(ExtPlayer player,string token)=>StationFuel.Cancel(player,token);
 
-                    bool isGov = false;
-                    if (lvl == 9999) lvl = VehicleManager.VehicleTank[vehicle.Class] - fuel;
-                    else if (lvl == 99999)
-                    {
-                        isGov = true;
-                        lvl = VehicleManager.VehicleTank[vehicle.Class] - fuel;
-                    }
-
-                    if (lvl < 0) return;
-
-                    int tfuel = fuel + lvl;
-                    if (tfuel > VehicleManager.VehicleTank[vehicle.Class])
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                        return;
-                    }
-                    var fractionData = player.GetFractionData();
-                    Business biz = BizList[sessionData.BizID];
-                    int price = lvl * biz.Products[0].Price;
-                    if (isGov)
-                    {
-                        if (fractionData == null || Fractions.Manager.FractionTypes[fractionData.Id] != FractionsType.Gov)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.GosZapravit), 6000);
-                            return;
-                        }
-                        if (vehicleLocalData.Access != VehicleAccess.Fraction || vehicleLocalData.Fraction != fractionData.Id)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.GosGosZapravit), 6000);
-                            return;
-                        }
-                        if (lvl > fractionData.FuelLeft) 
-                            lvl = fractionData.FuelLeft;
-                        //if (lvl <= 0 || Fractions.Stocks.fracStocks[frac].FuelLeft < lvl * biz.Products[0].Price)
-                        //{
-                        //    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Лимит на заправку гос. транспорта за день исчерпан", 3000);
-                        //    return;
-                        //}
-                    }
-                    else if (UpdateData.CanIChange(player, price, true) != 255) return;
-                    var city=isGov?Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY):null;
-                    using var treasury=city?.Treasury.TryAcquire();
-                    if(isGov&&(treasury==null||price<0||!treasury.CanAdjust(-(long)price)))return;
-                    if (!takeProd(biz.ID, lvl, "Бензин", price))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ZapravkaIs, biz.Products[0].Lefts), 7000);
-                        return;
-                    }
-                    biz.BuyItemBusiness(characterData.UUID, "Бензин", price);
-                    if (isGov)
-                    {
-                        GameLog.Money($"frac(6)", $"biz({biz.ID})", price, "buyPetrol");
-                        
-                        if ((fractionData.FuelLeft - price) >= 0)
-                            fractionData.FuelLeft -= price;
-                        
-                        treasury.Adjust(-(long)price);
-
-                        //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ZapravkaGos), 3000);
-                        Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.ZapravkaGos), DateTime.Now); 
-                    }
-                    else
-                    {
-                        GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", price, "buyPetrol");
-                        MoneySystem.Wallet.Change(player, -price);
-                        //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ZapravkaSuccess, price), 6000);
-                        Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.ZapravkaSuccess, price), DateTime.Now); 
-                        BattlePass.Repository.UpdateReward(player, 40);
-                        if (vehicleLocalData.Access == VehicleAccess.Fraction)
-                            player.AddTableScore(TableTaskId.Item1);
-                        if (fuel >= 20)
-                            BattlePass.Repository.UpdateReward(player, 19);
-                    }
-
-                    vehicleLocalData.Petrol = tfuel;
-                    vehicle.SetSharedData("PETROL", tfuel);
-                    
-                    //qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage8, 0, 1, isUpdateHud: true);
-                    
-                    if (vehicleLocalData.Access == VehicleAccess.Personal)
-                    {
-                        string number = NAPI.Vehicle.GetVehicleNumberPlate(vehicle);
-                        var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                        if (vehicleData != null) vehicleData.Fuel = tfuel;
-                    }
-                    Commands.RPChat("sme", player, $"заправил" + (characterData.Gender ? "" : "а") + LangFunc.GetText(LangType.Ru, DataName.veh));
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"fillCar Exception: {e.ToString()}");
-            }
-        }
         public static void buyBusinessCommand(ExtPlayer player)
         {
             try
@@ -3621,28 +3500,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             }
         }
 
-        public static void OpenPetrolMenu(ExtPlayer player)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                if (!player.IsCharacterData()) return;
-                if (sessionData.BizID == -1 || !BizList.ContainsKey(sessionData.BizID)) return;
-
-                Business biz = BizList[sessionData.BizID];
-                Product prod = biz.Products[0];
-
-                Trigger.ClientEvent(player, "openPetrol");
-                
-                EventSys.SendCoolMsg(player,"Заправка", "Добро пожаловать!", $"Цена за литр: {prod.Price}$", "", 10000);
-               // Notify.Send(player, NotifyType.Info, NotifyPosition.Top, $"Цена за литр: {prod.Price}$", 7000);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"OpenPetrolMenu Exception: {e.ToString()}");
-            }
-        }
+        public static void OpenPetrolMenu(ExtPlayer player)=>StationFuel.Open(player);
 
         public static void OpenGunShopMenu(ExtPlayer player)
         {
@@ -4138,6 +3996,8 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             }
             return Task.CompletedTask;
         }
+
+        internal bool ContainsFuelPoint(Vector3 point)=>Type==1&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
 
         // Called under biz and bank locks. Existing legitimate pending product
         // changes are saved via the previous exact DB snapshot, not by accepting

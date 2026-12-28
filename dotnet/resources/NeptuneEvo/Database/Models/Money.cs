@@ -1023,6 +1023,8 @@ namespace NeptuneEvo.Database.Models
                 using var db=new ServerBD("MainDB");
                 if(!FlushWalletSnapshot(db,bc.UUID,bc.Money)||!FlushWalletSnapshot(db,sc.UUID,sc.Money)||!Current())return null;
                 started=true;
+                if(StationFuelStore.HasPending(db,bc.UUID,quote.Target,quote.VehicleId,quote.OrgId,quote.Plate)||
+                    StationFuelStore.HasPending(db,sc.UUID,quote.Target,quote.VehicleId,quote.OrgId,quote.Plate))return null;
                 var receipt=MechanicServiceStore.Settle(db,quote,operation,(int)bc.Money,(int)sc.Money);
                 if(receipt==null)return null;
                 if(!Exact())throw new InvalidOperationException("Committed mechanic wallet actor changed.");
@@ -1238,6 +1240,37 @@ namespace NeptuneEvo.Database.Models
             }
         }
 
+        internal static StationFuelResult CommitStationFuel(ExtPlayer player,Func<ServerBD,int,StationFuelResult> commit,out bool uncertain)
+        {
+            uncertain=false;
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            bool Exact()=>account!=null&&character!=null&&session!=null&&ReferenceEquals(player.GetAccountData(),account)&&
+                ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetSessionData(),session)&&session.IsConnect&&session.BalanceWritesOpen;
+            if(!Exact()||commit==null||Core.Admin.IsServerStoping||!Monitor.IsEntered(account)||!Monitor.IsEntered(character)||
+                !Monitor.IsEntered(MoneySystem.Bank.BalanceLock)||!account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||!WriteGate.Wait(2000))return null;
+            bool started=false;
+            try
+            {
+                if(!Exact())return null;
+                using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,character.UUID,character.Money)||!Exact())return null;
+                started=true;
+                var result=commit(db,(int)character.Money);
+                if(result!=null)
+                {
+                    if(!Exact())throw new InvalidOperationException("Committed station wallet actor changed.");
+                    character.Money=result.Cash;
+                }
+                return result;
+            }
+            catch(Exception e)
+            {
+                uncertain=started;
+                if(started&&ReferenceEquals(player.GetSessionData(),session))session.BalanceWritesOpen=false;
+                Log.Write($"Station fuel purchase failed: {e.GetType().Name}",nLog.Type.Error);return null;
+            }
+            finally{WriteGate.Release();}
+        }
         // The caller holds both exact vehicle locks while this method
         // serializes the character wallet writer and commits the exchange.
         public static bool? CommitPlateExchange(ExtPlayer player,string holder,int firstId,string firstNumber,int secondId,string secondNumber)

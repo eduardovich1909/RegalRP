@@ -1,66 +1,34 @@
-// PETROL //
-
-gm.events.add('openPetrol', () => {
-	try
-	{
-		if (global.menuCheck()) return;
-		global.menuOpen();
-		mp.gui.emmit(`window.router.setView("PlayerGasStation");`);
-		gm.discord(translateText("Заправляется"));
-	}
-	catch (e) 
-	{
-		mp.events.callRemote("client_trycatch", "vehicle/petrol", "openPetrol", e.toString());
-	}
+// The browser action carries the exact station quote it was opened with.
+// A delayed old callback cannot spend a newer quote.
+let currentQuote = null;
+const validQuote = token => typeof token === 'string' && /^[a-f0-9]{32}$/i.test(token);
+gm.events.add('openPetrol', token => {
+    try {
+        if (!validQuote(token) || global.menuCheck()) return;
+        currentQuote = token;
+        global.menuOpen();
+        mp.gui.emmit(`window.stationFuelQuote=${JSON.stringify(token)}; window.router.setView("PlayerGasStation");`);
+        gm.discord(translateText("Заправляется"));
+    } catch (e) {
+        mp.events.callRemote("client_trycatch","vehicle/petrol","openPetrol",e.toString());
+    }
 });
-
-gm.events.add('petrol', (data) => {
-	try
-	{
-		mp.events.callRemote('petrol', data);
-		global.menuClose();
-		mp.gui.emmit(`window.router.setHud();`);
-	}
-	catch (e) 
-	{
-		mp.events.callRemote("client_trycatch", "vehicle/petrol", "petrol", e.toString());
-	}
-});
-
-gm.events.add('petrol.full', () => {
-	try
-	{
-		mp.events.callRemote('petrol', 9999);
-		global.menuClose();
-		mp.gui.emmit(`window.router.setHud();`);
-	}
-	catch (e) 
-	{
-		mp.events.callRemote("client_trycatch", "vehicle/petrol", "petrol.full", e.toString());
-	}
-});
-
-gm.events.add('petrol.gov', () => {
-	try
-	{
-		mp.events.callRemote('petrol', 99999);
-		global.menuClose();
-		mp.gui.emmit(`window.router.setHud();`);
-	}
-	catch (e) 
-	{
-		mp.events.callRemote("client_trycatch", "vehicle/petrol", "petrol.gov", e.toString());
-	}
-});
-
-gm.events.add('closePetrol', () => {
-	try
-	{
-		global.menuClose();
-		mp.gui.emmit(`window.router.setHud();`);
-	}
-	catch (e) 
-	{
-		mp.events.callRemote("client_trycatch", "vehicle/petrol", "closePetrol", e.toString());
-	}
+const close = () => {
+    currentQuote = null;
+    global.menuClose();
+    mp.gui.emmit(`window.stationFuelQuote=null; window.router.setHud();`);
+};
+const buy = (quote, quantity) => {
+    if (!validQuote(quote) || quote !== currentQuote || !Number.isInteger(quantity) || quantity <= 0) return;
+    currentQuote = null;
+    mp.events.callRemote('petrol.buy', quote, quantity);
+    close();
+};
+gm.events.add('petrol', (quote, quantity) => buy(quote, quantity));
+gm.events.add('petrol.full', quote => buy(quote,9999));
+gm.events.add('petrol.gov', quote => buy(quote,99999));
+gm.events.add('closePetrol', quote => {
+    if (!validQuote(quote) || quote !== currentQuote) return;
+    mp.events.callRemote("petrol.cancel",quote);
+    close();
 });

@@ -2193,15 +2193,11 @@ namespace NeptuneEvo.Core
                 var vehicleLocalData = veh.GetVehicleLocalData();
                 if (vehicleLocalData != null)
                 {
-                    if (vehicleLocalData.Access == VehicleAccess.Personal || vehicleLocalData.Access == VehicleAccess.Garage)
+                    if(!StationFuel.TrySetVehicleFuel(veh,vehicleLocalData,vehicleLocalData.Petrol,fuel))
                     {
-                        string number = veh.NumberPlate;
-                        var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                        if (vehicleData != null) 
-                            vehicleData.Fuel = fuel;
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Объём вне ёмкости бака или состояние машины требует проверки.",3000);
+                        return;
                     }
-                    vehicleLocalData.Petrol = fuel;
-                    player.Vehicle.SetSharedData("PETROL", fuel);
                     GameLog.Admin($"{player.Name}", $"afuel({fuel})", $"");
                     Admin.AdminLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) заправил машину ({player.Vehicle.Value},{fuel}л)");
                 }

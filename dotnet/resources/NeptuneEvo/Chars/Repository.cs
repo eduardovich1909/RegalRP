@@ -5608,34 +5608,20 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                             ItemsClose(player, true);
                             return;
                         }
-                        var veh = (ExtVehicle) player.Vehicle;
-                        var vehicleLocalData = veh.GetVehicleLocalData();
-                        if (vehicleLocalData != null)
+                        var veh=player.Vehicle as ExtVehicle;
+                        var vehicleLocalData=veh?.GetVehicleLocalData();
+                        if(vehicleLocalData==null||vehicleLocalData.MechanicServiceBlocked||vehicleLocalData.FuelDepotBlocked||
+                            vehicleLocalData.Petrol<0||!VehicleManager.VehicleTank.TryGetValue(veh.Class,out int cap))return;
+                        int fuel=vehicleLocalData.Petrol;
+                        if(fuel>=cap)
                         {
-                            if (vehicleLocalData.MechanicServiceBlocked||vehicleLocalData.Petrol <= -1) return;
-                            int fuel = vehicleLocalData.Petrol;
-                            if (fuel >= VehicleManager.VehicleTank[veh.Class])
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FullFuel), 3000);
-                                ItemsClose(player, true);
-                                return;
-                            }
-                            fuel += 15;
-                            
-                            if (fuel > VehicleManager.VehicleTank[veh.Class]) 
-                                fuel = VehicleManager.VehicleTank[veh.Class];
-                            
-                            veh.SetSharedData("PETROL", fuel);
-                            vehicleLocalData.Petrol = fuel;
-                            if (vehicleLocalData.Access == VehicleAccess.Garage || vehicleLocalData.Access == VehicleAccess.Personal)
-                            {
-                                string number = player.Vehicle.NumberPlate;
-                                var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                                if (vehicleData != null) 
-                                    vehicleData.Fuel = fuel;
-                            }
-                            BattlePass.Repository.UpdateReward(player, 42);
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.FullFuel),3000);
+                            ItemsClose(player,true);return;
                         }
+                        // Follow-up will couple exact inventory consumption to durable fuel.
+                        // For now the old canister path must not alter a retired/frozen or wrong asset.
+                        if(!StationFuel.TrySetVehicleFuel(veh,vehicleLocalData,fuel,Math.Min(cap,fuel+15)))return;
+                        BattlePass.Repository.UpdateReward(player,42);
                         break;
                     case ItemId.HealthKit:
                         if (DateTime.Now > sessionData.TimingsData.NextMedKit)

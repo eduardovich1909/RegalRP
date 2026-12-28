@@ -28,7 +28,9 @@ org=read('Organizations/Manager.cs')
 save=org[org.index('private static Task SaveOrgsVehicles'):org.index('public static bool UpgradeOrganization')]
 assert 'lock(organizationData)' in save and 'lock(asset)' in save and '.UpdateAsync()' not in save
 assert 'FreezeExact' in save
-assert 'vehicleLocalData.MechanicServiceBlocked' in read('Core/Businesses.cs')[read('Core/Businesses.cs').index('public static void fillCar('):read('Core/Businesses.cs').index('public static void buyBusinessCommand(')]
-assert 'vehicleLocalData.MechanicServiceBlocked||vehicleLocalData.Petrol <= -1' in read('Chars/Repository.cs')
+station=read('Core/StationFuel.cs')
+assert 'local.MechanicServiceBlocked||local.FuelDepotBlocked' in station
+assert 'StationFuel.TrySetVehicleFuel' in read('Chars/Repository.cs') and 'vehicleLocalData.MechanicServiceBlocked||vehicleLocalData.FuelDepotBlocked' in read('Chars/Repository.cs')
+assert 'StationFuelStore.HasPending' in method
 assert '!v.VehicleLocalData.MechanicServiceBlocked' in main
 print('Mechanic typed service, wallet receipt, exact native-persistent scope and legacy callback contract passed.')

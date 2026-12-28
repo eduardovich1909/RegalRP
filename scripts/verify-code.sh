@@ -16,8 +16,9 @@ python3 tests/check_ticket_payment_contract.py
 python3 tests/check_medkit_sale_contract.py
 python3 tests/check_ems_heal_contract.py
 python3 tests/check_safe_zone_contract.py
+python3 tests/check_station_fuel_contract.py
 node scripts/generate-safe-zones.mjs
-node --test tests/regal-safe-zone-client.mjs
+node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs
 node tests/ems-heal-zone-reference.mjs
 node tests/client-regressions.mjs
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs

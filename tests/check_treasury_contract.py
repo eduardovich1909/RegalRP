@@ -28,7 +28,11 @@ ordered('Main.cs','case "mayor_take":','Treasury.TryAcquire','CanAdjust','Bank.C
 ordered('Main.cs','case "mayor_put":','Treasury.TryAcquire','CanAdjust','Bank.Change','treasury.Adjust')
 ordered('Main.cs','if (!ServerSettings.IsBusinessTax) break;','cityTreasury','mafiaTreasury','CanAdjust','CollectBusinessTax','cityTreasury.Adjust')
 ordered('Main.cs','if (!ServerSettings.IsHouseTax) break;','cityTreasury','CanAdjust','CollectHouseTax','cityTreasury.Adjust')
-ordered('Core/Businesses.cs','bool isGov = false;','city?.Treasury.TryAcquire','CanAdjust','takeProd','treasury.Adjust')
+# The legacy government fuel path is intentionally inert pending its own
+# atomic budget/treasury settlement; ordinary station purchases never touch CITY.
+assert 'public static void fillCar(ExtPlayer player, int lvl){}' in read('Core/Businesses.cs')
+assert 'if(requested==99999)' in read('Core/StationFuel.cs') and 'Государственная заправка временно недоступна' in read('Core/StationFuel.cs')
+assert 'treasury.Adjust' not in read('Core/StationFuel.cs')
 ordered('Core/DrivingSchool.cs','var fraction = Fractions.Manager.GetFractionData','Treasury.TryAcquire','Wallet.Change','treasury.Adjust')
 ordered('Fractions/Fabrication.cs','public static void RemoteEvent_alcoMenu','Treasury.TryAcquire','CanAdjust','Wallet.Change','treasury.Adjust')
 ordered('Fractions/CrimeMissions.cs','int halfof=Convert.ToInt32(Main.GangCarDelivery','Treasury.TryAcquire','CanAdjust','Wallet.Change','treasury.Adjust','DeleteVehicle')

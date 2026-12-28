@@ -855,6 +855,10 @@ namespace NeptuneEvo
                     passiveSchema.GetTable<TicketPaymentReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<MedkitSaleReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<EmsHealReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<StationFuelReceipt>().Take(1).ToList();
+                    var pendingStationFuelReceipts=passiveSchema.GetTable<StationFuelReceipt>().Where(r=>!r.Published).ToList();
+                    Core.StationFuel.RestorePending(pendingStationFuelReceipts);
+                    if(pendingStationFuelReceipts.Count>0)Log.Write($"Station fuel receipts need reconciliation: {pendingStationFuelReceipts.Count}.",nLog.Type.Error);
                     int pendingEmsHealReceipts=passiveSchema.GetTable<EmsHealReceipt>().Count(r=>!r.Published);
                     if(pendingEmsHealReceipts>0)Log.Write($"EMS heal receipts need reconciliation: {pendingEmsHealReceipts}.",nLog.Type.Error);
                     int pendingMechanicReceipts=passiveSchema.GetTable<MechanicServiceReceipt>().Count(r=>!r.Published);
@@ -1566,6 +1570,7 @@ namespace NeptuneEvo
                     case "fuelcontrol_fib":
                     case "fuelcontrol_army":
                     case "fuelcontrol_news":
+                        if(!player.IsFractionLeader((int)Fractions.Models.Fractions.CITY))return;
                         int limit = 0;
                         if (text.Contains('.')) text = text.Replace(".", null);
                         if (!int.TryParse(text, out limit) || limit <= 0)
@@ -3186,7 +3191,7 @@ namespace NeptuneEvo
             var vehiclesLocalData = RAGE.Entities.Vehicles.All.Cast<ExtVehicle>()
                 .Where(v => v.VehicleLocalData != null)
                 .Where(v => v.VehicleLocalData.Access == VehicleAccess.Fraction)
-                .Where(v => !v.VehicleLocalData.MechanicServiceBlocked&&v.VehicleLocalData.Petrol < 10)
+                .Where(v => !v.VehicleLocalData.MechanicServiceBlocked&&!v.VehicleLocalData.FuelDepotBlocked&&v.VehicleLocalData.Petrol >= 0&&v.VehicleLocalData.Petrol < 10)
                 .ToList();
 
             foreach (var vehicle in vehiclesLocalData)
@@ -3194,8 +3199,7 @@ namespace NeptuneEvo
                 try
                 {
                     var vehicleLocalData = vehicle.GetVehicleLocalData();
-                    vehicleLocalData.Petrol = 10;
-                    vehicle.SetSharedData("PETROL", vehicleLocalData.Petrol);
+                    StationFuel.TrySetVehicleFuel(vehicle,vehicleLocalData,vehicleLocalData.Petrol,Math.Min(10,vehicleLocalData.MaxPetrol));
                 }
                 catch (Exception e)
                 {
@@ -4413,7 +4417,7 @@ namespace NeptuneEvo
                 if (!(listItem is string))
                     return;
                 
-                if (!player.IsCharacterData()) return;
+                if (!player.IsCharacterData()||!player.IsFractionLeader((int)Fractions.Models.Fractions.CITY)) return;
                 
                 switch (listItem)
                 {

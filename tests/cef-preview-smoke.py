@@ -385,6 +385,24 @@ with sync_playwright() as p:
  page.evaluate("window.hudStore.isPlayer(true)")
  hunger.wait_for(timeout=10000)
  print('PASS HUD survival displays confirmed hunger/thirst, handles zero and rejects invalid snapshots')
+ # The actual station component captures the native server quote at mount.
+ token_a='a'*32
+ token_b='b'*32
+ page.evaluate("(t)=>{window.stationFuelQuote=t;window.__regalCalls=[];window.router.setView('PlayerGasStation')}",token_a)
+ gas=page.locator('.petrol-menu')
+ gas.wait_for(timeout=10000)
+ gas.locator('input').fill('0'); gas.locator('.btn.yes').click()
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='petrol').length")==0
+ gas.locator('input').fill('25'); gas.locator('.btn.yes').click(); gas.locator('.btn.yes').click()
+ assert page.evaluate("(t)=>window.__regalCalls.filter(x=>x[0]==='petrol').length===1&&window.__regalCalls.some(x=>x[0]==='petrol'&&x[1]===t&&x[2]===25)",token_a)
+ print('PASS station validates quantity and sends exact quote once')
+ page.evaluate("window.router.setHud()")
+ gas.wait_for(state='detached',timeout=10000)
+ page.evaluate("(t)=>{window.stationFuelQuote=t;window.__regalCalls=[];window.router.setView('PlayerGasStation')}",token_b)
+ gas.wait_for(timeout=10000)
+ gas.locator('.btn.full').click();gas.locator('.btn.gov').click()
+ assert page.evaluate("(t)=>window.__regalCalls.filter(x=>x[0]==='petrol.full').length===1&&window.__regalCalls.some(x=>x[0]==='petrol.full'&&x[1]===t)&&!window.__regalCalls.some(x=>x[0]==='petrol.gov')",token_b)
+ print('PASS remounted station captures new token and full purchase is single-use')
  print('page errors:',errors[:10])
  assert not errors,errors
  browser.close()

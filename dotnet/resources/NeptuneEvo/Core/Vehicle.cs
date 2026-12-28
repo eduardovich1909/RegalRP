@@ -266,20 +266,14 @@ namespace NeptuneEvo.Core
                     try 
                     {
                         var vehicleLocalData = vehicle.GetVehicleLocalData();
-                        vehicleLocalData.Petrol -= PetrolRate[vehicleLocalData.Class];
-                        if (vehicleLocalData.Petrol <= 0)
+                        int before=vehicleLocalData.Petrol;
+                        int next=Math.Max(0,before-PetrolRate[vehicleLocalData.Class]);
+                        if(StationFuel.TrySetVehicleFuel(vehicle,vehicleLocalData,before,next))
                         {
-                            vehicleLocalData.Petrol = 0;
-                            VehicleStreaming.SetEngineState(vehicle, false);
+                            if(next==0)VehicleStreaming.SetEngineState(vehicle,false);
                         }
-                        vehicle.SetSharedData("PETROL", vehicleLocalData.Petrol);
-                        if (vehicleLocalData.Access == VehicleAccess.Personal)
-                        {
-                            string number = vehicleLocalData.NumberPlate;
-                            var vehicleData = GetVehicleToNumber(number);
-                            if (vehicleData != null) 
-                                vehicleData.Fuel = vehicleLocalData.Petrol;
-                        }
+                        else if(vehicleLocalData.MechanicServiceBlocked||vehicleLocalData.FuelDepotBlocked)
+                            VehicleStreaming.SetEngineState(vehicle,false);
                     }
                     catch (Exception e)
                     {

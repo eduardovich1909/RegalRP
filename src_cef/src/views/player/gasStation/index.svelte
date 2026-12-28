@@ -4,6 +4,13 @@
     import './assets/css/petrol.css'
 
     let input = "";
+    const quote = window.stationFuelQuote;
+    let submitted = false;
+    const submit = (event, ...args) => {
+        if (submitted || typeof quote !== "string" || !/^[a-f0-9]{32}$/i.test(quote)) return;
+        submitted = true;
+        executeClient(event, quote, ...args);
+    };
 
     window.petrol = {
         reset: () => {
@@ -12,19 +19,21 @@
     }  
 
     const gov = () => {
-        executeClient ('petrol.gov');
+        submit('petrol.gov');
     }
 
     const full = () => {
-        executeClient ('petrol.full');
+        submit('petrol.full');
     }
 
     const yes = () => {
-        executeClient ('petrol', parseInt(input));
+        const amount=Number(input);
+        if (!Number.isInteger(amount) || amount<=0 || amount>999) return;
+        submit('petrol', amount);
     }
 
     const no = () => {
-        executeClient ('closePetrol');
+        submit('closePetrol');
     }
 
 </script>
