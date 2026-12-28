@@ -2,7 +2,7 @@
     import { experienceThreshold } from 'api/progression.mjs';
     import { translateText } from 'lang'    
     import { otherStatsData } from 'store/account'
-    import { charData, charEXP, charLVL, passiveXpMilliseconds } from 'store/chars';
+    import { charData, charEXP, charLVL, passiveXpMilliseconds, passiveXpActive } from 'store/chars';
     import { passiveMinutesRemaining } from 'api/passive-progress.mjs';
     import { format } from 'api/formatter'
     import moment from 'moment'
@@ -176,7 +176,7 @@
                     <div class="info-box margin-top-18">
                         <span class="right">До +1 EXP</span>
                         <div class="info-line"></div>
-                        <span class="white">{passiveMinutesRemaining($passiveXpMilliseconds)} мин.</span>
+                        <span class="white">{passiveMinutesRemaining($passiveXpMilliseconds)} мин.{$passiveXpActive === false ? " (пауза)" : ""}</span>
                     </div>
                 {/if}
                 <div class="info-box margin-top-18">

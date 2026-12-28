@@ -120,6 +120,10 @@ export const charData = writable({
     ]
 });
 export const passiveXpMilliseconds = writable(null);
+export const passiveXpActive = writable(null);
+window.charStore.passiveXpActive = active => {
+    if (typeof active === "boolean") passiveXpActive.set(active);
+};
 export const charSurvivalNeeds = writable(null);
 window.charStore.survivalNeeds = (hunger, thirst) => {
     if (Number.isInteger(hunger) && hunger >= 0 && hunger <= 100 &&
@@ -135,6 +139,7 @@ window.charStore.charData = (value) => {
     if (passiveCharacterUuid !== value.UUID) {
         passiveCharacterUuid = value.UUID;
         passiveXpMilliseconds.set(null);
+        passiveXpActive.set(null);
         charSurvivalNeeds.set(null);
     }
     charData.set (value);

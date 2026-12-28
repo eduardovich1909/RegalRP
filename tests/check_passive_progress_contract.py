@@ -52,6 +52,26 @@ class PassiveProgressContract(unittest.TestCase):
         self.assertNotIn('LastHourMin',runtime)
         self.assertNotIn('ExpMultiplier',runtime)
         self.assertIn('client.progression.passive',read(CS+'Chars/UpdateData.cs'))
+    def test_active_time_is_server_observed_and_pause_preserves_reservation(self):
+        runtime=read(CS+'Character/PassiveProgressRuntime.cs')
+        self.assertIn('PassiveActivityWindow',runtime)
+        self.assertIn('player.VehicleSeat==(int)VehicleSeat.Driver',runtime)
+        self.assertIn('player.Position',runtime)
+        self.assertIn('state.Clock.AddActiveElapsed(state.Activity.Sample',runtime)
+        self.assertIn('state.Clock.TryQueue(flushPartial:!active)',runtime)
+        self.assertIn('state.Clock.Close(now,false)',runtime)
+        self.assertIn('CanObserve(state,closing:true)',runtime)
+        self.assertNotIn('state.Clock.Observe(now, eligible)',runtime)
+        self.assertNotIn('AfkData',runtime)
+        self.assertIn('RecordVerifiedAction(player)',read(CS+'Jobs/Electrician.cs'))
+        self.assertIn('AtPassiveXpMinePoint(player)',read(CS+'Jobs/Miner.cs'))
+        self.assertIn('if(verifiedWork)NeptuneEvo.Character.PassiveProgressRuntime.RecordVerifiedAction(player)',read(CS+'Jobs/Lumberjack.cs'))
+        self.assertIn('PassiveProgressRuntime.RecordVerifiedAction(player)',read(CS+'Chars/Repository.cs'))
+        self.assertNotIn('RecordVerifiedAction',read(CS+'Main.cs'))
+        self.assertIn('client.progression.active',read('src_client/player/passive-progress.js'))
+        self.assertIn('passiveXpActive',read('src_cef/src/views/player/menu/elements/stats.svelte'))
+        self.assertNotIn('PassiveActivityWindow',read(CS+'Character/SurvivalRuntime.cs'))
+
     def test_migration_default_and_progress_baseline(self):
         for path in ('database/main.sql','database/migrations/20261229_passive_xp_clock.sql'):
             s=read(path);self.assertRegex(s,r'passive_xp_ms` int\(11\) NOT NULL DEFAULT 0')

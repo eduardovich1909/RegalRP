@@ -35,6 +35,24 @@ namespace NeptuneEvo.Jobs
 
         private static Dictionary<int, int> MinerJobPlayersOreTypeInfo = new Dictionary<int, int>();
 
+        // Same existing job points as mine_job.js; XP evidence uses server position,
+        // never the client's claimed zone or mining/start notification alone.
+        private static readonly Vector3[] PassiveXpMinePoints =
+        {
+            new Vector3(135,-365,42),new Vector3(138,-353,42),new Vector3(144,-358,42),
+            new Vector3(118,-443,40),new Vector3(113,-434,40),new Vector3(120,-434,40),
+            new Vector3(99,-388,40),new Vector3(107,-387,40),new Vector3(102,-393,40)
+        };
+
+        private static bool AtPassiveXpMinePoint(ExtPlayer player)
+        {
+            if(player.Dimension!=0||player.IsInVehicle)return false;
+            foreach(var point in PassiveXpMinePoints)
+                if(player.Position.DistanceTo(point)<=6)return true;
+            return false;
+        }
+
+
         private static List<int> MineStockOres = new List<int>()
         {
             0, // Ископаемый уголь
@@ -570,6 +588,8 @@ namespace NeptuneEvo.Jobs
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
                     return;
                 }
+                if(AtPassiveXpMinePoint(player))
+                    NeptuneEvo.Character.PassiveProgressRuntime.RecordVerifiedAction(player);
             }
             catch (Exception e)
             {

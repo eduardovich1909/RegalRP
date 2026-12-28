@@ -443,6 +443,8 @@ namespace NeptuneEvo.Jobs
                 {
                     var treesData = TreesData[TreeIndex];
                     if (treesData.TreeStage != 0) return;
+                    bool verifiedWork=treesData.StartedTreeHitPlayerInfo==player&&treesData.LastTreeHitPlayer==player&&
+                        player.Dimension==0&&!player.IsInVehicle&&player.Position.DistanceTo(treesData.TreePosition)<=3;
 
                     treesData.TreeHP = 0;
                     treesData.TreeStage = 1;
@@ -470,6 +472,7 @@ namespace NeptuneEvo.Jobs
                     else
                     {
                         treesData.TreeStage = 2;
+                        if(verifiedWork)NeptuneEvo.Character.PassiveProgressRuntime.RecordVerifiedAction(player);
                     }
 
                     NAPI.ClientEvent.TriggerClientEventInRange(treesData.TreePosition, 2.5f, "lumberjackJob_updateTreeInfo", TreeIndex, treesData.TreeStage, treesData.TreeHP);

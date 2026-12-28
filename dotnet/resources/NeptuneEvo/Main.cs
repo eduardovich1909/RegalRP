@@ -854,7 +854,7 @@ namespace NeptuneEvo
                 Timers.Start("ClearCollect", 1000 * (60 * 30), () => GarbageCollector(), true);
                 Timers.Start("playedMins", 1000 * 60, () => playedMinutesTrigger(), true);
                 Character.PassiveProgressRuntime.StartWorker();
-                Timers.Start("passiveXp", Character.PassiveProgressRules.CheckpointMilliseconds, Character.PassiveProgressRuntime.Tick, true);
+                Timers.Start("passiveXp", Character.PassiveActivityWindow.SampleMilliseconds, Character.PassiveProgressRuntime.Tick, true);
                 Character.SurvivalRuntime.StartWorker();
                 Timers.Start("survivalNeeds", Character.PassiveProgressRules.CheckpointMilliseconds, Character.SurvivalRuntime.Tick, true);
                 Timers.Start("envTimer", 1000, () => enviromentChangeTrigger(), true);

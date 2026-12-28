@@ -239,6 +239,7 @@ namespace NeptuneEvo.Jobs
                 Trigger.PlayAnimation(player, "amb@prop_human_movie_studio_light@base", "base", 39);
                 // Trigger.ClientEventInRange(player.Position, 250f, "PlayAnimToKey", player, false, "electric");
                 sessionData.WorkData.WorkCheck = -1;
+                NeptuneEvo.Character.PassiveProgressRuntime.RecordVerifiedAction(player);
 
                 if (characterData.JobSkills.ContainsKey(0))
                 {

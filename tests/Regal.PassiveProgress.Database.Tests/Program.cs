@@ -42,9 +42,20 @@ try
     Check(Commit(0,0,0,0,0,1000,out _,"not_owner")==PassiveStoreStatus.Rejected,"foreign actor rejected");
     Check(Commit(0,0,0,0,0,0,out _)==PassiveStoreStatus.Rejected,"zero elapsed rejected");
     Check(Commit(0,0,0,0,-1,1000,out _)==PassiveStoreStatus.Rejected,"invalid remainder rejected");
-    Check(Commit(0,0,0,0,0,3540000,out var first)==PassiveStoreStatus.Applied&&first.Earned==0&&Get().PassiveXpMs==3540000,"59 minutes persist across disconnect");
+    var beforeLogout=new PassiveActivityWindow();beforeLogout.Start(1);
+    Check(beforeLogout.Sample(100000,true,false,120000)==0,"unverified online time not eligible");
+    beforeLogout.Sample(100001,true,true,120000);
+    int activeMilliseconds=0;
+    for(long t=105001;t<=3640001;t+=5000)activeMilliseconds+=beforeLogout.Sample(t,true,true,120000);
+    Check(activeMilliseconds==3540000,"59 minutes measured from verified activity");
+    Check(Commit(0,0,0,0,0,activeMilliseconds,out var first)==PassiveStoreStatus.Applied&&first.Earned==0&&Get().PassiveXpMs==3540000,"59 active minutes persist across disconnect");
     var row=Get(); // a new connection after reconnect or restart
-    Check(Commit(row.Lvl.Value,row.Exp.Value,row.Lvl.Value,row.Exp.Value,row.PassiveXpMs,60000,out var hour)==PassiveStoreStatus.Applied&&hour.Earned==1&&hour.Exp==1&&hour.Remainder==0,"reconnect +1 minute earns exactly one");
+    var reconnectedActivity=new PassiveActivityWindow();reconnectedActivity.Start(86400000);
+    Check(reconnectedActivity.Sample(86500000,true,false,120000)==0&&Get().PassiveXpMs==3540000,"offline and idle reconnect preserve remainder without credit");
+    reconnectedActivity.Sample(86500001,true,true,120000);
+    int resumedMilliseconds=0;
+    for(long t=86505001;t<=86560001;t+=5000)resumedMilliseconds+=reconnectedActivity.Sample(t,true,true,120000);
+    Check(Commit(row.Lvl.Value,row.Exp.Value,row.Lvl.Value,row.Exp.Value,row.PassiveXpMs,resumedMilliseconds,out var hour)==PassiveStoreStatus.Applied&&hour.Earned==1&&hour.Exp==1&&hour.Remainder==0,"reconnect +1 verified active minute earns exactly one");
     Check(Commit(0,0,0,0,3540000,60000,out _)==PassiveStoreStatus.ReloadRequired,"old snapshot replay rejected");
     Check(Get().Exp==1&&Get().Money==1000,"replay and passive XP never pay salary");
     Check(Commit(0,1,0,3,0,3599999,out var pending)==PassiveStoreStatus.Applied&&pending.Exp==3&&pending.Earned==0,"checkpoint preserves pending explicit quest XP");

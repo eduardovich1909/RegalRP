@@ -30,3 +30,12 @@ test('countdown uses only confirmed remainder; unknown and invalid time remain h
     assert.equal(passiveMinutesRemaining(3600000),null);
     assert.equal(passiveMinutesRemaining(-1),null);
 });
+test('active-time HUD is display only and ignores invalid status',()=>{
+    const handlers=new Map(), rendered=[];
+    require('../src_client/player/passive-progress.js')({events:{add:(name,fn)=>handlers.set(name,fn)}},{gui:{emmit:s=>rendered.push(s)}},{menuCheck:()=>false});
+    for(const value of [0,1,'true',null,undefined])handlers.get('client.progression.active')(value);
+    assert.deepEqual(rendered,[]);
+    handlers.get('client.progression.active')(false);
+    handlers.get('client.progression.active')(true);
+    assert.deepEqual(rendered,['window.charStore.passiveXpActive(false)','window.charStore.passiveXpActive(true)']);
+});

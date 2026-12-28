@@ -5138,6 +5138,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             }
             if(!applied||consumed==null||!NeptuneEvo.Character.SurvivalRuntime.ExactActor(state)||!session.IsConnect)return;
             NeptuneEvo.Character.SurvivalRuntime.PublishNeeds(state);
+            NeptuneEvo.Character.PassiveProgressRuntime.RecordVerifiedAction(player);
             PlayCommittedFoodEffect(player,character,session,consumed);
         }
 

@@ -22,6 +22,8 @@ namespace Redage.SDK.Models
         public int ExpMultiplier = 1;
         // REGAL configurable starting defaults; independent of AFK state.
         public int SurvivalHungerDrainPerFiveMinutes = 2;
+        // Passive XP: inactivity timeout only, not a multiplier or salary setting.
+        public int PassiveXpActivityTimeoutSeconds = 120;
         public int SurvivalThirstDrainPerThreeMinutes = 2;
         public int SurvivalFoodRestore = 30;
         public int SurvivalDrinkRestore = 10;

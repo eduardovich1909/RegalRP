@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Threading;
+using GTANetworkAPI;
 using NeptuneEvo.Accounts;
 using NeptuneEvo.Accounts.Models;
 using NeptuneEvo.Character.Models;
@@ -19,6 +20,8 @@ namespace NeptuneEvo.Character
         public readonly CharacterData Character;
         public readonly SessionData Session;
         public readonly PassivePlaytimeClock Clock = new PassivePlaytimeClock();
+        public readonly PassiveActivityWindow Activity = new PassiveActivityWindow();
+        public readonly PassiveMovementEvidence Movement = new PassiveMovementEvidence();
         public bool WritableAtClose;
         public PassivePlaytimeState(ExtPlayer player, AccountData account, CharacterData character, SessionData session)
         { Player = player; Account = account; Character = character; Session = session; }
@@ -32,7 +35,7 @@ namespace NeptuneEvo.Character
         { Outcome = outcome; PreviousLevel = previousLevel; Earned = earned; }
     }
 
-    // Server-only monotonic sampling; no client-supplied AFK or clock values.
+    // Server-only monotonic activity sampling; no client-supplied AFK or clock values.
     // One background worker services a bounded single reservation per session.
     internal static class PassiveProgressRuntime
     {
@@ -69,31 +72,81 @@ namespace NeptuneEvo.Character
             if (session.PassivePlaytime != null) return; // respawn is not a new clock
             var state = new PassivePlaytimeState(player, account, character, session);
             session.PassivePlaytime = state;
-            lock (state.Clock) state.Clock.Start(Environment.TickCount64);
+            lock (state.Clock)
+            {
+                long now=Environment.TickCount64;
+                state.Clock.Start(now);
+                state.Activity.Start(now);
+            }
             Chars.UpdateData.PublishPassiveProgress(state, character.LVL, false);
+            PublishActivity(state,false);
+        }
+
+        private static bool CanObserve(PassivePlaytimeState state,bool closing=false)=>Eligible(state)&&state.Character.IsAlive&&
+            !state.Session.DeathData.IsDying&&!state.Session.DeathData.InDeath&&(closing||!Admin.IsServerStoping);
+
+        private static int ActivityTimeout()=>PassiveActivityWindow.TimeoutMilliseconds(Main.ServerSettings.PassiveXpActivityTimeoutSeconds);
+
+        private static void PublishActivity(PassivePlaytimeState state,bool active)
+        {
+            if(!ExactActor(state)||!state.Session.IsConnect)return;
+            try{Trigger.ClientEvent(state.Player,"client.progression.active",active);}
+            catch(Exception e){Log.Write($"Passive activity UI: {e.GetType().Name}");}
+        }
+
+        // Must run in the actual game thread. Vehicle passenger movement does
+        // not prove activity; moving the same driver/foot in the same dimension does.
+        private static void Sample(PassivePlaytimeState state,long now,bool sampleMovement,bool verifiedAction)
+        {
+            bool changed=false,active=false,queued=false;
+            lock(state.Clock)
+            {
+                if(state.Clock.Closed||state.Clock.Frozen)return;
+                bool eligible=CanObserve(state);
+                bool evidence=eligible&&verifiedAction;
+                if(!eligible)state.Movement.Reset();
+                else if(sampleMovement)
+                {
+                    try
+                    {
+                        var player=state.Player;
+                        var position=player.Position;
+                        long mode=-1;
+                        if(player.IsInVehicle)
+                            mode=player.Vehicle!=null&&player.VehicleSeat==(int)VehicleSeat.Driver?player.Vehicle.Value:-2;
+                        evidence|=state.Movement.Observe(now,new PassiveMovementSample(position.X,position.Y,position.Z,player.Dimension,mode));
+                    }
+                    catch(Exception e){state.Movement.Reset();eligible=false;Log.Write($"Passive movement sample: {e.GetType().Name}");}
+                }
+                bool previous=state.Activity.IsActive;
+                state.Clock.AddActiveElapsed(state.Activity.Sample(now,eligible,evidence,ActivityTimeout()));
+                active=state.Activity.IsActive;
+                changed=previous!=active;
+                // Even when paused, already accrued time can be durably settled.
+                if(Eligible(state)&&state.Clock.TryQueue(flushPartial:!active))
+                {Pending.Enqueue(state);queued=true;}
+            }
+            if(queued)Wake.Set();
+            if(changed)PublishActivity(state,active);
         }
 
         public static void Tick()
         {
-            if (!Main.IsReady || Admin.IsServerStoping) return;
-            long now = Environment.TickCount64;
-            bool queued = false;
-            foreach (var player in Repository.GetPlayers())
+            if(!Main.IsReady||Admin.IsServerStoping)return;
+            long now=Environment.TickCount64;
+            foreach(var player in Repository.GetPlayers())
             {
-                var state = player.GetSessionData()?.PassivePlaytime;
-                if (state == null) continue;
-                lock (state.Clock)
-                {
-                    bool eligible = Eligible(state);
-                    state.Clock.Observe(now, eligible);
-                    if (eligible && state.Clock.TryQueue())
-                    {
-                        Pending.Enqueue(state);
-                        queued = true;
-                    }
-                }
+                var state=player.GetSessionData()?.PassivePlaytime;
+                if(state!=null)Sample(state,now,true,false);
             }
-            if (queued) Wake.Set();
+        }
+
+        // Only call after a validated game-state transition, never from a raw
+        // heartbeat/chat/AFK remote event, or a button press without success.
+        internal static void RecordVerifiedAction(ExtPlayer player)
+        {
+            var state=player.GetSessionData()?.PassivePlaytime;
+            if(state!=null)Sample(state,Environment.TickCount64,false,true);
         }
 
         private static void Worker()
@@ -121,8 +174,11 @@ namespace NeptuneEvo.Character
                         Trigger.SetMainTask(() =>
                         {
                             if (ExactActor(captured) && captured.Session.IsConnect)
+                            {
+                                PublishActivity(captured,false);
                                 Notify.Send(captured.Player, NotifyType.Warning, NotifyPosition.BottomCenter,
                                     "Статус опыта требует проверки. Переподключитесь к серверу.", 7000);
+                            }
                         });
                     }
                 }
@@ -171,7 +227,8 @@ namespace NeptuneEvo.Character
             {
                 if (state.Clock.Closed) return;
                 state.WritableAtClose = Eligible(state);
-                state.Clock.Close(now, state.WritableAtClose);
+                state.Clock.AddActiveElapsed(state.Activity.Sample(now,CanObserve(state,closing:true),false,ActivityTimeout()));
+                state.Clock.Close(now,false); // no ordinary online-time accrual
             }
         }
 

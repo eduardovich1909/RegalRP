@@ -242,6 +242,13 @@ with sync_playwright() as p:
  page.evaluate("window.charStore.passiveXpMilliseconds(0)")
  timing.get_by_text('60 мин.',exact=True).wait_for(timeout=10000)
  print('PASS own stats display passive XP countdown from valid server snapshots only')
+ page.evaluate("window.charStore.passiveXpActive(false)")
+ timing.get_by_text('60 мин. (пауза)',exact=True).wait_for(timeout=10000)
+ page.evaluate("window.charStore.passiveXpActive('true')")
+ assert timing.get_by_text('60 мин. (пауза)',exact=True).is_visible()
+ page.evaluate("window.charStore.passiveXpActive(true)")
+ timing.get_by_text('60 мин.',exact=True).wait_for(timeout=10000)
+ print('PASS passive XP pause indicator follows only validated active-time state')
  inv=page.locator('#box-menu .nav-lists .item').nth(0)
  inv.focus(); page.keyboard.press('Space')
  assert inv.get_attribute('aria-pressed')=='true'

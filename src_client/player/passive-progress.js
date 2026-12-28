@@ -1,6 +1,9 @@
 // Server owns the clock and XP; this module only forwards validated snapshots
 // to the established level HUD. Salary PayDay does not trigger an XP animation.
 module.exports = (gm, mp, state) => {
+    gm.events.add("client.progression.active", active => {
+        if (typeof active === "boolean") mp.gui.emmit(`window.charStore.passiveXpActive(${active})`);
+    });
     gm.events.add("payday.salary", cash => {
         if (Number.isFinite(cash) && cash > 0 && !state.menuCheck())
             mp.gui.emmit(`window.PayDay(${cash})`);
