@@ -8,6 +8,7 @@ python3 tests/check_passive_progress_contract.py
 python3 tests/check_house_sale_contract.py
 python3 tests/check_survival_contract.py
 python3 tests/check_item_catalog_contract.py
+python3 tests/check_treasury_contract.py
 node tests/client-regressions.mjs
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs
 dotnet run --project tests/Regal.Security.Tests/Regal.Security.Tests.csproj

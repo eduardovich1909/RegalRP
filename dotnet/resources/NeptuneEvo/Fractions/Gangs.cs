@@ -126,7 +126,10 @@ namespace NeptuneEvo.Fractions
                         return;
                     }
                     if (!player.IsFractionAccess(RankToAccess.BuyDrugs)) return;
-                    if (fractionData.Money < amount * Main.DrugsPrice)
+                    long cost=(long)amount*Main.DrugsPrice;
+                    using var treasury=fractionData.Treasury.TryAcquire();
+                    if(treasury==null||amount<=0||cost<=0||!treasury.CanAdjust(-cost))return;
+                    if (treasury.Current < cost)
                     {
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NotEnoughWarehouseGangMoney), 3000);
                         return;
@@ -142,8 +145,8 @@ namespace NeptuneEvo.Fractions
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarDrugsHowMuchCan, vMain.GetMaxSlots(vehicle.Model) * Chars.Repository.ItemsInfo[ItemId.Drugs].Stack), 8000);
                         return;
                     }
-                    Chars.Repository.AddNewItem(null, VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), "vehicle", ItemId.Drugs, amount, MaxSlots: vMain.GetMaxSlots(vehicle.Model));
-                    fractionData.Money -= amount * Main.DrugsPrice;
+                    if(Chars.Repository.AddNewItem(null,VehicleManager.GetVehicleToInventory(vehicle.NumberPlate),"vehicle",ItemId.Drugs,amount,MaxSlots:vMain.GetMaxSlots(vehicle.Model))==-1)return;
+                    treasury.Adjust(-cost);
                     Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBoughtNarcoGrams, amount), 5000);
                     Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMoney, LangFunc.GetText(LangType.Ru, DataName.BuyNarco, amount));
                 }

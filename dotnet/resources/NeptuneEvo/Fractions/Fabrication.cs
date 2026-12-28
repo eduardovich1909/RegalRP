@@ -515,6 +515,7 @@ namespace NeptuneEvo.Fractions
                 switch (action)
                 {
                     case 0: // buy
+                    {
                         if (alcoCounts[index] <= 0)
                         {
                             Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Недостаточно товара", 3000);
@@ -523,8 +524,9 @@ namespace NeptuneEvo.Fractions
                         if (Chars.Repository.isFreeSlots(player, invItem) != 0) return;
                         int price = Convert.ToInt32(DrinksPrices[index] * ClubsStocks[fractionId].PriceModifier);
                         if (UpdateData.CanIChange(player, price, true) != 255) return;
-                        MoneySystem.Wallet.Change(player, -price);
-                        fractionData.Money += price;
+                        using var treasury=fractionData.Treasury.TryAcquire();
+                        if(price<0||treasury==null||!treasury.CanAdjust(price)||!MoneySystem.Wallet.Change(player,-price))return;
+                        treasury.Adjust(price);
                         GameLog.Money($"player({characterData.UUID})", $"frac({fractionId})", price, $"buyAlco");
                         Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", invItem);
                         BattlePass.Repository.UpdateReward(player, 37);
@@ -563,6 +565,7 @@ namespace NeptuneEvo.Fractions
                         //OpenBuyAlcoholMenu(player);
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили {Chars.Repository.ItemsInfo[invItem].Name}", 3000);
                         return;
+                    }
                     case 1: // take
                         if (alcoCounts[index] <= 0)
                         {

@@ -2434,8 +2434,9 @@ namespace NeptuneEvo.Fractions
                             }
                             else if (item == "money")
                             {
-                                fractionData.Money += amount;
-                                MoneySystem.Wallet.Change(player, -amount);
+                                using var treasury=fractionData.Treasury.TryAcquire();
+                                if(amount<=0||treasury==null||!treasury.CanAdjust(amount)||!MoneySystem.Wallet.Change(player,-amount))return;
+                                treasury.Adjust(amount);
                                 GameLog.Money($"player({characterData.UUID})", $"frac({fractionData.Id})", amount, $"putStock");
                                 Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMoney, LangFunc.GetText(LangType.Ru, DataName.TakenMoney, MoneySystem.Wallet.Format(amount)));
                                 Manager.sendFractionMessage(fractionData.Id, LangFunc.GetText(LangType.Ru, DataName.FGetMoney, player.Name, player.Value, MoneySystem.Wallet.Format(amount)), true);
@@ -2514,8 +2515,10 @@ namespace NeptuneEvo.Fractions
                             }
                             else if (item == "money")
                             {
-                                fractionData.Money -= amount;
-                                MoneySystem.Wallet.Change(player, amount);
+                                using var treasury=fractionData.Treasury.TryAcquire();
+                                if(amount<=0||treasury==null||treasury.Current<amount||!treasury.CanAdjust(-(long)amount)||
+                                    !MoneySystem.Wallet.Change(player,amount))return;
+                                treasury.Adjust(-(long)amount);
                                 GameLog.Money($"frac({fractionData.Id})", $"player({characterData.UUID})", amount, $"takeStock");
                                 Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMoney, LangFunc.GetText(LangType.Ru, DataName.TakeMoney, MoneySystem.Wallet.Format(amount)));
                                 Manager.sendFractionMessage(fractionData.Id, LangFunc.GetText(LangType.Ru, DataName.FTakenMoney, player.Name, player.Value, MoneySystem.Wallet.Format(amount)), true);
@@ -2826,6 +2829,20 @@ namespace NeptuneEvo.Fractions
             }
         }
 
+        public static bool TreasuriesQuiet()=>Manager.Fractions.Values.All(f=>f!=null&&f.Treasury.IsQuiet);
+
+        // Controlled restart can retry a contended save without replaying the
+        // rest of the asynchronous stock snapshot. A frozen scope cannot be saved.
+        public static void SavePendingTreasuries(ServerBD db)
+        {
+            foreach(var pair in Manager.Fractions.ToArray())
+            {
+                var treasury=pair.Value?.Treasury;
+                if(treasury==null||treasury.Frozen||treasury.IsQuiet)continue;
+                treasury.TrySave((baseline,current)=>NeptuneEvo.Database.FractionTreasuryStore.Save(db,pair.Key,baseline,current));
+            }
+        }
+
         public static async Task SaveFractions(ServerBD db)
         {
             try
@@ -2838,10 +2855,12 @@ namespace NeptuneEvo.Fractions
                         if (fractionData == null)
                             continue;
 
+                        // Never let an earlier async stock snapshot overwrite treasury money.
+                        if(!fractionData.Treasury.TrySave((baseline,current)=>NeptuneEvo.Database.FractionTreasuryStore.Save(db,fractionId,baseline,current))&&fractionData.Treasury.Frozen)
+                            Manager.Log.Write($"Fraction {fractionId} treasury requires reconciliation.",nLog.Type.Error);
                         await db.Fractions
                             .Where(f => f.Id == fractionId)
                             .Set(f => f.Drugs, fractionData.Drugs)
-                            .Set(f => f.Money, fractionData.Money)
                             .Set(f => f.Mats, fractionData.Materials)
                             .Set(f => f.Medkits, fractionData.MedKits)
                             .Set(f => f.Coalore, fractionData.CoalOre)

@@ -3027,6 +3027,9 @@ public static void Init()
                         //}
                     }
                     else if (UpdateData.CanIChange(player, price, true) != 255) return;
+                    var city=isGov?Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY):null;
+                    using var treasury=city?.Treasury.TryAcquire();
+                    if(isGov&&(treasury==null||price<0||!treasury.CanAdjust(-(long)price)))return;
                     if (!takeProd(biz.ID, lvl, "Бензин", price))
                     {
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ZapravkaIs, biz.Products[0].Lefts), 7000);
@@ -3040,9 +3043,7 @@ public static void Init()
                         if ((fractionData.FuelLeft - price) >= 0)
                             fractionData.FuelLeft -= price;
                         
-                        fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
-                        if (fractionData != null)
-                            fractionData.Money -= price;
+                        treasury.Adjust(-(long)price);
 
                         //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ZapravkaGos), 3000);
                         Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.ZapravkaGos), DateTime.Now); 

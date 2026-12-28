@@ -908,13 +908,16 @@ namespace NeptuneEvo.Jobs
             
             if (characterData.Money >= Main.BusPay)
             {
+                var fractionData=Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
+                using var treasury=fractionData?.Treasury.TryAcquire();
+                if(Main.BusPay<0||treasury==null||!treasury.CanAdjust(Main.BusPay)||!MoneySystem.Wallet.Change(player,-Main.BusPay))
+                {
+                    VehicleManager.WarpPlayerOutOfVehicle(player);
+                    return;
+                }
+                treasury.Adjust(Main.BusPay);
                 Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BusPayed, Main.BusPay), 3000);
-                BattlePass.Repository.UpdateReward(player, 63);
-                MoneySystem.Wallet.Change(player, -Main.BusPay);
-                
-                var fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
-                if (fractionData != null)
-                    fractionData.Money += Main.BusPay;
+                BattlePass.Repository.UpdateReward(player,63);
                 
                 GameLog.Money($"player({characterData.UUID})", $"frac(6)", Main.BusPay, $"busPay");
             }

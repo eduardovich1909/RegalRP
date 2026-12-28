@@ -1,0 +1,51 @@
+"""Every audited fraction-money writer uses the shared treasury lease."""
+from pathlib import Path
+import re
+root=Path(__file__).resolve().parents[1]
+src=root/'dotnet/resources/NeptuneEvo'
+def read(rel): return (src/rel).read_text(encoding='utf-8-sig')
+# No direct legacy assignments; virtual setter also rejects future unreviewed writes.
+for p in src.rglob('*.cs'):
+    text=p.read_text(encoding='utf-8-sig')
+    assert not re.search(r'\b(?:fractionData|fraction|mafiaFractionData|fracData|foreachFractionData)\.Money\s*(?:\+=|-=|=(?!=)|\+\+|--)',text),p
+config=read('Fractions/Configs.cs')
+assert 'fractionData.Treasury.Initialize' in config
+assert 'set=>throw new InvalidOperationException("Fraction money requires its treasury lease.")' in read('Fractions/Models/FractionData.cs')
+manager=read('Fractions/Manager.cs')
+save=manager[manager.index('public static async Task SaveFractions'):manager.index('[RemoteEvent("openWeaponStock")]')]
+assert 'fractionData.Treasury.TrySave' in save
+assert '.Set(f => f.Money' not in save
+assert 'FractionTreasuryStore.Save(db,fractionId,baseline,current)' in save
+rules=read('Database/FractionTreasuryState.cs')
+assert 'f.Id==fractionId&&f.Money==baseline' in rules and 'lease.Freeze()' in rules
+def ordered(rel,part,*markers):
+    text=read(rel)
+    start=text.index(part)
+    at=start
+    for marker in markers:
+        at=text.index(marker,at)+len(marker)
+ordered('Main.cs','case "mayor_take":','Treasury.TryAcquire','CanAdjust','Bank.Change','treasury.Adjust')
+ordered('Main.cs','case "mayor_put":','Treasury.TryAcquire','CanAdjust','Bank.Change','treasury.Adjust')
+ordered('Main.cs','if (!ServerSettings.IsBusinessTax) break;','cityTreasury','mafiaTreasury','CanAdjust','CollectBusinessTax','cityTreasury.Adjust')
+ordered('Main.cs','if (!ServerSettings.IsHouseTax) break;','cityTreasury','CanAdjust','CollectHouseTax','cityTreasury.Adjust')
+ordered('Core/Businesses.cs','bool isGov = false;','city?.Treasury.TryAcquire','CanAdjust','takeProd','treasury.Adjust')
+ordered('Core/DrivingSchool.cs','var fraction = Fractions.Manager.GetFractionData','Treasury.TryAcquire','Wallet.Change','treasury.Adjust')
+ordered('Fractions/Fabrication.cs','public static void RemoteEvent_alcoMenu','Treasury.TryAcquire','CanAdjust','Wallet.Change','treasury.Adjust')
+ordered('Fractions/CrimeMissions.cs','int halfof=Convert.ToInt32(Main.GangCarDelivery','Treasury.TryAcquire','CanAdjust','Wallet.Change','treasury.Adjust','DeleteVehicle')
+ordered('Fractions/CrimeMissions.cs','int halfof=Convert.ToInt32(Main.MafiaCarDelivery','Treasury.TryAcquire','CanAdjust','Wallet.Change','treasury.Adjust','DeleteVehicle')
+ordered('Fractions/Gangs.cs','long cost=(long)amount*Main.DrugsPrice','Treasury.TryAcquire','CanAdjust','AddNewItem','treasury.Adjust')
+ordered('Jobs/Bus.cs','if (characterData.Money >= Main.BusPay)','Treasury.TryAcquire','CanAdjust','Wallet.Change','treasury.Adjust')
+ordered('Fractions/Ems.cs','int treasuryAmount=Convert.ToInt32(price*0.85)','Treasury.TryAcquire','CanAdjust','AddNewItem','Wallet.Change','treasury.Adjust')
+ordered('Fractions/Ems.cs','if(UpdateData.CanIChange(player,300,true)!=255)','Treasury.TryAcquire','CanAdjust','Wallet.Change','treasury.Adjust')
+ordered('Fractions/FractionCommands.cs','public static void ticketConfirm','Treasury.TryAcquire','Wallet.Change','Bank.Change','return; // No officer or treasury credit','treasury.Adjust')
+for name in ['acceptGunLic','acceptPmLic']:
+    ordered('Fractions/FractionCommands.cs',f'public static void {name}','Treasury.TryAcquire','CanAdjust','Wallet.Change','treasury.Adjust')
+assert manager.count('using var treasury=fractionData.Treasury.TryAcquire()')==2
+assert 'using(var treasury=fractionData.Treasury.TryAcquire())' in read('Core/Commands.cs')
+assert 'treasury.Adjust(GangForPoint)' in read('Main.cs')
+admin=read('Core/Admin.cs')
+quiet=admin[admin.index('private static bool TrackedWritesQuiet'):admin.index('public static void stopServer(string Admin')]
+assert 'Stocks.TreasuriesQuiet()' in quiet
+assert 'Treasury.IsQuiet' in manager
+assert 'Stocks.SavePendingTreasuries(db)' in admin[admin.index('public static void stopServer(string Admin'):]
+print('Treasury authority, CAS, shutdown and audited writer gates contract passed.')

@@ -285,12 +285,13 @@ namespace NeptuneEvo.Fractions
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "Попробуйте чуть позже", 3000);
                         return;
                     }
+                    int halfof=Convert.ToInt32(Main.GangCarDelivery / 2);
+                    using var treasury=fractionData.Treasury.TryAcquire();
+                    if(halfof<0||treasury==null||!treasury.CanAdjust(halfof)||!MoneySystem.Wallet.Change(player,halfof))return;
+                    treasury.Adjust(halfof);
                     VehicleStreaming.DeleteVehicle(vehicleDelivery);
-                    sessionData.DeliveryData.Point = -1;
-                    sessionData.DeliveryData.Vehicle = null;
-                    int halfof = Convert.ToInt32(Main.GangCarDelivery / 2);
-                    MoneySystem.Wallet.Change(player, halfof);
-                    fractionData.Money += halfof;
+                    sessionData.DeliveryData.Point=-1;
+                    sessionData.DeliveryData.Vehicle=null;
                     GameLog.Money($"server", $"frac({fractionData.Id})", halfof, "dropCar");
                     Trigger.SendChatMessage(player, "Сдача машины: !{#00FF00}" + halfof + "$ ~w~были отправлены в общак банды и еще столько же тебе в карман. (" + $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}" + ")");
                     player.AddTableScore(TableTaskId.Item27);
@@ -325,12 +326,13 @@ namespace NeptuneEvo.Fractions
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "Попробуйте чуть позже", 3000);
                         return;
                     }
+                    int halfof=Convert.ToInt32(Main.MafiaCarDelivery / 2);
+                    using var treasury=fractionData.Treasury.TryAcquire();
+                    if(halfof<0||treasury==null||!treasury.CanAdjust(halfof)||!MoneySystem.Wallet.Change(player,halfof))return;
+                    treasury.Adjust(halfof);
                     VehicleStreaming.DeleteVehicle(vehicleDelivery);
-                    sessionData.DeliveryData.Point = -1;
-                    sessionData.DeliveryData.Vehicle = null;
-                    int halfof = Convert.ToInt32(Main.MafiaCarDelivery / 2);
-                    MoneySystem.Wallet.Change(player, halfof);
-                    fractionData.Money += halfof;
+                    sessionData.DeliveryData.Point=-1;
+                    sessionData.DeliveryData.Vehicle=null;
                     GameLog.Money($"server", $"frac({fractionData.Id})", halfof, "dropCar");
                     Trigger.SendChatMessage(player, "Сдача фургона: !{#00FF00}" + halfof + "$ ~w~были отправлены в общак группировки и еще столько же тебе в карман. (" + $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()})");
                     player.AddTableScore(TableTaskId.Item27);

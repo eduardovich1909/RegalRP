@@ -116,9 +116,10 @@ namespace NeptuneEvo.Core
                             return;
                         }
                         var fraction = Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
-                        if (fraction == null || !MoneySystem.Wallet.Change(player, -price)) return;
-                        character.Licenses[index] = true;
-                        fraction.Money += price;
+                        using var treasury=fraction?.Treasury.TryAcquire();
+                        if(treasury==null||!treasury.CanAdjust(price)||!MoneySystem.Wallet.Change(player,-price))return;
+                        character.Licenses[index]=true;
+                        treasury.Adjust(price);
                         GameLog.Money($"player({character.UUID})", "frac(6)", price, "buyLic");
                         var text = index == 3 ? DataName.SucBuySeaLic : index == 4 ? DataName.SucBuyHeliLic : DataName.SucBuyPlaneLic;
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, text), 3000);

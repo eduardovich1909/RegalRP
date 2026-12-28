@@ -770,7 +770,8 @@ namespace NeptuneEvo.Fractions
                             fractionData = Manager.Fractions[fractionId];
 
                         fractionData.Drugs = Convert.ToInt32(dataRow["drugs"]);
-                        fractionData.Money = Convert.ToInt32(dataRow["money"]);
+                        if(!fractionData.Treasury.Initialize(Convert.ToInt32(dataRow["money"])))
+                            Log.Write($"Fraction {fractionId} treasury already initialized; refusing snapshot reset.",nLog.Type.Error);
                         fractionData.Materials = Convert.ToInt32(dataRow["mats"]);
                         fractionData.MedKits = Convert.ToInt32(dataRow["medkits"]);
                         fractionData.CoalOre = Convert.ToInt32(dataRow["coalore"]);

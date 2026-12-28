@@ -2040,8 +2040,10 @@ namespace NeptuneEvo.Core
                             Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Недостаточно прав", 3000);
                             return;
                         }
-                        if (!add) fractionData.Money = amount;
-                        else fractionData.Money += amount;
+                        using(var treasury=fractionData.Treasury.TryAcquire())
+                        {
+                            if(treasury==null||!(add?treasury.Adjust(amount):treasury.Set(amount)))return;
+                        }
                         break;
                     default:
                         Trigger.SendChatMessage(player, "~r~mats - материалы");

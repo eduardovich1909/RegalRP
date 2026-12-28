@@ -18,7 +18,7 @@ namespace NeptuneEvo.Table.Models
         public int Drugs { get; set; } = 0;
         public int Materials { get; set; } = 0;
         public int MedKits { get; set; } = 0; 
-        public int Money { get; set; } = 0;
+        public virtual int Money { get; set; } = 0;
         public string Discord;
 
         public List<BoardData> BoardsList = new List<BoardData>();

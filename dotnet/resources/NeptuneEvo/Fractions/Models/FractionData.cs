@@ -11,6 +11,14 @@ namespace NeptuneEvo.Fractions.Models
 {
     public class FractionData : TableData
     {
+        public readonly NeptuneEvo.Database.FractionTreasuryState Treasury=new NeptuneEvo.Database.FractionTreasuryState();
+        // Keep the polymorphic display/API property, but no direct assignment
+        // may bypass the authoritative fraction lease.
+        public override int Money
+        {
+            get=>Treasury.Balance;
+            set=>throw new InvalidOperationException("Fraction money requires its treasury lease.");
+        }
         public int CoalOre { get; set; }
         public int IronOre { get; set; }
         public int SulfurOre { get; set; }

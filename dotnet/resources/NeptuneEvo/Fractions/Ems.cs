@@ -602,14 +602,14 @@ namespace NeptuneEvo.Fractions
                     sessionData.SellItemData = new SellItemData();
                     return;
                 }
-                Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.HealthKit);
-                Chars.Repository.RemoveIndex(target, item.Location, item.Index, 1);
-
-                var fractionData = Manager.GetFractionData((int) Models.Fractions.CITY);
-                if (fractionData != null)
-                    fractionData.Money += Convert.ToInt32(price * 0.85);
-                
-                MoneySystem.Wallet.Change(player, -price);
+                var fractionData=Manager.GetFractionData((int)Models.Fractions.CITY);
+                int treasuryAmount=Convert.ToInt32(price*0.85);
+                using var treasury=fractionData?.Treasury.TryAcquire();
+                if(price<=0||treasury==null||!treasury.CanAdjust(treasuryAmount))return;
+                Chars.Repository.AddNewItem(player,$"char_{characterData.UUID}","inventory",ItemId.HealthKit);
+                Chars.Repository.RemoveIndex(target,item.Location,item.Index,1);
+                if(!MoneySystem.Wallet.Change(player,-price))return;
+                treasury.Adjust(treasuryAmount);
                 MoneySystem.Wallet.Change(target, Convert.ToInt32(price * 0.15));
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBuyApteka), 3000);
                 Notify.Send(target, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouSellApteka, player.Value), 3000);
@@ -1162,13 +1162,12 @@ namespace NeptuneEvo.Fractions
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас нет татуировок в этой зоне", 3000);
                     return;
                 }
-                if (UpdateData.CanIChange(player, 300, true) != 255) return;
-                MoneySystem.Wallet.Change(player, -300);
-                GameLog.Money($"player({characterData.UUID})", $"server", 300, $"tattooRemove");
-                
-                var fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
-                if (fractionData != null)
-                    fractionData.Money += 150;
+                if(UpdateData.CanIChange(player,300,true)!=255)return;
+                var fractionData=Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
+                using var treasury=fractionData?.Treasury.TryAcquire();
+                if(treasury==null||!treasury.CanAdjust(150)||!MoneySystem.Wallet.Change(player,-300))return;
+                treasury.Adjust(150);
+                GameLog.Money($"player({characterData.UUID})",$"server",300,"tattooRemove");
 
                 foreach (Tattoo tattoo in custom.Tattoos[Convert.ToInt32(zone)])
                 {

@@ -780,15 +780,17 @@ namespace NeptuneEvo.Fractions
                 if (confirm)
                 {
                     if (UpdateData.CanIChange(target, sum, true) != 255) return;
+                    var fractionData=Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
+                    int treasuryAmount=Convert.ToInt32(sum*0.6);
+                    using var treasury=fractionData?.Treasury.TryAcquire();
+                    if(sum<=0||treasury==null||!treasury.CanAdjust(treasuryAmount))return;
                     if (!MoneySystem.Wallet.Change(target, -sum) && !MoneySystem.Bank.Change(targetCharacterData.Bank, -sum, false))
                     {
                         Notify.Send(target, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerNotEnoughMoney), 3000);
+                        return; // No officer or treasury credit after both debit paths fail.
                     }
-
-                    var fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
-                    if (fractionData != null)
-                        fractionData.Money += Convert.ToInt32(sum * 0.6);
+                    treasury.Adjust(treasuryAmount);
                     
                     MoneySystem.Wallet.Change(player, Convert.ToInt32(sum * 0.4));
                     
@@ -1797,7 +1799,10 @@ namespace NeptuneEvo.Fractions
                     sessionData.SellItemData = new SellItemData();
                     return;
                 }
-                if (characterData.LicenseStateUncertain || characterData.PurchaseProgressUncertain ||
+                var fractionData=Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
+                int treasuryAmount=Convert.ToInt32(price*0.95);
+                using var treasury=fractionData?.Treasury.TryAcquire();
+                if (price<=0||treasury==null||!treasury.CanAdjust(treasuryAmount)||characterData.LicenseStateUncertain||characterData.PurchaseProgressUncertain||
                     !sellerSessionData.BalanceWritesOpen || !MoneySystem.Wallet.Change(player, -price))
                 {
                     sellerSessionData.SellItemData = new SellItemData();
@@ -1806,9 +1811,7 @@ namespace NeptuneEvo.Fractions
                 }
                 MoneySystem.Wallet.Change(seller, price / 20);
                 
-                var fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
-                if (fractionData != null)
-                    fractionData.Money += Convert.ToInt32(price * 0.95);
+                treasury.Adjust(treasuryAmount);
                 
                 GameLog.Money($"player({characterData.UUID})", $"frac(6)", price, $"buyGunlic({sellerCharacterData.UUID})");
                 GameLog.Money($"frac(6)", $"player({sellerCharacterData.UUID})", price / 20, $"sellGunlic({characterData.UUID})");
@@ -2263,7 +2266,10 @@ namespace NeptuneEvo.Fractions
                     sessionData.SellItemData = new SellItemData();
                     return;
                 }
-                if (characterData.LicenseStateUncertain || characterData.PurchaseProgressUncertain ||
+                var fractionData=Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
+                int treasuryAmount=Convert.ToInt32(price*0.95);
+                using var treasury=fractionData?.Treasury.TryAcquire();
+                if (price<=0||treasury==null||!treasury.CanAdjust(treasuryAmount)||characterData.LicenseStateUncertain||characterData.PurchaseProgressUncertain||
                     !sellerSessionData.BalanceWritesOpen || !MoneySystem.Wallet.Change(player, -price))
                 {
                     sellerSessionData.SellItemData = new SellItemData();
@@ -2272,9 +2278,7 @@ namespace NeptuneEvo.Fractions
                 }
                 MoneySystem.Wallet.Change(seller, price / 20);
                 
-                var fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
-                if (fractionData != null)
-                    fractionData.Money += Convert.ToInt32(price * 0.95);
+                treasury.Adjust(treasuryAmount);
                 
                 GameLog.Money($"player({characterData.UUID})", $"frac(6)", price, $"buyPmlic({sellerCharacterData.UUID})");
                 GameLog.Money($"frac(6)", $"player({sellerCharacterData.UUID})", price / 20, $"sellPmlic({characterData.UUID})");

@@ -393,6 +393,7 @@ namespace NeptuneEvo.Core
                    !NeptuneEvo.Database.Models.Business.HasPending &&
                    !NeptuneEvo.Database.Models.Members.HasPending &&
                    !NeptuneEvo.Database.Models.Phone.HasPending &&
+                   Stocks.TreasuriesQuiet() &&
                    GameLog.PendingCount == 0;
         }
 
@@ -452,7 +453,11 @@ namespace NeptuneEvo.Core
                         await Players.Phone.Tinder.Repository.Saves(db);
                         // A DB failure must leave pending work intact and keep the process alive.
                         bool drained = await NeptuneEvo.Database.ShutdownDrain.WaitAsync(TrackedWritesQuiet,
-                            () => Task.Delay(2000), 46);
+                            async () =>
+                            {
+                                await Task.Delay(2000);
+                                if(!Stocks.TreasuriesQuiet()) Stocks.SavePendingTreasuries(db);
+                            }, 46);
                         if (!drained)
                         {
                             Log.Write("Restart deferred: tracked database writes remain pending. Server remains in maintenance; retry restart after DB recovery.", nLog.Type.Error);

@@ -1688,13 +1688,16 @@ namespace NeptuneEvo
                         if (fractionData == null)
                             return;
                         
-                        if (fractionData.Money < limit)
+                        using(var treasury=fractionData.Treasury.TryAcquire())
                         {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoneyGov), 3000);
-                            return;
+                            if(treasury==null||treasury.Current<limit||!treasury.CanAdjust(-(long)limit))
+                            {
+                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoneyGov), 3000);
+                                return;
+                            }
+                            if(!MoneySystem.Bank.Change(characterData.Bank,limit))return;
+                            treasury.Adjust(-(long)limit);
                         }
-                        MoneySystem.Bank.Change(characterData.Bank, limit);
-                        fractionData.Money -= limit;
                         GameLog.Money($"frac(6)", $"bank({characterData.Bank})", limit, "treasureTake");
                         return;
                     case "mayor_put":
@@ -1711,12 +1714,16 @@ namespace NeptuneEvo
                         if (fractionData == null)
                             return;
                         
-                        if (!MoneySystem.Bank.Change(characterData.Bank, -limit))
+                        using(var treasury=fractionData.Treasury.TryAcquire())
                         {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                            return;
+                            if(treasury==null||!treasury.CanAdjust(limit))return;
+                            if (!MoneySystem.Bank.Change(characterData.Bank, -limit))
+                            {
+                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
+                                return;
+                            }
+                            treasury.Adjust(limit);
                         }
-                        fractionData.Money += limit;
                         GameLog.Money($"bank({characterData.Bank})", $"frac(6)", limit, "treasurePut");
                         return;
       
@@ -4061,16 +4068,21 @@ namespace NeptuneEvo
                             continue;
                         }*/
                         if (!ServerSettings.IsBusinessTax) break;
-                        if(!BusinessManager.CollectBusinessTax(biz,out int collected,out bool released,out string owner))continue;
-                        if (biz.Mafia != -1)
-                        {
-                            var mafiaFractionData = Fractions.Manager.GetFractionData(biz.Mafia);
-                            if (mafiaFractionData != null)
-                                mafiaFractionData.Money += MafiaForBiz;
-                        }
-                        biz.Zatratq=(int)Math.Min(int.MaxValue,(long)biz.Zatratq+collected);
                         var fractionData=Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
-                        if(fractionData!=null)fractionData.Money+=collected;
+                        var mafiaFractionData=biz.Mafia!=-1?Fractions.Manager.GetFractionData(biz.Mafia):null;
+                        using var cityTreasury=fractionData?.Treasury.TryAcquire();
+                        using var mafiaTreasury=mafiaFractionData?.Treasury.TryAcquire();
+                        // CollectBusinessTax can collect at most the calculated tax,
+                        // even on foreclosure. Do not remove a reserve while treasury
+                        // capacity or writer state is unavailable.
+                        int maxTax=Convert.ToInt32(biz.SellPrice/100f*biz.Tax);
+                        long cityMax=(long)maxTax+(ReferenceEquals(fractionData,mafiaFractionData)&&mafiaFractionData!=null?MafiaForBiz:0);
+                        if(maxTax<0||cityTreasury==null||!cityTreasury.CanAdjust(cityMax)||
+                            mafiaFractionData!=null&&(mafiaTreasury==null||!mafiaTreasury.CanAdjust(MafiaForBiz)))continue;
+                        if(!BusinessManager.CollectBusinessTax(biz,out int collected,out bool released,out string owner))continue;
+                        if(mafiaTreasury!=null)mafiaTreasury.Adjust(MafiaForBiz);
+                        biz.Zatratq=(int)Math.Min(int.MaxValue,(long)biz.Zatratq+collected);
+                        cityTreasury.Adjust(collected);
                         Cityhall.lastHourTax+=collected;
                         if(collected>0)GameLog.Money($"biz({biz.ID})","frac(6)",collected,"bizTaxHour");
                         if(released)
@@ -4093,9 +4105,12 @@ namespace NeptuneEvo
                     try
                     {
                         if (!ServerSettings.IsHouseTax) break;
-                        if(!HouseManager.CollectHouseTax(house,out int collected,out bool released,out string owner))continue;
                         var fractionData=Fractions.Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
-                        if(fractionData!=null)fractionData.Money+=collected;
+                        using var cityTreasury=fractionData?.Treasury.TryAcquire();
+                        int maxTax=Convert.ToInt32(house.Price/100f*HouseManager.HouseTax);
+                        if(maxTax<0||cityTreasury==null||!cityTreasury.CanAdjust(maxTax))continue;
+                        if(!HouseManager.CollectHouseTax(house,out int collected,out bool released,out string owner))continue;
+                        cityTreasury.Adjust(collected);
                         Cityhall.lastHourTax+=collected;
                         if(collected>0)GameLog.Money(house.Type==7?$"park({house.ID})":$"house({house.ID})","frac(6)",collected,
                             house.Type==7?"parkTaxHour":"houseTaxHour");
@@ -4145,8 +4160,8 @@ namespace NeptuneEvo
                 foreach (GangsCapture.GangPoint point in GangsCapture.GangPoints.Values)
                 {
                     var fractionData = Manager.GetFractionData(point.GangOwner);
-                    if (fractionData != null)
-                        fractionData.Money += GangForPoint;
+                    using var treasury=fractionData?.Treasury.TryAcquire();
+                    if(treasury!=null)treasury.Adjust(GangForPoint);
                 }
 
                 Houses.Rieltagency.Repository.OnPayDay(houses, businesses);
