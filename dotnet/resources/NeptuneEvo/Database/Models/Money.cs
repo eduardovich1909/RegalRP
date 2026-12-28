@@ -543,19 +543,22 @@ namespace NeptuneEvo.Database.Models
                     using var db=new ServerBD("MainDB");
                     if(!FlushWalletSnapshot(db,character.UUID,character.Money)||!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return null;
                     started=true;
-                    result=PackageStore.Buy(db,account.Login,character.UUID,session.Name,(int)character.Money,account.RedBucks,account.Unique,
-                        account.VipLvl,account.VipDate,character.LVL,character.EXP,character.EarnedMoney,character.Licenses,index,price,cashGrant,maxCars,components,
-                        VehicleModel.AirAutoRoom.isAirCar,id=>Chars.Repository.ItemsInfo.TryGetValue((Chars.Models.ItemId)id,out var info)?info.Stack:0,
-                        Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now);
-                    if(!result.Applied)return result;
-                    account.RedBucks=result.Rb;account.Unique=result.Unique;account.VipLvl=result.Rank;account.VipDate=result.VipDate;
-                    character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.Licenses=result.Licenses;character.EarnedMoney=result.Earned;
-                    foreach(var item in result.Items)
-                        if(!Chars.WarehouseCache.Publish(character.UUID,item))result.CachePublished=false;
-                    if(result.Vehicle!=null)
+                    lock(Core.VehicleManager.PlateCacheGate)
                     {
-                        vehiclePublished=Core.VehicleManager.PublishPackageVehicle(result.Vehicle);
-                        if(!vehiclePublished)result.CachePublished=false;
+                        result=PackageStore.Buy(db,account.Login,character.UUID,session.Name,(int)character.Money,account.RedBucks,account.Unique,
+                            account.VipLvl,account.VipDate,character.LVL,character.EXP,character.EarnedMoney,character.Licenses,index,price,cashGrant,maxCars,components,
+                            VehicleModel.AirAutoRoom.isAirCar,id=>Chars.Repository.ItemsInfo.TryGetValue((Chars.Models.ItemId)id,out var info)?info.Stack:0,
+                            Chars.WarehouseCache.Reserved(character.UUID),DateTime.Now);
+                        if(!result.Applied)return result;
+                        account.RedBucks=result.Rb;account.Unique=result.Unique;account.VipLvl=result.Rank;account.VipDate=result.VipDate;
+                        character.Money=result.Cash;character.EXP=result.Exp;character.LVL=result.Level;character.Licenses=result.Licenses;character.EarnedMoney=result.Earned;
+                        foreach(var item in result.Items)
+                            if(!Chars.WarehouseCache.Publish(character.UUID,item))result.CachePublished=false;
+                        if(result.Vehicle!=null)
+                        {
+                            vehiclePublished=Core.VehicleManager.PublishPackageVehicle(result.Vehicle);
+                            if(!vehiclePublished)result.CachePublished=false;
+                        }
                     }
                     if(!result.CachePublished)
                     {
@@ -739,6 +742,36 @@ namespace NeptuneEvo.Database.Models
             if(entry.Value!=expected || db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete).Set(c=>c.Money,entry.Value).Update()!=1)return false;
             return MoneyUpdateList.Acknowledge(entry);
         }
+        // The caller holds both exact vehicle locks while this method
+        // serializes the character wallet writer and commits the exchange.
+        public static bool? CommitPlateExchange(ExtPlayer player,string holder,int firstId,string firstNumber,int secondId,string secondNumber)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||Core.Admin.IsServerStoping)return false;
+            lock(account)
+            lock(character)
+            {
+                if(!session.IsConnect||!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||character.Money<PlateStore.ExchangeFee||character.Money>int.MaxValue)return false;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money))return false;
+                    started=true;
+                    if(!PlateStore.SwapOwned(db,account.Login,character.UUID,holder,firstId,firstNumber,secondId,secondNumber,(int)character.Money))return false;
+                    character.Money-=PlateStore.ExchangeFee;
+                    return true;
+                }
+                catch(Exception e)
+                {
+                    if(started)session.BalanceWritesOpen=false;
+                    Log.Write($"Plate exchange persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                    return started?(bool?)null:false;
+                }
+                finally{WriteGate.Release();}
+            }
+        }
+
         public static bool CommitTrade(ExtPlayer first,ExtPlayer second,int firstOffer,int secondOffer,Func<ServerBD,int,int,bool> commit)
         {
             var a=first.GetCharacterData();var b=second.GetCharacterData();

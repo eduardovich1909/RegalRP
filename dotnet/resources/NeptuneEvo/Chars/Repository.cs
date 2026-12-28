@@ -1707,196 +1707,127 @@ namespace NeptuneEvo.Chars
             PedSystem.Repository.CreateQuest("s_m_m_fiboffice_02", new Vector3(-1288.142, -579.7515, 30.573048), 27.65183f, title: "~y~NPC~w~ Эдвард Дэниелс\nСмена номеров", colShapeEnums: ColShapeEnums.ChangeAutoNumber);
 
         }
+        private static bool CanUsePlateNpc(ExtPlayer player)
+        {
+            var session=player.GetSessionData();var character=player.GetCharacterData();
+            return session!=null&&character!=null&&session.IsConnect&&session.BalanceWritesOpen&&!session.DeathData.InDeath&&
+                !session.CuffedData.Cuffed&&session.CreatorData?.Inside!=true&&session.ItemsTrade==null&&
+                !Admin.IsServerStoping&&player.Dimension==0&&player.Position.DistanceTo(new Vector3(-1288.142,-579.7515,30.573048))<=5f;
+        }
+        private static bool EligiblePlateVehicle(ExtPlayer player,VehicleData.Models.VehicleData asset)=>
+            asset!=null&&asset.Holder==player.Name&&!VehicleModel.AirAutoRoom.isAirCar(asset.Model)&&
+            !BusinessManager.CarsNames[2].Contains(asset.Model)&&!BusinessManager.CarsNames[3].Contains(asset.Model)&&
+            !Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,asset.SqlId)&&
+            !Players.Phone.Auction.Repository.IsElement(Players.Phone.Auction.Models.AuctionType.Vehicle,asset.SqlId);
+
         [Interaction(ColShapeEnums.ChangeAutoNumber)]
         public static void OnChangeAutoNumber(ExtPlayer player)
         {
             try
             {
-                if (!player.IsCharacterData()) return;
-                var vehiclesNumber = VehicleManager.GetVehiclesCarNumberToPlayer(player.Name);
-                if (vehiclesNumber.Count == 0)
+                if(!CanUsePlateNpc(player)){ChangeAutoNumberClear(player);return;}
+                var session=player.GetSessionData();var character=player.GetCharacterData();
+                if(session.ChangeAutoNumber!=null&&(session.ChangeAutoNumber.Expires<DateTime.UtcNow||
+                    session.ChangeAutoNumber.OwnerUuid!=character.UUID||session.ChangeAutoNumber.VehicleId2>0))ChangeAutoNumberClear(player);
+                var vehicles=VehicleManager.GetVehiclesCarNumberToPlayer(player.Name).Select(VehicleManager.GetVehicleToNumber)
+                    .Where(v=>EligiblePlateVehicle(player,v)).ToList();
+                if(vehicles.Count<2)
                 {
-                    TradeClear(player);
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouNeedNot2Cars), 3000);
-                    return;
+                    ChangeAutoNumberClear(player);
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.YouNeedNot2CarsPremium),3000);return;
                 }
-                int count = 0;
-                foreach (string number in vehiclesNumber)
-                {
-                    var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                    if (vehicleData == null) continue;
-                    if (!BusinessManager.CarsNames[2].Contains(vehicleData.Model) && 
-                        !BusinessManager.CarsNames[3].Contains(vehicleData.Model)) count++;
-                }
-                if (count <= 1)
-                {
-                    TradeClear(player);
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouNeedNot2CarsPremium), 3000);
-                    return;
-                }
-                string Number1 = null;
-                var sessionData = player.GetSessionData();
-                if (sessionData.ChangeAutoNumber != null) 
-                    Number1 = sessionData.ChangeAutoNumber.Number1;
-
-
-                var frameList = new FrameListData();
-
-                frameList.Header = "Выбор машины";
-                frameList.Callback = CallbackChangeAutoNumber;
-                
-                foreach (string number in vehiclesNumber)
-                {
-                    var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                    if (vehicleData == null) continue;
-                    if (BusinessManager.CarsNames[2].Contains(vehicleData.Model) || 
-                        BusinessManager.CarsNames[3].Contains(vehicleData.Model)) continue;
-                    if (Number1 == number) continue;
-                    
-                    frameList.List.Add(new ListData($"{vehicleData.Model} - {number}", number));
-                }
-                
-                Players.Popup.List.Repository.Open(player, frameList);
+                var frame=new FrameListData{Header="Выбор машины",Callback=CallbackChangeAutoNumber};
+                foreach(var asset in vehicles)
+                    if(asset.SqlId!=session.ChangeAutoNumber?.VehicleId1)frame.List.Add(new ListData($"{asset.Model} - {asset.Number}",asset.Number));
+                Players.Popup.List.Repository.Open(player,frame);
             }
-            catch (Exception e)
-            {
-                Log.Write($"OnChangeAutoNumber Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"OnChangeAutoNumber Exception: {e.GetType().Name}");}
         }
 
-        private static void CallbackChangeAutoNumber(ExtPlayer player, object listItem)
+        private static void CallbackChangeAutoNumber(ExtPlayer player,object listItem)
         {
             try
             {
-                if (!player.IsCharacterData())
+                if(!CanUsePlateNpc(player)||!(listItem is string number)){ChangeAutoNumberClear(player);return;}
+                var session=player.GetSessionData();var character=player.GetCharacterData();
+                var asset=VehicleManager.GetVehicleToNumber(number);
+                if(!EligiblePlateVehicle(player,asset)){ChangeAutoNumberClear(player);return;}
+                var pending=session.ChangeAutoNumber;
+                if(pending==null)
                 {
-                    ChangeAutoNumberClear(player);
-                    return;
+                    session.ChangeAutoNumber=new ChangeAutoNumber(number,asset.SqlId,character.UUID);
+                    OnChangeAutoNumber(player);return;
                 }
-                
-                if (!(listItem is string) || listItem == null)
-                {
-                    ChangeAutoNumberClear(player);
-                    return;
-                }
+                var first=VehicleManager.GetVehicleToNumber(pending.Number1);
+                if(pending.Expires<DateTime.UtcNow||pending.OwnerUuid!=character.UUID||pending.VehicleId2>0||
+                    !EligiblePlateVehicle(player,first)||first.SqlId!=pending.VehicleId1||first==asset)
+                {ChangeAutoNumberClear(player);return;}
+                pending.Number2=number;pending.VehicleId2=asset.SqlId;
+                Trigger.ClientEvent(player,"openDialog","ChangeAutoNumberConfirm",$"Вы уверены что хотите поменять номера местами автомобилей {asset.Model} и {first.Model}?<br/><br/>Стоимость обмена 70.000$");
+            }
+            catch(Exception e){ChangeAutoNumberClear(player);Log.Write($"CallbackChangeAutoNumber Exception: {e.GetType().Name}");}
+        }
 
-                var number = Convert.ToString(listItem);
-                
-                var vehicleData1 = VehicleManager.GetVehicleToNumber(number);
-                if (vehicleData1 == null)
+        public static void ChangeAutoNumberConfirm(ExtPlayer player,bool toggled)
+        {
+            try
+            {
+                var session=player.GetSessionData();var character=player.GetCharacterData();var account=player.GetAccountData();
+                if(session==null||character==null||account==null)return;
+                ChangeAutoNumber pending;
+                lock(session){pending=session.ChangeAutoNumber;session.ChangeAutoNumber=null;}
+                if(!toggled||pending==null||pending.OwnerUuid!=character.UUID||pending.VehicleId1<=0||pending.VehicleId2<=0||
+                    pending.VehicleId1==pending.VehicleId2||pending.Expires<DateTime.UtcNow||!CanUsePlateNpc(player))return;
+                var first=VehicleManager.GetVehicleToNumber(pending.Number1);
+                var second=VehicleManager.GetVehicleToNumber(pending.Number2);
+                if(first==null||second==null||first==second||first.SqlId!=pending.VehicleId1||second.SqlId!=pending.VehicleId2)return;
+                var auctionType=Players.Phone.Auction.Models.AuctionType.Vehicle;
+                bool committed=false;
+                lock(Players.Phone.Auction.Repository.AuctionGate)
+                lock(first.SqlId<second.SqlId?first:second)
+                lock(first.SqlId<second.SqlId?second:first)
+                lock(account)
+                lock(character)
                 {
-                    ChangeAutoNumberClear(player);
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarBoleeNetu), 3000);
-                    return;
-                }
-                if (BusinessManager.CarsNames[2].Contains(vehicleData1.Model) || BusinessManager.CarsNames[3].Contains(vehicleData1.Model))
-                {
-                    ChangeAutoNumberClear(player);
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehNePodhoditDlyaObmena), 3000);
-                    return;
-                }
-                var sessionData = player.GetSessionData();
-                if (sessionData.ChangeAutoNumber == null)
-                {
-                    sessionData.ChangeAutoNumber = new ChangeAutoNumber(number);
-                    OnChangeAutoNumber(player);
-                }
-                else
-                {
-                    var vehicleData2 = VehicleManager.GetVehicleToNumber(sessionData.ChangeAutoNumber.Number1);
-                    if (vehicleData2 == null)
+                    if(!CanUsePlateNpc(player)||!EligiblePlateVehicle(player,first)||!EligiblePlateVehicle(player,second)||
+                        !VehicleManager.CanPublishPlates((first,pending.Number1,pending.Number2),(second,pending.Number2,pending.Number1)))return;
+                    if(character.Money<PlateStore.ExchangeFee)
                     {
-                        ChangeAutoNumberClear(player);
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarBoleeNetu), 3000);
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoMoney),3000);return;
+                    }
+                    var result=Database.Models.Money.CommitPlateExchange(player,player.Name,first.SqlId,pending.Number1,second.SqlId,pending.Number2);
+                    if(result==false)
+                    {
+                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Обмен не выполнен. Проверьте автомобили и баланс.",3000);return;
+                    }
+                    try
+                    {
+                        if(result==null)throw new InvalidOperationException("Unknown paid plate exchange outcome.");
+                        committed=true;
+                        VehicleManager.PublishCommittedPlates((first,pending.Number1,pending.Number2),(second,pending.Number2,pending.Number1));
+                    }
+                    catch(Exception e)
+                    {
+                        session.BalanceWritesOpen=false;
+                        foreach(var asset in new[]{first,second})
+                        {
+                            InventoryAccess.Block($"vehicle_{asset.SqlId}");
+                            Players.Phone.Auction.Repository.BlockAsset(auctionType,asset.SqlId,asset);
+                        }
+                        Log.Write($"Plate exchange needs reconciliation: {first.SqlId}/{second.SqlId}: {e.GetType().Name}",nLog.Type.Error);
+                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Результат обмена требует сверки. Не повторяйте операцию.",5000);
+                        if(!committed)return;
+                        // The fee is known committed even if the native/cache refresh failed.
+                        GameLog.Money($"player({character.UUID})","system",PlateStore.ExchangeFee,$"vNumSwap({pending.Number1},{pending.Number2})");
+                        Trigger.ClientEvent(player,"client.charStore.Money",character.Money);
                         return;
                     }
-                    if (BusinessManager.CarsNames[2].Contains(vehicleData2.Model) || BusinessManager.CarsNames[3].Contains(vehicleData2.Model))
-                    {
-                        ChangeAutoNumberClear(player);
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehNePodhoditDlyaObmena), 3000);
-                        return;
-                    }
-                    sessionData.ChangeAutoNumber.Number2 = number;
-                    Trigger.ClientEvent(player, "openDialog", "ChangeAutoNumberConfirm", $"Вы уверены что хотите поменять номера местами автомобилей {vehicleData1.Model} и {vehicleData2.Model}?<br/><br/>Стоимость обмена 70.000$");
                 }
+                GameLog.Money($"player({character.UUID})","system",PlateStore.ExchangeFee,$"vNumSwap({pending.Number1},{pending.Number2})");
+                Trigger.ClientEvent(player,"client.charStore.Money",character.Money);
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.SucNumberTrade),3000);
             }
-            catch (Exception e)
-            {
-                Log.Write($"CallbackChangeAutoNumber Exception: {e.ToString()}");
-            }
-        }
-        public static void ChangeAutoNumberConfirm(ExtPlayer player, bool toggled)
-        {
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null)
-                {
-                    ChangeAutoNumberClear(player);
-                    return;
-                }
-                var sessionData = player.GetSessionData();
-                if (sessionData.ChangeAutoNumber == null) return;
-                else if (!toggled)
-                {
-                    ChangeAutoNumberClear(player);
-                    return;
-                }
-
-                if (characterData.Money < 70000)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                    return;
-                }
-                var changeAutoNumber = sessionData.ChangeAutoNumber;
-                ChangeAutoNumberClear(player);
-                var vehicle1Data = VehicleManager.GetVehicleToNumber(changeAutoNumber.Number1);
-                var vehicle2Data = VehicleManager.GetVehicleToNumber(changeAutoNumber.Number2);
-                if (vehicle1Data == null || vehicle2Data == null || vehicle1Data==vehicle2Data||
-                    vehicle1Data.Holder!=player.Name||vehicle2Data.Holder!=player.Name||
-                    Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicle1Data.SqlId)||
-                    Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicle2Data.SqlId))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehDoesntExist), 3000);
-                    return;
-                }
-                Wallet.Change(player, -70000);
-
-                GameLog.Money($"player({characterData.UUID})", $"system", 70000, $"vNumSwap({changeAutoNumber.Number1},{vehicle1Data.Model}<->{changeAutoNumber.Number2},{vehicle2Data.Model})");
-
-                var house = HouseManager.GetHouse(player, true);
-                var garage = house?.GetGarageData();
-                garage?.DeleteCar(changeAutoNumber.Number1);
-                garage?.DeleteCar(changeAutoNumber.Number2);     
-
-                ChangeAutoNumberUpdate(changeAutoNumber.Number2, vehicle1Data, garage);
-                ChangeAutoNumberUpdate(changeAutoNumber.Number1, vehicle2Data, garage);
-
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SucNumberTrade), 3000);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ChangeAutoNumberConfirm Exception: {e.ToString()}");
-            }
-        }
-        public static void ChangeAutoNumberUpdate(string newNum, VehicleData.Models.VehicleData vehicleData, Garage garage)
-        {
-            try
-            {
-                if (!VehicleManager.IsVehicleToNumber(newNum)) return;
-
-                vehicleData.Number = newNum;
-                VehicleManager.Vehicles[newNum] = vehicleData;
-                VehicleManager.VehiclesSqlIdToNumber[vehicleData.SqlId] = newNum;
-                
-                garage?.SpawnCar(newNum);
-                
-                VehicleManager.SaveNumber(newNum);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ChangeAutoNumberUpdate Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"ChangeAutoNumberConfirm Exception: {e.GetType().Name}");}
         }
         public static void ChangeAutoNumberClear(ExtPlayer player)
         {

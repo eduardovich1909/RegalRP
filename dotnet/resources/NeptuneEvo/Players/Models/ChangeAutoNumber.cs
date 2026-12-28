@@ -1,12 +1,20 @@
-﻿namespace NeptuneEvo.Players.Models
+using System;
+
+namespace NeptuneEvo.Players.Models
 {
     public class ChangeAutoNumber
     {
         public string Number1 { get; set; }
         public string Number2 { get; set; }
-        public ChangeAutoNumber(string Number1)
+        public int VehicleId1 { get; }
+        public int VehicleId2 { get; set; }
+        public int OwnerUuid { get; }
+        public DateTime Expires { get; }
+
+        public ChangeAutoNumber(string number,int vehicleId,int ownerUuid)
         {
-            this.Number1 = Number1;
+            Number1=number;VehicleId1=vehicleId;OwnerUuid=ownerUuid;
+            Expires=DateTime.UtcNow.AddMinutes(2);
         }
     }
 }

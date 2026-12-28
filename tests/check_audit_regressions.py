@@ -3,6 +3,17 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 SERVER=ROOT/'dotnet/resources/NeptuneEvo'
 def read(p):return (ROOT/p).read_text(encoding='utf-8-sig')
 class Regression(unittest.TestCase):
+ def test_plate_exchange_and_admin_use_durable_writer(self):
+  chars=(SERVER/'Chars/Repository.cs').read_text(encoding='utf-8-sig').split('public static void ChangeAutoNumberConfirm',1)[1].split('public static void ChangeAutoNumberClear',1)[0]
+  self.assertTrue('CommitPlateExchange' in chars and 'Wallet.Change' not in chars)
+  self.assertTrue('PublishCommittedPlates' in chars and 'SaveNumber' not in chars)
+  cmd=(SERVER/'Core/Commands.cs').read_text(encoding='utf-8-sig').split('public static void CMD_newVehicleNumber',1)[1].split('[Command',1)[0]
+  self.assertTrue('AssignAdmin' in cmd and 'PublishCommittedPlates' in cmd and 'SaveNumber' not in cmd)
+  money=(SERVER/'Database/Models/Money.cs').read_text(encoding='utf-8-sig').split('public static bool? CommitPlateExchange',1)[1].split('public static bool CommitTrade',1)[0]
+  self.assertTrue('FlushWalletSnapshot' in money and 'PlateStore.SwapOwned' in money and 'character.Money-=' in money)
+  core=(SERVER/'Core/Vehicle.cs').read_text(encoding='utf-8-sig')
+  self.assertTrue('public static void SaveNumber(' not in core)
+
  def test_held_plate_swap_commits_before_cache(self):
   select=(SERVER/'Core/Selecting.cs').read_text(encoding='utf-8-sig')
   self.assertIn('Chars.Repository.SwapHeldPlate(player,vehicle)',select)
@@ -10,7 +21,7 @@ class Regression(unittest.TestCase):
   chars=(SERVER/'Chars/Repository.cs').read_text(encoding='utf-8-sig').split('public static bool SwapHeldPlate',1)[1].split('public static bool ChangeSim',1)[0]
   self.assertLess(chars.index('Database.Models.Items.CommitBatch'),chars.index('PublishBatchSlot'))
   self.assertIn('PlateStore.SwapItem',chars)
-  core=(SERVER/'Core/Vehicle.cs').read_text(encoding='utf-8-sig').split('public static Task SaveSql',1)[1].split('public static void SaveNumber',1)[0]
+  core=(SERVER/'Core/Vehicle.cs').read_text(encoding='utf-8-sig').split('public static Task SaveSql',1)[1].split('internal static bool CanPublishPlates',1)[0]
   self.assertNotIn('.Set(v => v.Number,',core)
 
  def test_plate_issuance_uses_database_reservation(self):

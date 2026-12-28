@@ -544,30 +544,33 @@ namespace NeptuneEvo.Accounts.Merger
                         Dirt = vehicle.Dirt,
                         Tag = "null"
                     };
-                    int autoID=NeptuneEvo.Database.PlateStore.Create(saveDB,importedVehicle,()=>null,preferred);
-                    if(autoID<=0)throw new InvalidOperationException($"Imported vehicle {vehicle.AutoId} needs reconciliation.");
-                    string number=importedVehicle.Number;
-                    ItemsData.Add($"vehicle_{vehicle.Number}", $"vehicle_{autoID}");
-                    
-                    VehicleManager.AddVehicleNumber(number);
-                    VehicleManager.Vehicles.TryAdd(number, new VehicleData.Models.VehicleData
+                    lock(VehicleManager.PlateCacheGate)
                     {
-                        SqlId = autoID,
-                        Number = number,
-                        Holder = $"{character.Firstname}_{character.Lastname}",
-                        Model = vehicle.Model,
-                        Health = vehicle.Health,
-                        Fuel = Convert.ToInt32(vehicle.Fuel),
-                        Components = JsonConvert.DeserializeObject<VehicleCustomization>(vehicle.Components),
-                        //if (Row["components"].ToString() == "null") data.Components = new VehicleCustomization();
-                        Position = vehicle.Position,
-                        Rotation = vehicle.Rotation,
-                        KeyNum = vehicle.Keynum,
-                        Dirt = vehicle.Dirt,
-                        Tag = "null"
-                    });
-                    
-                    VehicleManager.VehiclesSqlIdToNumber[autoID] = number;
+                        int autoID=NeptuneEvo.Database.PlateStore.Create(saveDB,importedVehicle,()=>null,preferred);
+                        if(autoID<=0)throw new InvalidOperationException($"Imported vehicle {vehicle.AutoId} needs reconciliation.");
+                        string number=importedVehicle.Number;
+                        ItemsData.Add($"vehicle_{vehicle.Number}", $"vehicle_{autoID}");
+
+                        VehicleManager.AddVehicleNumber(number);
+                        if(!VehicleManager.Vehicles.TryAdd(number, new VehicleData.Models.VehicleData
+                        {
+                            SqlId = autoID,
+                            Number = number,
+                            Holder = $"{character.Firstname}_{character.Lastname}",
+                            Model = vehicle.Model,
+                            Health = vehicle.Health,
+                            Fuel = Convert.ToInt32(vehicle.Fuel),
+                            Components = JsonConvert.DeserializeObject<VehicleCustomization>(vehicle.Components),
+                            //if (Row["components"].ToString() == "null") data.Components = new VehicleCustomization();
+                            Position = vehicle.Position,
+                            Rotation = vehicle.Rotation,
+                            KeyNum = vehicle.Keynum,
+                            Dirt = vehicle.Dirt,
+                            Tag = "null"
+                        }))throw new InvalidOperationException("Committed imported vehicle needs cache reconciliation.");
+
+                        VehicleManager.VehiclesSqlIdToNumber[autoID] = number;
+                    }
                 }
                 return ItemsData;
             }

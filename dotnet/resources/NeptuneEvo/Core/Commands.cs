@@ -120,59 +120,52 @@ namespace NeptuneEvo.Core
             }
         }
         [Command(AdminCommands.Givecarnumber)]
-        public static void CMD_newVehicleNumber(ExtPlayer player, string oldNum, string newNum)
+        public static void CMD_newVehicleNumber(ExtPlayer player,string oldNum,string newNum)
         {
             try
             {
-                if (!CommandsAccess.CanUseCmd(player, AdminCommands.Givecarnumber)) return;
-                var vehicleData = VehicleManager.GetVehicleToNumber(oldNum);
-                if (vehicleData == null || Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))
+                if(Admin.IsServerStoping||!CommandsAccess.CanUseCmd(player,AdminCommands.Givecarnumber))return;
+                newNum=newNum?.ToUpperInvariant();
+                if(!NeptuneEvo.Database.PurchaseStore.ValidPlate(newNum))
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehDoesntExist), 3000);
-                    return;
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.IncorrectInputNewNumber),3000);return;
                 }
-                if (VehicleManager.IsVehicleToNumber(newNum))
+                var vehicleData=VehicleManager.GetVehicleToNumber(oldNum);
+                if(vehicleData==null){Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.VehDoesntExist),3000);return;}
+                var auctionType=Players.Phone.Auction.Models.AuctionType.Vehicle;
+                lock(Players.Phone.Auction.Repository.AuctionGate)
+                lock(vehicleData)
+                lock(VehicleManager.PlateCacheGate)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NumberExists), 3000);
-                    return;
-                }
-                Regex rg = new Regex(@"^[a-z0-9]+$", RegexOptions.IgnoreCase);
-                if (!rg.IsMatch(newNum))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.IncorrectInputNewNumber), 3000);
-                    return;
-                }
-
-                VehicleManager.RemoveVehicleNumber(oldNum);
-                VehicleManager.Vehicles.TryRemove(oldNum, out _);
-
-                vehicleData.Number = newNum;
-                VehicleManager.Vehicles[newNum] = vehicleData;
-                VehicleManager.AddVehicleNumber(newNum);
-                VehicleManager.VehiclesSqlIdToNumber[vehicleData.SqlId] = newNum;
-
-                var house = HouseManager.GetHouse(vehicleData.Holder, true);
-                if (house != null)
-                {
-                    var garage = house.GetGarageData();
-                    if (garage != null)
+                    if(Players.Phone.Auction.Repository.IsAssetBlocked(auctionType,vehicleData.SqlId)||
+                        Players.Phone.Auction.Repository.IsElement(auctionType,vehicleData.SqlId)||
+                        !VehicleManager.CanPublishPlates((vehicleData,oldNum,newNum)))return;
+                    bool started=false;
+                    try
                     {
-                        garage.DeleteCar(oldNum);
-                        
-                        if (garage.Type != -1 && garage.Type != 6) 
-                            garage.SpawnCar(newNum);
-                        else 
-                            garage.GetVehicleFromGarage(newNum);
+                        using var db=new ServerBD("MainDB");
+                        started=true;
+                        if(!NeptuneEvo.Database.PlateStore.AssignAdmin(db,vehicleData.SqlId,vehicleData.Holder,oldNum,newNum))
+                        {
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Номер занят или автомобиль изменился.",3000);return;
+                        }
+                        VehicleManager.PublishCommittedPlates((vehicleData,oldNum,newNum));
+                    }
+                    catch(Exception e)
+                    {
+                        if(started)
+                        {
+                            Chars.InventoryAccess.Block($"vehicle_{vehicleData.SqlId}");
+                            Players.Phone.Auction.Repository.BlockAsset(auctionType,vehicleData.SqlId,vehicleData);
+                        }
+                        Log.Write($"Admin plate assignment needs reconciliation: vehicle {vehicleData.SqlId}: {e.GetType().Name}",nLog.Type.Error);
+                        Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Результат смены номера требует сверки.",5000);return;
                     }
                 }
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NewvNum, oldNum, newNum), 3000);
-
-                VehicleManager.SaveNumber(newNum);
+                GameLog.Admin(player.Name,$"givecarnumber({oldNum},{newNum},#{vehicleData.SqlId})",vehicleData.Holder);
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NewvNum,oldNum,newNum),3000);
             }
-            catch (Exception e)
-            {
-                Log.Write($"CMD_newVehicleNumber Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"CMD_newVehicleNumber Exception: {e.GetType().Name}");}
         }
 
         [Command(AdminCommands.Kl)]

@@ -1393,12 +1393,73 @@ try {
                 catch(MySqlConnector.MySqlException){return false;}catch(MySql.Data.MySqlClient.MySqlException){return false;}
             }));
             Check(racing.Count(x=>x)==1&&Number()==oldPlate&&ItemNumber()==newPlate,"concurrent identical swap request commits once");
+            string secondPlate="W"+Guid.NewGuid().ToString("N").Substring(0,7).ToUpperInvariant();
+            var secondCar=new Vehicles{Number=secondPlate,Holder=holder,Model="adder",Health=1000,Fuel=100,Components="{}",Tag="null"};
+            secondCar.AutoId=db.InsertWithInt32Identity(secondCar);
+            string Second()=>db.Vehicles.Single(v=>v.AutoId==secondCar.AutoId).Number;
+            int PlateCash()=>db.Characters.Single(c=>c.Uuid==uid).Money.Value;
+            bool Swap(string who= null,string first=null,int balance=100000,int secondId=0)=>PlateStore.SwapOwned(db,who??login,uid,holder,car.AutoId,first??oldPlate,secondId==0?secondCar.AutoId:secondId,secondPlate,balance);
+            Check(!Swap(who:foreign)&&PlateCash()==100000,"foreign account cannot pay to exchange another owner's two plates");
+            Check(!Swap(first:newPlate)&&!Swap(secondId:car.AutoId)&&PlateCash()==100000,"stale identity and same vehicle denied without debit");
+            Check(!Swap(balance:99999)&&!Swap(balance:69000)&&PlateCash()==100000,"stale and insufficient cash denied");
+            var dupCarPlate=new ItemsData{DataId=otherName,Location="inventory",SlotId=0,ItemId=272,ItemCount=1,ItemData=secondPlate.ToLowerInvariant()};
+            dupCarPlate.AutoId=db.InsertWithInt32Identity(dupCarPlate);
+            Check(!Swap()&&Number()==oldPlate&&Second()==secondPlate&&PlateCash()==100000,"physical duplicate blocks paid exchange");
+            db.ItemsData.Where(i=>i.AutoId==dupCarPlate.AutoId).Delete();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON vehicles FOR EACH ROW BEGIN IF OLD.auto_id={secondCar.AutoId} AND NEW.number != OLD.number THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced second plate failure'; END IF; END");
+            try
+            {
+                bool plateFailed=false;try{Swap();}catch(Exception){plateFailed=true;}
+                Check(plateFailed&&Number()==oldPlate&&Second()==secondPlate&&PlateCash()==100000,"failed second plate update rolls both plates and fee back");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var feeFault=tag+"_plate_fee_fault";
+            db.Execute($"CREATE TRIGGER {feeFault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={uid} AND NEW.money != OLD.money THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced fee failure'; END IF; END");
+            try
+            {
+                bool plateFailed=false;try{Swap();}catch(Exception){plateFailed=true;}
+                Check(plateFailed&&Number()==oldPlate&&Second()==secondPlate&&PlateCash()==100000,"failed wallet debit rolls both number changes back");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {feeFault}");}
+            var paid=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return PlateStore.SwapOwned(conn,login,uid,holder,car.AutoId,oldPlate,secondCar.AutoId,secondPlate,100000);}
+                catch(MySqlConnector.MySqlException){return false;}catch(MySql.Data.MySqlClient.MySqlException){return false;}
+            })));
+            Check(paid.Count(x=>x)==1&&Number()==secondPlate&&Second()==oldPlate&&PlateCash()==30000,"concurrent paid swap commits exactly once and charges exactly 70000");
+            Check(!Swap()&&PlateCash()==30000,"replayed paid swap cannot charge again");
+            string assigned="X"+Guid.NewGuid().ToString("N").Substring(0,7).ToUpperInvariant();
+            Check(!PlateStore.AssignAdmin(db,car.AutoId,holder,secondPlate,newPlate)&&!PlateStore.AssignAdmin(db,car.AutoId,holder,secondPlate,oldPlate),"admin assignment rejects existing physical and vehicle identifiers");
+            Check(!PlateStore.AssignAdmin(db,car.AutoId,holder+"X",secondPlate,assigned)&&!PlateStore.AssignAdmin(db,car.AutoId,holder,oldPlate,assigned),"admin assignment rejects stale holder and number");
+            Check(!PlateStore.AssignAdmin(db,car.AutoId,holder,secondPlate,"TOO_LONG_9")&&Number()==secondPlate,"admin assignment validates plate length and format");
+            Check(PlateStore.AssignAdmin(db,car.AutoId,holder,secondPlate,assigned)&&Number()==assigned&&PlateCash()==30000,"admin assignment commits free identifier without wallet debit");
+            Check(!PlateStore.AssignAdmin(db,car.AutoId,holder,secondPlate,assigned)&&Number()==assigned,"admin stale replay refused");
+            string newTarget="Y"+Guid.NewGuid().ToString("N").Substring(0,7).ToUpperInvariant();
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON vehicles FOR EACH ROW BEGIN IF OLD.auto_id={car.AutoId} AND NEW.number != OLD.number THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced admin plate failure'; END IF; END");
+            try
+            {
+                bool plateFailed=false;try{PlateStore.AssignAdmin(db,car.AutoId,holder,assigned,newTarget);}catch(Exception){plateFailed=true;}
+                Check(plateFailed&&Number()==assigned&&PurchaseStore.CountPlateVehicles(db,newTarget)==0,"failed administrator assignment preserves old identifier");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var adminRace=await Task.WhenAll(Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return PlateStore.AssignAdmin(conn,car.AutoId,holder,assigned,newTarget);}
+                catch(MySqlConnector.MySqlException){return false;}catch(MySql.Data.MySqlClient.MySqlException){return false;}
+            }),Task.Run(()=>{
+                using var conn=new ServerBD("MainDB");
+                try{return InventoryBatchStore.Apply(conn,new[]{new InventorySlotChange{After=new ItemsData{DataId=otherName,Location="inventory",SlotId=0,ItemId=272,ItemCount=1,ItemData=newTarget}}},272,newTarget,1);}
+                catch(MySqlConnector.MySqlException){return false;}catch(MySql.Data.MySqlClient.MySqlException){return false;}
+            }));
+            Check(adminRace.Count(x=>x)==1&&PurchaseStore.CountPlateVehicles(db,newTarget)+PurchaseStore.CountPlateItems(db,newTarget)==1,"administrator assignment and item issuance serialize on same target");
+
+
         }
         finally
         {
             db.Execute($"DROP TRIGGER IF EXISTS {fault}");
             db.ItemsData.Where(i=>i.DataId==name||i.DataId==otherName).Delete();
-            db.Vehicles.Where(v=>v.AutoId==car.AutoId).Delete();
+            db.Vehicles.Where(v=>v.Holder==holder).Delete();
             db.Accounts.Where(a=>a.Login==login||a.Login==foreign).Delete();db.Characters.Where(c=>c.Uuid==uid||c.Uuid==other).Delete();
         }
     }

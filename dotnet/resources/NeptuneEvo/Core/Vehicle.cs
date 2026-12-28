@@ -56,6 +56,10 @@ namespace NeptuneEvo.Core
         }
 
         
+        // A vehicle issuance may reuse a released admin plate. Hold this
+        // gate from SQL reservation through cache publication on both paths.
+        internal static readonly object PlateCacheGate=new object();
+
         public static ConcurrentDictionary<int, string> VehiclesSqlIdToNumber = new ConcurrentDictionary<int, string>();
         public static IReadOnlyDictionary<int, int> VehicleTank = new Dictionary<int, int>()
         {
@@ -770,18 +774,20 @@ namespace NeptuneEvo.Core
                     Dirt = 0f,
                     Tag = "null"
                 };
-                int itemSqlID=NeptuneEvo.Database.PlateStore.Create(db,row,GenerateNumber);
-                if(itemSqlID<=0)
+                int itemSqlID;string number;
+                lock(PlateCacheGate)
                 {
-                    Log.Write($"Vehicle creation for character {uuid} failed to reserve a number; reconcile caller purchase if any.",nLog.Type.Error);
-                    return;
+                    itemSqlID=NeptuneEvo.Database.PlateStore.Create(db,row,GenerateNumber);
+                    if(itemSqlID<=0)
+                    {
+                        Log.Write($"Vehicle creation for character {uuid} failed to reserve a number; reconcile caller purchase if any.",nLog.Type.Error);
+                        return;
+                    }
+                    number=row.Number;vehicleData.SqlId=itemSqlID;vehicleData.Number=number;
+                    if(!Vehicles.TryAdd(number,vehicleData))
+                        throw new InvalidOperationException("Committed vehicle creation needs cache reconciliation.");
+                    AddVehicleNumber(number);VehiclesSqlIdToNumber[itemSqlID]=number;
                 }
-                string number=row.Number;
-                vehicleData.SqlId = itemSqlID;
-                vehicleData.Number = number;
-                Vehicles.TryAdd(number, vehicleData);
-                AddVehicleNumber(number);
-                VehiclesSqlIdToNumber[itemSqlID] = number;
 
                 if (Logs.Length > 1)
                     GameLog.Money($"system", $"player({uuid})", 1, $"{Logs}, {number}, #{itemSqlID})");
@@ -932,29 +938,70 @@ namespace NeptuneEvo.Core
             }
             return Task.CompletedTask;
         }
-        // Legacy NPC/admin callers still need explicit number persistence until
-        // their routes are replaced. Never write a stale cached key concurrently
-        // with a confirmed physical plate swap.
-        public static void SaveNumber(string number)
+        // Preflight old identities and every target; never overwrite another
+        // cached vehicle or native handle, including case aliases.
+        internal static bool CanPublishPlates(params (VehicleData.Models.VehicleData Asset,string Old,string Next)[] changes)
         {
-            Trigger.SetTask(() =>
+            if(changes==null||changes.Length<1||changes.Length>2||changes.Any(c=>c.Asset==null||
+                NeptuneEvo.Database.PurchaseStore.CanonicalPlate(c.Old)==null||NeptuneEvo.Database.PurchaseStore.CanonicalPlate(c.Next)==null||
+                c.Asset.Number!=c.Old||!Vehicles.TryGetValue(c.Old,out var v)||v!=c.Asset||
+                !VehiclesSqlIdToNumber.TryGetValue(c.Asset.SqlId,out var n)||n!=c.Old)||
+                changes.Select(c=>c.Asset.SqlId).Distinct().Count()!=changes.Length||
+                changes.Select(c=>NeptuneEvo.Database.PurchaseStore.CanonicalPlate(c.Next)).Distinct().Count()!=changes.Length)return false;
+            foreach(var change in changes)
             {
-                try
+                string key=NeptuneEvo.Database.PurchaseStore.CanonicalPlate(change.Next);
+                if(Vehicles.Any(p=>NeptuneEvo.Database.PurchaseStore.CanonicalPlate(p.Key)==key&&
+                    !changes.Any(c=>c.Old==p.Key&&c.Asset==p.Value)))return false;
+                foreach(var access in new[]{VehicleAccess.Personal,VehicleAccess.Garage})
                 {
-                    var vehicleData=GetVehicleToNumber(number);
-                    if(vehicleData==null)return;
-                    lock(vehicleData)
-                    {
-                        if(vehicleData.Number!=number||
-                            !Vehicles.TryGetValue(number,out var current)||current!=vehicleData||
-                            Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))return;
-                        using var db=new ServerBD("MainDB");
-                        db.Vehicles.Where(v=>v.AutoId==vehicleData.SqlId).Set(v=>v.Number,vehicleData.Number).Update();
-                    }
+                    if(!VehicleData.LocalData.Repository.VehicleNumberToHandle.TryGetValue(access,out var map))return false;
+                    if(map.Any(p=>NeptuneEvo.Database.PurchaseStore.CanonicalPlate(p.Key)==key&&
+                        !changes.Any(c=>c.Old==p.Key&&p.Value?.GetVehicleLocalData()?.NumberPlate==c.Old)))return false;
+                    if(map.TryGetValue(change.Old,out var handle)&&(handle==null||!handle.Exists||
+                        handle.GetVehicleLocalData()?.NumberPlate!=change.Old))return false;
                 }
-                catch(Exception e){Debugs.Repository.Exception(e);}
-            });
+            }
+            return true;
         }
+
+        // Caller holds asset locks and has confirmed the database commit. Slots
+        // and keys identify vehicles by SQL id, so preserve existing native
+        // entities and their positions rather than deleting/recreating them.
+        internal static void PublishCommittedPlates(params (VehicleData.Models.VehicleData Asset,string Old,string Next)[] changes)
+        {
+            if(!CanPublishPlates(changes))throw new InvalidOperationException("Committed plate cache preflight failed.");
+            var native=new List<(ConcurrentDictionary<string,ExtVehicle> Map,ExtVehicle Handle,string Old,string Next)>();
+            foreach(var change in changes)
+            {
+                foreach(var access in new[]{VehicleAccess.Personal,VehicleAccess.Garage})
+                {
+                    var map=VehicleData.LocalData.Repository.VehicleNumberToHandle[access];
+                    if(map.TryGetValue(change.Old,out var handle))native.Add((map,handle,change.Old,change.Next));
+                }
+                if(!((ICollection<KeyValuePair<string,VehicleData.Models.VehicleData>>)Vehicles)
+                    .Remove(new KeyValuePair<string,VehicleData.Models.VehicleData>(change.Old,change.Asset)))
+                    throw new InvalidOperationException("Committed plate old asset disappeared.");
+                RemoveVehicleNumber(change.Old);
+            }
+            foreach(var entry in native)
+                if(!((ICollection<KeyValuePair<string,ExtVehicle>>)entry.Map).Remove(new KeyValuePair<string,ExtVehicle>(entry.Old,entry.Handle)))
+                    throw new InvalidOperationException("Committed plate old native handle disappeared.");
+            foreach(var change in changes)
+            {
+                change.Asset.Number=change.Next;
+                if(!Vehicles.TryAdd(change.Next,change.Asset))throw new InvalidOperationException("Committed plate asset cache collision.");
+                VehiclesSqlIdToNumber[change.Asset.SqlId]=change.Next;AddVehicleNumber(change.Next);
+            }
+            foreach(var entry in native)
+                if(!entry.Map.TryAdd(entry.Next,entry.Handle))throw new InvalidOperationException("Committed plate native handle collision.");
+            foreach(var entry in native.GroupBy(e=>e.Handle).Select(g=>g.First()))
+            {
+                entry.Handle.GetVehicleLocalData().NumberPlate=entry.Next;
+                NAPI.Vehicle.SetVehicleNumberPlate(entry.Handle,entry.Next);
+            }
+        }
+
         public static void SaveHolder(string number)
         {
             Trigger.SetTask(() =>
@@ -1034,10 +1081,7 @@ namespace NeptuneEvo.Core
         }
         public static VehicleData.Models.VehicleData GetVehicleToNumber(string number)
         {
-            if (IsVehicleToNumber(number))
-                return Vehicles[number];
-            
-            return null;
+            return !string.IsNullOrEmpty(number)&&Vehicles.TryGetValue(number,out var asset)?asset:null;
         }
         //
         public static List<string> GetVehiclesCarNumberToPlayer(string name)
