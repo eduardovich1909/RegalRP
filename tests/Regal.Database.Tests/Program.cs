@@ -2728,6 +2728,7 @@ try {
             db.Characters.Where(c=>c.Uuid==fromUuid||c.Uuid==toUuid||c.Uuid==otherUuid).Delete();db.Accounts.Where(a=>a.Login==fromLogin||a.Login==toLogin).Delete();
         }
     }
+    await HouseSaleTests.Run(tag,now,NewAccount,Check);
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {
     using var db=new ServerBD("MainDB");

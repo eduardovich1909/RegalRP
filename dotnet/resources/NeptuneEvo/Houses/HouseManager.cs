@@ -548,6 +548,26 @@ namespace NeptuneEvo.Houses
                 }
             });
         }
+        // Ownership and resident removals have committed together with both wallets.
+        // Preserve the house's improvements, furniture and upgraded garage.
+        internal void ApplyCommittedDirectSale(ExtPlayer buyer,Garage garage)
+        {
+            var oldNames=Roommates.Keys.Append(Owner).ToHashSet();
+            Owner=buyer.Name;OwnershipEpoch++;Roommates.Clear();PetName=buyer.GetCharacterData().PetName;
+            OpenInterface=string.Empty;IsSave=false;
+            foreach(var p in NAPI.Pools.GetAllPlayers().OfType<ExtPlayer>())
+            {
+                var session=p.GetSessionData();
+                if(session?.HouseData.InvitedHouseID==ID)session.HouseData.InvitedHouseID=-1;
+                if(session==null||!oldNames.Contains(p.Name)||HouseManager.GetHouse(p)!=null)continue;
+                Trigger.ClientEvent(p,"deleteCheckpoint",333);
+                Trigger.ClientEvent(p,"deleteGarageBlip");
+            }
+            Hotel.MoveOutPlayer(buyer);
+            Trigger.ClientEvent(buyer,"createCheckpoint",333,1,garage.Position-new Vector3(0,0,1.12),1.5f,0,220,220,0);
+            Trigger.ClientEvent(buyer,"createGarageBlip",garage.Position);
+            UpdateLabel();
+        }
         public void SetLock(bool locked)
         {
             Locked = locked;
@@ -3036,170 +3056,8 @@ namespace NeptuneEvo.Houses
         }
 
         public static void OfferHouseSell(ExtPlayer player, ExtPlayer target, int price)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                if (!player.IsCharacterData()) return;
-                var targetSessionData = target.GetSessionData();
-                if (targetSessionData == null) return;
-                if (!target.IsCharacterData()) return;
+            => Core.HouseSale.Offer(player,target,price);
 
-                if ((sessionData.SellItemData.Seller != null || sessionData.SellItemData.Buyer != null) && Chars.Repository.TradeGet(player))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCantTrade), 3000);
-                    return;
-                }
-                if (player.Position.DistanceTo(target.Position) > 2)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы находитесь слишком далеко от покупателя", 3000);
-                    return;
-                }
-                var house = GetHouse(player, true);
-                if (house == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoHome), 3000);
-                    return;
-                }
-                if (GetHouse(target, true) != null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У игрока уже есть недвижимость", 3000);
-                    return;
-                }
-                int lowprice = house.Price / 2;
-                if (house.Type <= 2)
-                {
-                    int highprice = house.Price * 3;
-                    if (price > highprice || price < lowprice)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Цена должна быть не меньше {lowprice} и не больше {highprice}", 5000);
-                        return;
-                    }
-                }
-                else if (price < lowprice)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Цена должна быть не меньше {lowprice}", 5000);
-                    return;
-                }
-                if (player.Position.DistanceTo(house.Position) > 30)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы находитесь слишком далеко от недвижимости", 3000);
-                    return;
-                }
-                if ((targetSessionData.SellItemData.Seller != null || targetSessionData.SellItemData.Buyer != null) && Chars.Repository.TradeGet(target))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerAlreadyTraded), 3000);
-                    return;
-                }
-                targetSessionData.SellItemData.Seller = player;
-                targetSessionData.SellItemData.Buyer = target;
-                targetSessionData.SellItemData.Price = price;
-                sessionData.SellItemData.Seller = player;
-                sessionData.SellItemData.Buyer = target;
-                sessionData.SellItemData.Price = price;
-                
-                var garage = house.GetGarageData();
-                if (garage == null)
-                    return;
-                
-                int maxCarsAmount = GarageManager.GarageTypes[garage.Type].MaxCars;
-                Trigger.ClientEvent(target, "openDialog", "HOUSE_SELL", $"Игрок ({player.Value}) предложил Вам купить свою недвижимость на {maxCarsAmount} гаражных мест за ${MoneySystem.Wallet.Format(price)}");
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы предложили игроку ({target.Value}) купить Вашу недвижимость на {maxCarsAmount} гаражных мест за ${MoneySystem.Wallet.Format(price)}", 5000);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"OfferHouseSell Exception: {e.ToString()}");
-            }
-        }
-
-        public static void acceptHouseSell(ExtPlayer player)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                ExtPlayer seller = sessionData.SellItemData.Seller;
-                var sellerSessionData = seller.GetSessionData();
-                if (sellerSessionData == null) return;
-                int price = sessionData.SellItemData.Price; 
-                var sellerCharacterData = player.GetCharacterData();
-                if (sellerCharacterData == null)
-                {
-                    sessionData.SellItemData = new SellItemData();
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SellerNotOnline), 3000);
-                    return;
-                }
-                if (GetHouse(player, true) != null)
-                {
-                    sellerSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас уже есть недвижимость", 3000);
-                    return;
-                }
-                var house = GetHouse(seller, true);
-                if (house == null || house.Owner != seller.Name)
-                {
-                    sellerSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    return;
-                }
-                lock(Character.Change.Repository.Gate)
-                lock(Players.Phone.Auction.Repository.AuctionGate)
-                lock(house)
-                {
-                    if(house.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,house.ID)||house.Owner!=seller.Name)return;
-                int tax = Convert.ToInt32(house.Price / 100 * 0.026);
-                if (MoneySystem.Bank.GetBalance(house.BankID) < (tax * 2))
-                {
-                    sellerSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Продавец должен оплатить налоги минимум на 2 часа перед продажей недвижимости Вам.", 4000);
-                    return;
-                }
-
-                var vehiclesCount = VehicleManager.GetVehiclesCarCountToPlayer(player.Name);
-                if (vehiclesCount > GarageManager.GarageTypes[GarageManager.Garages[house.GarageID].BDType].MaxCars)
-                {
-                    sellerSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Недвижимость, которую Вы хотите купить, имеет гараж на меньшее количество машин.", 3000);
-                    return;
-                }
-                if (UpdateData.CanIChange(player, price, true) != 255)
-                {
-                    sellerSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    return;
-                }
-                else if (Main.ServerNumber != 0 && (characterData.AdminLVL >= 1 && characterData.AdminLVL <= 6))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AdminTransferRestricted), 3000);
-                    return;
-                }
-                MoneySystem.Wallet.Change(player, -price);
-                CheckAndKick(seller);
-                MoneySystem.Wallet.Change(seller, price);
-                if (house.Type == 7) GameLog.Money($"player({characterData.UUID})", $"player({sellerCharacterData.UUID})", price, $"parkSell({house.ID})");
-                else GameLog.Money($"player({characterData.UUID})", $"player({sellerCharacterData.UUID})", price, $"houseSell({house.ID})");
-                house.ClearOwner(false, false);
-                house.PetName = characterData.PetName;
-                house.SetOwner(player.Name);
-                Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, $"Игрок ({player.Value}) купил у Вас недвижимость", 3000);
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы купили недвижимость у игрока ({seller.Value})", 3000);
-                //Chars.Repository.PlayerStats(seller);
-                //Chars.Repository.PlayerStats(player);
-                sellerSessionData.SellItemData = new SellItemData();
-                sessionData.SellItemData = new SellItemData();
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"acceptHouseSell Exception: {e.ToString()}");
-            }
-        }
         #endregion
     }
 }

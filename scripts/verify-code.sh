@@ -5,6 +5,7 @@ python3 tests/check_audit_regressions.py
 python3 tests/check_driving_exam_contract.py
 python3 tests/check_progression_contract.py
 python3 tests/check_passive_progress_contract.py
+python3 tests/check_house_sale_contract.py
 node tests/client-regressions.mjs
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs
 dotnet run --project tests/Regal.Security.Tests/Regal.Security.Tests.csproj

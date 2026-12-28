@@ -2286,6 +2286,13 @@ namespace NeptuneEvo
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
 
+                if(callback!=null&&callback.StartsWith("HouseSale:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=42||!Guid.TryParseExact(callback.Substring(10),"N",out var houseDealToken))return;
+                    Core.HouseSale.Confirm(player,houseDealToken,yes&&!IHaveDemorgan(player,true));
+                    return;
+                }
+                if(callback=="HOUSE_SELL")return;
                 if(callback!=null&&callback.StartsWith("BusinessSale:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=45||!Guid.TryParseExact(callback.Substring(13),"N",out var businessDealToken))return;
@@ -2574,9 +2581,6 @@ namespace NeptuneEvo
                         case "FUEL_CAR":
                             Jobs.AutoMechanic.mechanicPayFuel(player);
                             return;
-                        case "HOUSE_SELL":
-                            Houses.HouseManager.acceptHouseSell(player);
-                            return;
                         case "ORGCAR_SELL_TOGOV":
                             organizationData = player.GetOrganizationData();
                             if (organizationData == null)
@@ -2807,17 +2811,6 @@ namespace NeptuneEvo
                                 return;
                             }
                             Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelRepairVeh), 3000);
-                            sellerSessionData.SellItemData = new SellItemData();
-                            sessionData.SellItemData = new SellItemData();
-                            return;
-                        case "HOUSE_SELL":
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelBuyHome), 3000);
-                            if (sellerSessionData == null)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                return;
-                            }
-                            Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelBuyHome), 3000);
                             sellerSessionData.SellItemData = new SellItemData();
                             sessionData.SellItemData = new SellItemData();
                             return;
