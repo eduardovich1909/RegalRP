@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     export let onSelectedCategory;
     export let closeMenu;
@@ -24,12 +25,12 @@
 
 <div class="box-between newphone__project_padding20" in:fade>
     <div class="newphone__maps_header">{translateText('player2', 'Категории')}</div>
-    <div class="phoneicons-add1" on:click={closeMenu}></div>
+    <div class="phoneicons-add1" role="button" tabindex="0" data-keyboard-control aria-label="Назад к карте" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={closeMenu}></div>
 </div>
 
 <div class="newphone__maps_grid newphone__project_padding20" in:fade>
     {#each data as item, index}
-        <div class="newphone__maps_element" on:click={() => onSelectedCategory (index)}>
+        <div class="newphone__maps_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedCategory (index)}>
             <div class="phoneicons-{item.icon} newphone__maps_elementicon"></div>
             <div class="newphone__maps_elementname">{item.name}</div>
         </div>

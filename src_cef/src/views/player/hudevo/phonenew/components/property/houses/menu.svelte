@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { executeClientToGroup, executeClient, executeClientAsyncToGroup } from 'api/rage'
     import { format } from 'api/formatter'
@@ -56,29 +57,29 @@
         <div class="newphone__rent_noneimage house"></div>
     </div>
     {#if menuAccess.includes ("lock")}
-        <div class="newphone__project_button property auction" on:click={() => onAction ("leavehouse")}>{translateText('player2', 'Открыть/закрыть')}</div>
+        <div class="newphone__project_button property auction" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onAction ("leavehouse")}>{translateText('player2', 'Открыть/закрыть')}</div>
     {/if}
     {#if menuAccess.includes ("leavehouse")}
-        <div class="newphone__project_button property" on:click={() => onAction ("leavehouse")}>{translateText('player2', 'Выселиться')}</div>
+        <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onAction ("leavehouse")}>{translateText('player2', 'Выселиться')}</div>
     {/if}
     {#if menuAccess.includes ("removeall")}
-        <div class="newphone__project_button property" on:click={() => onAction ("removeall")}>{translateText('player2', 'Выгнать посетителей')}</div>
+        <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onAction ("removeall")}>{translateText('player2', 'Выгнать посетителей')}</div>
     {/if}
     {#if menuAccess.includes ("roommates") && residentsCount > 0}
-        <div class="newphone__project_button property" on:click={() => onSelectedViewHouse("Residents")}>{translateText('player2', 'Жильцы')}</div>
+        <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewHouse("Residents")}>{translateText('player2', 'Жильцы')}</div>
     {/if}
     {#if menuAccess.includes ("upgrades")}
-        <div class="newphone__project_button property" on:click={() => onSelectedViewHouse("Upgrade")}>{translateText('player2', 'Улучшения дома')}</div>
+        <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewHouse("Upgrade")}>{translateText('player2', 'Улучшения дома')}</div>
     {/if}
     {#if menuAccess.includes ("furniture")}
-        <div class="newphone__project_button property" on:click={() => onSelectedViewHouse("Furniture")}>{translateText('player2', 'Мебель')}</div>
+        <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewHouse("Furniture")}>{translateText('player2', 'Мебель')}</div>
     {/if}
-    <div class="newphone__project_button property" on:click={() => executeClient ("gps.pointDefault", "house")}>{translateText('player2', 'Показать на карте')}</div>
+    <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => executeClient ("gps.pointDefault", "house")}>{translateText('player2', 'Показать на карте')}</div>
     {#if menuAccess.includes ("inPark")}
-        <div class="newphone__project_button property"  on:click={onOpenPark}>{translateText('player2', 'Выбор парковки')}</div>
+        <div class="newphone__project_button property"  role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onOpenPark}>{translateText('player2', 'Выбор парковки')}</div>
     {/if}
     {#if menuAccess.includes ("sell") && houseData && Object.values (houseData) && Object.values (houseData).length}
-        <div class="newphone__project_button"  on:click={() => onAction ("sell")}>{translateText('player2', 'Продать за')} ${format("money", houseData.sellPrice)}</div>
+        <div class="newphone__project_button"  role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onAction ("sell")}>{translateText('player2', 'Продать за')} ${format("money", houseData.sellPrice)}</div>
     {/if}
-    <div class="violet box-center m-top10" on:click={() => onSelectedView ()}>{translateText('player2', 'Назад')}</div>
+    <div class="violet box-center m-top10" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedView ()}>{translateText('player2', 'Назад')}</div>
 </div>

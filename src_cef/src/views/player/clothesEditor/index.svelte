@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import './main.sass';
     import { executeClient } from 'api/rage'
@@ -121,54 +122,54 @@
 <div id="clothesEditor">
     <div class="box-content clothesEditor">
         <div class="box-ch">
-            <div class="box-max" on:mouseenter={() => executeClient ("client.camera.toggled", false)} on:mouseleave={() => executeClient ("client.camera.toggled", true)}>
+            <div class="box-max" onmouseenter={() => executeClient ("client.camera.toggled", false)} onmouseleave={() => executeClient ("client.camera.toggled", true)}>
                 {#if state.export == false}
                 <div class="box-list" style="max-height: 100%">
             
                     <div class="switch">
-                        <div id="gendermale" class="btn" on:click={() => setGender ('men')}><span class={state.gender === 'men' ? "active" : ""}></span>{translateText('player', 'Мужской')}</div>
-                        <div id="genderfemale" class="btn" on:click={() => setGender ('women')}><span class={state.gender === 'women' ? "active" : ""}></span>{translateText('player', 'Женский')}</div>
+                        <div id="gendermale" class="btn" role="button" tabindex="0" data-keyboard-control aria-pressed={state.gender === "men"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => setGender ('men')}><span class={state.gender === 'men' ? "active" : ""}></span>{translateText('player', 'Мужской')}</div>
+                        <div id="genderfemale" class="btn" role="button" tabindex="0" data-keyboard-control aria-pressed={state.gender === "women"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => setGender ('women')}><span class={state.gender === 'women' ? "active" : ""}></span>{translateText('player', 'Женский')}</div>
                     </div>
                     <div class="label">{translateText('player', 'Компонент')}:</div>
 
                     <div class="module-list">
-                        <div class="l" on:click={() => OnLeft("componentId")}><i class="left-arrow icon-arrow"></i></div>
+                        <div class="l" role="button" tabindex="0" data-keyboard-control aria-label={"Предыдущий компонент одежды"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => OnLeft("componentId")}><i class="left-arrow icon-arrow"></i></div>
                         <div>{clothesData [state.componentId].name}</div>
-                        <div class="r" on:click={() => OnRight("componentId")}><i class="right-arrow icon-arrow"></i></div>
+                        <div class="r" role="button" tabindex="0" data-keyboard-control aria-label={"Следующий компонент одежды"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => OnRight("componentId")}><i class="right-arrow icon-arrow"></i></div>
                     </div>
                     <div class="label" style="margin-top: 20px">Drawable:</div>
 
                     <div class="module-list">
-                        <div class="l" on:click={() => OnLeft("drawable")}><i class="left-arrow icon-arrow"></i></div>
-                        <input bind:value={state.drawable} on:input={event => {
+                        <div class="l" role="button" tabindex="0" data-keyboard-control aria-label={"Предыдущая модель одежды"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => OnLeft("drawable")}><i class="left-arrow icon-arrow"></i></div>
+                        <input bind:value={state.drawable} oninput={event => {
                             if (event.target.value.replace(/\D/,'')) executeClient ('client.clothesEditor.update', clothesData[state["componentId"]].id, clothesData[state["componentId"]].props, event.target.value.replace(/\D/,''), state["texture"]);
                         }} />
                         
-                        <div class="r" on:click={() => OnRight("drawable")}><i class="right-arrow icon-arrow"></i></div>
+                        <div class="r" role="button" tabindex="0" data-keyboard-control aria-label={"Следующая модель одежды"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => OnRight("drawable")}><i class="right-arrow icon-arrow"></i></div>
                     </div>
                     <div class="label" style="margin-top: 20px">Texture:</div>
 
                     <div class="module-list">
-                        <div class="l" on:click={() => OnLeft("texture")}><i class="left-arrow icon-arrow"></i></div>
-                        <input bind:value={state.texture} on:input={event => {                                      
+                        <div class="l" role="button" tabindex="0" data-keyboard-control aria-label={"Предыдущая текстура"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => OnLeft("texture")}><i class="left-arrow icon-arrow"></i></div>
+                        <input bind:value={state.texture} oninput={event => {
                             if (event.target.value.replace(/\D/,'')) executeClient ('client.clothesEditor.update', clothesData[state["componentId"]].id, clothesData[state["componentId"]].props, state["drawable"], event.target.value.replace(/\D/,''));
                         }} />
-                        <div class="r" on:click={() => OnRight("texture")}><i class="right-arrow icon-arrow"></i></div>
+                        <div class="r" role="button" tabindex="0" data-keyboard-control aria-label={"Следующая текстура"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => OnRight("texture")}><i class="right-arrow icon-arrow"></i></div>
                     </div>
 
                     {#if clothesData[state["componentId"]].type === "tops"}
                         <div class="label" style="margin-top: 20px">Undershirts:</div>
 
                         <div class="module-list">
-                            <div class="l" on:click={() => OnLeft("undershirts", "undershirts")}><i class="left-arrow icon-arrow"></i></div>
+                            <div class="l" role="button" tabindex="0" data-keyboard-control aria-label={"Предыдущая нижняя одежда"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => OnLeft("undershirts", "undershirts")}><i class="left-arrow icon-arrow"></i></div>
                             <div>{UndershortName [state.undershirts]}</div>
-                            <div class="r" on:click={() => OnRight("undershirts", "undershirts")}><i class="right-arrow icon-arrow"></i></div>
+                            <div class="r" role="button" tabindex="0" data-keyboard-control aria-label={"Следующая нижняя одежда"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => OnRight("undershirts", "undershirts")}><i class="right-arrow icon-arrow"></i></div>
                         </div>
                         <div class="label" style="margin-top: 20px">Torsos:</div>
 
                         <div class="module-list">
-                            <div class="l" on:click={() => OnLeft("torsos", "torsos")}><i class="left-arrow icon-arrow"></i></div>
-                            <input value={TorsosData [state["gender"]][state.torsos]} on:input={event => {
+                            <div class="l" role="button" tabindex="0" data-keyboard-control aria-label={"Предыдущий торс"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => OnLeft("torsos", "torsos")}><i class="left-arrow icon-arrow"></i></div>
+                            <input value={TorsosData [state["gender"]][state.torsos]} oninput={event => {
                                 const valueTorsos = event.target.value.replace(/\D/,'');                                    
                                 if (valueTorsos && TorsosData [state["gender"]][valueTorsos] !== undefined) {
                                     
@@ -176,7 +177,7 @@
                                     executeClient ('client.clothesEditor.update', clothesDataToName["torsos"].id, clothesDataToName["torsos"].props, TorsosData [state["gender"]][valueTorsos], 0);
                                 }
                             }} />
-                            <div class="r" on:click={() => OnRight("torsos", "torsos")}><i class="right-arrow icon-arrow"></i></div>
+                            <div class="r" role="button" tabindex="0" data-keyboard-control aria-label={"Следующий торс"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => OnRight("torsos", "torsos")}><i class="right-arrow icon-arrow"></i></div>
                         </div>
                     {/if}
 
@@ -189,8 +190,8 @@
                 {/if}
             </div>
             <div class="bottom-btn"> 
-                <div class="btn green" on:click={onExport}>{translateText('player', 'Экспортировать')}</div>
-                <div class="btn red" on:click={onExit}>{state.export == false ? translateText('player', 'Выйти') : translateText('player', 'Назад')}</div>
+                <div class="btn green" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onExport}>{translateText('player', 'Экспортировать')}</div>
+                <div class="btn red" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onExit}>{state.export == false ? translateText('player', 'Выйти') : translateText('player', 'Назад')}</div>
             </div>
         </div>
 

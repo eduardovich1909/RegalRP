@@ -101,3 +101,9 @@ ul {
 button {
     border:none;
 }
+
+/* Keyboard-only focus indicator for existing game controls. No layout shift. */
+[data-keyboard-control]:focus-visible {
+    outline: 2px solid #D6293E;
+    outline-offset: 3px;
+}

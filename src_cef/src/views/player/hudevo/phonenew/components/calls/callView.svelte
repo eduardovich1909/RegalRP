@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import moment from 'moment';
     import { setTime, elapsedUp } from 'api/moment'
@@ -69,21 +70,21 @@
             <div class="gray newphone__shadow">{!getComingPhone.isComing ? translateText('player2', 'Вызов..') : translateText('player2', 'Идет разговор..')}</div>
             <div class="newphone__calview_center">
                 {#if getComingPhone.isComing}
-                <div class="newphone__dial_element" class:active={isMute} on:click={updateMute}>
+                <div class="newphone__dial_element" class:active={isMute} role="button" tabindex="0" data-keyboard-control aria-label="Отключить микрофон" aria-pressed={isMute} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={updateMute}>
                     <div class="phoneicons-mic-off1"></div>
                 </div>
                 {/if}
             </div>
             <div class="newphone__calview_flex" class:isCall={!(!getComingPhone.isCall && !getComingPhone.isComing)}>
                 <div class="box-column">
-                    <div class="newphone__dial_element decline" on:click={downPhone}>
+                    <div class="newphone__dial_element decline" role="button" tabindex="0" data-keyboard-control aria-label="Отклонить звонок" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={downPhone}>
                         <div class="phoneicons-decline"></div>
                     </div>
                     <div>{translateText('player2', 'Отклонить')}</div>
                 </div>
                 {#if !getComingPhone.isCall && !getComingPhone.isComing}
                 <div class="box-column">
-                    <div class="newphone__dial_element call" on:click={upPhone}>
+                    <div class="newphone__dial_element call" role="button" tabindex="0" data-keyboard-control aria-label="Принять звонок" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={upPhone}>
                         <div class="phoneicons-call"></div>
                     </div>
                     <div>{translateText('player2', 'Принять')}</div>

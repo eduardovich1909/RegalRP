@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import './main.sass';
     import './fonts/inv/style.css';
@@ -141,45 +142,45 @@
         }
     }
 </script>
-<svelte:window on:keyup={onKeyUp} />
+<svelte:window onkeyup={onKeyUp} />
 <div id="box-menu" style="display: {visible ? 'flex' : 'none'}">
     <div class="box-nav">
         <div class="header"></div>
         <div class="nav">
             <div class="box-key">Q</div>
             <div class="nav-lists">
-                <div class="item" class:active={selectView === "Inventory"} on:click={() => window.gameMenuView ("Inventory")}>
+                <div class="item" class:active={selectView === "Inventory"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Inventory"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Inventory")}>
                     {translateText('player1', 'Инвентарь')}
                     <span class="gamemenu-inventory gamemenu__item_absolute"></span>
                 </div>
-                <div class="item" class:active={selectView === "Stats"} on:click={() => window.gameMenuView ("Stats")}>
+                <div class="item" class:active={selectView === "Stats"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Stats"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Stats")}>
                     {translateText('player1', 'Статистика')}
                     <span class="gamemenu-stats gamemenu__item_absolute"></span>
                 </div>
-                <div class="item" class:active={selectView === "Settings"} on:click={() => window.gameMenuView ("Settings")}>
+                <div class="item" class:active={selectView === "Settings"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Settings"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Settings")}>
                     {translateText('player1', 'Настройки')}
                     <span class="gamemenu-settings gamemenu__item_absolute"></span>
                 </div>
-                <div class="item" class:active={selectView === "Quests"} on:click={() => window.gameMenuView ("Quests")}>
+                <div class="item" class:active={selectView === "Quests"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Quests"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Quests")}>
                     {translateText('player1', 'Квесты')}
                     <span class="gamemenu-quest gamemenu__item_absolute"></span>
                 </div>
-                <div class="item" class:active={selectView === "RewardsList"} on:click={() => window.gameMenuView ("RewardsList")}>
+                <div class="item" class:active={selectView === "RewardsList"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "RewardsList"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("RewardsList")}>
                     {translateText('player1', 'Ежедневные награды')}
                     <span class="gamemenu-gift gamemenu__item_absolute"></span>
                 </div>
-               <div class="item" class:active={selectView === "Events"} on:click={() => window.gameMenuView ("Events")}>
+               <div class="item" class:active={selectView === "Events"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Events"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Events")}>
                     {translateText('player1', 'Мероприятие')}
                     <span class="gamemenu-event gamemenu__item_absolute"></span>
                 </div>
                 {#if PagesSorted.includes("Fractions")}
-                <div class="item" class:active={selectView === "Fractions"} on:click={() => window.gameMenuView ("Fractions")}>
+                <div class="item" class:active={selectView === "Fractions"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Fractions"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Fractions")}>
                     {translateText('player1', 'Фракция')}
                     <span class="gamemenu-friends gamemenu__item_absolute"></span>
                 </div>
                 {/if}
                 {#if PagesSorted.includes("Organization")}
-                    <div class="item" class:active={selectView === "Organization"} on:click={() => window.gameMenuView ("Organization")}>
+                    <div class="item" class:active={selectView === "Organization"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Organization"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Organization")}>
                         {translateText('player1', 'Организация')}
                         <span class="gamemenu-friends gamemenu__item_absolute"></span>
                     </div>

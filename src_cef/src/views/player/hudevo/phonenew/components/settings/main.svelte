@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { fade } from 'svelte/transition'
     import { charSim } from 'store/chars';
@@ -58,7 +59,7 @@
             </div>
             <div class="box-between w-1">
                 <div>{translateText('player2', 'Авиарежим')}</div>
-                <div class="sound__input-block switch-box" on:click={updateAirStatus}>
+                <div class="sound__input-block switch-box" onclick={updateAirStatus}>
                     <label class="switch">
                         <input type="checkbox" checked={isAir} disabled >
                         <span class="slider round"></span>
@@ -72,7 +73,7 @@
             </div>
             <div class="box-between w-1">
                 <div>{translateText('player2', 'Приватность в Forbes')}</div>
-                <div class="sound__input-block switch-box" on:click={updateForbesVisible}>
+                <div class="sound__input-block switch-box" onclick={updateForbesVisible}>
                     <label class="switch">
                         <input type="checkbox" checked={forbesVisible} disabled >
                         <span class="slider round"></span>
@@ -80,21 +81,21 @@
                 </div>
             </div>
         </div>
-        <div class="newphone__settings_element" on:click={()=> onSelectedView("Wallpaper")}>
+        <div class="newphone__settings_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=> onSelectedView("Wallpaper")}>
             <div class="newphone__settings_icon wallpaper"></div>
             <div class="box-between w-1">
                 <div>{translateText('player2', 'Обои')}</div>
                 <div class="phoneicons-Button newphone__chevron-back"></div>
             </div>
         </div>
-        <div class="newphone__settings_element" on:click={()=> onSelectedView("SoundList")}>
+        <div class="newphone__settings_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=> onSelectedView("SoundList")}>
             <div class="newphone__settings_icon sound"></div>
             <div class="box-between w-1">
                 <div>{translateText('player2', 'Рингтоны')}</div>
                 <div class="phoneicons-Button newphone__chevron-back"></div>
             </div>
         </div>
-        <div class="newphone__settings_element" on:click={()=> onSelectedView("SmsList")}>
+        <div class="newphone__settings_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=> onSelectedView("SmsList")}>
             <div class="newphone__settings_icon sounds"></div>
             <div class="box-between w-1 last-child">
                 <div>{translateText('player2', 'Уведомления')}</div>
@@ -102,7 +103,7 @@
             </div>
         </div>
         {#if $charSim !== -1}
-        <div class="newphone__settings_element bot" on:click={onRemoveSim}>
+        <div class="newphone__settings_element bot" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onRemoveSim}>
             <div class="red">
                 {translateText('player2', 'Извлечь SIM карту')}
             </div>

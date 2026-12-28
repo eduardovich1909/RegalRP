@@ -351,6 +351,17 @@ class Regression(unittest.TestCase):
   self.assertIn('event.stopPropagation()',helper)
   self.assertIn('pressed.delete(target)',helper)
   self.assertLess(helper.index('consume(event);',helper.index('export function buttonKeyUp')),helper.index('target.click();'))
+ def test_game_menu_phone_and_radio_keyboard_controls(self):
+  base='src_cef/src/views/player/'
+  phone='hudevo/phonenew/components/'
+  components={'clothesEditor/index.svelte':14,'menu/index.svelte':8,'hudevo/walkietalkie/index.svelte':20}
+  components.update({phone+name:count for name,count in {'calls/dial.svelte':13,'calls/call.svelte':3,'calls/callView.svelte':3,'calls/contacts.svelte':3,'gps/categories.svelte':2,'gps/index.svelte':4,'gps/item.svelte':3,'gps/list.svelte':3,'property/business/menu.svelte':8,'property/houses/menu.svelte':10,'settings/main.svelte':4,'settings/soundList.svelte':2,'settings/soundSms.svelte':2,'settings/wallpaper.svelte':2,'mainmenu.svelte':5,'homebutton.svelte':1}.items()})
+  for name,count in components.items():
+   text=read(base+name)
+   self.assertGreaterEqual(text.count('data-keyboard-control'),count,name)
+   self.assertGreaterEqual(text.count('role="button" tabindex="0" data-keyboard-control'),count,name)
+   self.assertGreaterEqual(text.count('onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick='),count,name+' activates on key release')
+  self.assertIn('[data-keyboard-control]:focus-visible',read('src_cef/src/views/assets/css/style.css'))
  def test_missing_business_ui_no_longer_opens(self):
   s=read('dotnet/resources/NeptuneEvo/Businesses/Repository.cs')
   self.assertNotIn('client.businessmanage.open',s)

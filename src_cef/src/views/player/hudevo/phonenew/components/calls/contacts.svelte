@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { charSim } from 'store/chars';
     import { executeClientToGroup, executeClientAsyncToGroup } from 'api/rage'
@@ -79,11 +80,11 @@
     {:else}
         <div class="box-center box-between w-1 newphone__project_padding16">
             <div class="newphone__maps_header">{translateText('player2', 'Контакты')}</div>
-            <div class="newphone__contacts_circle" on:click={() => isPopup = true}>+</div>
+            <div class="newphone__contacts_circle" role="button" tabindex="0" data-keyboard-control aria-label={translateText('player2', "Добавить контакт")} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => isPopup = true}>+</div>
         </div>
         <div class="newphone__contacts_inputblock newphone__project_padding16">
             <div class="phoneicons-loop"></div>
-            <input type="text" class="newphone__contacts_input" placeholder="Поиск" bind:value={searchText} on:focus={onInputFocus} on:blur={onInputBlur}>
+            <input type="text" class="newphone__contacts_input" placeholder="Поиск" bind:value={searchText} onfocus={onInputFocus} onblur={onInputBlur}>
         </div>
         <div class="newphone__contacts_info newphone__project_padding16">
             <div class="newphone__contacts_avatar"></div>
@@ -98,7 +99,7 @@
                 {#each letterData.List as contactData}
                     {#if !contactData.IsNotShow}
                     <div class="newphone__contacts_element"
-                         on:click={()=> onSelectContact (contactData.Number, true)}>{contactData.Name}</div>
+                         role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=> onSelectContact (contactData.Number, true)}>{contactData.Name}</div>
                     {/if}
                 {/each}
             {/each}
@@ -106,7 +107,7 @@
                 <div class="newphone__contacts_categorie">{letterData.Name}</div>
                 {#each letterData.List as contactData}
                     <div class="newphone__contacts_element"
-                         on:click={()=> onSelectContact (contactData.Number)}>{contactData.Name}</div>
+                         role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=> onSelectContact (contactData.Number)}>{contactData.Name}</div>
                 {/each}
             {/each}
         </div>

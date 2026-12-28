@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     export let onMainPage;
     import { format } from 'api/formatter'
@@ -57,16 +58,16 @@
         <div class="newphone__rent_noneimage business"></div>
     </div>
 
-    <div class="newphone__project_button property" on:click={() => onSelectedViewBusiness("Stocks")}>{translateText('player2', 'Склад')}</div>
+    <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewBusiness("Stocks")}>{translateText('player2', 'Склад')}</div>
     {#if isOrder}
-        <div class="newphone__project_button property" on:click={() => onSelectedViewBusiness("Orders")}>{translateText('player2', 'Активные заказы')}</div>
+        <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewBusiness("Orders")}>{translateText('player2', 'Активные заказы')}</div>
     {/if}
-    <div class="newphone__project_button property" on:click={() => onSelectedViewBusiness("Stats")}>{translateText('player2', 'Статистика за месяц')}</div>
+    <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewBusiness("Stats")}>{translateText('player2', 'Статистика за месяц')}</div>
     {#if isProductList}
-        <div class="newphone__project_button property" on:click={() => onSelectedViewBusiness("TopOrders")}>{translateText('player2', 'Рейтинг покупок')}</div>
+        <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewBusiness("TopOrders")}>{translateText('player2', 'Рейтинг покупок')}</div>
     {/if}
-    <div class="newphone__project_button property" on:click={() => onSelectedViewBusiness("TopClients")}>{translateText('player2', 'Рейтинг покупателей')}</div>
-    <div class="newphone__project_button property" on:click={() => executeClient ("gps.pointDefault", "biz")}>{translateText('player2', 'Показать на карте')}</div>
-    <div class="newphone__project_button" on:click={onSell}>{translateText('player2', 'Продать за')} ${format("money", stats.sellPrice)}</div>
-    <div class="violet box-center m-top10" on:click={() => onSelectedView ()}>{translateText('player2', 'Назад')}</div>
+    <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewBusiness("TopClients")}>{translateText('player2', 'Рейтинг покупателей')}</div>
+    <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => executeClient ("gps.pointDefault", "biz")}>{translateText('player2', 'Показать на карте')}</div>
+    <div class="newphone__project_button" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onSell}>{translateText('player2', 'Продать за')} ${format("money", stats.sellPrice)}</div>
+    <div class="violet box-center m-top10" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedView ()}>{translateText('player2', 'Назад')}</div>
 </div>

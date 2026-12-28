@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import Header from '../header.svelte'
     import HomeButton from '../homebutton.svelte'
@@ -31,15 +32,15 @@
 
     <div class="nephone__call_selectors">
         <div class="box-between w-1">
-            <div class="newphone__call_selector" class:active={$currentView === "recent"} on:click={() => updateView ("recent")}>
+            <div class="newphone__call_selector" class:active={$currentView === "recent"} role="button" tabindex="0" data-keyboard-control aria-pressed={$currentView === "recent"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => updateView ("recent")}>
                 <div class="phoneicons-recent newphone__selector_icon"></div>
                 <div>{translateText('player2', 'Недавние')}</div>
             </div>
-            <div class="newphone__call_selector" class:active={$currentView === "contacts"} on:click={() => updateView ("contacts")}>
+            <div class="newphone__call_selector" class:active={$currentView === "contacts"} role="button" tabindex="0" data-keyboard-control aria-pressed={$currentView === "contacts"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => updateView ("contacts")}>
                 <div class="phoneicons-contacts newphone__selector_icon"></div>
                 <div>{translateText('player2', 'Контакты')}</div>
             </div>
-            <div class="newphone__call_selector" class:active={$currentView === "dial"} on:click={() => updateView ("dial")}>
+            <div class="newphone__call_selector" class:active={$currentView === "dial"} role="button" tabindex="0" data-keyboard-control aria-pressed={$currentView === "dial"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => updateView ("dial")}>
                 <div class="phoneicons-buttons newphone__selector_icon"></div>
                 <div>{translateText('player2', 'Клавиши')}</div>
             </div>

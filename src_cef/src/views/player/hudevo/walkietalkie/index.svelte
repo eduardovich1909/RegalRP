@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import './main.sass';
     import './fonts/style.css';
     import { executeClient } from 'api/rage';
@@ -224,11 +225,11 @@
 
 <div id="walkietalkie">
     <div class="walkietalkie__block">
-        <div class="walkietalkie__danger" on:click={() => dangerButton()}></div>
+        <div class="walkietalkie__danger" role="button" tabindex="0" data-keyboard-control aria-label={"Тревожная кнопка"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => dangerButton()}></div>
         <div class="walkietalkie__volume">
-            <div class="walkietalkie__volume_box" on:click={() => changeWalkieTalkieVolume(-1)}>-</div>
+            <div class="walkietalkie__volume_box" role="button" tabindex="0" data-keyboard-control aria-label={"Уменьшить громкость рации"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeWalkieTalkieVolume(-1)}>-</div>
             <div class="walkietalkie__volume_count">{Math.round(SettingsList.VolumeRadio / 10)}</div>
-            <div class="walkietalkie__volume_box" on:click={() => changeWalkieTalkieVolume(1)}>+</div>
+            <div class="walkietalkie__volume_box" role="button" tabindex="0" data-keyboard-control aria-label={"Увеличить громкость рации"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeWalkieTalkieVolume(1)}>+</div>
         </div>
         <div class="walkietalkie__display">
             <div class="walkietalkie__display_top">
@@ -254,28 +255,28 @@
                 </div>
             </div>
             <div class="walkietalkie__button blue">
-                <div class="walkitetalkie__button_small" on:click={() => muteWalkieTalkieVoice()}>
+                <div class="walkitetalkie__button_small" role="button" tabindex="0" data-keyboard-control aria-label={"Отключение звука рации"} aria-pressed={muteStatus} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => muteWalkieTalkieVoice()}>
                     <span class="walkie-nosound"></span>
                 </div>
             </div>
         </div>
         <div class="walkietalkie__buttons_list">
-            <div class="walkietalkie__list_element" on:click={() => cancelSettings(true)}>1CH</div>
-            <div class="walkietalkie__list_element" on:click={() => swapChannel(1)}>↑</div>
-            <div class="walkietalkie__list_element" on:click={() => swapChannel(2)}>↓</div>
-            <div class="walkietalkie__list_element" on:click={() => closeWalkieTalkie()}>EXIT</div>
-            <div class="walkietalkie__list_element" on:click={() => changeChannel(1)}>1</div>
-            <div class="walkietalkie__list_element" on:click={() => changeChannel(2)}>2</div>
-            <div class="walkietalkie__list_element" on:click={() => changeChannel(3)}>3</div>
-            <div class="walkietalkie__list_element" on:click={() => cancelSettings()}>CLR</div>
-            <div class="walkietalkie__list_element" on:click={() => changeChannel(4)}>4</div>
-            <div class="walkietalkie__list_element" on:click={() => changeChannel(5)}>5</div>
-            <div class="walkietalkie__list_element" on:click={() => changeChannel(6)}>6</div>
-            <div class="walkietalkie__list_element" on:click={() => changeFrequency()}>ENT</div>
-            <div class="walkietalkie__list_element" on:click={() => changeChannel(7)}>7</div>
-            <div class="walkietalkie__list_element" on:click={() => changeChannel(8)}>8</div>
-            <div class="walkietalkie__list_element" on:click={() => changeChannel(9)}>9</div>
-            <div class="walkietalkie__list_element" on:click={() => changeChannel(0)}>0</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control aria-label={"Вернуться к первому каналу"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => cancelSettings(true)}>1CH</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control aria-label={"Следующий канал"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => swapChannel(1)}>↑</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control aria-label={"Предыдущий канал"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => swapChannel(2)}>↓</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control aria-label={"Закрыть рацию"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => closeWalkieTalkie()}>EXIT</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeChannel(1)}>1</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeChannel(2)}>2</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeChannel(3)}>3</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control aria-label={"Очистить ввод частоты"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => cancelSettings()}>CLR</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeChannel(4)}>4</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeChannel(5)}>5</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeChannel(6)}>6</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control aria-label={"Подтвердить частоту"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeFrequency()}>ENT</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeChannel(7)}>7</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeChannel(8)}>8</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeChannel(9)}>9</div>
+            <div class="walkietalkie__list_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => changeChannel(0)}>0</div>
         </div>
     </div>
 </div>

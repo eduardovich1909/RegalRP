@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { fade } from 'svelte/transition'
     import {executeClient, executeClientAsyncToGroup, executeClientToGroup} from "api/rage";
@@ -85,7 +86,7 @@
     });
 </script>
 <div class="newphone__settings_flex newphone__project_padding16" in:fade>
-    <div class="box-flex" on:click={()=> onSelectedView(null)}>
+    <div class="box-flex" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=> onSelectedView(null)}>
         <div class="phoneicons-Vector-Stroke"></div>
         <div>{translateText('player2', 'Назад')}</div>
     </div>
@@ -94,7 +95,7 @@
 </div>
 <div class="newphone__contacts_list n-p big">
     {#each soundList as item, index}
-    <div class="newphone__settings_element" on:click={() => onSelectItem (item.url, index)}>
+    <div class="newphone__settings_element" role="button" tabindex="0" data-keyboard-control aria-pressed={selectIndex === index} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectItem (item.url, index)}>
         <div class="newphone__settings_icon">
             {#if selectIndex === index}
             <div class="phoneicons-asdasd"></div>

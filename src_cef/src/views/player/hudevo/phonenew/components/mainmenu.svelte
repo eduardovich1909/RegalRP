@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { charWorkID } from 'store/chars';
     import Header from './header.svelte'
     import { currentPage, currentWeather } from '../stores'
@@ -146,7 +147,7 @@
 
         {#each menuArray as item}
             {#if item.jobId === undefined || item.jobId === $charWorkID}
-                <div class="newphone__mainmenu_element" on:click={() => onSelectPage(item.link)}>
+                <div class="newphone__mainmenu_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectPage(item.link)}>
                     <div class="newphone__mainmenu_icon" style="background-image: url({item.icon})"></div>
                     <div class="newphone__mainmenu_name">{item.name}</div>
                 </div>
@@ -154,16 +155,16 @@
         {/each}
     </div>
     <div class="newphone__mainmenu_bottom">
-        <div class="newphone__mainmenu_element" on:click={() => onSelectPage("call")}>
+        <div class="newphone__mainmenu_element" role="button" tabindex="0" data-keyboard-control aria-label="Телефон" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectPage("call")}>
             <div class="newphone__mainmenu_icon" style="background-image: url({CallIcon})"></div>
         </div>
-        <div class="newphone__mainmenu_element" on:click={() => onSelectPage("messages")}>
+        <div class="newphone__mainmenu_element" role="button" tabindex="0" data-keyboard-control aria-label="Сообщения" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectPage("messages")}>
             <div class="newphone__mainmenu_icon" style="background-image: url({MessagesIcon})"></div>
         </div>
-        <div class="newphone__mainmenu_element" on:click={() => onSelectPage("camera")}>
+        <div class="newphone__mainmenu_element" role="button" tabindex="0" data-keyboard-control aria-label="Камера" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectPage("camera")}>
             <div class="newphone__mainmenu_icon" style="background-image: url({CameraIcon})"></div>
         </div>
-        <div class="newphone__mainmenu_element" on:click={() => onSelectPage("settings")}>
+        <div class="newphone__mainmenu_element" role="button" tabindex="0" data-keyboard-control aria-label="Настройки" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectPage("settings")}>
             <div class="newphone__mainmenu_icon" style="background-image: url({SettingsIcon})"></div>
         </div>
     </div>

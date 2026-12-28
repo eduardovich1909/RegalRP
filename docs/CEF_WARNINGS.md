@@ -73,3 +73,21 @@ The first authentication/character selection batch also made 19 previously mouse
 | **Total** | **4,863** | **4,373** | **490** |
 
 Final webpack: **0 errors**, 4,373 warnings (10.08% reduction). Exact remaining codes include 1,356 deprecated event directives, 892 static-element interaction warnings, 867 click/key warning entries, 367 legacy-mode, 268 class directive, 387 Sass deprecation and 89 Sass warning entries. HTML warning classes are absent. Reproduced by `tests/cef-warning-summary.py` on the final webpack log and a second production build after the final keyboard-handler changes. 11 isolated Chromium flows passed without page exceptions, including actual keyboard navigation and spawn selection; no GTA test. Next address real interactive leaf controls and focus across character selection, inventory, HUD and other high-value screens, then Sass and remaining Svelte migration. Do not paper over passive hover containers with fake interactivity.
+
+## Stage 25 — keyboard-reachable game menu, clothing editor, radio and phone
+
+The second batch made **110 real controls in 19 components** keyboard reachable without changing their pointer handlers, layout, or business decisions. The batch includes player menu tabs, clothing-editor gender/component navigation, walkie-talkie controls, phone launch/home, call tabs and dial keypad, contacts, GPS, house/business navigation and phone settings. The existing key-release helper consumes the keydown and keyup before dispatching one click. Selected/pressed state is exposed for tabs, model/gender, mute, ringtone and wallpaper selections; icon-only controls have meaningful Russian labels, and focus has a visible outline only in keyboard navigation. Explicit diagnostics were matched to the Svelte AST; controls with nested clickable/interactive children were not blindly assigned a role. Existing custom component event forwarding was preserved (the AddContact/SelectContact custom event still uses the legacy component interface). No warning suppression.
+
+| Category | Stage 24 | Stage 25 | Removed |
+|---|---:|---:|---:|
+| HTML syntax | 0 | 0 | 0 |
+| Accessibility | 1,814 | 1,594 | 220 |
+| Svelte legacy/deprecation | 2,068 | 1,946 | 122 |
+| Sass | 476 | 476 | 0 |
+| Unused | 12 | 12 | 0 |
+| Performance | 3 | 3 | 0 |
+| **Total** | **4,373** | **4,031** | **342** |
+
+The initial production build + isolated browser run caught an undefined localization helper in a new phone launcher's accessible label; it was corrected before the final build. Remaining 782 static-element, 757 click/key, 43 noninteractive-element interaction warnings need genuine, context-aware interaction semantics (not presentation roles or fake buttons). In particular, character cards with nested delete/create/gender actions, recent-call cards, inventory drag/drop, toggle switches and complex controls need explicit interaction redesign and tests. The 1,234 remaining deprecated event directives and Sass migration also remain. No actual GTA gameplay test.
+
+Final production compilation completed with **4,031 warnings and zero errors**. All **15 isolated Chromium flows** passed with no page exceptions, including four added actual-keyboard flows: player menu navigation/pressed state, clothing editor update exactly once on release, phone launch/numeric input/delete/home, and one walkie-talkie volume update. Existing 11 flows regressed cleanly. The lightweight mock blocks external requests and does not connect to a GTA server.

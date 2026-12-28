@@ -131,6 +131,59 @@ with sync_playwright() as p:
  print('PASS cash-only trade uses the correct receipt, ignores stale events and avoids echo loop')
  page.evaluate("window.router.setHud()")
  page.wait_for_timeout(200)
+ # Menu and clothing controls must be reachable and act once on key release.
+ page.evaluate('window.router.updateStatic("PlayerGameMenu"); window.gameMenuView("Inventory")')
+ stats=page.locator('#box-menu .nav-lists .item').nth(1)
+ stats.wait_for(timeout=10000)
+ assert stats.get_attribute('role')=='button','menu tab is mouse-only'
+ stats.focus()
+ page.keyboard.down('Enter')
+ assert stats.get_attribute('aria-pressed')=='false','activation before key release'
+ page.keyboard.up('Enter')
+ assert stats.get_attribute('aria-pressed')=='true','keyboard did not select stats'
+ inv=page.locator('#box-menu .nav-lists .item').nth(0)
+ inv.focus(); page.keyboard.press('Space')
+ assert inv.get_attribute('aria-pressed')=='true'
+ print('PASS menu navigation selects tabs by keyboard release')
+ page.evaluate("window.router.setView('PlayerClothesEditor')")
+ arrow=page.get_by_role('button',name='Следующий компонент одежды',exact=True)
+ arrow.wait_for(timeout=10000)
+ page.evaluate("window.__regalCalls=[]")
+ arrow.focus(); page.keyboard.down('Enter')
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.clothesEditor.update')")
+ page.keyboard.up('Enter')
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.clothesEditor.update').length")==1
+ print('PASS clothing component arrow sends one scoped update on key release')
+ page.evaluate("window.router.setHud(); window.hudStore.isHudNewPhone(true)")
+ phone=page.locator('#newphone')
+ phone.wait_for(timeout=10000)
+ app=phone.get_by_role('button',name='Телефон',exact=True)
+ app.focus(); page.keyboard.press('Enter')
+ dial=phone.locator('.newphone__call_selector').nth(2)
+ dial.wait_for(timeout=10000)
+ dial.focus(); page.keyboard.press('Space')
+ number=phone.locator('.newphone__dial_input')
+ number.wait_for(timeout=10000)
+ for digit in ['1','2','3']:
+  key=phone.get_by_role('button',name=digit,exact=True)
+  key.focus(); page.keyboard.press('Enter')
+ assert number.input_value()=='123'
+ backspace=phone.get_by_role('button',name='Удалить последнюю цифру',exact=True)
+ backspace.focus(); page.keyboard.press('Space')
+ assert number.input_value()=='12'
+ home=phone.get_by_role('button',name='Главный экран телефона',exact=True)
+ home.focus(); page.keyboard.press('Enter')
+ assert app.is_visible(),'phone home did not return to launch screen'
+ print('PASS phone launches, dials and deletes digits, returns home by keyboard')
+ page.evaluate("window.hudStore.isHudNewPhone(false); window.hudStore.isWalkietalkie(true)")
+ volume=page.get_by_role('button',name='Увеличить громкость рации',exact=True)
+ volume.wait_for(timeout=10000)
+ page.wait_for_timeout(600)
+ page.evaluate("window.__regalCalls=[]")
+ volume.focus(); page.keyboard.press('Space')
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='chatconfig').length")==1
+ print('PASS walkie-talkie volume sends one update on keyboard activation')
+ page.evaluate("window.hudStore.isWalkietalkie(false)")
  print('page errors:',errors[:10])
  assert not errors,errors
  browser.close()

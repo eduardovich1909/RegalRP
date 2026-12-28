@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import Header from './../header.svelte'
     import HomeButton from './../homebutton.svelte'
@@ -128,25 +129,25 @@
         {#if selectedCategory == null}
             <div class="newphone__maps_importannt">
                 {#if $charData.houseId}
-                <div class="newphone__important_element" on:click={() => onDefaultPoint ("house")}>
+                <div class="newphone__important_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onDefaultPoint ("house")}>
                     <div class="phoneicons-home newphone__important_icon"></div>
                     {translateText('player2', 'Дом')}
                 </div>
                 {/if}
                 {#if $charData.BizId}
-                    <div class="newphone__important_element" on:click={() => onDefaultPoint ("biz")}>
+                    <div class="newphone__important_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onDefaultPoint ("biz")}>
                         <div class="phoneicons-fraction newphone__important_icon"></div>
                         {translateText('player2', 'Бизнес')}
                     </div>
                 {/if}
                 {#if $charData.FractionID > 0}
-                <div class="newphone__important_element" on:click={() => onDefaultPoint ("frac")}>
+                <div class="newphone__important_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onDefaultPoint ("frac")}>
                     <div class="phoneicons-jobs newphone__important_icon"></div>
                     {translateText('player2', 'Фракция')}
                 </div>
                 {/if}
                 {#if $charData.OrganizationID > 0}
-                <div class="newphone__important_element" on:click={() => onDefaultPoint ("org")}>
+                <div class="newphone__important_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onDefaultPoint ("org")}>
                     <div class="phoneicons-fraction newphone__important_icon"></div>
                     {translateText('player2', 'Организация')}
                 </div>

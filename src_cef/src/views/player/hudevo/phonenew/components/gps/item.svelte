@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { executeClientAsyncToGroup, executeClientToGroup, executeClient } from "api/rage";
     export let updateHeightMap;
@@ -42,7 +43,7 @@
 
 <div class="box-between newphone__project_padding20" in:fade>
     <div class="newphone__maps_header">{translateText('player2', 'Категории')}</div>
-    <div class="phoneicons-add1" on:click={closeMenu}></div>
+    <div class="phoneicons-add1" role="button" tabindex="0" data-keyboard-control aria-label="Назад к карте" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={closeMenu}></div>
 </div>
 
 <div class="newphone__maps_list" in:fade>
@@ -50,7 +51,7 @@
         <div class="newphone__maps_square">
             <div class="phoneicons-{data.icon} newphone__maps_elementicon"></div>
         </div>
-        <div class="box-column" on:click={onStartPoint}>
+        <div class="box-column" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onStartPoint}>
             <div class="newphone__maps_headertitle">{data.name}</div>
             <div class="newphone__maps_headersubtitle">{data.dist} м.</div>
         </div>
@@ -58,5 +59,5 @@
     </div>
     <div class="newphone__maps_title">{translateText('player2', 'Маршрут построен')}</div>
     <div class="newphone__maps_subtitle">{translateText('player2', 'Точка назначения выставлена на мини-карте сверху. Мы проложили самый короткий маршут до неё, чтобы передать маршрут в навигатор - нажмите Вперёд!. Приятной дороги!')}</div>
-    <div class="newphone__project_button" on:click={onStartPoint}>{translateText('player2', 'Вперёд')}!</div>
+    <div class="newphone__project_button" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onStartPoint}>{translateText('player2', 'Вперёд')}!</div>
 </div>
