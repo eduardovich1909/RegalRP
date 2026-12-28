@@ -48,7 +48,7 @@ namespace NeptuneEvo.Core
             if(oc.UUID==pc.UUID||string.Equals(officer.GetAccountData().Login,payer.GetAccountData().Login,StringComparison.OrdinalIgnoreCase)||member==null||faction==null||
                 !ReferenceEquals(officer.GetFractionMemberData(),member)||!ReferenceEquals(officer.GetFractionData(),faction)||member.Id!=faction.Id||member.UUID!=oc.UUID||member.Name!=officer.Name||
                 Fractions.Manager.IsMembershipBlocked(oc.UUID)||!ReferenceEquals(Fractions.Manager.GetFractionMemberData(oc.UUID,member.Id),member)||Fractions.Manager.MembershipsFor(oc.UUID,officer.Name).Length!=1||
-                PaidLicenseStore.IsGov(member.Id)&&!os.WorkData.OnDuty||member.Id==TicketPaymentStore.City&&!SafeZones.IsSafeZone(os.InsideSafeZone,SafeZones.ZoneName.Court)||
+                PaidLicenseStore.IsGov(member.Id)&&!os.WorkData.OnDuty||member.Id==TicketPaymentStore.City&&!SafeZones.Contains(officer,SafeZones.ZoneName.Court)||
                 faction.DefaultAccess.Contains(RankToAccess.Ticket)!=TicketPaymentStore.DefaultLeaderGrant(member.Id)||!officer.IsFractionAccess(RankToAccess.Ticket,false))return false;
             return true;
         }
@@ -57,7 +57,7 @@ namespace NeptuneEvo.Core
                 PayerLogin=payer.GetAccountData().Login,OfficerLogin=officer.GetAccountData().Login,FractionId=member.Id,Rank=member.Rank,DepartmentId=member.DepartmentId,DepartmentRank=member.DepartmentRank,
                 Access=JsonConvert.SerializeObject(member.Access),Lock=JsonConvert.SerializeObject(member.Lock),RankAccess=JsonConvert.SerializeObject(faction.Ranks.ToDictionary(p=>p.Key,p=>p.Value.Access)),
                 Departments=JsonConvert.SerializeObject(faction.Departments),Joined=member.Date,OnDuty=officer.GetSessionData().WorkData.OnDuty,
-                Court=member.Id==TicketPaymentStore.City&&SafeZones.IsSafeZone(officer.GetSessionData().InsideSafeZone,SafeZones.ZoneName.Court),Amount=amount,Limit=Main.TicketLimit,Reason=reason};
+                Court=member.Id==TicketPaymentStore.City&&SafeZones.Contains(officer,SafeZones.ZoneName.Court),Amount=amount,Limit=Main.TicketLimit,Reason=reason};
         internal static void StartDraft(ExtPlayer officer,ExtPlayer payer)
         {
             try

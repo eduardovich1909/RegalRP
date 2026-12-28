@@ -54,8 +54,7 @@ namespace NeptuneEvo.Players.Models
         public string SocialClubName { get; set; } = null;
         public string RealHWID { get; set; } = "NONE";
         public string Address { get; set; } = null;
-        public int InsideSafeZone { get; set; } = -1;
-        public bool IsSafeZone { get; set; } = false;
+        internal readonly NeptuneEvo.Character.SafeZoneState SafeZoneState=new NeptuneEvo.Character.SafeZoneState();
         public bool AccBanned { get; set; } = false;
         public bool InCpMode { get; set; } = false;
         public int InArrestArea { get; set; } = -1;

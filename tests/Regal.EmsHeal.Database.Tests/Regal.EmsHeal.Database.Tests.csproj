@@ -73,4 +73,5 @@
 </ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/TicketPaymentStore.cs" Link="TicketPaymentStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Character/EmsHealRules.cs" Link="EmsHealRules.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Database/EmsHealStore.cs" Link="EmsHealStore.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Character/SurvivalRules.cs" Link="SurvivalRules.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Character/PassiveProgressRules.cs" Link="PassiveProgressRules.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Database/SurvivalStore.cs" Link="SurvivalStore.cs" /><None Update="ems-heal-zone-fixtures.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Character/SafeZoneGeometry.cs" Link="SafeZoneGeometry.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Character/SafeZoneGeometry.Generated.cs" Link="SafeZoneGeometry.Generated.cs" /></ItemGroup>
 </Project>

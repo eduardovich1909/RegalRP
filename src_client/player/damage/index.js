@@ -119,7 +119,7 @@ mp._events.add('outgoingDamage', (sourceEntity, targetEntity, sourcePlayer, weap
     //}
     if (sourceEntity !== global.localplayer && sourceEntity && sourceEntity.type === "ped") {
         if (targetEntity && targetEntity.type === "ped" && targetEntity.isPet) {
-            if (global.isGreenZone (targetEntity.position))
+            if (global.isGreenZone (targetEntity.position,targetEntity.dimension))
                 return;
 
             mp.events.callRemoteUnreliable("server.damage.petToPet", targetEntity, sourceEntity, customDamage);
@@ -128,7 +128,7 @@ mp._events.add('outgoingDamage', (sourceEntity, targetEntity, sourcePlayer, weap
 
     }
     if (targetEntity && targetEntity.type === "ped" && targetEntity.isPet) {
-        if (global.isGreenZone (targetEntity.position))
+        if (global.isGreenZone (targetEntity.position,targetEntity.dimension))
             return;
 
         mp.events.callRemoteUnreliable("server.damage.playerToPet", targetEntity, customDamage);

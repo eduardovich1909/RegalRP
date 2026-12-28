@@ -312,6 +312,7 @@ require('./utils/screeneffects.js');
 require('./utils/utils.js');
 require('./utils/validator.js');
 
+require('./player/protection.js');
 require('./admin/esp.js');
 require('./admin/markerteleport.js');
 require('./admin/noclip.js');

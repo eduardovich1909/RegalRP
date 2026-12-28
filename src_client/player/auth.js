@@ -292,7 +292,7 @@ gm.events.add('ready', async function (isSpawn = true) {
         global.menuClose();
         mp.events.call('showHUD', true);
         mp.gui.emmit(`window.serverStore.serverPlayerId (${global.localplayer.remoteId})`);
-        global.localplayer.setInvincible(false);
+        global.refreshLocalInvincibility();
         global.localplayer.setVisible(true, false);
         global.SetWalkStyle (global.localplayer, null);
         global.SetFacialClipset (global.localplayer, null);

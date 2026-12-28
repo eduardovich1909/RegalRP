@@ -318,20 +318,20 @@ namespace NeptuneEvo.PedSystem.Pet
                 }
             });
         }
-        public static void Damage(ExtPed ped, int amount)
+        internal static bool ProtectedByZone(ExtPed ped)
         {
-            if (!PetsData.ContainsKey(ped))
-                return;
-
-
-            var petData = PetsData[ped];
-
-            var player = Main.GetPlayerByUUID(petData.OwnerUUID);
-
-            var sessionData = player.GetSessionData();
-            if (0 > amount && sessionData != null && sessionData.IsSafeZone)
-                return;
-
+            if(ped==null||!ped.Exists||!PetsData.TryGetValue(ped,out var data))return false;
+            var player=Main.GetPlayerByUUID(data.OwnerUUID);
+            if(SafeZones.HasProtection(player))return true;
+            return (player?.GetSessionData()?.WarData.IsWarZone!=true)&&SafeZones.EnabledAt(ped.Position,ped.Dimension);
+        }
+        public static void Damage(ExtPed ped,int amount)
+        {
+            if(ped==null||!ped.Exists||!PetsData.TryGetValue(ped,out var petData))return;
+            var player=Main.GetPlayerByUUID(petData.OwnerUUID);
+            // Preserve existing owner protection for passive pet health decay;
+            // combat entry points separately check the pet's physical zone.
+            if(amount<0&&SafeZones.HasProtection(player))return;
             petData.Health += amount;
 
             if (petData.Health > 100)

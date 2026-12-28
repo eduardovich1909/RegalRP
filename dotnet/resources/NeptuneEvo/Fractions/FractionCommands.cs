@@ -1234,7 +1234,7 @@ namespace NeptuneEvo.Fractions
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustWorkDay), 3000);
                         return;
                     }
-                    if (memberFractionData.Id == (int) Models.Fractions.CITY && !SafeZones.IsSafeZone(sessionData.InsideSafeZone, SafeZones.ZoneName.Court))
+                    if (memberFractionData.Id == (int) Models.Fractions.CITY && !SafeZones.Contains(player, SafeZones.ZoneName.Court))
                     {
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Вы должны находиться в здании суда", 3000);
                         return;
@@ -1494,7 +1494,7 @@ namespace NeptuneEvo.Fractions
                 var targetCharacterData = target.GetCharacterData();
                 if (targetCharacterData == null) return;
                 if (!player.IsFractionAccess(RankToAccess.TakeGunLic)) return;
-                if (player.Position.DistanceTo(target.Position) > 2)
+                if (player.Dimension!=target.Dimension||!(player.Position.DistanceTo(target.Position)<=2))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerTooFar), 3000);
                     return;
@@ -1503,7 +1503,7 @@ namespace NeptuneEvo.Fractions
                 var fracId = player.GetFractionId();
                 if (fracId == (int) Models.Fractions.CITY)
                 {
-                    if (!SafeZones.IsSafeZone(sessionData.InsideSafeZone, SafeZones.ZoneName.Court))
+                    if (!SafeZones.Contains(player, SafeZones.ZoneName.Court))
                     {
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Вы должны находиться в здании суда", 3000);
                         return;
@@ -1511,11 +1511,11 @@ namespace NeptuneEvo.Fractions
                 }
                 else
                 {
-                    if ((!SafeZones.IsSafeZone(sessionData.InsideSafeZone, SafeZones.ZoneName.lspd) || !SafeZones.IsSafeZone(targetSessionData.InsideSafeZone, SafeZones.ZoneName.lspd)) && 
-                        (!SafeZones.IsSafeZone(sessionData.InsideSafeZone, SafeZones.ZoneName.Sheriffs) || !SafeZones.IsSafeZone(targetSessionData.InsideSafeZone, SafeZones.ZoneName.Sheriffs)) && 
-                        (!SafeZones.IsSafeZone(sessionData.InsideSafeZone, SafeZones.ZoneName.govfib) || !SafeZones.IsSafeZone(targetSessionData.InsideSafeZone, SafeZones.ZoneName.govfib)) && 
-                        (!SafeZones.IsSafeZone(sessionData.InsideSafeZone, SafeZones.ZoneName.lesnik3) || !SafeZones.IsSafeZone(targetSessionData.InsideSafeZone, SafeZones.ZoneName.lesnik3)) && 
-                        (!SafeZones.IsSafeZone(sessionData.InsideSafeZone, SafeZones.ZoneName.Sheriffs2) || !SafeZones.IsSafeZone(targetSessionData.InsideSafeZone, SafeZones.ZoneName.Sheriffs2)))
+                    if ((!SafeZones.Contains(player, SafeZones.ZoneName.lspd) || !SafeZones.Contains(target, SafeZones.ZoneName.lspd)) &&
+                        (!SafeZones.Contains(player, SafeZones.ZoneName.Sheriffs) || !SafeZones.Contains(target, SafeZones.ZoneName.Sheriffs)) &&
+                        (!SafeZones.Contains(player, SafeZones.ZoneName.govfib) || !SafeZones.Contains(target, SafeZones.ZoneName.govfib)) &&
+                        (!SafeZones.Contains(player, SafeZones.ZoneName.lesnik3) || !SafeZones.Contains(target, SafeZones.ZoneName.lesnik3)) &&
+                        (!SafeZones.Contains(player, SafeZones.ZoneName.Sheriffs2) || !SafeZones.Contains(target, SafeZones.ZoneName.Sheriffs2)))
                     {
                         Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, "Изымать лицензию на оружие можно только в участке.", 3000);
                         return;

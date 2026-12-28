@@ -532,7 +532,7 @@ namespace NeptuneEvo.Core
                             }
 
                             if (characterData.DemorganTime >= 1 || characterData.ArrestTime >= 1 || sessionData.IsHicjacking) return;
-                            if (sessionData.InsideSafeZone != -1)
+                            if (SafeZones.Any(player)||SafeZones.Any(vehicle))
                             {
                                 Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.HijackSafeZone), 3000);
                                 return;

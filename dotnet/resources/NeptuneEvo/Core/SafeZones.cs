@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using NeptuneEvo.Character;
+using Newtonsoft.Json;
 using GTANetworkAPI;
 using Localization;
 using NeptuneEvo.Handles;
@@ -15,7 +18,9 @@ namespace NeptuneEvo.Core
     {
         private static readonly nLog Log = new nLog("Core.SafeZones");
 
-        private static List<int> GreenZoneDisabled = new List<int>();
+        private static readonly HashSet<int> GreenZoneDisabled=new HashSet<int>();
+        private static readonly object PolicyGate=new object();
+        private static int PolicyVersion;
         
         public enum ZoneName
         {
@@ -92,116 +97,118 @@ namespace NeptuneEvo.Core
 
         }
 
-        public static bool IsSafeZone(int index, ZoneName name) => index == (int) name;
-
-        [RemoteEvent("IsSafeZone")]
-        public void IsSafeZone(ExtPlayer player, bool toggled)
+        private static bool Current(ExtPlayer player)=>player!=null&&player.Exists&&player.GetSessionData()?.IsConnect==true&&
+            player.GetCharacterData()?.IsSpawned==true&&ReferenceEquals(Main.GetPlayerByUUID(player.GetUUID()),player);
+        public static bool Contains(ExtPlayer player,ZoneName zone)=>Current(player)&&
+            SafeZoneGeometry.Contains((int)zone,player.Position.X,player.Position.Y,player.Position.Z,player.Dimension);
+        public static bool Any(ExtPlayer player)=>Current(player)&&SafeZoneGeometry.Any(player.Position.X,player.Position.Y,player.Position.Z,player.Dimension);
+        public static bool Contains(ExtVehicle vehicle,ZoneName zone)=>vehicle!=null&&vehicle.Exists&&
+            SafeZoneGeometry.Contains((int)zone,vehicle.Position.X,vehicle.Position.Y,vehicle.Position.Z,vehicle.Dimension);
+        public static bool Any(ExtVehicle vehicle)=>vehicle!=null&&vehicle.Exists&&
+            SafeZoneGeometry.Any(vehicle.Position.X,vehicle.Position.Y,vehicle.Position.Z,vehicle.Dimension);
+        public static bool EnabledAt(Vector3 position,uint dimension)
         {
+            if(position==null)return false;
+            var ids=SafeZoneGeometry.Containing(position.X,position.Y,position.Z,dimension);
+            lock(PolicyGate)return ids.Any(id=>!GreenZoneDisabled.Contains(id));
+        }
+        public static bool DamageRestricted(ExtPlayer player)=>Current(player)&&!player.GetSessionData().WarData.IsWarZone&&EnabledAt(player.Position,player.Dimension);
+        // Geometry is evaluated immediately at every sensitive service boundary.
+        // This cache is exclusively for the UI, timed protection and physical entry quests.
+        private static bool RefreshPlayer(ExtPlayer player,long now,HashSet<int> disabled,int version)
+        {
+            var session=player?.GetSessionData();if(session==null)return false;
+            var character=player.GetCharacterData();
+            var state=session.SafeZoneState;
+            bool valid=Current(player)&&!Admin.IsServerStoping;
+            var ids=valid?SafeZoneGeometry.Containing(player.Position.X,player.Position.Y,player.Position.Z,player.Dimension):Array.Empty<int>();
+            state.Observe(valid?character:null,now,ids,disabled,session.WarData.IsWarZone,valid&&character.IsAlive&&!session.DeathData.IsDying&&!session.DeathData.InDeath&&character.AdminLVL==0);
+            if(!session.IsConnect||!player.Exists)return false;
+            var entered=state.Entered;
             try
             {
-                var sessionData = player.GetSessionData();
-
-                if (sessionData == null) return;
-                
-                sessionData.IsSafeZone = toggled;
-                
-                player.SetSharedData("SZ", toggled);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"OpenInventory Exception: {e.ToString()}");
-            }
-        }
-        [RemoteEvent("inGreenZone")]
-        public void InSafeZone(ExtPlayer player, int index)
-        {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) 
-                return;
-            
-            if (!GreenZoneDisabled.Contains(index) && !sessionData.WarData.IsWarZone) 
-                Trigger.ClientEvent(player, "safeZone", true);
-                
-            if (IsSafeZone(index, ZoneName.EMS))
-                qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage31, 1, isUpdateHud: true);
-                
-            if (IsSafeZone(index, ZoneName.lspd))
-                qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage33, 1, isUpdateHud: true);
-                
-            sessionData.InsideSafeZone = index;
-        }
-        
-        [RemoteEvent("outGreenZone")]
-        public void OutSafeZone(ExtPlayer player, int index)
-        {
-
-            var sessionData = player.GetSessionData();
-
-            if (sessionData == null) return;
-            
-            if (!GreenZoneDisabled.Contains(index)) 
-                Trigger.ClientEvent(player, "safeZone", false);
-            
-            if (sessionData.InsideSafeZone == index) 
-                sessionData.InsideSafeZone = -1;
-
-        }
-        [Command(AdminCommands.Szstate)]
-        public static void CMD_SZState(ExtPlayer player, int sz)
-        {
-            try
-            {
-                if (!CommandsAccess.CanUseCmd(player, AdminCommands.Szstate)) return;
-                
-                var state = GreenZoneDisabled.Contains(sz);
-                
-                ChangeDamageState(sz, state);
-                
-                if (!state)
-                    Trigger.SendToAdmins(2, $"{Chars.Models.ChatColors.StrongOrange}[A] {player.Name} ({player.Value}) выключил возможность драться и получать урон в зоне #{sz}");
-                else 
-                    Trigger.SendToAdmins(2, $"{Chars.Models.ChatColors.StrongOrange}[A] {player.Name} ({player.Value}) включил возможность драться и получать урон в зоне #{sz}");
-                
-                if (!state)
-                    GreenZoneDisabled.Add(sz);
-                else
-                    GreenZoneDisabled.Remove(sz);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"CMD_SZState Exception: {e.ToString()}");
-            }
-        }
-
-        public static void ChangeDamageState(int sz, bool state) // Позволяет по ключу открыть или закрыть возможность драться в любой доступной сэйфзоне.
-        {
-            try
-            {
-                foreach (ExtPlayer foreachPlayer in NeptuneEvo.Character.Repository.GetPlayers())
+                if(state.PolicyVersion!=version)
                 {
-                    try
-                    {
-
-                        var foreachSessionData = foreachPlayer.GetSessionData();
-
-                        if (foreachSessionData == null) continue;
-                        if (foreachSessionData.InsideSafeZone == sz)
-                        {
-                            if (state) 
-                                Trigger.ClientEvent(foreachPlayer, "safeZone", true);
-                            else 
-                                Trigger.ClientEvent(foreachPlayer, "safeZone", false);
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Log.Write($"ChangeDamageState Foreach Exception: {e.ToString()}");
-                    }
+                    Trigger.ClientEvent(player,"safeZonePolicy",JsonConvert.SerializeObject(disabled.OrderBy(x=>x)));
+                    state.PolicyVersion=version;
+                }
+                if(state.Changed||!state.Published)
+                {
+                    state.Published=false;
+                    player.SetSharedData("SZ",state.Protected);
+                    Trigger.ClientEvent(player,"safeZone",state.Present);
+                    Trigger.ClientEvent(player,"safeZoneProtection",state.Protected);
+                    state.Published=true;
                 }
             }
-            catch (Exception e)
+            catch(Exception e)
             {
-                Log.Write($"ChangeDamageState Exception: {e.ToString()}");
+                state.Published=false;
+                Log.Write($"Zone presentation failed: {e.GetType().Name}",nLog.Type.Error);
+            }
+            // Only a new physical entry into the canonical polygon can advance
+            // these quests, regardless of temporary combat disable/war.
+            if(valid&&ReferenceEquals(player.GetSessionData(),session)&&ReferenceEquals(player.GetCharacterData(),character))
+            {
+                try
+                {
+                    if(entered.Contains((int)ZoneName.EMS))
+                        qMain.UpdateQuestsStage(player,Zdobich.QuestName,(int)zdobich_quests.Stage31,1,isUpdateHud:true);
+                    if(entered.Contains((int)ZoneName.lspd))
+                        qMain.UpdateQuestsStage(player,Zdobich.QuestName,(int)zdobich_quests.Stage33,1,isUpdateHud:true);
+                }
+                catch(Exception e){Log.Write($"Zone entry quest failed: {e.GetType().Name}",nLog.Type.Error);}
+            }
+            return state.Protected;
+        }
+        public static bool HasProtection(ExtPlayer player)
+        {
+            if(!Current(player))return false;
+            HashSet<int> disabled;int version;
+            lock(PolicyGate){disabled=new HashSet<int>(GreenZoneDisabled);version=PolicyVersion;}
+            try{return RefreshPlayer(player,Environment.TickCount64,disabled,version);}
+            catch(Exception e){Log.Write($"Zone refresh failed: {e.GetType().Name}",nLog.Type.Error);return false;}
+        }
+        public static void Tick()
+        {
+            if(!Main.IsReady||Admin.IsServerStoping)return;
+            HashSet<int> disabled;int version;
+            lock(PolicyGate){disabled=new HashSet<int>(GreenZoneDisabled);version=PolicyVersion;}
+            long now=Environment.TickCount64;
+            foreach(var player in NeptuneEvo.Character.Repository.GetPlayers())
+                try{RefreshPlayer(player,now,disabled,version);}
+                catch(Exception e){Log.Write($"Zone tick failed: {e.GetType().Name}",nLog.Type.Error);}
+        }
+        // Legacy client events are deliberately inert; client-supplied zone IDs
+        // and invulnerability booleans can neither enter a zone nor advance quests.
+        [RemoteEvent("IsSafeZone")]
+        public void LegacyProtectionHint(ExtPlayer player,bool toggled){}
+        [RemoteEvent("inGreenZone")]
+        public void InSafeZone(ExtPlayer player,int index){}
+        [RemoteEvent("outGreenZone")]
+        public void OutSafeZone(ExtPlayer player,int index){}
+
+        [Command(AdminCommands.Szstate)]
+        public static void CMD_SZState(ExtPlayer player,int sz)
+        {
+            try
+            {
+                if(!CommandsAccess.CanUseCmd(player,AdminCommands.Szstate))return;
+                bool enable;
+                lock(PolicyGate)enable=GreenZoneDisabled.Contains(sz);
+                ChangeDamageState(sz,enable);
+                Trigger.SendToAdmins(2,$"{Chars.Models.ChatColors.StrongOrange}[A] {player.Name} ({player.Value}) {(enable?"включил защиту":"отключил защиту")} в зоне #{sz}");
+            }
+            catch(Exception e){Log.Write($"Zone state command: {e.GetType().Name}");}
+        }
+        public static void ChangeDamageState(int sz,bool state)
+        {
+            // The existing war scripts also use this path. Update the policy
+            // before the next refresh rather than mutating only the client's HUD.
+            lock(PolicyGate)
+            {
+                bool changed=state?GreenZoneDisabled.Remove(sz):GreenZoneDisabled.Add(sz);
+                if(changed)unchecked{PolicyVersion++;}
             }
         }
     }

@@ -15,6 +15,9 @@ python3 tests/check_mechanic_service_contract.py
 python3 tests/check_ticket_payment_contract.py
 python3 tests/check_medkit_sale_contract.py
 python3 tests/check_ems_heal_contract.py
+python3 tests/check_safe_zone_contract.py
+node scripts/generate-safe-zones.mjs
+node --test tests/regal-safe-zone-client.mjs
 node tests/ems-heal-zone-reference.mjs
 node tests/client-regressions.mjs
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs
@@ -23,6 +26,7 @@ dotnet run --project tests/Regal.DrivingExam.Tests/Regal.DrivingExam.Tests.cspro
 dotnet run --project tests/Regal.Progression.Tests/Regal.Progression.Tests.csproj
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj
 dotnet run --project tests/Regal.Survival.Tests/Regal.Survival.Tests.csproj
+dotnet run --project tests/Regal.SafeZones.Tests/Regal.SafeZones.Tests.csproj
 dotnet build dotnet/resources/NeptuneEvo/NeptuneEvo.csproj
 node scripts/build-client.cjs
 node tests/project-assets.mjs

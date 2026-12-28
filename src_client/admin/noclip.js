@@ -57,8 +57,7 @@ const SetINVISIBLE = () => {
 	coords = global.cameraManager.gameplayCam().getCoord();
 	global.fly.time = new Date().getTime();
 	
-	if(!global.admingm) 
-		global.localplayer.setInvincible(global.fly.flying);
+	global.refreshLocalInvincibility();
 
 	global.localplayer.freezePosition(global.fly.flying);
 	global.localplayer.setVisible(!global.fly.flying, false);

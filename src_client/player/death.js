@@ -14,12 +14,12 @@ gm.events.add('DeathTimer', (time) => {
 	{
 		if (typeof time === 'number' && Math.round(time) >= 1) {
 			global.deathTimerOn = true;
-			global.localplayer.setInvincible(true);
+			global.refreshLocalInvincibility();
 			deathTimer = new Date().getTime() + Math.round(time);			
 		} else if (global.deathTimerOn) {
 			mp.events.call("clearCarryng");
 			global.deathTimerOn = false;
-			global.localplayer.setInvincible(false);
+			global.refreshLocalInvincibility();
 			global.binderFunctions.c_globalEscape (true);
 			mp.events.call("client.phone.close");
 			//mp.events.call('hud.tip', "location", "ems");
@@ -84,7 +84,7 @@ gm.events.add("playerSpawn", () => {
 	{
         if (!global.loggedin) return;
 		global.deathTimerOn = false;
-		global.localplayer.setInvincible(false);
+		global.refreshLocalInvincibility();
 		mp.game.graphics.stopScreenEffect("DeathFailMPIn");
 		mp.game.cam.setCamEffect(0);
 		global.lastCheck = new Date().getTime();

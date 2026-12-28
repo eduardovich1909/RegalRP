@@ -7,6 +7,7 @@ mp.events.addDataHandler("ALVL", (entity, value, oldValue) => {
 		if (entity && mp.players.exists(entity) && entity.type === 'player' && entity.remoteId === global.localplayer.remoteId) {
 			global.adminLVL = Number (value);
 			global.isAdmin = global.adminLVL != 0;
+            global.refreshLocalInvincibility();
 		}
 	}
 	catch (e) 
@@ -109,6 +110,7 @@ mp.events.addDataHandler("InDeath", (entity, value, oldValue) => {
 	{
 		if (entity && mp.players.exists(entity) && entity.type === 'player' && entity === global.localplayer) {
 			global.isDeath = value;
+            global.refreshLocalInvincibility();
 		}
 
 		if (entity !== global.localplayer)
@@ -289,7 +291,7 @@ mp.events.addDataHandler("AGM", (entity, value, oldValue) => {
 		if (entity && mp.players.exists(entity) && entity.type === 'player' && entity.remoteId === global.localplayer.remoteId) {
 			value = Boolean (value);
 			global.admingm = value;
-			global.localplayer.setInvincible(value);
+			global.refreshLocalInvincibility();
 			mp.game.graphics.notify(value ? 'GM: ~g~Enabled' : 'GM: ~r~Disabled');
 		}
 	}

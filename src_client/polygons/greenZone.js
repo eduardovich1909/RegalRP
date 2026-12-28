@@ -1,81 +1,39 @@
-let greenZoneId = 0;
+// Physical membership and the 15-second protection decision are supplied by the
+// server. Client polygon data remains available for local rendering/prediction.
+let disabledZones = new Set();
 
-
-gm.events.add("playerEnterPolygon", (polygon) => {
-    if (!polygon.isGreenZone)
-        return;
-
-    greenZoneId = polygon.id;
-    mp.events.callRemote("inGreenZone", greenZoneId);
-
-
-});
-
-gm.events.add("playerLeavePolygon", (polygon) => {
-    if (!polygon.isGreenZone)
-        return;
-
-    if (polygon.id !== greenZoneId)
-        return;
-
-    mp.events.callRemote("outGreenZone", greenZoneId);
-    greenZoneId = 0;
-});
-
-
-let safeZoneTimeId = null;
-
-gm.events.add('safeZone', function (argument) {
-    try
-    {
-        global.isInSafeZone = argument;
-        mp.gui.emmit(`window.hudStore.greenZone (${argument})`);
-        if(global.isAdmin)
-            return;
-
-        if(!argument)
-        {
-            if(safeZoneTimeId != null)
-                clearTimeout(safeZoneTimeId);
-
-            safeZoneTimeId = null;
-
-            global.localplayer.setInvincible(false);
-            mp.events.callRemote('IsSafeZone', false);
-        }
-        else
-        {
-            if(safeZoneTimeId != null)
-                return;
-
-            safeZoneTimeId = setTimeout(function () {
-                if(global.isInSafeZone) {
-                    global.localplayer.setInvincible(true);
-                    mp.events.callRemote('IsSafeZone', true);
-                }
-
-                safeZoneTimeId = null;
-            },	1000 * 15);
-        }
-    }
-    catch (e)
-    {
-        mp.events.callRemote("client_trycatch", "player/render", "safeZone", e.toString());
+gm.events.add('safeZone', (argument) => {
+    try {
+        global.isInSafeZone = argument === true;
+        mp.gui.emmit(`window.hudStore.greenZone (${global.isInSafeZone})`);
+    } catch (e) {
+        mp.events.callRemote("client_trycatch", "polygons/greenZone", "safeZone", e.toString());
     }
 });
 
+gm.events.add('safeZoneProtection', (argument) => {
+    try {
+        global.safeZoneProtection = argument === true;
+        global.refreshLocalInvincibility();
+    } catch (e) {
+        mp.events.callRemote("client_trycatch", "polygons/greenZone", "safeZoneProtection", e.toString());
+    }
+});
 
+gm.events.add('safeZonePolicy', (json) => {
+    try {
+        const ids = JSON.parse(json);
+        if (Array.isArray(ids) && ids.every(Number.isInteger)) disabledZones = new Set(ids);
+    } catch (e) {
+        mp.events.callRemote("client_trycatch", "polygons/greenZone", "safeZonePolicy", e.toString());
+    }
+});
 
-global.isGreenZone = (position) => {
-    let isZone = false;
-
-    mp.polygons.pool.map((polygon) => {
-        if (!isZone && polygon.isGreenZone && mp.polygons.isPositionWithinPolygon(position, polygon, 0))
-            isZone = true;
-    });
-
-    return isZone;
-}
+global.isGreenZone = (position, dimension = global.localplayer.dimension) => {
+    if (!position || dimension !== 0) return false;
+    return mp.polygons.pool.some(polygon => polygon.isGreenZone && !disabledZones.has(polygon.id) &&
+        mp.polygons.isPositionWithinPolygon(position, polygon, dimension));
+};
 
 mp.polygons.addGreenZone(1, [new mp.Vector3(413.90118, -961.6598, 29.488153), //Police
     new mp.Vector3(488.85638, -961.1035, 27.322037),

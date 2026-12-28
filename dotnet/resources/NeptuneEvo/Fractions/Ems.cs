@@ -646,25 +646,24 @@ namespace NeptuneEvo.Fractions
         }
         public static void Perform(ExtPlayer player)
         {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) return;
-            var characterData = player.GetCharacterData();
-            if (characterData == null) return;
-            if (NAPI.Player.GetPlayerHealth(player) > 99)
+            var sessionData=player.GetSessionData();var characterData=player.GetCharacterData();var accountData=player.GetAccountData();
+            if(sessionData==null||characterData==null||accountData==null||!sessionData.IsConnect||!characterData.IsAlive||
+                sessionData.DeathData.IsDying||sessionData.DeathData.InDeath||player.Health<=0||!SafeZones.Contains(player,SafeZones.ZoneName.EMS))return;
+            if(player.Health>=100)
             {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoNeedHeal), 3000);
-                return;
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoNeedHeal),3000);return;
             }
-            if (sessionData.TimersData.HealTimer != null)
+            if(sessionData.TimersData.HealTimer!=null)
             {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyHealing), 3000);
-                return;
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.AlreadyHealing),3000);return;
             }
-            //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.HealStarted), 7000);
-           EventSys.SendCoolMsg(player,"Больница", "Лечение", $"{LangFunc.GetText(LangType.Ru, DataName.HealStarted)}", "", 5000); 
-           BattlePass.Repository.UpdateReward(player, 15);
-            BattlePass.Repository.UpdateReward(player, 98);
-            sessionData.TimersData.HealTimer = Timers.Start(3750, () => healTimer(player), true);
+            string timerId=null;
+            timerId=Timers.Start(3750,()=>healTimer(player,sessionData,characterData,accountData,timerId),true);
+            if(timerId==null)return;
+            sessionData.TimersData.HealTimer=timerId;
+            EventSys.SendCoolMsg(player,"Больница","Лечение",LangFunc.GetText(LangType.Ru,DataName.HealStarted),"",5000);
+            BattlePass.Repository.UpdateReward(player,15);
+            BattlePass.Repository.UpdateReward(player,98);
         }
         [Interaction(ColShapeEnums.FractionEms)]
         public static void OnFractionEms(ExtPlayer player, int interact)
@@ -699,20 +698,7 @@ namespace NeptuneEvo.Fractions
                         if (memberFractionData != null && memberFractionData.Id == (int) Models.Fractions.EMS) FractionClothingSets.OpenFractionClothingSetsMenu(player);
                         else Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NotEMS), 3000);
                         return;
-                    /*case 3:
-                        if (NAPI.Player.GetPlayerHealth(player) > 99)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не нуждаетесь в лечении", 3000);
-                            break;
-                        }
-                        if (sessionData.TimersData.HealTimer != null)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы уже лечитесь", 3000);
-                            break;
-                        }
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы начали лечение, но если вы отойдите слишком далеко, то лечение будет прервано", 3000);
-                        sessionData.TimersData.HealTimer = Timers.Start(3750, () => healTimer(player), true);
-                        return;*/
+
                     case 4:
                         OpenTattooDeleteMenu(player);
                         return;
@@ -826,47 +812,44 @@ namespace NeptuneEvo.Fractions
             }
         }
 
-        private static void healTimer(ExtPlayer player)
+        private static void healTimer(ExtPlayer player,SessionData sessionData,CharacterData characterData,object account,string timerId)
         {
             try
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                if (!player.IsCharacterData()) return;
-                if (!SafeZones.IsSafeZone(sessionData.InsideSafeZone, SafeZones.ZoneName.EMS) || player.Health == 100)
+                if(timerId==null)return;
+                if(!ReferenceEquals(player.GetSessionData(),sessionData)||!ReferenceEquals(player.GetCharacterData(),characterData)||
+                    !ReferenceEquals(player.GetAccountData(),account)||sessionData.TimersData.HealTimer!=timerId||!sessionData.IsConnect)
                 {
-                    if (sessionData.TimersData.HealTimer != null)
-                    {
-                        Timers.Stop(sessionData.TimersData.HealTimer);
-                        sessionData.TimersData.HealTimer = null;
-                    }
-                    Trigger.ClientEvent(player, "stopScreenEffect", "PPFilter");
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.HealEnded), 3000);
+                    Timers.Stop(timerId);
+                    if(ReferenceEquals(player.GetSessionData(),sessionData)&&sessionData.TimersData.HealTimer==timerId)
+                        sessionData.TimersData.HealTimer=null;
                     return;
                 }
-                switch (accountData.VipLvl)
+                if(!characterData.IsAlive||sessionData.DeathData.IsDying||sessionData.DeathData.InDeath||player.Health<=0||
+                    !SafeZones.Contains(player,SafeZones.ZoneName.EMS)||player.Health>=100)
                 {
-                    case 2:
-                    case 3:
-                        if (player.Health + 2 > 100) player.Health = 100;
-                        else player.Health = player.Health + 2;
-                        break;
-                    case 4:
-                    case 5:
-                        if (player.Health + 3 > 100) player.Health = 100;
-                        else player.Health = player.Health + 3;
-                        break;
-                    default:
-                        if (player.Health + 1 > 100) player.Health = 100;
-                        player.Health = player.Health + 1;
-                        break;
+                    Timers.Stop(timerId);sessionData.TimersData.HealTimer=null;
+                    Trigger.ClientEvent(player,"stopScreenEffect","PPFilter");
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.HealEnded),3000);
+                    return;
+                }
+                lock(account)
+                lock(characterData)
+                {
+                    if(!ReferenceEquals(player.GetSessionData(),sessionData)||!ReferenceEquals(player.GetCharacterData(),characterData)||
+                        !ReferenceEquals(player.GetAccountData(),account)||!sessionData.IsConnect||!characterData.IsAlive||
+                        sessionData.DeathData.IsDying||sessionData.DeathData.InDeath||player.Health<=0||!SafeZones.Contains(player,SafeZones.ZoneName.EMS))return;
+                    int vip=player.GetAccountData().VipLvl;
+                    int hp=Math.Min(100,player.Health+(vip==4||vip==5?3:vip==2||vip==3?2:1));
+                    player.Health=hp;characterData.Health=hp;
                 }
             }
-            catch (Exception e)
+            catch(Exception e)
             {
-                Log.Write($"healTimer Exception: {e.ToString()}");
+                if(timerId!=null)Timers.Stop(timerId);
+                if(ReferenceEquals(player.GetSessionData(),sessionData)&&sessionData.TimersData.HealTimer==timerId)
+                    sessionData.TimersData.HealTimer=null;
+                Log.Write($"Heal timer failed: {e.GetType().Name}");
             }
         }
         #region menus

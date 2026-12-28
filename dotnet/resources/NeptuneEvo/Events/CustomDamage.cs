@@ -295,31 +295,25 @@ namespace NeptuneEvo.Events
             }
         }
 
-        [RemoteEvent("server.damage.playerToPet")]
-        public void server_weapon_damage_playerToPet(ExtPlayer player, ExtPed target, int damage)
+        private static bool ValidPetActor(ExtPlayer player,ExtPed ped,int damage)
         {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null)
-                return;
-            
-            var weapon = (uint)player.CurrentWeapon;
-
-            if (!WeaponDamage.ContainsKey(weapon))
-                return;
-            
-            if (WeaponDamage[weapon] <= 0f)
-                return;
-            
-            if (target == null)
-                return;
-
-            PedSystem.Pet.Repository.AttackPlayerToPet(target, player);
-
-
-            //if (!ExceptionToDist.Contains(Weapon))
-            //    damage = Convert.ToInt32(damage * dist);
-
-            PedSystem.Pet.Repository.Damage(target, -damage);
+            if(player==null||ped==null||!ped.Exists||damage<=0||damage>1000||
+                player.GetSessionData()?.IsConnect!=true||player.GetCharacterData()?.IsSpawned!=true||
+                !PedSystem.Pet.Repository.PetsData.TryGetValue(ped,out var data)||data.OwnerUUID!=player.GetUUID()||
+                player.Dimension!=ped.Dimension||SafeZones.DamageRestricted(player))return false;
+            return player.GetSessionData().WarData.IsWarZone||!SafeZones.EnabledAt(ped.Position,ped.Dimension);
+        }
+        [RemoteEvent("server.damage.playerToPet")]
+        public void server_weapon_damage_playerToPet(ExtPlayer player,ExtPed target,int damage)
+        {
+            if(player==null||target==null||!target.Exists||damage<=0||damage>1000||
+                player.GetSessionData()?.IsConnect!=true||player.GetCharacterData()?.IsSpawned!=true||
+                player.Dimension!=target.Dimension||SafeZones.DamageRestricted(player)||
+                !PedSystem.Pet.Repository.PetsData.ContainsKey(target)||PedSystem.Pet.Repository.ProtectedByZone(target))return;
+            uint weapon=(uint)player.CurrentWeapon;
+            if(!WeaponDamage.TryGetValue(weapon,out float allowed)||allowed<=0f)return;
+            PedSystem.Pet.Repository.AttackPlayerToPet(target,player);
+            PedSystem.Pet.Repository.Damage(target,-damage);
         }
 
         private static IReadOnlyDictionary<uint, float> PedDamage = new Dictionary<uint, float>()
@@ -334,40 +328,21 @@ namespace NeptuneEvo.Events
         };
 
         [RemoteEvent("server.damage.petToPet")]
-        public void server_weapon_damage_petToPet(ExtPlayer player, ExtPed target, ExtPed ped, int damage)
+        public void server_weapon_damage_petToPet(ExtPlayer player,ExtPed target,ExtPed ped,int damage)
         {
-            if (ped == null)
-                return;
-
-            var model = ped.Model;
-
-            if (!PedDamage.ContainsKey(model))
-                return;
-            if (PedDamage[model] <= 0f)
-                return;
-
-            PedSystem.Pet.Repository.Damage(target, -damage);
-
+            if(!ValidPetActor(player,ped,damage)||target==null||!target.Exists||ReferenceEquals(ped,target)||
+                ped.Dimension!=target.Dimension||!PedSystem.Pet.Repository.PetsData.ContainsKey(target)||PedSystem.Pet.Repository.ProtectedByZone(target)||
+                !PedDamage.TryGetValue(ped.Model,out float allowed)||allowed<=0f)return;
+            PedSystem.Pet.Repository.Damage(target,-damage);
         }
         [RemoteEvent("server.damage.petToPlayer")]
-        public void server_weapon_damage_petToPlayer(ExtPlayer player, ExtPlayer target, ExtPed ped, int damage)
+        public void server_weapon_damage_petToPlayer(ExtPlayer player,ExtPlayer target,ExtPed ped,int damage)
         {
-
-            if (ped == null)
-                return;
-            var targetSessionData = target.GetSessionData();
-            if (targetSessionData == null)
-                return;
-            else if (targetSessionData.IsSafeZone)
-                return;
-
-            uint model = ped.Model;
-
-            if (!PedDamage.ContainsKey(model))
-                return;
-
-            PlayerDamage(target, null, model, damage);
-
+            if(!ValidPetActor(player,ped,damage)||target==null||!target.Exists||ReferenceEquals(player,target)||
+                target.GetSessionData()?.IsConnect!=true||target.GetCharacterData()?.IsSpawned!=true||
+                target.Dimension!=ped.Dimension||SafeZones.DamageRestricted(target)||SafeZones.HasProtection(target)||
+                !PedDamage.TryGetValue(ped.Model,out float allowed)||allowed<=0f)return;
+            PlayerDamage(target,null,ped.Model,damage);
         }
         [RemoteEvent("deletearmor")]
         public void ClientEvent_DeleteArmor(ExtPlayer player)

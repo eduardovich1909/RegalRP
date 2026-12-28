@@ -103,7 +103,7 @@ namespace NeptuneEvo.Fractions
             try
             {
             
-                if (!player.IsFractionAccess(RankToAccess.VehicleTicket)) 
+                if (!player.IsFractionAccess(RankToAccess.VehicleTicket))
                     return;
                 
                 var sessionData = player.GetSessionData();
@@ -323,10 +323,35 @@ namespace NeptuneEvo.Fractions
         
         public static bool CarException(uint model) => CarsException.Contains(model);
         
+        // A faction asset cannot be ticketed/towed from its protected grounds.
+        // Query the actual vehicle and actor coordinates, including overlapping zones.
+        private static bool IsProtectedFactionVehicle(ExtPlayer player,ExtVehicle vehicle,int fractionId)
+        {
+            bool In(SafeZones.ZoneName zone)=>SafeZones.Contains(vehicle,zone)||SafeZones.Contains(player,zone);
+            switch((Models.Fractions)fractionId)
+            {
+                case Models.Fractions.EMS:return In(SafeZones.ZoneName.EMS)||In(SafeZones.ZoneName.EMSpark);
+                case Models.Fractions.CITY:return In(SafeZones.ZoneName.Cityhall)||In(SafeZones.ZoneName.govfib);
+                case Models.Fractions.POLICE:return In(SafeZones.ZoneName.lspd);
+                case Models.Fractions.FIB:return In(SafeZones.ZoneName.govfib);
+                case Models.Fractions.LSNEWS:return In(SafeZones.ZoneName.lsnews);
+                case Models.Fractions.SHERIFF:return In(SafeZones.ZoneName.Sheriffs)||In(SafeZones.ZoneName.Sheriffs2);
+                case Models.Fractions.RUSSIAN:return In(SafeZones.ZoneName.RM);
+                case Models.Fractions.ARMENIAN:return In(SafeZones.ZoneName.AM);
+                case Models.Fractions.YAKUZA:return In(SafeZones.ZoneName.YAK);
+                case Models.Fractions.LCN:return In(SafeZones.ZoneName.LCN);
+                case Models.Fractions.BALLAS:return In(SafeZones.ZoneName.Ballas);
+                case Models.Fractions.MARABUNTA:return In(SafeZones.ZoneName.MG13);
+                case Models.Fractions.FAMILY:return In(SafeZones.ZoneName.Families);
+                case Models.Fractions.BLOOD:return In(SafeZones.ZoneName.Bloods);
+                case Models.Fractions.VAGOS:return In(SafeZones.ZoneName.vagos);
+                default:return false;
+            }
+        }
         public static void OpenTicket(ExtPlayer player, ExtVehicle vehicle)
         {
             
-            if (!player.IsFractionAccess(RankToAccess.VehicleTicket)) 
+            if (vehicle==null||!vehicle.Exists||player.Dimension!=vehicle.Dimension||!(player.Position.DistanceTo(vehicle.Position)<=10)||!player.IsFractionAccess(RankToAccess.VehicleTicket))
                 return;
             
             var sessionData = player.GetSessionData();
@@ -349,7 +374,7 @@ namespace NeptuneEvo.Fractions
             }
 
             var flatbed = VehicleManager.getNearestVehicle(player, 10, NAPI.Util.GetHashKey("flatbed"));
-            if (flatbed == null || flatbed == vehicle)
+            if (flatbed == null || flatbed == vehicle||flatbed.Dimension!=player.Dimension)
             {
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoEvac), 3000);
                 return;
@@ -396,118 +421,11 @@ namespace NeptuneEvo.Fractions
                     //data["model"] = Configs.FractionVehicles[fractionid][vehicle.NumberPlate].model;
                     data["holder"] = (Models.Fractions) fractionData.Id;
                     
-                    switch ((SafeZones.ZoneName) sessionData.InsideSafeZone)
+                    if(IsProtectedFactionVehicle(player,vehicle,fractionData.Id))
                     {
-                        case SafeZones.ZoneName.EMS:
-                        case SafeZones.ZoneName.EMSpark:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.EMS)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        
-                        case SafeZones.ZoneName.Cityhall:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.CITY)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.lspd:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.POLICE)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.govfib:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.FIB || (Models.Fractions)fractionData.Id == Models.Fractions.CITY)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.lsnews:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.LSNEWS)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.Sheriffs:
-                        case SafeZones.ZoneName.Sheriffs2:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.SHERIFF)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.RM:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.RUSSIAN)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.AM:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.ARMENIAN)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.YAK:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.YAKUZA)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.LCN:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.LCN)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.Ballas:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.BALLAS)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.MG13:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.MARABUNTA)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.Families:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.FAMILY)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.Bloods:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.BLOOD)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
-                        case SafeZones.ZoneName.vagos:
-                            if ((Models.Fractions)fractionData.Id == Models.Fractions.VAGOS)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantEvac), 3000);
-                                return;
-                            }
-                            break;
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.CantEvac),3000);
+                        return;
                     }
-                    
                     break;
                  
                 case VehicleAccess.Organization:
@@ -549,14 +467,15 @@ namespace NeptuneEvo.Fractions
             if (characterData == null) 
                 return;
             
-            if (!player.IsFractionAccess(RankToAccess.VehicleTicket)) 
+            if (vehicleTicket==null||!vehicleTicket.Exists||player.Dimension!=vehicleTicket.Dimension||!(player.Position.DistanceTo(vehicleTicket.Position)<=10)||
+                !player.IsFractionAccess(RankToAccess.VehicleTicket))
                 return;
             
             if (ticketPrice < 100 || ticketPrice > 500) {
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru, DataName.EvacSum), 5000);
                 return;
             }
-            if (cameraLink.Length < 1 || ticketText.Length >= 45) {
+            if (string.IsNullOrEmpty(cameraLink)||ticketText==null||ticketText.Length >= 45) {
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru, DataName.EvacSymbols), 3000);
                 return;
             }
@@ -567,6 +486,12 @@ namespace NeptuneEvo.Fractions
             if (vehicleLocalData == null)
                 return;
             
+            if(vehicleLocalData.Access==VehicleAccess.Fraction&&IsProtectedFactionVehicle(player,vehicleTicket,vehicleLocalData.Fraction))
+            {
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.CantEvac),3000);
+                return;
+            }
+
             ExtVehicle flatbed = null;
             VehicleLocalData flatbedLocalData = null;
             if (isEvac)
@@ -589,7 +514,7 @@ namespace NeptuneEvo.Fractions
                 
                 flatbed = VehicleManager.getNearestVehicle(player, 10, NAPI.Util.GetHashKey("flatbed"));
                 
-                if (flatbed == null)
+                if (flatbed == null||flatbed==vehicleTicket||flatbed.Dimension!=player.Dimension)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoEvac), 3000);
                     return;

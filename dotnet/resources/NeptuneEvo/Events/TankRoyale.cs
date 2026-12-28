@@ -710,7 +710,7 @@ namespace NeptuneEvo.Events
                             {
                                 var foreachSessionData = foreachPlayer.GetSessionData();
                                 if (foreachSessionData == null) continue;
-                                if (!SafeZones.IsSafeZone(foreachSessionData.InsideSafeZone, SafeZones.ZoneName.newarena)) Notify.Send(foreachPlayer, NotifyType.Info, NotifyPosition.BottomCenter, $"Если Вы будете вне Зелёной Зоны мероприятия, то не попадёте на мероприятие.", 3000);
+                                if (!SafeZones.Contains(foreachPlayer, SafeZones.ZoneName.newarena)) Notify.Send(foreachPlayer, NotifyType.Info, NotifyPosition.BottomCenter, $"Если Вы будете вне Зелёной Зоны мероприятия, то не попадёте на мероприятие.", 3000);
                                 else if (foreachPlayer.IsInVehicle) Notify.Send(foreachPlayer, NotifyType.Info, NotifyPosition.BottomCenter, $"Если Вы будете сидеть в машине, то не попадёте на мероприятие.", 3000);
                             }
 
@@ -732,7 +732,7 @@ namespace NeptuneEvo.Events
                                         foreachSessionData.InTanksLobby = -1;
                                         continue;
                                     }
-                                    if (!SafeZones.IsSafeZone(foreachSessionData.InsideSafeZone, SafeZones.ZoneName.newarena))
+                                    if (!SafeZones.Contains(foreachPlayer, SafeZones.ZoneName.newarena))
                                     {
                                         Notify.Send(foreachPlayer, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MpLeftCuzFar), 6000);
                                         LobbyList[index].TR_Players.Remove(foreachPlayer);
