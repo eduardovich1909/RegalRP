@@ -5053,6 +5053,147 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         #endregion
 
         #region Использование
+        private static void ConsumeSurvivalItem(ExtPlayer player,string location,int slot,InventoryItemData observed)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||observed==null||
+                (location!="inventory"&&location!="fastSlots")||!InventoryAccess.CanRead(player,location,slot)||
+                !character.IsAlive||player.Health<=0||session.DeathData.IsDying||character.SurvivalStateUncertain)return;
+            var state=session.SurvivalPlaytime;
+            var observedId=observed.ItemId;int observedSql=observed.SqlId;int observedCount=observed.Count;
+            string observedData=observed.Data;
+            if(state==null||observedSql<=0||observedCount<=0)return;
+            bool beer=observedId==ItemId.Beer;
+            if(!beer&&DateTime.Now<=session.TimingsData.NextEat)
+            {
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.CantDoThisNow),3000);
+                return;
+            }
+            // Settle all earlier online time before restoring needs. If a native
+            // damage callback is outstanding, reject this click without consuming.
+            if(!NeptuneEvo.Character.SurvivalRuntime.FlushBeforeConsume(player))
+            {
+                Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Обновляется состояние персонажа. Повторите попытку.",3000);
+                return;
+            }
+            string name=$"char_{character.UUID}";
+            bool transactionStarted=false,applied=false;
+            InventoryItemData consumed=null;
+            lock(InventoryDragGate)
+            lock(account)
+            lock(character)
+            lock(WarehouseCache.Gate(name))
+            {
+                try
+                {
+                    if(!NeptuneEvo.Character.SurvivalRuntime.ExactActor(state)||!session.IsConnect||!session.BalanceWritesOpen||
+                        !account.Chars.Contains(character.UUID)||!character.IsAlive||player.Health<=0||session.DeathData.IsDying||
+                        character.SurvivalStateUncertain||!InventoryAccess.CanRead(player,location,slot)||Admin.IsServerStoping||
+                        (!beer&&DateTime.Now<=session.TimingsData.NextEat))return;
+                    var current=ReadCommittedCacheSlot(name,location,slot);
+                    if(current.SqlId!=observedSql||current.ItemId!=observedId||current.Count!=observedCount||
+                        !string.Equals(current.Data??"",observedData??"",StringComparison.Ordinal)||
+                        NeptuneEvo.Character.SurvivalRules.Classify((int)current.ItemId)==NeptuneEvo.Character.SurvivalFoodKind.None)return;
+                    var source=InventoryRow(name,location,slot,current);
+                    NeptuneEvo.Database.SurvivalStoreStatus status=NeptuneEvo.Database.SurvivalStoreStatus.Rejected;
+                    NeptuneEvo.Database.SurvivalWriteResult result=default;
+                    ItemsData after=null;
+                    using var db=new ServerBD("MainDB");
+                    bool committed=Database.Models.Items.CommitBatch(db,new[]{source},()=>
+                    {
+                        transactionStarted=true;
+                        status=NeptuneEvo.Database.SurvivalStore.Consume(db,account.Login,character.UUID,character.Survival,source,
+                            NeptuneEvo.Character.SurvivalRules.RestoreRate(Main.ServerSettings.SurvivalFoodRestore,30),
+                            NeptuneEvo.Character.SurvivalRules.RestoreRate(Main.ServerSettings.SurvivalDrinkRestore,10),
+                            NeptuneEvo.Character.SurvivalRules.RestoreRate(Main.ServerSettings.SurvivalBeerThirstRestore,10),
+                            out result,out after);
+                        return status==NeptuneEvo.Database.SurvivalStoreStatus.Applied;
+                    });
+                    if(!committed)
+                    {
+                        if(status==NeptuneEvo.Database.SurvivalStoreStatus.ReloadRequired)
+                            character.SurvivalStateUncertain=true;
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Предмет не использован. Проверьте состояние инвентаря.",3000);
+                        return;
+                    }
+                    // Commit is confirmed. Update the exact cache; never apply a second
+                    // RemoveIndex or food effect before this point.
+                    applied=true;
+                    consumed=current;
+                    character.Survival=result.State;
+                    if(!beer)session.TimingsData.NextEat=DateTime.Now.AddSeconds(5);
+                    PublishBatchSlot(player,new InventorySlotChange{Before=source,After=after},current.Price,false);
+                }
+                catch(Exception e)
+                {
+                    if(transactionStarted)
+                    {
+                        InventoryAccess.Block(name);
+                        if(!applied)character.SurvivalStateUncertain=true;
+                    }
+                    Log.Write($"Food transaction/publication failed: {e.GetType().Name}",nLog.Type.Error);
+                    if(!applied)Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,
+                        "Статус использования предмета требует проверки инвентаря. Обратитесь к администрации." ,5000);
+                }
+            }
+            if(!applied||consumed==null||!NeptuneEvo.Character.SurvivalRuntime.ExactActor(state)||!session.IsConnect)return;
+            NeptuneEvo.Character.SurvivalRuntime.PublishNeeds(state);
+            PlayCommittedFoodEffect(player,character,session,consumed);
+        }
+
+        // Preserve the original legitimate effects, animations and BP tasks,
+        // now only for one durably consumed item.
+        private static void PlayCommittedFoodEffect(ExtPlayer player,CharacterData characterData,SessionData sessionData,InventoryItemData item)
+        {
+            try
+            {
+                var info=ItemsInfo[item.ItemId];
+                if(item.ItemId==ItemId.Beer)
+                {
+                    Trigger.TaskPlayAnim(player,"amb@world_human_drinking@beer@male@idle_a","idle_c",49,attachmentName:"beer");
+                    Sounds.PlayPlayer3d(player,"inventory/drink");
+                    BattlePass.Repository.UpdateReward(player,66);
+                    NAPI.Task.Run(()=>
+                    {
+                        try
+                        {
+                            if(!ReferenceEquals(player.GetSessionData(),sessionData)||!ReferenceEquals(player.GetCharacterData(),characterData)||
+                                !sessionData.IsConnect)return;
+                            if(player.IsInVehicle)sessionData.ToResetAnimPhone=true;
+                            Trigger.ClientEvent(player,"startScreenEffect","PPFilter",150000,false);
+                        }
+                        catch(Exception e){Log.Write($"Beer effect Exception: {e.GetType().Name}");}
+                    },3000);
+                    Commands.RPChat("sme",player,LangFunc.GetText(LangType.Ru,DataName.Bahnuv)+(characterData.Gender?"":"а")+LangFunc.GetText(LangType.Ru,DataName.Pivka));
+                }
+                else
+                {
+                    byte anim;int task;
+                    switch(item.ItemId)
+                    {
+                        case ItemId.Burger: anim=1;task=140; if(sessionData.ResistData.Time<600)Trigger.ClientEvent(player,"stopScreenEffect","PPFilter");break;
+                        case ItemId.HotDog: anim=4;task=137;break;
+                        case ItemId.Pizza: anim=5;task=134;break;
+                        case ItemId.Sandwich: anim=6;task=135;break;
+                        case ItemId.Crisps: anim=8;task=61;break;
+                        case ItemId.eCola: anim=3;task=138;break;
+                        case ItemId.Sprunk: anim=7;task=136;break;
+                        default:return;
+                    }
+                    bool drink=anim==3||anim==7;
+                    string action=anim==3?LangFunc.GetText(LangType.Ru,DataName.Drink):drink?"выпил":"съел";
+                    Commands.RPChat("sme",player,action+(characterData.Gender?"":"а")+$" {info.Name}");
+                    BattlePass.Repository.UpdateReward(player,task);
+                    UseEat(player,anim);
+                    Sounds.PlayPlayer3d(player,drink?"inventory/drink":"inventory/eat");
+                }
+                Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.YouUsed,info.Name),3000);
+                GameLog.Items($"usedItem({item.SqlId})",$"char_{characterData.UUID}",Convert.ToInt32(item.ItemId),1,item.Data);
+                ItemsClose(player,true);
+            }
+            catch(Exception e){Log.Write($"Committed food effect failed: {e.GetType().Name}");}
+        }
+
         public static void ItemsUse(ExtPlayer player, string ArrayName, int Index, bool fastSlotsToggled = true)
         {
             try
@@ -5089,6 +5230,14 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     return;
                 }
 
+                // Food/drink uses the same inventory entry point, but effects are
+                // emitted only after the exact item and needs commit together.
+                if (NeptuneEvo.Character.SurvivalRules.Classify((int)Item.ItemId) != NeptuneEvo.Character.SurvivalFoodKind.None)
+                {
+                    ConsumeSurvivalItem(player,ArrayName,Index,Item);
+                    return;
+                }
+
                 bool gender = characterData.Gender;
 
                 bool success = false;
@@ -5117,34 +5266,6 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     SetItemData(player, ArrayName, Index, new InventoryItemData(), true);
                     Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FastSlotAdd), 3000);
                     return;
-                }
-                else if (Item.ItemId == ItemId.Beer)
-                {
-                    Trigger.TaskPlayAnim(player, "amb@world_human_drinking@beer@male@idle_a", "idle_c", 49, attachmentName: "beer");
-                    Sounds.PlayPlayer3d(player, "inventory/drink");
-                    BattlePass.Repository.UpdateReward(player, 66);
-
-                    //Attachments.AddAttachment(player, Attachments.AttachmentsName.Beer);
-                    //Trigger.PlayAnimation(player, "amb@world_human_drinking@beer@male@idle_a", "idle_c", 49);
-                    NAPI.Task.Run(() =>
-                    {
-                        try
-                        {
-                            if (player.IsCharacterData())
-                            {
-                                if (player.IsInVehicle) sessionData.ToResetAnimPhone = true;
-                                Trigger.ClientEvent(player, "startScreenEffect", "PPFilter", 150000, false);
-                            }
-                        }
-                        catch (Exception e)
-                        {
-                            Log.Write($"ItemsUse Task#1 Exception: {e.ToString()}");
-                        }
-                    }, 3000);
-                    Commands.RPChat("sme", player, LangFunc.GetText(LangType.Ru, DataName.Bahnuv) + (characterData.Gender ? "" : "а") + LangFunc.GetText(LangType.Ru, DataName.Pivka));
-
-                    GameLog.Items($"usedItem({Item.SqlId})", $"char_{characterData.UUID}", Convert.ToInt32(Item.ItemId), 1, Item.Data);
-                    success = true;
                 }
                 else if (ItemInfo.functionType == newItemType.Alco)
                 {
@@ -5323,27 +5444,6 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
 
                         Manager.OpenGunCraftMenu(player);
                         return;
-                    case ItemId.Burger:
-                        if (DateTime.Now > sessionData.TimingsData.NextEat)
-                        {
-                            /*if (player.Health >= 100 || sessionData.InTanksLobby > -1)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DontWantToEat), 3000);
-                                return;
-                            }*/
-                            sessionData.TimingsData.NextEat = DateTime.Now.AddSeconds(5);
-                            if (sessionData.ResistData.Time < 600) Trigger.ClientEvent(player, "stopScreenEffect", "PPFilter");
-                            Commands.RPChat("sme", player, $"съел" + (characterData.Gender ? "" : "а") + $" {ItemInfo.Name}");
-                            BattlePass.Repository.UpdateReward(player, 140);
-                            UseEat(player, 1);
-                            Sounds.PlayPlayer3d(player, "inventory/eat");
-                        }
-                        else
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantDoThisNow), 3000);
-                            return;
-                        }
-                        break;
                     case ItemId.Drugs:
                         if (DateTime.Now > sessionData.TimingsData.NextDrugs)
                         {
@@ -5437,26 +5537,6 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                         else
                         {
                             Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DrugsTooMany), 3000);
-                            return;
-                        }
-                        break;
-                    case ItemId.eCola:
-                        if (DateTime.Now > sessionData.TimingsData.NextEat)
-                        {
-                            /*if (player.Health >= 100 || sessionData.InTanksLobby > -1)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DontWantToEat), 3000);
-                                return;
-                            }*/
-                            sessionData.TimingsData.NextEat = DateTime.Now.AddSeconds(5);
-                            Commands.RPChat("sme", player, LangFunc.GetText(LangType.Ru, DataName.Drink) + (characterData.Gender ? "" : "а") + $" {ItemInfo.Name}");
-                            BattlePass.Repository.UpdateReward(player, 138);
-                            UseEat(player, 3);
-                            Sounds.PlayPlayer3d(player, "inventory/drink");
-                        }
-                        else
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantDoThisNow), 3000);
                             return;
                         }
                         break;
@@ -5620,27 +5700,6 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                             return;
                         }
                         break;
-                    case ItemId.HotDog:
-                        if (DateTime.Now > sessionData.TimingsData.NextEat)
-                        {
-                            /*if (player.Health >= 100 || sessionData.InTanksLobby > -1)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DontWantToEat), 3000);
-                                return;
-                            }*/
-                            sessionData.TimingsData.NextEat = DateTime.Now.AddSeconds(5);
-                            if (sessionData.ResistData.Time < 600) Trigger.ClientEvent(player, "stopScreenEffect", "PPFilter");
-                            Commands.RPChat("sme", player, $"съел" + (characterData.Gender ? "" : "а") + $" {ItemInfo.Name}");
-                            BattlePass.Repository.UpdateReward(player, 137);
-                            UseEat(player, 4);
-                            Sounds.PlayPlayer3d(player, "inventory/eat");
-                        }
-                        else
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantDoThisNow), 3000);
-                            return;
-                        }
-                        break;
                     case ItemId.ArmyLockpick:
                         if (!player.IsInVehicle || player.Vehicle.Model != (uint)VehicleHash.Barracks && player.Vehicle.Model != (uint)VehicleHash.Brickade)
                         {
@@ -5660,90 +5719,6 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                             Sounds.PlayPlayer3d(player, "inventory/keys");
                             VehicleStreaming.SetEngineState(vehicle, true);
                             Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarOn), 3000);
-                        }
-                        break;
-                    case ItemId.Pizza:
-                        if (DateTime.Now > sessionData.TimingsData.NextEat)
-                        {
-                            /*if (player.Health >= 100 || sessionData.InTanksLobby > -1)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DontWantToEat), 3000);
-                                return;
-                            }*/
-                            sessionData.TimingsData.NextEat = DateTime.Now.AddSeconds(5);
-                            if (sessionData.ResistData.Time < 600) Trigger.ClientEvent(player, "stopScreenEffect", "PPFilter");
-                            Commands.RPChat("sme", player, $"съел" + (characterData.Gender ? "" : "а") + $" {ItemInfo.Name}");
-                            BattlePass.Repository.UpdateReward(player, 134);
-                            UseEat(player, 5);
-                            Sounds.PlayPlayer3d(player, "inventory/eat");
-                        }
-                        else
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantDoThisNow), 3000);
-                            return;
-                        }
-                        break;
-                    case ItemId.Sandwich:
-                        if (DateTime.Now > sessionData.TimingsData.NextEat)
-                        {
-                            /*if (player.Health >= 100 || sessionData.InTanksLobby > -1)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DontWantToEat), 3000);
-                                return;
-                            }*/
-                            sessionData.TimingsData.NextEat = DateTime.Now.AddSeconds(5);
-                            if (sessionData.ResistData.Time < 600) Trigger.ClientEvent(player, "stopScreenEffect", "PPFilter");
-                            Commands.RPChat("sme", player, $"съел" + (characterData.Gender ? "" : "а") + $" {ItemInfo.Name}");
-                            BattlePass.Repository.UpdateReward(player, 135);
-                            UseEat(player, 6);
-                            Sounds.PlayPlayer3d(player, "inventory/eat");
-                        }
-                        else
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantDoThisNow), 3000);
-                            return;
-                        }
-                        break;
-                    case ItemId.Sprunk:
-                        if (DateTime.Now > sessionData.TimingsData.NextEat)
-                        {
-                            /*if (player.Health >= 100 || sessionData.InTanksLobby > -1)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DontWantToEat), 3000);
-                                return;
-                            }*/
-                            sessionData.TimingsData.NextEat = DateTime.Now.AddSeconds(5);
-                            if (sessionData.ResistData.Time < 600) Trigger.ClientEvent(player, "stopScreenEffect", "PPFilter");
-                            Commands.RPChat("sme", player, $"выпил" + (characterData.Gender ? "" : "а") + $" {ItemInfo.Name}");
-                            BattlePass.Repository.UpdateReward(player, 136);
-                            UseEat(player, 7);
-                            Sounds.PlayPlayer3d(player, "inventory/drink");
-                        }
-                        else
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantDoThisNow), 3000);
-                            return;
-                        }
-                        break;
-                    case ItemId.Crisps:
-                        if (DateTime.Now > sessionData.TimingsData.NextEat)
-                        {
-                            /*if (player.Health >= 100 || sessionData.InTanksLobby > -1)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DontWantToEat), 3000);
-                                return;
-                            }*/
-                            sessionData.TimingsData.NextEat = DateTime.Now.AddSeconds(5);
-                            if (sessionData.ResistData.Time < 600) Trigger.ClientEvent(player, "stopScreenEffect", "PPFilter");
-                            Commands.RPChat("sme", player, $"съел" + (characterData.Gender ? "" : "а") + $" {ItemInfo.Name}");
-                            BattlePass.Repository.UpdateReward(player, 61);
-                            UseEat(player, 8);
-                            Sounds.PlayPlayer3d(player, "inventory/eat");
-                        }
-                        else
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantDoThisNow), 3000);
-                            return;
                         }
                         break;
                     case ItemId.Present:
@@ -6653,7 +6628,8 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             try
             {
                 var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
+                var capturedCharacter = player.GetCharacterData();
+                if (sessionData == null || capturedCharacter == null) return;
                 WeaponRepository.RemoveHands(player);
                 Main.OnAntiAnim(player);
                 if (!player.IsInVehicle)
@@ -6706,7 +6682,8 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     try
                     {
                         var characterData = player.GetCharacterData();
-                        if (characterData == null) return;
+                        if (!ReferenceEquals(characterData,capturedCharacter)||!ReferenceEquals(player.GetSessionData(),sessionData)||
+                            !sessionData.IsConnect) return;
                         bool cover = player.IsInCover;
                         if (!cover)
                         {
@@ -6752,7 +6729,11 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                             sessionData.LastCoverState = false;
                             if (characterData.IsAlive && !player.IsInCover)
                             {
-                                player.Health = (player.Health + 5 > 100) ? 100 : player.Health + 5;
+                                lock(characterData)
+                                {
+                                    player.Health = (player.Health + 5 > 100) ? 100 : player.Health + 5;
+                                    characterData.Health=player.Health;
+                                }
                                 if (!characterData.Achievements[21])
                                 {
                                     characterData.Achievements[21] = true;
@@ -6764,14 +6745,16 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                         if (characterData.IsAlive)
                         {
                             if (!player.IsInVehicle && !cover) Trigger.StopAnimation(player);
-                            switch (numb)
+                            lock(characterData)
                             {
-                                case 1:
-                                case 4:
-                                case 5:
-                                case 6:
-                                case 8:
-                                    player.Health = (player.Health + 30 > 100) ? 100 : player.Health + 30;
+                                switch (numb)
+                                {
+                                    case 1:
+                                    case 4:
+                                    case 5:
+                                    case 6:
+                                    case 8:
+                                        player.Health = (player.Health + 30 > 100) ? 100 : player.Health + 30;
                                     break;
                                 case 2:
                                     player.Health = (player.Health + 50 > 100) ? 100 : player.Health + 50;
@@ -6783,6 +6766,8 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                                 default:
                                     // Not supposed to end up here. 
                                     break;
+                            }
+                                characterData.Health=player.Health;
                             }
                         }
                         if (!sessionData.CuffedData.Cuffed) Trigger.ClientEvent(player, "blockMove", false);

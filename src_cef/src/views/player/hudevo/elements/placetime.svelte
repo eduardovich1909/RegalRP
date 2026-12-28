@@ -6,6 +6,7 @@
     import keysName from 'json/keys.js'
     import { charFractionID, charOrganizationID } from 'store/chars'
     import CustomKey from './Key.svelte'
+    import SurvivalNeeds from './survivalneeds.svelte'
 
     export let SafeSone;
 
@@ -69,6 +70,7 @@
 </script>
 
 <div class="hudevo__placetime">
+    {#if $isPlayer}<SurvivalNeeds />{/if}
     <div class="hudevo__placetime_image">
         <div class="hudevo__placetime_cirlce"><div class="hudevoicon-person"></div></div>
         <div class="hudevo__placetime_title">Онлайн</div>

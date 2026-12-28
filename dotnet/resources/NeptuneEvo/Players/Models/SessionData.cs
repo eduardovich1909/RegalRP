@@ -21,6 +21,7 @@ namespace NeptuneEvo.Players.Models
         public AuntificationData AuntificationData { get; set; } = new AuntificationData();
         public bool IsConnect { get; set; } = true;
         internal NeptuneEvo.Character.PassivePlaytimeState PassivePlaytime { get; set; }
+        internal NeptuneEvo.Character.SurvivalPlaytimeState SurvivalPlaytime { get; set; }
         public volatile bool BalanceWritesOpen = true;
         public bool LoggedIn { get; set; } = false;
         public WorkData WorkData { get; set; } = new WorkData();

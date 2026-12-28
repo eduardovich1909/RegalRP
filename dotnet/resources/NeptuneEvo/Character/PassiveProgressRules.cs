@@ -94,6 +94,16 @@ namespace NeptuneEvo.Character
             return !Closed && Reserve(out batch);
         }
 
+        // An authoritative item use must settle earlier online time first.
+        // Do not steal a worker reservation; cancel only a queued, unreserved batch.
+        public bool TryTakeImmediate(out PassiveProgressBatch batch)
+        {
+            batch = default;
+            if (Closed || Frozen || InFlight) return false;
+            queued = false;
+            return Reserve(out batch);
+        }
+
         public bool TryTakeClosed(out PassiveProgressBatch batch)
         {
             batch = default;

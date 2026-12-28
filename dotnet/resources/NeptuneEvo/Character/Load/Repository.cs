@@ -89,6 +89,7 @@ namespace NeptuneEvo.Character.Load
                         EXP = (int)character.Exp,
                         PassiveXpMilliseconds = character.PassiveXpMs,
                         PassiveXpRevision = character.PassiveXpRevision,
+                        Survival = new NeptuneEvo.Character.SurvivalSnapshot(character.SurvivalHunger,character.SurvivalThirst,character.SurvivalMs,character.SurvivalRevision),
                         PersistedProgressLevel = character.Lvl,
                         PersistedProgressExp = character.Exp,
                         Money = (int)character.Money,
@@ -172,6 +173,11 @@ namespace NeptuneEvo.Character.Load
                         characterData.PurchaseProgressUncertain = true;
                         sessionData.BalanceWritesOpen = false;
                         Log.Write($"Invalid stored passive XP remainder for character {uuid}.", nLog.Type.Error);
+                    }
+                    if (!characterData.Survival.Valid)
+                    {
+                        characterData.SurvivalStateUncertain = true;
+                        Log.Write($"Invalid stored survival snapshot for character {uuid}.", nLog.Type.Error);
                     }
                     var loadedLicenses = NeptuneEvo.Database.LicenseSnapshotRules.Decode(character.Licenses);
                     characterData.Licenses = loadedLicenses ?? Enumerable.Repeat(false, 9).ToList();

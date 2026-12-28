@@ -848,13 +848,15 @@ namespace NeptuneEvo
 
                 // Read-only startup schema gate. Apply the passive XP migration before deployment.
                 using (var passiveSchema = new ServerBD("MainDB"))
-                    passiveSchema.Characters.Select(c => new { c.PassiveXpMs, c.PassiveXpRevision }).Take(1).ToList();
+                    passiveSchema.Characters.Select(c => new { c.PassiveXpMs, c.PassiveXpRevision, c.SurvivalHunger, c.SurvivalThirst, c.SurvivalMs, c.SurvivalRevision }).Take(1).ToList();
 
                 Timers.Start("savedb", 1000 * (60 * 60), () => Admin.SaveServer(), true);
                 Timers.Start("ClearCollect", 1000 * (60 * 30), () => GarbageCollector(), true);
                 Timers.Start("playedMins", 1000 * 60, () => playedMinutesTrigger(), true);
                 Character.PassiveProgressRuntime.StartWorker();
                 Timers.Start("passiveXp", Character.PassiveProgressRules.CheckpointMilliseconds, Character.PassiveProgressRuntime.Tick, true);
+                Character.SurvivalRuntime.StartWorker();
+                Timers.Start("survivalNeeds", Character.PassiveProgressRules.CheckpointMilliseconds, Character.SurvivalRuntime.Tick, true);
                 Timers.Start("envTimer", 1000, () => enviromentChangeTrigger(), true);
                 MoneySystem.Lottery.OnResourceStart();
 
@@ -1380,6 +1382,7 @@ namespace NeptuneEvo
                 player.SetSharedData("InDeath", false);
                 characterData.IsSpawned = true;
                 Character.PassiveProgressRuntime.BeginSpawn(player);
+                Character.SurvivalRuntime.BeginSpawn(player);
                 
                 ClothesComponents.UpdateClothes(player);
             }

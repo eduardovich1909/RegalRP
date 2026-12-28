@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="linq2db.MySql" Version="3.3.0" />
+    <PackageReference Include="MySql.Data" Version="8.0.28" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/Server/ServerStruct.generated.cs" Link="ServerStruct.generated.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/DatabaseSettings.cs" Link="DatabaseSettings.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/ConnectionInfo.cs" Link="ConnectionInfo.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/SurvivalStore.cs" Link="SurvivalStore.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Character/PassiveProgressRules.cs" Link="PassiveProgressRules.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Character/SurvivalRules.cs" Link="SurvivalRules.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/PurchaseStore.cs" Link="PurchaseStore.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/CompensationStore.cs" Link="CompensationStore.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/ReferralStore.cs" Link="ReferralStore.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/WarehouseStore.cs" Link="WarehouseStore.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/CaseRewardStore.cs" Link="CaseRewardStore.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/PackageStore.cs" Link="PackageStore.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Players/Phone/Messages/Models/DefaultNumber.cs" Link="DefaultNumber.cs" />
+  </ItemGroup>
+<ItemGroup>
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/LicenseSnapshotRules.cs" Link="LicenseSnapshotRules.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Database/LicenseSnapshotStore.cs" Link="LicenseSnapshotStore.cs" />
+</ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Character/ProgressionRules.cs" Link="ProgressionRules.cs" /></ItemGroup>
+</Project>

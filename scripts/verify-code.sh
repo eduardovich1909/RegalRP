@@ -6,12 +6,14 @@ python3 tests/check_driving_exam_contract.py
 python3 tests/check_progression_contract.py
 python3 tests/check_passive_progress_contract.py
 python3 tests/check_house_sale_contract.py
+python3 tests/check_survival_contract.py
 node tests/client-regressions.mjs
-node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs
+node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs
 dotnet run --project tests/Regal.Security.Tests/Regal.Security.Tests.csproj
 dotnet run --project tests/Regal.DrivingExam.Tests/Regal.DrivingExam.Tests.csproj
 dotnet run --project tests/Regal.Progression.Tests/Regal.Progression.Tests.csproj
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj
+dotnet run --project tests/Regal.Survival.Tests/Regal.Survival.Tests.csproj
 dotnet build dotnet/resources/NeptuneEvo/NeptuneEvo.csproj
 node scripts/build-client.cjs
 node tests/project-assets.mjs

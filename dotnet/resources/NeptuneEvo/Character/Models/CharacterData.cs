@@ -59,6 +59,10 @@ namespace NeptuneEvo.Character.Models
         [JsonIgnore]
         internal ulong PassiveXpRevision { get; set; }
         [JsonIgnore]
+        internal NeptuneEvo.Character.SurvivalSnapshot Survival { get; set; } = new NeptuneEvo.Character.SurvivalSnapshot(100,100,0,0);
+        [JsonIgnore]
+        internal bool SurvivalStateUncertain { get; set; }
+        [JsonIgnore]
         internal int? PersistedProgressLevel { get; set; }
         [JsonIgnore]
         internal int? PersistedProgressExp { get; set; }

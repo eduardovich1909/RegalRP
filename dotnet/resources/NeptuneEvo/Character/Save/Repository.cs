@@ -39,8 +39,10 @@ namespace NeptuneEvo.Character.Save
                         capturedSession.BalanceWritesOpen = false;
                 }
 
-                if (!NeptuneEvo.Character.PassiveProgressRuntime.FlushClosed(player, characterData, capturedSession))
-                    throw new InvalidOperationException("Passive XP final checkpoint is still pending.");
+                bool passiveSaved = NeptuneEvo.Character.PassiveProgressRuntime.FlushClosed(player, characterData, capturedSession);
+                bool survivalSaved = NeptuneEvo.Character.SurvivalRuntime.FlushClosed(player, characterData, capturedSession);
+                if (!passiveSaved || !survivalSaved)
+                    throw new InvalidOperationException("Final passive XP or survival checkpoint is still pending.");
 
                 void FreezeProgressWrites()
                 {
@@ -71,7 +73,6 @@ namespace NeptuneEvo.Character.Save
                 int saved = await db.Characters
                     .Where(v => v.Uuid == characterData.UUID)
                     .Set(v => v.Pos, JsonConvert.SerializeObject(characterData.CurPosition))
-                    .Set(v => v.Health, characterData.Health)
                     .Set(v => v.Armor, characterData.Armor)
                     .Set(v => v.Bank, characterData.Bank)
                     .Set(v => v.Work, characterData.WorkID)
@@ -123,6 +124,16 @@ namespace NeptuneEvo.Character.Save
                     if (persistProgress)
                         rows=rows.Where(v=>v.Lvl==characterData.PersistedProgressLevel.Value&&v.Exp==characterData.PersistedProgressExp.Value);
                     var current=rows.Set(v=>v.Uuid,v=>v.Uuid);
+                    // Survival damage commits HP under this same lock. Do not write an older async snapshot.
+                    if(!characterData.SurvivalStateUncertain&&
+                        ReferenceEquals(player.GetCharacterData(),characterData)&&ReferenceEquals(player.GetSessionData(),capturedSession))
+                    {
+                        // Different runtime objects after reconnect do not share this lock.
+                        // A newer durable survival revision must retain its committed HP.
+                        ulong healthRevision=characterData.Survival.Revision;
+                        int savedHealth=characterData.Health;
+                        current=current.Set(v=>v.Health,v=>v.SurvivalRevision==healthRevision?savedHealth:v.Health);
+                    }
                     if(!Core.BusinessManager.IsReleaseOwnershipBlocked(characterData.UUID))current=current.Set(v=>v.Biz,JsonConvert.SerializeObject(characterData.BizIDs));
                     // Reciprocal wedding fields and surname references are
                     // committed by WeddingStore/RenameStore, never periodic snapshots.

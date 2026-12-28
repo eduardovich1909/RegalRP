@@ -361,6 +361,23 @@ with sync_playwright() as p:
  page.evaluate("window.charStore.charEXP(15)")
  progress.get_by_text('До следующего уровня осталось 1 EXP',exact=True).wait_for(timeout=10000)
  print('PASS HUD remaining XP uses level-plus-one times four and updates from current state')
+ needs=page.locator('.survival-needs')
+ assert needs.count()==0,'needs should be hidden before a valid server snapshot'
+ page.evaluate("window.hudStore.isPlayer(true); window.charStore.survivalNeeds(98,42)")
+ hunger=page.get_by_role('progressbar',name='Сытость',exact=True)
+ thirst=page.get_by_role('progressbar',name='Вода',exact=True)
+ hunger.wait_for(timeout=10000)
+ assert hunger.get_attribute('aria-valuenow')=='98' and thirst.get_attribute('aria-valuenow')=='42'
+ page.evaluate("window.charStore.survivalNeeds(-1,101)")
+ assert hunger.get_attribute('aria-valuenow')=='98' and thirst.get_attribute('aria-valuenow')=='42'
+ page.evaluate("window.charStore.survivalNeeds(0,0)")
+ assert hunger.get_attribute('aria-valuenow')=='0' and thirst.get_attribute('aria-valuenow')=='0'
+ assert needs.locator('.depleted').count()==2
+ page.evaluate("window.hudStore.isPlayer(false)")
+ needs.wait_for(state='detached',timeout=10000)
+ page.evaluate("window.hudStore.isPlayer(true)")
+ hunger.wait_for(timeout=10000)
+ print('PASS HUD survival displays confirmed hunger/thirst, handles zero and rejects invalid snapshots')
  print('page errors:',errors[:10])
  assert not errors,errors
  browser.close()

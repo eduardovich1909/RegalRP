@@ -331,6 +331,10 @@ namespace Database
 		[Column("exp"),             Nullable          ] public int?      Exp               { get; set; } // int(11)
 		[Column("passive_xp_ms"),   NotNull           ] public int       PassiveXpMs       { get; set; } // int(11)
 		[Column("passive_xp_revision"), NotNull       ] public ulong     PassiveXpRevision { get; set; } // bigint(20) unsigned
+		[Column("survival_hunger"), NotNull           ] public int       SurvivalHunger    { get; set; } // int(11)
+		[Column("survival_thirst"), NotNull           ] public int       SurvivalThirst    { get; set; } // int(11)
+		[Column("survival_ms"),     NotNull           ] public int       SurvivalMs        { get; set; } // int(11)
+		[Column("survival_revision"), NotNull         ] public ulong     SurvivalRevision  { get; set; } // bigint(20) unsigned
 		[Column("money"),           Nullable          ] public int?      Money             { get; set; } // int(11)
 		[Column("bank"),            Nullable          ] public int?      Bank              { get; set; } // int(11)
 		[Column("work"),            Nullable          ] public int?      Work              { get; set; } // int(11)
