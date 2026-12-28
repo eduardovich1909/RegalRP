@@ -846,12 +846,13 @@ namespace NeptuneEvo
                 Organizations.Manager.onResourceStart();
                 Log.Write($"Organizations loaded.", nLog.Type.Success);
 
-                // Read-only startup schema gate. Apply the passive XP, survival, paid-license and mechanic-receipt migrations before deployment.
+                // Read-only startup schema gate. Apply the passive XP, survival, paid-license, mechanic-receipt and ticket-receipt migrations before deployment.
                 using (var passiveSchema = new ServerBD("MainDB"))
                 {
                     passiveSchema.Characters.Select(c => new { c.PassiveXpMs, c.PassiveXpRevision, c.SurvivalHunger, c.SurvivalThirst, c.SurvivalMs, c.SurvivalRevision }).Take(1).ToList();
                     passiveSchema.GetTable<PaidLicenseReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<MechanicServiceReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<TicketPaymentReceipt>().Take(1).ToList();
                     int pendingMechanicReceipts=passiveSchema.GetTable<MechanicServiceReceipt>().Count(r=>!r.Published);
                     if(pendingMechanicReceipts>0)Log.Write($"Mechanic service receipts need reconciliation: {pendingMechanicReceipts}.",nLog.Type.Error);
                 }
@@ -1524,6 +1525,10 @@ namespace NeptuneEvo
                 if (accountData == null) return;
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
+                if(arguments==null||arguments.Length<2||arguments[0]==null||arguments[1]==null)return;
+                string callback=arguments[0].ToString(),text=arguments[1].ToString();
+                if(callback.StartsWith("TicketDraft:",StringComparison.Ordinal)){Core.TicketPayment.DraftInput(player,callback,text);return;}
+                if(callback=="player_ticketsum"||callback=="player_ticketreason")return;
                 if (IHaveDemorgan(player, true))
                 {
                     if (sessionData.SellItemData.Seller != null)
@@ -1532,13 +1537,6 @@ namespace NeptuneEvo
                         sessionData.SellItemData = new SellItemData();
                         var targetSessionData = target.GetSessionData();
                         if (targetSessionData != null && target != player) targetSessionData.SellItemData = new SellItemData();
-                    }
-                    if (sessionData.TicketsData.Target != null)
-                    {
-                        ExtPlayer target = sessionData.TicketsData.Target;
-                        sessionData.TicketsData = new TicketsData();
-                        var targetSessionData = target.GetSessionData();
-                        if (targetSessionData != null && target != player) targetSessionData.TicketsData = new TicketsData();
                     }
                     if (sessionData.DiceData.Target != null)
                     {
@@ -1549,8 +1547,7 @@ namespace NeptuneEvo
                     }
                     return;
                 }
-                string callback = arguments[0].ToString();
-                string text = arguments[1].ToString();
+
                 FractionData fractionData;
                 switch (callback)
                 {
@@ -1941,30 +1938,6 @@ namespace NeptuneEvo
                         PedSystem.Pet.Repository.UpdateName(player, sessionData.SelectPed, text);
                         sessionData.SelectPed = null;
                         break;
-                    case "player_ticketsum":
-                        limit = 0;
-                        if (text.Contains('.')) text = text.Replace(".", null);
-                        if (!int.TryParse(text, out limit) || limit <= 0)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                            return;
-                        }
-                        sessionData.TicketsData.Price = limit;
-                        Trigger.ClientEvent(player, "openInput", "Выписать штраф (причина)", "Причина", 50, "player_ticketreason");
-                        break;
-                    case "player_ticketreason":
-                        TicketsData tddata = sessionData.TicketsData;
-                        if (string.IsNullOrEmpty(text))
-                        {
-                            tddata.Target = null;
-                            tddata.Price = 0;
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                            return;
-                        }
-                        FractionCommands.ticketToTarget(player, tddata.Target, tddata.Price, text);
-                        tddata.Target = null;
-                        tddata.Price = 0;
-                        break;
                     default:
                         // Not supposed to end up here. 
                         break;
@@ -2315,6 +2288,12 @@ namespace NeptuneEvo
                     Core.BusinessSale.Confirm(player,businessDealToken,yes&&!IHaveDemorgan(player,true));
                     return;
                 }
+                if(callback!=null&&callback.StartsWith("TicketPayment:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=46||!Guid.TryParseExact(callback.Substring(14),"N",out var ticketPaymentToken))return;
+                    Core.TicketPayment.Confirm(player,ticketPaymentToken,yes&&!IHaveDemorgan(player,true));return;
+                }
+                if(callback=="TICKET")return;
                 if(callback!=null&&callback.StartsWith("MechanicService:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=48||!Guid.TryParseExact(callback.Substring(16),"N",out var mechanicServiceToken))return;
@@ -2384,13 +2363,6 @@ namespace NeptuneEvo
                         sessionData.SellItemData = new SellItemData();
                         var targetSessionData = target.GetSessionData();
                         if (targetSessionData != null && target != player) targetSessionData.SellItemData = new SellItemData();
-                    }
-                    if (sessionData.TicketsData.Target != null)
-                    {
-                        ExtPlayer target = sessionData.TicketsData.Target;
-                        sessionData.TicketsData = new TicketsData();
-                        var targetSessionData = target.GetSessionData();
-                        if (targetSessionData != null && target != player) targetSessionData.TicketsData = new TicketsData();
                     }
                     if (sessionData.DiceData.Target != null)
                     {
@@ -2629,9 +2601,6 @@ namespace NeptuneEvo
                         case "CARWASH_PAY":
                             BusinessManager.Carwash_Pay(player);
                             return;
-                        case "TICKET":
-                            FractionCommands.ticketConfirm(player, true);
-                            return;
                         case "CONFIRM_BUY_BODYARMOUR":
                             fractionId = player.GetFractionId();
                             if (fractionId == (int)Fractions.Models.Fractions.None || Manager.GovIds.Contains(fractionId))
@@ -2804,9 +2773,6 @@ namespace NeptuneEvo
                             Notify.Send(seller, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelPayBus), 3000);
                             sellerSessionData.SellItemData = new SellItemData();
                             sessionData.SellItemData = new SellItemData();
-                            return;
-                        case "TICKET":
-                            FractionCommands.ticketConfirm(player, false);
                             return;
                         /*case "CONFIRM_VEHICLE_TRADE":
                             Chars.Repository.TradeVehicleConfirmed(player, false);

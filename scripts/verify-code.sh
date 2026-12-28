@@ -12,6 +12,7 @@ python3 tests/check_treasury_contract.py
 python3 tests/check_paid_license_contract.py
 python3 tests/check_fuel_depot_contract.py
 python3 tests/check_mechanic_service_contract.py
+python3 tests/check_ticket_payment_contract.py
 node tests/client-regressions.mjs
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs
 dotnet run --project tests/Regal.Security.Tests/Regal.Security.Tests.csproj

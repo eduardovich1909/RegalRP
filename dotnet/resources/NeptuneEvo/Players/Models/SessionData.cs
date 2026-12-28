@@ -31,7 +31,6 @@ namespace NeptuneEvo.Players.Models
         public bool LookingStats { get; set; } = false;
         public VoiceData VoiceData { get; set; } = new VoiceData();
         public TimingsData TimingsData { get; set; } = new TimingsData();
-        public TicketsData TicketsData { get; set; } = new TicketsData();
         public ResistData ResistData { get; set; } = new ResistData();
         public CuffedData CuffedData { get; set; } = new CuffedData();
         public TimersData TimersData { get; set; } = new TimersData();

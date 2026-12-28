@@ -149,9 +149,11 @@ namespace NeptuneEvo.Database
             }
             catch(JsonException){return null;}catch(InvalidOperationException){return null;}
         }
-        public static bool CanGrant(PaidLicenseSnapshot s)
+        public static bool CanGrant(PaidLicenseSnapshot s)=>s!=null&&ValidKind(s.Kind)&&CanGrantCommand(s,Command(s.Kind),DefaultLeaderGrant(s.Kind,s.FractionId));
+        // Shared exact faction permission precedence for other typed paid interactions.
+        internal static bool CanGrantCommand(PaidLicenseSnapshot s,RankToAccess requested,bool defaultLeader)
         {
-            if(s==null||!ValidKind(s.Kind)||s.FractionId<1||s.FractionId>18||s.SellerRank<0||s.DepartmentId<0||s.DepartmentRank<0||
+            if(s==null||s.FractionId<1||s.FractionId>18||s.SellerRank<0||s.DepartmentId<0||s.DepartmentRank<0||
                 s.Access==null||s.Lock==null||s.Departments==null||!OrgVehicleGovSaleStore.JsonEqual(s.Departments,s.Departments))return false;
             try
             {
@@ -172,8 +174,8 @@ namespace NeptuneEvo.Database
                         if(dep.Key==Key(s.DepartmentId)&&rank.Key==Key(s.DepartmentRank)){deptYes=grant;deptNo=deny;}
                     }
                 }
-                int command=(int)Command(s.Kind);
-                if(s.SellerRank==ranks.Keys.Max()&&DefaultLeaderGrant(s.Kind,s.FractionId))return true;
+                int command=(int)requested;
+                if(s.SellerRank==ranks.Keys.Max()&&defaultLeader)return true;
                 if(yes.Contains(command))return true;
                 if(no.Contains(command))return false;
                 if(deptYes?.Contains(command)==true)return true;

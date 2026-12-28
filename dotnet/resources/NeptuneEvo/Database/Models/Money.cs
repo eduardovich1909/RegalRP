@@ -1042,6 +1042,60 @@ namespace NeptuneEvo.Database.Models
             finally{WriteGate.Release();}
         }
 
+        internal static TicketPaymentStatus CommitTicketPayment(ExtPlayer officer,ExtPlayer payer,TicketPaymentSnapshot quote,Guid operation,
+            FractionTreasuryState.Lease treasury,Func<bool> current,out TicketPaymentReceipt result)
+        {
+            result=null;
+            var oa=officer.GetAccountData();var pa=payer.GetAccountData();var oc=officer.GetCharacterData();var pc=payer.GetCharacterData();
+            var os=officer.GetSessionData();var ps=payer.GetSessionData();
+            bool Exact()=>oa!=null&&pa!=null&&oc!=null&&pc!=null&&os!=null&&ps!=null&&treasury!=null&&
+                ReferenceEquals(officer.GetAccountData(),oa)&&ReferenceEquals(payer.GetAccountData(),pa)&&ReferenceEquals(officer.GetCharacterData(),oc)&&ReferenceEquals(payer.GetCharacterData(),pc)&&
+                ReferenceEquals(officer.GetSessionData(),os)&&ReferenceEquals(payer.GetSessionData(),ps)&&os.IsConnect&&ps.IsConnect&&os.BalanceWritesOpen&&ps.BalanceWritesOpen;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(quote==null||!Current()||!Monitor.IsEntered(oa)||!Monitor.IsEntered(pa)||!Monitor.IsEntered(oc)||!Monitor.IsEntered(pc)||!Monitor.IsEntered(MoneySystem.Bank.BalanceLock)||
+                !TicketPaymentStore.Split(quote.Amount,out int fee,out int credit)||!treasury.CanAdjust(credit)||pc.Money<0||pc.Money>int.MaxValue||oc.Money<0||oc.Money>int.MaxValue-fee||oc.EarnedMoney>ulong.MaxValue-(ulong)fee)
+                return TicketPaymentStatus.Rejected;
+            int bankId=0,bankBalance=0;
+            void FreezeActors()
+            {
+                if(ReferenceEquals(officer.GetSessionData(),os))os.BalanceWritesOpen=false;
+                if(ReferenceEquals(payer.GetSessionData(),ps))ps.BalanceWritesOpen=false;
+                if(bankId>0)MoneySystem.Bank.FreezeRenameBanks(new[]{bankId});
+            }
+            if(!WriteGate.Wait(2000))return TicketPaymentStatus.Rejected;
+            bool started=false;
+            try
+            {
+                if(!Current())return TicketPaymentStatus.Rejected;
+                using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,pc.UUID,pc.Money)||!FlushWalletSnapshot(db,oc.UUID,oc.Money)||!Current())return TicketPaymentStatus.Rejected;
+                // Whole cash first, otherwise the confirmed owner's bank. Never split or debit blindly.
+                if(pc.Money<quote.Amount)
+                {
+                    bankId=pc.Bank;
+                    if(bankId<=0||!MoneySystem.Bank.PrepareShopProfit(db,bankId,quote.PayerName,-quote.Amount,out bankBalance))return TicketPaymentStatus.Rejected;
+                }
+                int baseline=treasury.Persisted,live=treasury.Current;started=true;
+                var status=TicketPaymentStore.Settle(db,quote,operation,(int)pc.Money,(int)oc.Money,bankId,bankBalance,baseline,live,out result);
+                if(status==TicketPaymentStatus.Applied)
+                {
+                    if(result==null||!Exact()||!treasury.PublishCommitted(baseline,live,result.CityAfter))throw new InvalidOperationException("Committed ticket publication changed.");
+                    if(result.FromBank)MoneySystem.Bank.PublishShopProfit(bankId,quote.PayerName,result.BankAfter);
+                    pc.Money=result.PayerAfter;oc.Money=result.OfficerAfter;oc.EarnedMoney+=(ulong)result.OfficerFee;
+                }
+                else if(status==TicketPaymentStatus.TreasuryConflict)treasury.Freeze();
+                else if(status==TicketPaymentStatus.ReloadRequired)FreezeActors();
+                return status;
+            }
+            catch(Exception e)
+            {
+                if(started){treasury.Freeze();FreezeActors();}
+                Log.Write($"Ticket payment failed: {e.GetType().Name}",nLog.Type.Error);
+                return started?TicketPaymentStatus.ReloadRequired:TicketPaymentStatus.Rejected;
+            }
+            finally{WriteGate.Release();}
+        }
+
         private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
         {
             if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;

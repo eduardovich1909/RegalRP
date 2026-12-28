@@ -14759,3 +14759,32 @@ CREATE TABLE IF NOT EXISTS `mechanic_service_receipts` (
   CHECK (`buyer_before`-`buyer_after`=`price` AND `seller_after`-`seller_before`=`price`),
   CHECK ((`kind`=1 AND `liters`=0) OR (`kind`=2 AND `liters`>0 AND `cargo_before`-`cargo_after`=`liters` AND `fuel_after`-`fuel_before`=`liters`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+-- Apply only to an authorized stopped server or a disposable test DB.
+CREATE TABLE IF NOT EXISTS `ticket_payment_receipts` (
+  `operation` char(32) NOT NULL,
+  `payer` int(11) NOT NULL,
+  `officer` int(11) NOT NULL,
+  `issuer_fraction` int(11) NOT NULL,
+  `amount` int(11) NOT NULL CHECK (`amount`>0),
+  `officer_fee` int(11) NOT NULL CHECK (`officer_fee`>=0),
+  `city_credit` int(11) NOT NULL CHECK (`city_credit`>0),
+  `reason` varchar(100) NOT NULL,
+  `from_bank` tinyint(1) NOT NULL,
+  `bank_id` int(11) NOT NULL,
+  `bank_before` int(11) NOT NULL,
+  `bank_after` int(11) NOT NULL,
+  `payer_before` int(11) NOT NULL,
+  `payer_after` int(11) NOT NULL,
+  `officer_before` int(11) NOT NULL,
+  `officer_after` int(11) NOT NULL,
+  `city_before` int(11) NOT NULL,
+  `city_after` int(11) NOT NULL,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`operation`),
+  KEY `idx_ticket_payment_payer` (`payer`,`created`),
+  KEY `idx_ticket_payment_officer` (`officer`,`created`),
+  CHECK (`payer`>0 AND `officer`>0 AND `payer`<>`officer`),
+  CHECK (`officer_fee`+`city_credit`=`amount`),
+  CHECK (`officer_after`-`officer_before`=`officer_fee` AND `city_after`-`city_before`=`city_credit`),
+  CHECK ((`from_bank`=1 AND `bank_id`>0 AND `bank_before`-`bank_after`=`amount` AND `payer_before`=`payer_after`) OR (`from_bank`=0 AND `bank_id`=0 AND `bank_before`=0 AND `bank_after`=0 AND `payer_before`-`payer_after`=`amount`))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -37,7 +37,8 @@ ordered('Fractions/Gangs.cs','long cost=(long)amount*Main.DrugsPrice','Treasury.
 ordered('Jobs/Bus.cs','if (characterData.Money >= Main.BusPay)','Treasury.TryAcquire','CanAdjust','Wallet.Change','treasury.Adjust')
 ordered('Fractions/Ems.cs','int treasuryAmount=Convert.ToInt32(price*0.85)','Treasury.TryAcquire','CanAdjust','AddNewItem','Wallet.Change','treasury.Adjust')
 ordered('Fractions/Ems.cs','if(UpdateData.CanIChange(player,300,true)!=255)','Treasury.TryAcquire','CanAdjust','Wallet.Change','treasury.Adjust')
-ordered('Fractions/FractionCommands.cs','public static void ticketConfirm','Treasury.TryAcquire','Wallet.Change','Bank.Change','return; // No officer or treasury credit','treasury.Adjust')
+ordered('Core/TicketPayment.cs','internal static void Confirm','Treasury.TryAcquire','CommitTicketPayment')
+ordered('Database/Models/Money.cs','internal static TicketPaymentStatus CommitTicketPayment','treasury.CanAdjust','WriteGate.Wait','TicketPaymentStore.Settle','treasury.PublishCommitted')
 for name in ['giveGunLic','giveParamedicLic']:
     ordered('Fractions/FractionCommands.cs',f'public static void {name}','PaidLicenseSale.Offer')
 ordered('Core/PaidLicenseSale.cs','internal static void Confirm','Treasury.TryAcquire','CommitPaidLicense')

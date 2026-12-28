@@ -1380,9 +1380,7 @@ namespace NeptuneEvo.Core
                             Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.WorkDayNotStarted), 3000);
                             return;
                         }
-                        sessionData.TicketsData.Target = target;
-                        Trigger.ClientEvent(player, "openInput", LangFunc.GetText(LangType.Ru, DataName.SendTicket), LangFunc.GetText(LangType.Ru, DataName.Sum0to1000), 4, "player_ticketsum");
-                        player.AddTableScore(TableTaskId.Item9);
+                        TicketPayment.StartDraft(player,target);
                         return;
                     case "tinter":
                         if (player.IsInVehicle) return;
