@@ -2963,7 +2963,7 @@ public static void Init()
                 if (vehicle == null) return;
                 if (player.VehicleSeat != (int)VehicleSeat.Driver) return;
                 var vehicleLocalData = vehicle.GetVehicleLocalData();
-                if (vehicleLocalData != null)
+                if (vehicleLocalData != null&&!vehicleLocalData.MechanicServiceBlocked)
                 {
                     if (lvl <= 0)
                     {

@@ -1728,6 +1728,87 @@ try {
     }
     {
         using var db=new ServerBD("MainDB");
+        string buyerLogin=tag+"_MechanicBuyer",sellerLogin=tag+"_MechanicSeller",buyerName=tag+"_MechanicBuyer",sellerName=tag+"_MechanicSeller";
+        int MakeActor(string last,int cash)
+        {
+            db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,demorgan) VALUES (@first,@last,@cash,'','[]',0)",new DataParameter("first",tag),new DataParameter("last",last),new DataParameter("cash",cash));
+            return db.Execute<int>("SELECT LAST_INSERT_ID()");
+        }
+        int mechBuyer=MakeActor("MechanicBuyer",5000),mechSeller=MakeActor("MechanicSeller",100);
+        var mechAccountA=NewAccount(buyerLogin,buyerLogin+"@example.invalid");mechAccountA.Character1=mechBuyer;db.Insert(mechAccountA);
+        var mechAccountB=NewAccount(sellerLogin,sellerLogin+"@example.invalid");mechAccountB.Character1=mechSeller;db.Insert(mechAccountB);
+        const string plate="MCHTEST1",otherPlate="MCHTEST2";
+        int car=db.InsertWithInt32Identity(new Vehicles{Holder=buyerName,Number=plate,Model="adder",Health=400,Fuel=30,Components="{}",Tag="",Keynum=4});
+        int other=db.InsertWithInt32Identity(new Vehicles{Holder=buyerName,Number=otherPlate,Model="neon",Health=200,Fuel=20,Components="{}",Tag="",Keynum=3});
+        var q=new MechanicServiceSnapshot{Kind=MechanicServiceKind.Repair,Target=MechanicTargetKind.Personal,Buyer=mechBuyer,Seller=mechSeller,BuyerLogin=buyerLogin,SellerLogin=sellerLogin,BuyerName=buyerName,SellerName=sellerName,
+            VehicleId=car,Plate=plate,Model="adder",Owner=buyerName,KeyNum=4,Price=1200};
+        Guid operation=Guid.NewGuid();string receipt=operation.ToString("N"),fault=tag+"_mechanic_fail";
+        int mechOrg=db.InsertWithInt32Identity(new Organizations{OwnerUUID=mechBuyer,Name=tag[..12]+"_MechOrg",Ranks="{}",Departments="{}",Status=1});
+        int otherMechOrg=db.InsertWithInt32Identity(new Organizations{OwnerUUID=mechSeller,Name=tag[..12]+"_OtherMechOrg",Ranks="{}",Departments="{}",Status=1});
+        const string orgPlate="MCHORG1",orgOtherPlate="MCHORG2";
+        db.Insert(new Orgvehicles{Organization=mechOrg,Number=orgPlate,Model="adder",Position=0,Rank=2,Components="{}",Petrol=20});
+        db.Insert(new Orgvehicles{Organization=otherMechOrg,Number=orgOtherPlate,Model="neon",Position=0,Rank=0,Components="{}",Petrol=55});
+        bool Unchanged()=>db.Characters.Single(c=>c.Uuid==mechBuyer).Money==5000&&db.Characters.Single(c=>c.Uuid==mechSeller).Money==100&&db.Vehicles.Single(v=>v.AutoId==car).Health==400&&
+            db.Vehicles.Single(v=>v.AutoId==other).Health==200&&!db.GetTable<MechanicServiceReceipt>().Any(r=>r.Operation==receipt);
+        MechanicServiceReceipt Sell()=>MechanicServiceStore.Settle(db,q,operation,5000,100);
+        try
+        {
+            Check(MechanicServiceStore.TryPrice(MechanicServiceKind.Repair,1200,0,0,0,0,0,out int repair)&&repair==1200,"mechanic repair price bound valid");
+            Check(!MechanicServiceStore.TryPrice(MechanicServiceKind.Repair,999,0,0,0,0,0,out _)&&!MechanicServiceStore.TryPrice(MechanicServiceKind.Repair,1501,0,0,0,0,0,out _),"mechanic repair price rejects out of range");
+            Check(MechanicServiceStore.TryPrice(MechanicServiceKind.Fuel,0,10,5,20,30,40,out int fuelPrice)&&fuelPrice==50,"mechanic agreed fuel price and exact tank capacity");
+            Check(!MechanicServiceStore.TryPrice(MechanicServiceKind.Fuel,0,11,5,20,30,40,out _)&&!MechanicServiceStore.TryPrice(MechanicServiceKind.Fuel,0,int.MaxValue,10,20,30,40,out _)&&
+                !MechanicServiceStore.TryPrice(MechanicServiceKind.Fuel,0,10,5,9,30,40,out _)&&!MechanicServiceStore.TryPrice(MechanicServiceKind.Fuel,0,0,1,20,30,40,out _),"mechanic fuel rejects clamping, overflow, empty and unavailable cargo");
+            var intents=new MechanicServiceIntentStore();var ba=new object();var bc=new object();var bs=new object();var sa=new object();var sc=new object();var ss=new object();var work=new object();var target=new object();var asset=new object();
+            var intent=intents.Issue(q,ba,bc,bs,sa,sc,ss,work,target,asset,5,now);
+            Check(intent!=null&&intents.Take(mechBuyer,intent.Token,ba,bc,new object(),now)==null&&intents.Take(mechBuyer,Guid.NewGuid(),ba,bc,bs,now)==null,"mechanic foreign token or session cannot consume quote");
+            Check(intent.Matches(q,ba,bc,bs,sa,sc,ss,work,target,asset,5,now)&&!intent.Matches(q,ba,bc,bs,sa,sc,ss,work,new object(),asset,5,now)&&
+                !intent.Matches(q,ba,bc,bs,sa,sc,ss,work,target,asset,6,now),"mechanic quote binds exact target and ownership epoch");
+            Check(intents.Issue(q,ba,bc,bs,sa,sc,ss,work,target,asset,5,now)==null&&intents.Take(mechBuyer,intent.Token,ba,bc,bs,now)==intent&&intents.Take(mechBuyer,intent.Token,ba,bc,bs,now)==null,"mechanic one live quote and one-time confirmation");
+            intent=intents.Issue(q,ba,bc,bs,sa,sc,ss,work,target,asset,5,now);Check(intents.Take(mechBuyer,intent.Token,ba,bc,bs,now.AddMinutes(2))==null,"mechanic quote expires");
+            q.Owner="NotOwner";Check(Sell()==null&&Unchanged(),"mechanic stale owner cannot charge or repair");q.Owner=buyerName;
+            q.Plate=otherPlate;Check(Sell()==null&&Unchanged(),"mechanic stale plate cannot repair different car");q.Plate=plate;
+            q.SellerLogin=buyerLogin;Check(Sell()==null&&Unchanged(),"mechanic same account cannot transfer");q.SellerLogin=sellerLogin;
+            Check(MechanicServiceStore.Settle(db,q,operation,4999,100)==null&&Unchanged(),"mechanic stale wallet cannot repair");
+            db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON mechanic_service_receipts FOR EACH ROW BEGIN IF NEW.operation='{receipt}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced mechanic receipt failure'; END IF; END");
+            try{bool mechanicFailed=false;try{Sell();}catch(Exception){mechanicFailed=true;}Check(mechanicFailed&&Unchanged(),"mechanic receipt failure rolls back cash and personal repair");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(i=>Task.Run(()=>{using var conn=new ServerBD("MainDB");try{return MechanicServiceStore.Settle(conn,q,operation,5000,100);}catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}})));
+            var paid=race.Single(x=>x!=null);
+            Check(paid.Price==1200&&db.Characters.Single(c=>c.Uuid==mechBuyer).Money==3800&&db.Characters.Single(c=>c.Uuid==mechSeller).Money==1300&&db.Vehicles.Single(v=>v.AutoId==car).Health==1000&&db.Vehicles.Single(v=>v.AutoId==other).Health==200&&!paid.Published,"mechanic atomic personal repair, cash and one receipt pending native publication");
+            Check(MechanicServiceStore.Settle(db,q,operation,3800,1300)==null&&MechanicServiceStore.MarkPublished(db,paid)&&!MechanicServiceStore.MarkPublished(db,paid),"mechanic durable receipt prevents replay and publishes once");
+            q.Kind=MechanicServiceKind.Fuel;q.Price=50;q.Liters=10;q.UnitPrice=5;q.Cargo=20;q.TargetFuel=30;q.MaxFuel=40;
+            var fill=MechanicServiceStore.Settle(db,q,Guid.NewGuid(),3800,1300);
+            Check(fill!=null&&fill.CargoAfter==10&&fill.FuelAfter==40&&db.Vehicles.Single(v=>v.AutoId==car).Fuel==40&&db.Vehicles.Single(v=>v.AutoId==other).Fuel==20&&
+                db.Characters.Single(c=>c.Uuid==mechBuyer).Money==3750&&db.Characters.Single(c=>c.Uuid==mechSeller).Money==1350,"mechanic exact personal fuel settlement conserves price, cargo and selected vehicle");
+            q.TargetFuel=20;
+            Check(MechanicServiceStore.Settle(db,q,Guid.NewGuid(),3750,1350)==null,"unpublished mechanic receipt blocks a distinct new payment");
+            Check(MechanicServiceStore.MarkPublished(db,fill),"confirmed fuel publication allows later independent services");
+            q.Target=MechanicTargetKind.Native;q.VehicleId=0;q.Owner=null;q.KeyNum=0;
+            Check(MechanicServiceStore.Settle(db,q,Guid.NewGuid(),3750,1350)==null,"mechanic persistent plate cannot masquerade as native-only");
+            q.Plate="JOB-X";q.Model="taxi";q.TargetFuel=20;q.MaxFuel=50;
+            var native=MechanicServiceStore.Settle(db,q,Guid.NewGuid(),3750,1350);
+            Check(native!=null&&native.Target==(int)MechanicTargetKind.Native&&!native.Published&&native.FuelAfter==30&&db.Characters.Single(c=>c.Uuid==mechBuyer).Money==3700,"mechanic native-only receipt retained for exact runtime publication");
+            Check(MechanicServiceStore.MarkPublished(db,native),"native receipt acknowledgment releases the actors for another quote");
+            q.Target=MechanicTargetKind.Organization;q.OrgId=mechOrg;q.OrgSlot=0;q.OrgRank=1;q.Plate=orgPlate;q.Model="adder";
+            Check(MechanicServiceStore.Settle(db,q,Guid.NewGuid(),3700,1400)==null&&db.Orgvehicles.Single(v=>v.Organization==mechOrg).Petrol==20,"mechanic stale organization rank cannot charge or fill");
+            q.OrgRank=2;
+            var orgFill=MechanicServiceStore.Settle(db,q,Guid.NewGuid(),3700,1400);
+            Check(orgFill!=null&&orgFill.OrgId==mechOrg&&orgFill.FuelAfter==30&&db.Orgvehicles.Single(v=>v.Organization==mechOrg).Petrol==30&&
+                db.Orgvehicles.Single(v=>v.Organization==otherMechOrg).Petrol==55&&db.Characters.Single(c=>c.Uuid==mechBuyer).Money==3650,"mechanic organization fuel persists only exact selected family vehicle");
+            Check(MechanicServiceStore.MarkPublished(db,orgFill),"organization fuel publication acknowledged exactly once");
+            q.Kind=MechanicServiceKind.Repair;q.Price=1200;q.Liters=0;q.UnitPrice=0;q.Cargo=0;q.TargetFuel=0;q.MaxFuel=0;
+            var orgRepair=MechanicServiceStore.Settle(db,q,Guid.NewGuid(),3650,1450);
+            Check(orgRepair!=null&&!orgRepair.Published&&db.Orgvehicles.Single(v=>v.Organization==mechOrg).Petrol==30&&db.Characters.Single(c=>c.Uuid==mechSeller).Money==2650,"mechanic organization repair keeps native publication receipt and fuel unchanged");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");db.GetTable<MechanicServiceReceipt>().Where(r=>r.Buyer==mechBuyer).Delete();
+            db.Orgvehicles.Where(v=>v.Organization==mechOrg||v.Organization==otherMechOrg).Delete();db.Organizations.Where(o=>o.Organization==mechOrg||o.Organization==otherMechOrg).Delete();
+            db.Vehicles.Where(v=>v.AutoId==car||v.AutoId==other).Delete();db.Accounts.Where(mechAccountA=>mechAccountA.Login==buyerLogin||mechAccountA.Login==sellerLogin).Delete();db.Characters.Where(c=>c.Uuid==mechBuyer||c.Uuid==mechSeller).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
         string suffix=new string(Guid.NewGuid().ToString("N").Substring(0,8).Select(c=>char.IsDigit(c)?(char)('a'+(c-'0')):c).ToArray());
         string firstA="Wed"+suffix,firstB="Mate"+suffix,firstC="Friend"+suffix;
         string nameA=firstA+"_Alpha",nameB=firstB+"_Beta",nameC=firstC+"_Gamma",marriedB=firstB+"_Alpha",renamedA=firstA+"_Gamma";

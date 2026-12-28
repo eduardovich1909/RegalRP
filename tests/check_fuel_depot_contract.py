@@ -12,6 +12,6 @@ assert 'vehicleLocalData.WorkDriver==character.UUID' in method and 'vehicleLocal
 assert 'CustomColShape.GetDataToEnum' in method and 'VehicleSeat.Driver' in method
 assert method.index('PrepareShopSnapshot')<method.index('FuelDepotStore.Buy')<method.index('PublishFuelDepotSettlement')<method.index('VehLoadedFuel=result.LoadedFuel')
 assert 'FuelDepotBlocked=true' in method and 'BalanceWritesOpen=false' in method
-assert 'FuelDepotBlocked' in mechanic[mechanic.index('public static void mechanicFuel('):mechanic.index('public static void mechanicPayFuel(')]
-assert 'FuelDepotBlocked' in mechanic[mechanic.index('public static void mechanicPayFuel('):]
+runtime=(src/'Core/MechanicService.cs').read_text(encoding='utf-8-sig')
+assert 'workLocal.FuelDepotBlocked' in runtime
 print('Mechanic depot exact job, quote, stock-wallet and native publication contract passed.')

@@ -846,11 +846,14 @@ namespace NeptuneEvo
                 Organizations.Manager.onResourceStart();
                 Log.Write($"Organizations loaded.", nLog.Type.Success);
 
-                // Read-only startup schema gate. Apply the passive XP, survival and paid-license migrations before deployment.
+                // Read-only startup schema gate. Apply the passive XP, survival, paid-license and mechanic-receipt migrations before deployment.
                 using (var passiveSchema = new ServerBD("MainDB"))
                 {
                     passiveSchema.Characters.Select(c => new { c.PassiveXpMs, c.PassiveXpRevision, c.SurvivalHunger, c.SurvivalThirst, c.SurvivalMs, c.SurvivalRevision }).Take(1).ToList();
                     passiveSchema.GetTable<PaidLicenseReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<MechanicServiceReceipt>().Take(1).ToList();
+                    int pendingMechanicReceipts=passiveSchema.GetTable<MechanicServiceReceipt>().Count(r=>!r.Published);
+                    if(pendingMechanicReceipts>0)Log.Write($"Mechanic service receipts need reconciliation: {pendingMechanicReceipts}.",nLog.Type.Error);
                 }
 
                 Timers.Start("savedb", 1000 * (60 * 60), () => Admin.SaveServer(), true);
@@ -2312,6 +2315,12 @@ namespace NeptuneEvo
                     Core.BusinessSale.Confirm(player,businessDealToken,yes&&!IHaveDemorgan(player,true));
                     return;
                 }
+                if(callback!=null&&callback.StartsWith("MechanicService:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=48||!Guid.TryParseExact(callback.Substring(16),"N",out var mechanicServiceToken))return;
+                    Core.MechanicService.Confirm(player,mechanicServiceToken,yes&&!IHaveDemorgan(player,true));return;
+                }
+                if(callback=="REPAIR_CAR"||callback=="FUEL_CAR")return;
                 if(callback!=null&&callback.StartsWith("PaidLicense:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=44||!Guid.TryParseExact(callback.Substring(12),"N",out var paidLicenseToken))return;
@@ -2609,12 +2618,6 @@ namespace NeptuneEvo
 
                                 return;
                             }
-                        case "REPAIR_CAR":
-                            Jobs.AutoMechanic.mechanicPay(player);
-                            return;
-                        case "FUEL_CAR":
-                            Jobs.AutoMechanic.mechanicPayFuel(player);
-                            return;
                         case "BUSINESS_BUY": // Only the exact opaque offer can settle.
                             return;
                         case "ROOM_INVITE":
@@ -2737,28 +2740,6 @@ namespace NeptuneEvo
                     switch (callback)
                     {
                         case "BUSINESS_BUY":
-                            return;
-                        case "FUEL_CAR":
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelZapravka), 3000);
-                            if (sellerSessionData == null)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                return;
-                            }
-                            Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelFuel), 3000);
-                            sellerSessionData.SellItemData = new SellItemData();
-                            sessionData.SellItemData = new SellItemData();
-                            return;
-                        case "REPAIR_CAR":
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelRepairVeh), 3000);
-                            if (sellerSessionData == null)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                return;
-                            }
-                            Notify.Send(seller, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelRepairVeh), 3000);
-                            sellerSessionData.SellItemData = new SellItemData();
-                            sessionData.SellItemData = new SellItemData();
                             return;
                         case "PAY_HEAL":
                             Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelHeal), 3000);
@@ -3278,7 +3259,7 @@ namespace NeptuneEvo
             var vehiclesLocalData = RAGE.Entities.Vehicles.All.Cast<ExtVehicle>()
                 .Where(v => v.VehicleLocalData != null)
                 .Where(v => v.VehicleLocalData.Access == VehicleAccess.Fraction)
-                .Where(v => v.VehicleLocalData.Petrol < 10)
+                .Where(v => !v.VehicleLocalData.MechanicServiceBlocked&&v.VehicleLocalData.Petrol < 10)
                 .ToList();
 
             foreach (var vehicle in vehiclesLocalData)

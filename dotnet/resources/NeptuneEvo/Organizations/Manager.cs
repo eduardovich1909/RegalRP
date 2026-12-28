@@ -1222,38 +1222,34 @@ namespace NeptuneEvo.Organizations
                 Log.Write($"NewDay Exception: {e.ToString()}");
             }
         }
-        private static async Task SaveOrgsVehicles(ServerBD db, int orgId)
+        private static Task SaveOrgsVehicles(ServerBD db,int orgId)
         {
             try
             {
-                var organizationData = GetOrganizationData(orgId);
-                if (organizationData == null) 
-                    return;
-                
-                if (!organizationData.Status) 
-                    return;
-
-                foreach (var number in organizationData.Vehicles.Keys.ToList())
+                var organizationData=GetOrganizationData(orgId);
+                if(organizationData==null||!organizationData.Status)return Task.CompletedTask;
+                lock(organizationData)
+                foreach(var number in organizationData.Vehicles.Keys.ToList())
                 {
-                    if(NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(orgId,number)||NeptuneEvo.Core.OrgVehicleGovSale.IsRetiredNumber(number))continue;
-                    var vehicle = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Organization, number);
-                    if (vehicle == null) continue;
-                    var vehicleLocalData = vehicle.GetVehicleLocalData();
-                    if (vehicleLocalData == null) continue;
-                    var vehicleStateData = vehicle.GetVehicleLocalStateData();
-                    if (vehicleStateData == null) continue;
-
-                    await db.Orgvehicles
-                        .Where(o => o.Organization==orgId&&o.Number == vehicleLocalData.NumberPlate)
-                        .Set(o => o.Dirt, vehicleStateData.Dirt)
-                        .Set(o => o.Petrol, vehicleLocalData.Petrol)
-                        .UpdateAsync();
+                    if(!organizationData.Vehicles.TryGetValue(number,out var asset))continue;
+                    lock(asset)
+                    {
+                        if(!ReferenceEquals(GetOrganizationData(orgId),organizationData)||!IsExactGovernmentVehicle(organizationData,number,asset)||
+                            NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(orgId,number)||NeptuneEvo.Core.OrgVehicleGovSale.IsRetiredNumber(number))continue;
+                        var vehicle=VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Organization,number);
+                        var local=vehicle?.GetVehicleLocalData();var state=vehicle?.GetVehicleLocalStateData();
+                        if(local==null||state==null||local.Fraction!=orgId||local.NumberPlate!=number)continue;
+                        // Synchronous under the same org/asset gates as paid service.
+                        // Do not write a stale pre-service petrol snapshot afterward.
+                        if(db.Orgvehicles.Where(o=>o.Organization==orgId&&o.Number==number&&o.Model==asset.model&&o.Position==asset.garageId&&o.Rank==asset.rank)
+                            .Set(o=>o.Dirt,state.Dirt).Set(o=>o.Petrol,local.Petrol).Update()!=1)
+                        {NeptuneEvo.Core.OrgVehicleGovSale.FreezeExact(orgId,number);continue;}
+                        asset.petrol=local.Petrol;asset.dirt=state.Dirt;
+                    }
                 }
             }
-            catch (Exception e)
-            {
-                Log.Write($"SaveOrgsVehicles Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"SaveOrgsVehicles Exception: {e.ToString()}");}
+            return Task.CompletedTask;
         }
 
         public static bool UpgradeOrganization(ExtPlayer player)

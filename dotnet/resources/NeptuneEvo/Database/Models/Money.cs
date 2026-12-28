@@ -1001,6 +1001,47 @@ namespace NeptuneEvo.Database.Models
             finally{WriteGate.Release();}
         }
 
+        // The caller holds exact actors, native asset and ownership gates.
+        internal static MechanicServiceReceipt CommitMechanicService(ExtPlayer buyer,ExtPlayer seller,MechanicServiceSnapshot quote,
+            Guid operation,Func<bool> current,out bool uncertain)
+        {
+            uncertain=false;
+            var ba=buyer.GetAccountData();var sa=seller.GetAccountData();var bc=buyer.GetCharacterData();var sc=seller.GetCharacterData();
+            var bs=buyer.GetSessionData();var ss=seller.GetSessionData();
+            bool Exact()=>ba!=null&&sa!=null&&bc!=null&&sc!=null&&bs!=null&&ss!=null&&bc.UUID!=sc.UUID&&
+                ReferenceEquals(buyer.GetAccountData(),ba)&&ReferenceEquals(seller.GetAccountData(),sa)&&
+                ReferenceEquals(buyer.GetCharacterData(),bc)&&ReferenceEquals(seller.GetCharacterData(),sc)&&
+                ReferenceEquals(buyer.GetSessionData(),bs)&&ReferenceEquals(seller.GetSessionData(),ss)&&bs.IsConnect&&ss.IsConnect&&bs.BalanceWritesOpen&&ss.BalanceWritesOpen;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(quote==null||!Current()||!Monitor.IsEntered(ba)||!Monitor.IsEntered(sa)||!Monitor.IsEntered(bc)||!Monitor.IsEntered(sc)||
+                quote.Buyer!=bc.UUID||quote.Seller!=sc.UUID||quote.Price<=0||bc.Money<quote.Price||bc.Money>int.MaxValue||sc.Money<0||sc.Money>int.MaxValue-quote.Price||
+                sc.EarnedMoney>ulong.MaxValue-(ulong)quote.Price||!WriteGate.Wait(2000))return null;
+            bool started=false;
+            try
+            {
+                if(!Current())return null;
+                using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,bc.UUID,bc.Money)||!FlushWalletSnapshot(db,sc.UUID,sc.Money)||!Current())return null;
+                started=true;
+                var receipt=MechanicServiceStore.Settle(db,quote,operation,(int)bc.Money,(int)sc.Money);
+                if(receipt==null)return null;
+                if(!Exact())throw new InvalidOperationException("Committed mechanic wallet actor changed.");
+                bc.Money=receipt.BuyerAfter;sc.Money=receipt.SellerAfter;sc.EarnedMoney+=(ulong)receipt.Price;
+                return receipt;
+            }
+            catch(Exception e)
+            {
+                uncertain=started;
+                if(started)
+                {
+                    if(ReferenceEquals(buyer.GetSessionData(),bs))bs.BalanceWritesOpen=false;
+                    if(ReferenceEquals(seller.GetSessionData(),ss))ss.BalanceWritesOpen=false;
+                }
+                Log.Write($"Mechanic service settlement failed: {e.GetType().Name}",nLog.Type.Error);return null;
+            }
+            finally{WriteGate.Release();}
+        }
+
         private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
         {
             if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;

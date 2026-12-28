@@ -5552,7 +5552,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                         var vehicleLocalData = veh.GetVehicleLocalData();
                         if (vehicleLocalData != null)
                         {
-                            if (vehicleLocalData.Petrol <= -1) return;
+                            if (vehicleLocalData.MechanicServiceBlocked||vehicleLocalData.Petrol <= -1) return;
                             int fuel = vehicleLocalData.Petrol;
                             if (fuel >= VehicleManager.VehicleTank[veh.Class])
                             {

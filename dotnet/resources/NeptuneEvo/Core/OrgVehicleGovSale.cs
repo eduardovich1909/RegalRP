@@ -34,6 +34,11 @@ namespace NeptuneEvo.Core
             string key=PurchaseStore.CanonicalPlate(number);
             return key==null||Blocked.ContainsKey((org,key));
         }
+        internal static void FreezeExact(int org,string number)
+        {
+            var plate=PurchaseStore.CanonicalPlate(number);
+            if(org>0&&plate!=null)Blocked.TryAdd((org,plate),0);
+        }
         internal static bool IsRetiredNumber(string number)
         {
             string key=PurchaseStore.CanonicalPlate(number);
