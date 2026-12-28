@@ -712,7 +712,7 @@ gm.events.add('test.taskPlayAnim', async () => {
 
 	auto = mp.vehicles.new(mp.game.joaat("cadctsv"), new mp.Vector3(-1553.7766, 83.61818, 8.099368), {
 		heading: 136.96025 + 180,
-		numberPlate: 'REDAGE',
+		numberPlate: 'REGAL',
 		alpha: 255,
 		color: [[207, 31, 33], [207, 31, 33]],
 		locked: false,

@@ -2,7 +2,7 @@
     import { executeClient } from 'api/rage'
     import { translateText } from 'lang'
     import './assets/css/playerlist.css';
-    import SmallLogo from '../../assets/images/logo.png';
+    import SmallLogo from '../../assets/brand/mark.svg';
 
     let items = [],
         playerssort = 0,
@@ -31,7 +31,7 @@
 <div class="plist">
     <div class="head">
         <img src={SmallLogo} alt="SmallLogo"/>
-        <h1>RedAge.net</h1>
+        <h1>REGAL RP</h1>
         <span>Players: {items.length}</span>
     </div>
     <div class="list">

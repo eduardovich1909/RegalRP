@@ -1,21 +1,35 @@
 
-let soundApiBrowser = mp.browsers.new("https://cdn-ra3.ragemp.pro/soundapi/index.html");
+let soundApiBrowser = mp.browsers.new("package://interface/soundapi/index.html");
 
 let isBrowserLoadingFailed = false;
+let soundBrowserReady = false;
+let soundQueue = [];
+mp.events.add('browserDomReady', browser => {
+    if(browser !== soundApiBrowser)return;
+    soundBrowserReady = true;
+    const queued = soundQueue;
+    soundQueue = [];
+    queued.forEach(command => soundApiBrowser.execute(command));
+});
+const sendSoundCommand = (command, transient=false) => {
+    if(soundBrowserReady)soundApiBrowser.execute(command);
+    else if(!transient && soundQueue.length<128)soundQueue.push(command);
+};
 mp.events.add('browserLoadingFailed', (browser) => {
     if (browser == soundApiBrowser && !isBrowserLoadingFailed) {
         isBrowserLoadingFailed = true;
+        soundBrowserReady = false;
         soundApiBrowser.destroy();
-        soundApiBrowser = mp.browsers.new("https://cdn-ra3.ragemp.pro/soundapi/index.html");
+        soundApiBrowser = mp.browsers.new("package://interface/soundapi/index.html");
     }
 });
 
 const localExecuteJson = (name, json) => {
-    soundApiBrowser.execute (`${name}('${JSON.stringify (json)}')`);
+    sendSoundCommand(`window.${name}(${JSON.stringify(JSON.stringify(json))})`,name==="updatePlayerSoundPos"||name==="updateSoundPos"||name==="setMuted");
 }
 
 const localExecute = (execute) => {
-    soundApiBrowser.execute (execute);
+    sendSoundCommand(execute);
 }
 
 const entitysSoundData = {};
@@ -99,13 +113,13 @@ soundApi.play2DRadio = (url, volume) => {
     });
 }
 
-soundApi.volume2DRadio = (volume) => localExecute(`window.volume2DRadio(${volume})`);
+soundApi.volume2DRadio = (volume) => localExecute(`window.volume2DRadio(${JSON.stringify(Number(volume) || 0)})`);
 
 soundApi.stop2DRadio = () => localExecute("window.stop2DRadio()");
 
 //
 
-soundApi.stopSound = (id) => localExecute(`window.stopSound('${id}')`)//localExecuteJson("stopSound", id);
+soundApi.stopSound = (id) => localExecute(`window.stopSound(${JSON.stringify(id)})`)//localExecuteJson("stopSound", id);
 
 soundApi.playInterface = (sound, volume) => {
     new Sounds2D(sound, {        

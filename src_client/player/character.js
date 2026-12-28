@@ -210,7 +210,6 @@ const pedPosition = [
 ]
 
 let pedData = [];
-let propLogo = null;
 
 const getSelectPed = (index = -1) => {
     return pedData [index !== -1 ? index : selectIndex];
@@ -439,11 +438,6 @@ const StartCharacterCustomization = async (isCreate) => {
 
         global.createCamera ("char", global.localplayer);
 
-        propLogo = mp.objects.new(mp.game.joaat ("redagelogo"), new mp.Vector3 (-2636.347, 1887.127, 157.8161), {
-            rotation: new mp.Vector3 (0, 0, 36.3374 - 180),
-            dimension: playerDimension
-        });
-        //await global.IsLoadEntity (propLogo);
 
         crushStartCharacterCustomization = 4;
         await global.requestAnimDict("amb@world_human_stand_guard@male@base");
@@ -986,10 +980,6 @@ gm.events.add('client.charcreate.close', async (isNoEnd = false) => {
         charsSlot: [],
     }
 
-    if (propLogo && mp.objects.exists(propLogo)) {
-        propLogo.destroy();
-    }
-    propLogo = null;
     
     pedData.forEach(ped => {
         if (ped && mp.peds.exists(ped)) {

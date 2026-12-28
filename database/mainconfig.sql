@@ -6544,19 +6544,19 @@ CREATE TABLE IF NOT EXISTS `everydayaward` (
 
 -- Дамп данных таблицы mainconfig.everydayaward: ~13 rows (приблизительно)
 INSERT INTO `everydayaward` (`autoId`, `day`, `type`, `desc`, `count`, `itemId`, `data`, `pngUrl`, `active`) VALUES
-	(1, 1, 0, '1 шт.', 1, 250, '0', 'https://cloud.redage.net/cloud/inventoryItems/items/250.png', 1),
-	(2, 2, 0, '1 шт.', 1, 251, '0', 'https://cloud.redage.net/cloud/inventoryItems/items/251.png', 1),
-	(3, 3, 0, '1 шт.', 1, 251, '0', 'https://cloud.redage.net/cloud/inventoryItems/items/251.png', 1),
-	(4, 4, 0, '1 шт.', 1, 250, '0', 'https://cloud.redage.net/cloud/inventoryItems/items/250.png', 1),
-	(5, 5, 0, '1 шт.', 1, 251, '0', 'https://cloud.redage.net/cloud/inventoryItems/items/251.png', 1),
-	(6, 6, 0, '1 шт.', 1, 251, '0', 'https://cloud.redage.net/cloud/inventoryItems/items/251.png', 1),
-	(7, 7, 0, '1 шт.', 1, 250, '0', 'https://cloud.redage.net/cloud/inventoryItems/items/250.png', 1),
-	(8, 8, 3, '1000 RedBucks', 1000, 0, '0', 'https://cloud.redage.net/cloud/img/roulette/items_5.png', 1),
-	(9, 9, 0, 'Вауу!', 1, 260, '0', 'https://cloud.redage.net/cloud/inventoryItems/items/260.png', 1),
-	(10, 10, 0, 'Вот это халява..', 1, 265, '0', 'https://cloud.redage.net/cloud/inventoryItems/items/265.png', 1),
-	(11, 11, 0, 'Целых 3!', 3, 268, '0', 'https://cloud.redage.net/cloud/inventoryItems/items/268.png', 1),
-	(12, 12, 0, 'Вертолёт Maverick', 1, 220, 'Maverick', 'https://cloud.redage.net/cloud/inventoryItems/vehicle/maverick.png', 1),
-	(13, 13, 0, 'Катаны на выбор', 1, -7, '190_0_True', 'https://cloud.redage.net/cloud/inventoryItems/clothes/male/accessories/190_0.png', 1);
+	(1, 1, 0, '1 шт.', 1, 250, '0', 'cloud/inventoryItems/items/250.png', 1),
+	(2, 2, 0, '1 шт.', 1, 251, '0', 'cloud/inventoryItems/items/251.png', 1),
+	(3, 3, 0, '1 шт.', 1, 251, '0', 'cloud/inventoryItems/items/251.png', 1),
+	(4, 4, 0, '1 шт.', 1, 250, '0', 'cloud/inventoryItems/items/250.png', 1),
+	(5, 5, 0, '1 шт.', 1, 251, '0', 'cloud/inventoryItems/items/251.png', 1),
+	(6, 6, 0, '1 шт.', 1, 251, '0', 'cloud/inventoryItems/items/251.png', 1),
+	(7, 7, 0, '1 шт.', 1, 250, '0', 'cloud/inventoryItems/items/250.png', 1),
+	(8, 8, 3, '1000 RedBucks', 1000, 0, '0', 'cloud/img/roulette/items_5.png', 1),
+	(9, 9, 0, 'Вауу!', 1, 260, '0', 'cloud/inventoryItems/items/260.png', 1),
+	(10, 10, 0, 'Вот это халява..', 1, 265, '0', 'cloud/inventoryItems/items/265.png', 1),
+	(11, 11, 0, 'Целых 3!', 3, 268, '0', 'cloud/inventoryItems/items/268.png', 1),
+	(12, 12, 0, 'Вертолёт Maverick', 1, 220, 'Maverick', 'cloud/inventoryItems/vehicle/maverick.png', 1),
+	(13, 13, 0, 'Катаны на выбор', 1, -7, '190_0_True', 'cloud/inventoryItems/clothes/male/accessories/190_0.png', 1);
 
 -- Дамп структуры для таблица mainconfig.ores
 CREATE TABLE IF NOT EXISTS `ores` (

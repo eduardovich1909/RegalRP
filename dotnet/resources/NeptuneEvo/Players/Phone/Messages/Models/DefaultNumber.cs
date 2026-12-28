@@ -1,10 +1,10 @@
-﻿namespace NeptuneEvo.Players.Phone.Messages.Models
+namespace NeptuneEvo.Players.Phone.Messages.Models
 {
     public enum DefaultNumber
     {
         Polic = 112,
         Ems = 911,
-        RedAge = 101,
+        RegalRP = 101,
         Taxi = 228,
         Mech = 333,
         Bank = 4386,

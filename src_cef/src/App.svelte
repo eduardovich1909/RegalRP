@@ -239,11 +239,7 @@
 	}
 	//window.router.setPopUp("PopupWar")
 
-	/*axios.get(`https://redage.net/?getnews=1`).then(res => {
-		if (res && res.data && res.data.result) {
-			newsData.set(res.data.result);
-		}
-	});*/
+
 
 	import { onMount } from 'svelte';
 

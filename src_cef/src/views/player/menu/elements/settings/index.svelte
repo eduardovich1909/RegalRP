@@ -249,8 +249,8 @@
         VolumePhoneRadio: {
             type: "VolumePhoneRadio",
             categorie: "Sound",
-            name: translateText('settings', 'Громкость Redage FM'),
-            desc: translateText('settings', 'Настройка, которая отвечает за громкость звуков радио Redage FM, которое можно включить в телефоне..'),
+            name: translateText('settings', 'Громкость REGAL FM'),
+            desc: translateText('settings', 'Настройка, которая отвечает за громкость звуков радио REGAL FM, которое можно включить в телефоне..'),
             value: $storeSettings.VolumePhoneRadio,
             min: 0,
             max: 100,

@@ -1,6 +1,6 @@
 <script>
     import { executeClient } from 'api/rage'
-    import RALogo from './images/ra-logo.png'
+    import RALogo from '../../assets/brand/wordmark.svg'
     import './css/main.css'
     import { selected, reportsData, text } from './index'
     import { onDestroy } from 'svelte'

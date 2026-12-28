@@ -41,7 +41,7 @@
 <div class="newdonate__info ">
     <div class="newdonate__info-block" on:mouseenter on:mouseleave>
         <div class="newdonate__info-number">
-            <input type="text" class="newdonate__number_input" placeholder="REDAGE" bind:value={number} maxLength={8}  on:input={() => confirm = false}>
+            <input type="text" class="newdonate__number_input" placeholder="REGAL" bind:value={number} maxLength={8}  on:input={() => confirm = false}>
         </div>
         <div class="newdonate__info-info">
             <div class="box-flex">

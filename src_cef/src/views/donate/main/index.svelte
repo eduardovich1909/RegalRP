@@ -136,7 +136,7 @@
                 </div>
                <div class="newdonate__button">
                     <div class="newdonate__button-main">
-                        <div class="newdonate__button-text">Донат в lk.redage.net</div>
+                        <div class="newdonate__button-text">Пополнение RB</div>
                         {#if $serverDonatMultiplier > 1}<div class="newdonate__button-x2">x{$serverDonatMultiplier}</div>{/if}
                     </div>
                 </div>

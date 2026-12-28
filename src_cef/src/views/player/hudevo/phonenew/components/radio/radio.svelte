@@ -9,44 +9,26 @@
     import { storeSettings } from 'store/settings'
     import {executeClient} from "api/rage";
 
-    let isToggled = $radioState;
+    let isToggled = false;
 	let selectedStation = $radioStation;
-	let radioStationsUrls = 
-	[
-		"https://radio.redage.net:8000/radio.mp3", // Общий
-		"https://radio.redage.net:8010/radio.mp3", // Рэп/Хип-хоп
-		"https://radio.redage.net:8040/radio.mp3", // Рок
-		"https://radio.redage.net:8050/radio.mp3", // Фонк
-		"https://radio.redage.net:8020/radio.mp3", // Поп
-		"https://radio.redage.net:8060/radio.mp3"  // Чил
-	];
-	let radioStationsNames = 
-	[
-		"RedAge",
-		"RedAge Rap",
-		"RedAge Rock",
-		"RedAge Phonk",
-		"RedAge Pop",
-		"RedAge Chill"
-	];
-	
-	const enableStation = () => 
-	{
-		if (radioStationsUrls.length <= selectedStation) return;
-        executeClient("sounds.play2DRadio", radioStationsUrls[selectedStation], SettingsList.VolumePhoneRadio / 100);
-	}
-
+	const radioStationsUrls = window.regalAssets.radioStations;
+    let radioStationsNames = ["REGAL FM", "Hip-hop", "Rock", "Phonk", "Pop", "Chill"];
+    isToggled = Boolean($radioState && radioStationsUrls[selectedStation]);
+    radioState.set(isToggled);
+    const enableStation = () => {
+        if(!isToggled || !radioStationsUrls[selectedStation]) {
+            isToggled=false; radioState.set(false);
+            executeClient("sounds.stop2DRadio");
+            return;
+        }
+        executeClient("sounds.play2DRadio",radioStationsUrls[selectedStation],SettingsList.VolumePhoneRadio/100);
+    };
     const updasteToggled = () => {
-        isToggled = !isToggled;
-        radioState.set(isToggled);
-
-        if (!isToggled) 
-		{
-			executeClient("sounds.stop2DRadio");
-			return;
-		}
-		enableStation();
-    }
+        if(!radioStationsUrls[selectedStation]) {
+            isToggled=false;radioState.set(false);return;
+        }
+        isToggled=!isToggled;radioState.set(isToggled);enableStation();
+    };
     let SettingsList = {};
     let DefaultSettingsList = "";
     storeSettings.subscribe((value) => {
@@ -101,7 +83,7 @@
                 <div class="newphone__project_title">{radioStationsNames[selectedStation]}</div>
                 <div class="box-flex">
                     <div class="newphone__radio_live"></div>
-                    <div class="red">On Air</div>
+                    <div class="red">{radioStationsUrls[selectedStation] && isToggled ? "On Air" : "Нет станции"}</div>
                 </div>
             </div>
             <div class="newphone__radio_headphones"></div>
@@ -132,7 +114,7 @@
                     <div>{radioStationsNames[0]}</div>
                     <div class="box-flex">
                         <div class="newphone__radio_live"></div>
-                        <div class="red">{selectedStation == 0 ? "On Air" : ""}</div>
+                        <div class="red">{radioStationsUrls[0] && isToggled && selectedStation === 0 ? "On Air" : ""}</div>
                     </div>
                     <div class="phoneicons-Button newphone__chevron-back" ></div>
                 </div>
@@ -141,7 +123,7 @@
                     <div>{radioStationsNames[1]}</div>
                     <div class="box-flex">
                         <div class="newphone__radio_live"></div>
-                        <div class="red">{selectedStation == 1 ? "On Air" : ""}</div>
+                        <div class="red">{radioStationsUrls[1] && isToggled && selectedStation === 1 ? "On Air" : ""}</div>
                     </div>
                     <div class="phoneicons-Button newphone__chevron-back" ></div>
                 </div>
@@ -150,7 +132,7 @@
                     <div>{radioStationsNames[2]}</div>
                     <div class="box-flex">
                         <div class="newphone__radio_live"></div>
-                        <div class="red">{selectedStation == 2 ? "On Air" : ""}</div>
+                        <div class="red">{radioStationsUrls[2] && isToggled && selectedStation === 2 ? "On Air" : ""}</div>
                     </div>
                     <div class="phoneicons-Button newphone__chevron-back" ></div>
                 </div>
@@ -159,7 +141,7 @@
                     <div>{radioStationsNames[3]}</div>
                     <div class="box-flex">
                         <div class="newphone__radio_live"></div>
-                        <div class="red">{selectedStation == 3 ? "On Air" : ""}</div>
+                        <div class="red">{radioStationsUrls[3] && isToggled && selectedStation === 3 ? "On Air" : ""}</div>
                     </div>
                     <div class="phoneicons-Button newphone__chevron-back" ></div>
                 </div>
@@ -168,7 +150,7 @@
                     <div>{radioStationsNames[4]}</div>
                     <div class="box-flex">
                         <div class="newphone__radio_live"></div>
-                        <div class="red">{selectedStation == 4 ? "On Air" : ""}</div>
+                        <div class="red">{radioStationsUrls[4] && isToggled && selectedStation === 4 ? "On Air" : ""}</div>
                     </div>
                     <div class="phoneicons-Button newphone__chevron-back" ></div>
                 </div>
@@ -177,7 +159,7 @@
                     <div>{radioStationsNames[5]}</div>
                     <div class="box-flex">
                         <div class="newphone__radio_live"></div>
-                        <div class="red">{selectedStation == 5 ? "On Air" : ""}</div>
+                        <div class="red">{radioStationsUrls[5] && isToggled && selectedStation === 5 ? "On Air" : ""}</div>
                     </div>
                     <div class="phoneicons-Button newphone__chevron-back" ></div>
                 </div>

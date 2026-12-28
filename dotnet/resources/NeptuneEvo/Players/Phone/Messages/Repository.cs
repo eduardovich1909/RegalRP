@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -236,7 +236,7 @@ namespace NeptuneEvo.Players.Phone.Messages
             var date = DateTime.Now;
             var dateJson = JsonConvert.SerializeObject(date);
             var session = player.GetSessionData();
-            if (session == null || !session.IsConnect || !NeptuneEvo.Functions.SecurityRules.ValidPhonePayload(text, type) || type != 0 || (number != (int)DefaultNumber.Polic && number != (int)DefaultNumber.Ems && number != (int)DefaultNumber.RedAge))
+            if (session == null || !session.IsConnect || !NeptuneEvo.Functions.SecurityRules.ValidPhonePayload(text, type) || type != 0 || (number != (int)DefaultNumber.Polic && number != (int)DefaultNumber.Ems && number != (int)DefaultNumber.RegalRP))
             {
                 UpdateMessageStatus(player, number, key, dateJson);
                 return;
@@ -269,7 +269,7 @@ namespace NeptuneEvo.Players.Phone.Messages
                 errorMessage = Ems.OnCallEms(player);
                 //UpdateMessageStatus(player, number, key, dateJson);
             }
-            else if (number == (int) DefaultNumber.RedAge)
+            else if (number == (int) DefaultNumber.RegalRP)
             {
                 var isActive = false;
 

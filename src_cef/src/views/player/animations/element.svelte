@@ -22,9 +22,9 @@
 
 <div class="animations__grid_element" class:isBind={isBind} on:mousedown on:mouseenter on:mouseleave on:mouseup={() => { if (onPlayAnimation) onPlayAnimation(use) }}>
     {#if isEnterAnim}
-    {#if use.length > 1}
-    <video class="animations__element_img" 
-        src={document.cloud + `animations/${use}.webm`}
+    {#if use.length > 1 && window.regalAssets.has(`animations/${use}.webm`)}
+    <video class="animations__element_img"
+        src={window.regalAssets.media(document.cloud + `animations/${use}.webm`)}
         loop={true}
         autoplay={true}
         name="media"
@@ -33,6 +33,8 @@
         bind:duration={duration}>
         <track kind="captions">
     </video>
+    {:else if use.length > 1}
+    <div class="animations__element_preview" aria-label="Предпросмотр недоступен"></div>
     {/if}
     {#if duration > 0}
     <div class="animations__progress">

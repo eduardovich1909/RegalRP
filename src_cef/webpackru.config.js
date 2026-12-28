@@ -5,7 +5,7 @@ const RegalHtmlPlugin = require('./regal-html-plugin');
 const mode = process.env.NODE_ENV || 'development';
 const prod = mode === 'production';
 
-const urlPath = `https://cdn.ragemp.pro/`
+const urlPath = `/`
 
 module.exports = {
     entry: {

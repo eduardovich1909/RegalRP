@@ -1,4 +1,4 @@
-﻿<#@ template language="C#" debug="True" hostSpecific="True"                       #>
+<#@ template language="C#" debug="True" hostSpecific="True"                       #>
 <#@ output extension=".generated.cs" encoding="UTF-8"                                              #>
 <#@ include file="$(LinqToDBT4MySqlTemplatesPath)LinqToDB.MySql.Tools.ttinclude" once="true" #>
 <#@ include file="$(LinqToDBT4MySqlTemplatesPath)PluralizationService.ttinclude" once="true" #>
@@ -21,7 +21,13 @@
 	// Enables generation of associations as extension methods for related table mapping classes
 	GenerateAssociationExtensions = false;
 	
-	LoadMySqlMetadata("127.0.0.1", "ra3_main", "root", "root");
+    var metadataHost = Environment.GetEnvironmentVariable("REGAL_METADATA_MAIN_HOST");
+    var metadataDatabase = Environment.GetEnvironmentVariable("REGAL_METADATA_MAIN_DATABASE");
+    var metadataUser = Environment.GetEnvironmentVariable("REGAL_METADATA_MAIN_USER");
+    var metadataPassword = Environment.GetEnvironmentVariable("REGAL_METADATA_MAIN_PASSWORD");
+    if (string.IsNullOrWhiteSpace(metadataHost) || string.IsNullOrWhiteSpace(metadataDatabase) || string.IsNullOrWhiteSpace(metadataUser) || metadataPassword == null)
+        throw new InvalidOperationException("Set the REGAL metadata connection environment variables.");
+    LoadMySqlMetadata(metadataHost, metadataDatabase, metadataUser, metadataPassword);
 
 	GenerateModel();
 #>

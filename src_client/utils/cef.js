@@ -14,12 +14,7 @@ let main_browser = null;
 
 //package://interface/local.html
 
-const getInterfaceUrl = (serverId) => {
-	if (serverId === 0)
-		return 'package://interface/local.html';
-	else
-		return 'package://interface/cloud.html';
-}
+const getInterfaceUrl = () => 'package://interface/index.html';
 
 gm.events.add('client.init', async (serverId) => {
 	mp.gui.cursor.visible = true;

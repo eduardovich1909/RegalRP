@@ -6,66 +6,13 @@
 
     export let onSelectedView;
 
-    const wallpapers = [
-        document.cloud + "img/iphone/wallpapers/1.png",
-        document.cloud + "img/iphone/wallpapers/2.png",
-        document.cloud + "img/iphone/wallpapers/3.png",
-        document.cloud + "img/iphone/wallpapers/4.png",
-        document.cloud + "img/iphone/wallpapers/5.png",
-        document.cloud + "img/iphone/wallpapers/6.png",
-        document.cloud + "img/iphone/wallpapers/7.png",
-        document.cloud + "img/iphone/wallpapers/8.png",
-        document.cloud + "img/iphone/wallpapers/9.png",
-        document.cloud + "img/iphone/wallpapers/10.png",
-        document.cloud + "img/iphone/wallpapers/11.png",
-        document.cloud + "img/iphone/wallpapers/12.png",
-        document.cloud + "img/iphone/wallpapers/13.png",
-        document.cloud + "img/iphone/wallpapers/14.png",
-        document.cloud + "img/iphone/wallpapers/15.png",
-        document.cloud + "img/iphone/wallpapers/16.png",
-        document.cloud + "img/iphone/wallpapers/17.png",
-        document.cloud + "img/iphone/wallpapers/18.png",
-        document.cloud + "img/iphone/wallpapers/19.png",
-        document.cloud + "img/iphone/wallpapers/20.png",
-        document.cloud + "img/iphone/wallpapers/21.png",
-        document.cloud + "img/iphone/wallpapers/22.png",
-        document.cloud + "img/iphone/wallpapers/23.png",
-        document.cloud + "img/iphone/wallpapers/24.png",
-        document.cloud + "img/iphone/wallpapers/25.png",
-        document.cloud + "img/iphone/wallpapers/26.png",
-        document.cloud + "img/iphone/wallpapers/27.png",
-        document.cloud + "img/iphone/wallpapers/28.png",
-        document.cloud + "img/iphone/wallpapers/29.png",
-        document.cloud + "img/iphone/wallpapers/30.png",
-        document.cloud + "img/iphone/wallpapers/31.png",
-        document.cloud + "img/iphone/wallpapers/32.png",
-        document.cloud + "img/iphone/wallpapers/33.png",
-        document.cloud + "img/iphone/wallpapers/34.png",
-        document.cloud + "img/iphone/wallpapers/35.png",
-        document.cloud + "img/iphone/wallpapers/36.png",
-        document.cloud + "img/iphone/wallpapers/37.png",
-        document.cloud + "img/iphone/wallpapers/38.png",
-        document.cloud + "img/iphone/wallpapers/39.png",
-        document.cloud + "img/iphone/wallpapers/40.png",
-        document.cloud + "img/iphone/wallpapers/41.png",
-        document.cloud + "img/iphone/wallpapers/42.png",
-        document.cloud + "img/iphone/wallpapers/43.png",
-        document.cloud + "img/iphone/wallpapers/44.png",
-        document.cloud + "img/iphone/wallpapers/45.png",
-        document.cloud + "img/iphone/wallpapers/46.png",
-        document.cloud + "img/iphone/wallpapers/47.png",
-        document.cloud + "img/iphone/wallpapers/48.png",
-        document.cloud + "img/iphone/wallpapers/49.png",
-        document.cloud + "img/iphone/wallpapers/50.png",
-        document.cloud + "img/iphone/wallpapers/51.png"
-        
-    ]
+    const wallpapers = Array.from({length:6}, (_, i) => document.cloud + `img/iphone/wallpapers/${i+1}.svg`);
 
     let selectWallpaper = wallpapers[0]
     let defaultWallpaper = wallpapers[0]
 
     executeClientAsyncToGroup("settings.wallpaper").then((result) => {
-        selectWallpaper = result;
+        selectWallpaper = wallpapers.includes(result) ? result : wallpapers[0];
         defaultWallpaper = selectWallpaper;
     });
 

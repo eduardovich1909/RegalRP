@@ -689,4 +689,11 @@ class Regression(unittest.TestCase):
   self.assertIn('OwnsExactly(db,s.Seller',store)
   self.assertNotIn('Wallet.Change',core)
   self.assertNotIn('SaveBiz',core)
+ def test_regal_client_uses_local_packaged_resources(self):
+  self.assertIn("package://interface/index.html",read('src_client/utils/cef.js'))
+  self.assertIn("package://interface/soundapi/index.html",read('src_client/synchronization/sounds.js'))
+  self.assertIn("document.cloud = \"cloud/\"",read('client_packages/interface/regal-assets.js'))
+  self.assertIn("cloud/manifest.js",read('src_cef/regal-html-plugin.js'))
+  self.assertIn("scripts/build-client.cjs",read('scripts/verify-code.sh'))
+  self.assertIn("REGAL_METADATA_WEBSITE_PASSWORD",read('dotnet/resources/NeptuneEvo/Database/WebSite/WebSiteStruct.tt'))
 if __name__=='__main__':unittest.main()

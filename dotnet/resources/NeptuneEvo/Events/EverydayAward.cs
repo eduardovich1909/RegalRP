@@ -1,4 +1,4 @@
-﻿using Database;
+using Database;
 using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Accounts;
@@ -20,6 +20,17 @@ namespace NeptuneEvo.Events
 {
     class EverydayAward : Script
     {
+        private static string LocalPrizeImage(string value)
+        {
+            const string fallback="cloud/fallback/image.svg";
+            if(string.IsNullOrWhiteSpace(value))return fallback;
+            int index=value.IndexOf("cloud/",StringComparison.OrdinalIgnoreCase);
+            if(index<0)return fallback;
+            string local=value.Substring(index);
+            if(local.Contains("..")||local.Contains("\\")||local.Any(c=>!(char.IsLetterOrDigit(c)||c=='/'||c=='.'||c=='_'||c=='-')))return fallback;
+            return local;
+        }
+
         private static readonly nLog Log = new nLog("Events.EverydayAward");
         public static DayOfWeek InitDayOfWeek = DateTime.Now.DayOfWeek;// DateTime.Now.DayOfWeek;
         public class EverydayAwardData
@@ -132,7 +143,7 @@ namespace NeptuneEvo.Events
                                 everydayAwardData.Active = award.Active;
                                 everydayAwardData.Title = GetTitle(award.Type, award.ItemId);
                                 everydayAwardData.Desc = award.Desc;
-                                everydayAwardData.Img = award.PngUrl;
+                                everydayAwardData.Img = LocalPrizeImage(award.PngUrl);
                                 everydayAwardData.Type = award.Type;
                                 everydayAwardData.ItemId = award.ItemId;
                                 everydayAwardData.Count = award.Count;
@@ -172,7 +183,7 @@ namespace NeptuneEvo.Events
                             everydayAwardData.Active = award.Active;
                             everydayAwardData.Title = GetTitle(award);
                             everydayAwardData.Desc = award.Desc;
-                            everydayAwardData.Img = award.PngUrl;
+                            everydayAwardData.Img = LocalPrizeImage(award.PngUrl);
                             everydayAwardData.Type = award.Type;
                             everydayAwardData.ItemId = award.ItemId;
                             everydayAwardData.Count = award.Count;
@@ -458,7 +469,7 @@ namespace NeptuneEvo.Events
                     GiveBonus(player, slotId - 1);
                     OnDonateList(player);
                     Accounts.Save.Repository.SaveReceived(player);
-                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RedAge, LangFunc.GetText(LangType.Ru, DataName.YouGetPopBonus, MoneySystem.Wallet.Format(donateData)), DateTime.Now);
+                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RegalRP, LangFunc.GetText(LangType.Ru, DataName.YouGetPopBonus, MoneySystem.Wallet.Format(donateData)), DateTime.Now);
                 }
                 else 
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Everyday6h), 3000);
@@ -654,7 +665,7 @@ namespace NeptuneEvo.Events
                         GiveBonus(player, day - 1);
                         isUpdate = true;
                         //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetPopBonus, MoneySystem.Wallet.Format(donateData.Value)), 10000);
-                        Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RedAge, LangFunc.GetText(LangType.Ru, DataName.YouGetPopBonus, MoneySystem.Wallet.Format(donateData.Value)), DateTime.Now);
+                        Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RegalRP, LangFunc.GetText(LangType.Ru, DataName.YouGetPopBonus, MoneySystem.Wallet.Format(donateData.Value)), DateTime.Now);
                         break;
                     }                    
                 }

@@ -98,7 +98,7 @@ gm.events.add('screen', async (type, gender) => {
             await createVeh ("issi3", true);
             break;
         case "obj":
-            screenObj = mp.objects.new(mp.game.joaat ("redagelogo"), new mp.Vector3 (0.0, 0.0, 150.0), {
+            screenObj = mp.objects.new(mp.game.joaat ("prop_cs_cardbox_01"), new mp.Vector3 (0.0, 0.0, 150.0), {
                 rotation: new mp.Vector3 (0, 0, 180),
                 dimension: -1
             });
@@ -200,7 +200,7 @@ const createVeh = async (model, toggled = false) => {
 
     screenVeh = mp.vehicles.new(mp.game.joaat (model), new mp.Vector3(0.0, 0.0, 150.0), {
         heading: 0.0,
-        numberPlate: 'RedAge',
+        numberPlate: 'REGAL',
         alpha: 255,
         color: [[0, 0, 0], [0, 0, 0]],
         locked: false,

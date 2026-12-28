@@ -46,7 +46,7 @@
 
     const getAvatar = (avatar) => {
         if (typeof avatar === "string" && avatar.length > 6)
-            return `background-image: url(${avatar})`;
+            return `background-image: url(${JSON.stringify(window.regalAssets.image(avatar))})`;
 
         return "";
     }

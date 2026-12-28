@@ -30,3 +30,12 @@ client_packages/DISABLE_ENCRYPTION_LIST
 /tests/**/obj/
 /tests/**/__pycache__/
 /backups/editor/
+
+# Generated client assets; rebuild before deployment
+/client_packages/interface/src/
+/client_packages/interface/buildru/
+/client_packages/interface/builden/
+/client_packages/interface/cloud/manifest.js
+
+/client_packages/interface/build/
+/client_packages/main.js.LICENSE.txt

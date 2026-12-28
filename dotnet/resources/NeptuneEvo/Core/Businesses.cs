@@ -1,4 +1,4 @@
-﻿using Database;
+using Database;
 using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using LinqToDB;
@@ -2309,7 +2309,7 @@ public static void Init()
                 }
                 else
                 {
-                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RedAge, LangFunc.GetText(LangType.Ru, DataName.PremClothB, price), DateTime.Now);
+                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RegalRP, LangFunc.GetText(LangType.Ru, DataName.PremClothB, price), DateTime.Now);
                     UpdateData.RedBucks(player, -price, msg: LangFunc.GetText(LangType.Ru, DataName.PremClothB, price));
                 }
                 

@@ -1,31 +1,27 @@
-[![RedAge Role Play](readme.png)](https://ragemp.pro/)
+# REGAL RP
 
-# redage_v3 (NeptuneEvo)
+Игровой сервер GTA V RolePlay для RAGE:MP. Проект развивается на основе унаследованного игрового кода NeptuneEvo.
 
-RedAge Role Play build 3.0 — gamemode for **RAGE:MP (GTA V)**.
+## Сборка клиента
 
-## 🚀 Recommended Hosting
+Перед запуском сервера соберите клиентскую часть и интерфейс из исходников. Требуется Node.js 20–24.
 
-For stable operation of **RedAge / NeptuneEvo servers** we recommend our partner hosting.
+```bash
+node scripts/build-client.cjs
+```
 
-⚡ Optimized for **RAGE:MP**  
-⚡ NVMe storage & low latency network  
-⚡ Used for community infrastructure  
+Команда устанавливает зависимости из lock-файлов, собирает `client_packages/main.js` и локальный CEF в `client_packages/interface/build/`, а также обновляет ресурсы интерфейса. Старые скомпилированные файлы в Git не хранятся. Не запускайте сервер из чистого клона без сборки.
 
-**Forum users receive a discount when topping up balance.**
+Серверная часть находится в `dotnet/resources/NeptuneEvo/`. Схема начальной базы — в `database/main.sql`, последующие миграции — в `database/migrations/`. Миграции применяются к собственной базе после резервного копирования и проверки на тестовой базе.
 
-Promocode: https://ragemp.pro/threads/2711/#post-20793  
-More info: https://ragemp.pro/threads/2711
+## Ресурсы интерфейса
 
----
+Клиент использует только упакованный интерфейс и локальные ресурсы `client_packages/interface/cloud/`. Подготовленные изображения и звуки проекта можно положить в эту папку с сохранением относительных путей и повторить сборку. Неизвестные изображения отображаются нейтральной заглушкой, отсутствующий звук не воспроизводится. Внешние радиостанции по умолчанию не настроены.
 
-## Community
+## Проверка
 
-Website: https://ragemp.pro  
-Discord: https://discord.gg/edAJjWN
+```bash
+bash scripts/verify-code.sh
+```
 
-## Installation (Video)
-
-https://www.youtube.com/watch?v=LzkXVzAZVKo
-
-[![Installation Video](https://i3.ytimg.com/vi/LzkXVzAZVKo/maxresdefault.jpg)](https://www.youtube.com/watch?v=LzkXVzAZVKo)
+Автоматические проверки и изолированные сборки не заменяют тестирование с настоящим клиентом GTA V.

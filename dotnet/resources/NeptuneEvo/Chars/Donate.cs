@@ -1,4 +1,4 @@
-﻿using GTANetworkAPI;
+using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Accounts;
 
@@ -347,7 +347,7 @@ namespace NeptuneEvo.Chars
                     return;
                 }
                 GameLog.AccountLog(accountData.Login,accountData.HWID,accountData.IP,accountData.SocialClub,$"Обмен {amount} RB на {totalamount}$");
-                Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.RedAge,LangFunc.GetText(LangType.Ru,DataName.SucConvertRbToMoney,amount,totalamount),DateTime.Now);
+                Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.RegalRP,LangFunc.GetText(LangType.Ru,DataName.SucConvertRbToMoney,amount,totalamount),DateTime.Now);
 
             }
 

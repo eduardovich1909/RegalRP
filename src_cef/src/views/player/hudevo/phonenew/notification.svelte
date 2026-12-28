@@ -8,7 +8,7 @@
 <div class="newphone__notification">
     <div class="box-center box-between">
         <div class="box-center box-flex">
-            <div class="newphone__maps_headerimage radio small" style={phoneNotification.Avatar ? `background-image: url(${phoneNotification.Avatar})` : ""}></div>
+            <div class="newphone__maps_headerimage radio small" style={phoneNotification.Avatar ? `background-image: url(${JSON.stringify(window.regalAssets.image(phoneNotification.Avatar))})` : ""}></div>
             <div>{phoneNotification.Name}</div>
         </div>
         <div class="gray">сейчас</div>
