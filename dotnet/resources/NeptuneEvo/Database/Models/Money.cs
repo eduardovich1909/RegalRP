@@ -1024,7 +1024,8 @@ namespace NeptuneEvo.Database.Models
                 if(!FlushWalletSnapshot(db,bc.UUID,bc.Money)||!FlushWalletSnapshot(db,sc.UUID,sc.Money)||!Current())return null;
                 started=true;
                 if(StationFuelStore.HasPending(db,bc.UUID,quote.Target,quote.VehicleId,quote.OrgId,quote.Plate)||
-                    StationFuelStore.HasPending(db,sc.UUID,quote.Target,quote.VehicleId,quote.OrgId,quote.Plate))return null;
+                    StationFuelStore.HasPending(db,sc.UUID,quote.Target,quote.VehicleId,quote.OrgId,quote.Plate)||
+                    GovernmentStationFuelStore.HasPending(db,bc.UUID,quote.Plate)||GovernmentStationFuelStore.HasPending(db,sc.UUID,quote.Plate))return null;
                 var receipt=MechanicServiceStore.Settle(db,quote,operation,(int)bc.Money,(int)sc.Money);
                 if(receipt==null)return null;
                 if(!Exact())throw new InvalidOperationException("Committed mechanic wallet actor changed.");
@@ -1240,7 +1241,7 @@ namespace NeptuneEvo.Database.Models
             }
         }
 
-        internal static StationFuelResult CommitStationFuel(ExtPlayer player,Func<ServerBD,int,StationFuelResult> commit,out bool uncertain)
+        internal static T CommitStationFuel<T>(ExtPlayer player,Func<ServerBD,int,T> commit,out bool uncertain) where T:ShopSaleResult
         {
             uncertain=false;
             var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();

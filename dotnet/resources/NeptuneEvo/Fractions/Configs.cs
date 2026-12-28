@@ -780,8 +780,7 @@ namespace NeptuneEvo.Fractions
                         fractionData.PreciousOre = Convert.ToInt32(dataRow["preciousore"]);
                         fractionData.IsOpenStock = Convert.ToBoolean(dataRow["isopen"]);
                         fractionData.IsOpenGunStock = Convert.ToBoolean(dataRow["isopengunstock"]);
-                        fractionData.FuelLimit = Convert.ToInt32(dataRow["fuellimit"]);
-                        fractionData.FuelLeft = Convert.ToInt32(dataRow["fuelleft"]);
+                        // Government fuel budgets are initialized from their paired durable snapshot after fraction load.
                         fractionData.HaveSpecialStock = Convert.ToInt32(dataRow["id"]) == 14;
                         fractionData.Discord = dataRow["discord"].ToString();
                         fractionData.Departments = JsonConvert.DeserializeObject<Dictionary<int, DepartmentData>>(dataRow["departments"].ToString());

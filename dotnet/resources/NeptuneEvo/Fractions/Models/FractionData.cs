@@ -25,8 +25,9 @@ namespace NeptuneEvo.Fractions.Models
         public int PreciousOre { get; set; }
         public bool IsOpenGunStock { get; set; }
         public int MaxMats { get; set; }
-        public int FuelLimit { get; set; }
-        public int FuelLeft { get; set; }
+        public readonly NeptuneEvo.Database.FuelBudgetState FuelBudget=new NeptuneEvo.Database.FuelBudgetState();
+        public int FuelLimit=>FuelBudget.Limit;
+        public int FuelLeft=>FuelBudget.Left;
         public bool HaveSpecialStock { get; set; } = false;
         public Dictionary<int, List<RankToAccess>> RanksDefaultAccess { get; set; } = new Dictionary<int, List<RankToAccess>>();
         public Dictionary<int, RankData> DefaultRanks { get; set; } = new Dictionary<int, RankData>();

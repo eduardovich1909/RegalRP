@@ -44,6 +44,15 @@ namespace NeptuneEvo.Core
                 }
             }
         }
+        internal static void RestoreGovernmentPending(IEnumerable<GovernmentStationFuelReceipt> receipts)
+        {
+            lock(IntentGate)
+                foreach(var receipt in receipts)
+                {
+                    if(receipt.Published)continue;
+                    PendingBuyers.Add(receipt.Buyer);PendingPlates.Add(receipt.Plate.Trim());
+                }
+        }
         private static void RememberPending(StationFuelSnapshot q)
         {
             lock(IntentGate){PendingBuyers.Add(q.Buyer);PendingPlates.Add(q.Plate.Trim());if(q.VehicleId>0)PendingPersonal.Add(q.VehicleId);}
@@ -74,12 +83,23 @@ namespace NeptuneEvo.Core
             public Product Product;
             public long BizEpoch,AssetEpoch;
         }
+        private sealed class GovQuote
+        {
+            public FuelAuthoritySnapshot Authority;
+            public FractionMemberData Member;
+            public FractionData Faction;
+            public FractionVehicleData Fleet;
+            public string FleetModel;
+            public int FleetRank;
+            public FuelBudgetSnapshot Budget;
+        }
         private sealed class Offer
         {
             public Guid Token=Guid.NewGuid();
             public DateTime Expires;
             public object Account,Character,Session;
             public Scope Scope;
+            public GovQuote Government;
         }
         private static void Error(ExtPlayer player)=>Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,
             "Заправка не выполнена. Проверьте АЗС, свободный объём, цену и наличные; откройте меню заново.",4000);
@@ -180,6 +200,22 @@ namespace NeptuneEvo.Core
         }
         private static bool Same(Scope a,Scope b)=>a!=null&&b!=null&&ReferenceEquals(a.Biz,b.Biz)&&ReferenceEquals(a.Product,b.Product)&&
             a.BizEpoch==b.BizEpoch&&a.AssetEpoch==b.AssetEpoch&&SameAsset(a.Vehicle,b.Vehicle)&&StationFuelStore.Same(a.Quote,b.Quote);
+        private static GovQuote CaptureGovernment(ExtPlayer player,Scope scope,bool refreshDay)
+        {
+            if(scope==null||scope.Vehicle.Access!=VehicleAccess.Fraction||scope.Quote.Target!=MechanicTargetKind.Native)return null;
+            var auth=GovernmentFuel.CaptureAuthority(player,false,out var member,out var faction);
+            var asset=scope.Vehicle;var local=asset.Local;
+            if(auth==null||local.Fraction!=auth.FractionId||!faction.Vehicles.TryGetValue(scope.Quote.Plate,out var fleet)||
+                fleet==null||string.IsNullOrWhiteSpace(fleet.model)||fleet.rank<0||auth.Rank<fleet.rank||local.MinRank!=fleet.rank||
+                asset.Vehicle.Model!=NAPI.Util.GetHashKey(fleet.model))return null;
+            if(refreshDay&&!GovernmentFuel.EnsureDay(faction))return null;
+            using var lease=faction.FuelBudget.TryAcquire();
+            if(lease==null)return null;
+            return new GovQuote{Authority=auth,Member=member,Faction=faction,Fleet=fleet,FleetModel=fleet.model,FleetRank=fleet.rank,Budget=lease.Current};
+        }
+        private static bool SameGovernment(GovQuote a,GovQuote b)=>a==null?b==null:b!=null&&
+            ReferenceEquals(a.Member,b.Member)&&ReferenceEquals(a.Faction,b.Faction)&&ReferenceEquals(a.Fleet,b.Fleet)&&
+            a.FleetModel==b.FleetModel&&a.FleetRank==b.FleetRank&&a.Budget.Equals(b.Budget)&&FuelBudgetStore.SameAuthority(a.Authority,b.Authority);
         internal static void Open(ExtPlayer player)
         {
             try
@@ -191,11 +227,16 @@ namespace NeptuneEvo.Core
                     if(scope==null){Error(player);return;}
                     var offer=new Offer{Account=player.GetAccountData(),Character=player.GetCharacterData(),Session=player.GetSessionData(),
                         Scope=scope,Expires=DateTime.UtcNow.AddMinutes(2)};
+                    if(Monitor.TryEnter(Fractions.Manager.MembershipGate))
+                    {
+                        try{offer.Government=CaptureGovernment(player,scope,true);}
+                        finally{Monitor.Exit(Fractions.Manager.MembershipGate);}
+                    }
                     lock(IntentGate)
                     {
                         foreach(var k in Offers.Where(p=>p.Value.Expires<=DateTime.UtcNow).Select(p=>p.Key).ToList())Offers.Remove(k);
                         if(Offers.TryGetValue(scope.Quote.Buyer,out var existing)&&ReferenceEquals(existing.Account,offer.Account)&&
-                            ReferenceEquals(existing.Character,offer.Character)&&ReferenceEquals(existing.Session,offer.Session)&&Same(existing.Scope,scope))
+                            ReferenceEquals(existing.Character,offer.Character)&&ReferenceEquals(existing.Session,offer.Session)&&Same(existing.Scope,scope)&&SameGovernment(existing.Government,offer.Government))
                             offer=existing;
                         else Offers[scope.Quote.Buyer]=offer;
                     }
@@ -227,9 +268,7 @@ namespace NeptuneEvo.Core
                     Offers.Remove(c.UUID);
                 }
                 if(offer.Expires<=DateTime.UtcNow)return;
-                // Government spending is temporarily disabled while the separate
-                // persisted quota/treasury transaction is being replaced.
-                if(requested==99999){Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Государственная заправка временно недоступна: обновляется система лимитов.",4000);return;}
+                if(requested==99999){ConfirmGovernment(player,offer,operation);return;}
                 StationFuelReceipt completed=null;bool faction=false;
                 lock(Character.Change.Repository.Gate)
                 lock(Players.Phone.Auction.Repository.AuctionGate)
@@ -304,6 +343,98 @@ namespace NeptuneEvo.Core
                     catch(Exception e){Log.Write($"Station post-commit effect: {e.GetType().Name}");}
             }
             catch(Exception e){Debugs.Repository.Exception(e);Error(player);}
+        }
+        private static void ConfirmGovernment(ExtPlayer player,Offer offer,Guid operation)
+        {
+            var a=player.GetAccountData();var c=player.GetCharacterData();var s=player.GetSessionData();
+            if(a==null||c==null||s==null||offer.Government==null)
+            {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Госзаправка доступна только на служебном транспорте вашей государственной фракции.",4000);return;}
+            GovernmentStationFuelReceipt completed=null;
+            lock(Character.Change.Repository.Gate)
+            lock(Players.Phone.Auction.Repository.AuctionGate)
+            {
+                if(!Monitor.TryEnter(Fractions.Manager.MembershipGate)){Error(player);return;}
+                try
+                {
+                    var scope=Capture(player);
+                    if(!Same(offer.Scope,scope)||!SameGovernment(offer.Government,CaptureGovernment(player,scope,false))){Error(player);return;}
+                    var gov=offer.Government;var q=scope.Quote;var asset=scope.Vehicle;var biz=scope.Biz;
+                    if(!Character.Load.Events.CharacterRequests.TryEnter(c.UUID))return;
+                    try
+                    {
+                        lock(biz)
+                        lock(asset.Asset)
+                        lock(a)
+                        lock(c)
+                        lock(Bank.BalanceLock)
+                        {
+                            var city=Fractions.Manager.GetFractionData(6);
+                            using var budget=gov.Faction.FuelBudget.TryAcquire();
+                            using var treasury=city?.Treasury.TryAcquire();
+                            if(budget==null||treasury==null||!budget.Current.Equals(gov.Budget)){Error(player);return;}
+                            int today=FuelBudgetStore.DayKey(DateTime.Now);
+                            if(gov.Budget.DayKey!=today||!GovernmentStationFuelStore.TryQuote(q.Fuel,q.MaxFuel,q.UnitPrice,gov.Budget.Left,out int liters,out int total)||
+                                q.Stock<liters||!treasury.CanAdjust(-(long)total))
+                            {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Недостаточно дневного лимита, ёмкости бака или топлива на АЗС.",4000);return;}
+                            int profitBankId=0;
+                            if(biz.IsOwner()&&(!Main.PlayerBankAccs.TryGetValue(q.Owner,out profitBankId)||profitBankId<=0)){Error(player);return;}
+                            bool Current()=>DateTime.UtcNow<offer.Expires&&FuelBudgetStore.DayKey(DateTime.Now)==today&&
+                                ReferenceEquals(player.GetAccountData(),a)&&ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),s)&&
+                                Same(scope,Capture(player))&&SameGovernment(gov,CaptureGovernment(player,scope,false))&&
+                                ReferenceEquals(Fractions.Manager.GetFractionData(6),city);
+                            void Freeze()
+                            {
+                                budget.Freeze();treasury.Freeze();RememberPending(q);
+                                asset.Local.MechanicServiceBlocked=true;asset.Local.FuelDepotBlocked=true;
+                                if(ReferenceEquals(player.GetSessionData(),s))s.BalanceWritesOpen=false;
+                                if(profitBankId>0)Bank.FreezeRenameBanks(new[]{profitBankId});
+                                try{Players.Phone.Auction.Repository.BlockAsset(AuctionType.Biz,biz.ID,biz);}
+                                catch(Exception e){Log.Write($"Government station freeze: {e.GetType().Name}",nLog.Type.Error);}
+                                Log.Write($"Government station fuel requires reconciliation: {q.Plate}",nLog.Type.Error);
+                            }
+                            if(!Current()){Error(player);return;}
+                            var before=budget.Current;int cityBefore=treasury.Current,baseline=treasury.Persisted;long cashBefore=c.Money;bool reload=false;
+                            var result=NeptuneEvo.Database.Models.Money.CommitStationFuel(player,(db,cash)=>
+                            {
+                                if(!Current()||!biz.PrepareShopSnapshot(db,q.Owner,total,profitBankId,out string expected,out int profitBalance))return null;
+                                return GovernmentStationFuelStore.Buy(db,q,gov.Authority,operation,cash,expected,profitBankId,profitBalance,gov.FleetModel,gov.FleetRank,
+                                    before,today,baseline,cityBefore,DateTime.Now,out reload);
+                            },out bool uncertain);
+                            if(result==null){if(uncertain||reload)Freeze();Error(player);return;}
+                            try
+                            {
+                                var receipt=result.Receipt;
+                                if(!Current()||receipt==null||receipt.Liters!=liters||receipt.FuelAfter!=q.Fuel+liters||result.Price!=total||
+                                    result.Cash!=cashBefore||c.Money!=cashBefore||!result.BudgetAfter.Equals(new FuelBudgetSnapshot(before.Limit,before.Left-total,before.DayKey))||
+                                    result.TreasuryAfter!=cityBefore-total)
+                                    throw new InvalidOperationException("Committed government fuel scope changed.");
+                                if(!budget.PublishCommitted(before,result.BudgetAfter)||!treasury.PublishCommitted(baseline,cityBefore,result.TreasuryAfter))
+                                    throw new InvalidOperationException("Government fuel budget or treasury publication changed.");
+                                biz.PublishFuelDepotSettlement(scope.Product,q.Stock,q.UnitPrice,q.Owner,profitBankId,new FuelDepotResult{
+                                    Cash=result.Cash,Bank=result.Bank,Stock=result.Stock,Price=result.Price,Products=result.Products,Quantity=liters,LoadedFuel=receipt.FuelAfter});
+                                PublishFuel(asset,receipt.FuelAfter);
+                                if(!asset.Vehicle.Exists||!ReferenceEquals(asset.Vehicle.GetVehicleLocalData(),asset.Local)||
+                                    asset.Local.Petrol!=receipt.FuelAfter||asset.Vehicle.GetSharedData<int>("PETROL")!=receipt.FuelAfter)
+                                    throw new InvalidOperationException("Committed government native delivery unconfirmed.");
+                                using var db=new global::Database.ServerBD("MainDB");
+                                if(!GovernmentStationFuelStore.MarkPublished(db,receipt))throw new InvalidOperationException("Government fuel acknowledgement failed.");
+                                completed=receipt;
+                            }
+                            catch(Exception e){Freeze();Debugs.Repository.Exception(e);Error(player);return;}
+                        }
+                    }
+                    finally{Character.Load.Events.CharacterRequests.Exit(c.UUID);}
+                }
+                finally{Monitor.Exit(Fractions.Manager.MembershipGate);}
+            }
+            if(completed!=null&&ReferenceEquals(player.GetSessionData(),s)&&ReferenceEquals(player.GetCharacterData(),c))
+                try
+                {
+                    GameLog.Money("frac(6)",$"biz({completed.BizId})",completed.Price,"buyPetrol");
+                    Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.Bank,LangFunc.GetText(LangType.Ru,DataName.ZapravkaGos),DateTime.Now);
+                    Commands.RPChat("sme",player,"заправил"+(c.Gender?"":"а")+LangFunc.GetText(LangType.Ru,DataName.veh));
+                }
+                catch(Exception e){Log.Write($"Government fuel post-commit effect: {e.GetType().Name}");}
         }
     }
 }

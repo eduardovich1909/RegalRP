@@ -841,6 +841,7 @@ namespace NeptuneEvo
                 Players.Phone.Tinder.Repository.Init();
                 
                 Configs.LoadFractionConfigs();
+                Core.GovernmentFuel.Initialize();
                 Fractions.Ticket.OnResourceStart();
                 Log.Write($"Fractions loaded.", nLog.Type.Success);
                 Organizations.Manager.onResourceStart();
@@ -858,6 +859,9 @@ namespace NeptuneEvo
                     passiveSchema.GetTable<StationFuelReceipt>().Take(1).ToList();
                     var pendingStationFuelReceipts=passiveSchema.GetTable<StationFuelReceipt>().Where(r=>!r.Published).ToList();
                     Core.StationFuel.RestorePending(pendingStationFuelReceipts);
+                    var pendingGovernmentFuel=passiveSchema.GetTable<GovernmentStationFuelReceipt>().Where(r=>!r.Published).ToList();
+                    Core.StationFuel.RestoreGovernmentPending(pendingGovernmentFuel);
+                    if(pendingGovernmentFuel.Count>0)Log.Write($"Government fuel receipts need reconciliation: {pendingGovernmentFuel.Count}.",nLog.Type.Error);
                     if(pendingStationFuelReceipts.Count>0)Log.Write($"Station fuel receipts need reconciliation: {pendingStationFuelReceipts.Count}.",nLog.Type.Error);
                     int pendingEmsHealReceipts=passiveSchema.GetTable<EmsHealReceipt>().Count(r=>!r.Published);
                     if(pendingEmsHealReceipts>0)Log.Write($"EMS heal receipts need reconciliation: {pendingEmsHealReceipts}.",nLog.Type.Error);
@@ -1542,6 +1546,8 @@ namespace NeptuneEvo
                 if(callback=="player_medkit")return;
                 if(callback.StartsWith("TicketDraft:",StringComparison.Ordinal)){Core.TicketPayment.DraftInput(player,callback,text);return;}
                 if(callback=="player_ticketsum"||callback=="player_ticketreason")return;
+                if(callback.StartsWith("FuelLimitDraft:",StringComparison.Ordinal)){Core.GovernmentFuel.DraftInput(player,callback,text);return;}
+                if(callback.StartsWith("fuelcontrol_",StringComparison.Ordinal))return;
                 if (IHaveDemorgan(player, true))
                 {
                     if (sessionData.SellItemData.Seller != null)
@@ -1562,94 +1568,9 @@ namespace NeptuneEvo
                 }
 
                 FractionData fractionData;
+                int limit;
                 switch (callback)
                 {
-                    case "fuelcontrol_city":
-                    case "fuelcontrol_police":
-                    case "fuelcontrol_ems":
-                    case "fuelcontrol_fib":
-                    case "fuelcontrol_army":
-                    case "fuelcontrol_news":
-                        if(!player.IsFractionLeader((int)Fractions.Models.Fractions.CITY))return;
-                        int limit = 0;
-                        if (text.Contains('.')) text = text.Replace(".", null);
-                        if (!int.TryParse(text, out limit) || limit <= 0)
-                        {
-                            Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                            return;
-                        }
-                        switch (callback)
-                        {
-                            case "fuelcontrol_city":
-                                fractionData = Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
-                                if (fractionData == null)
-                                    return;
-                                
-                                fractionData.FuelLimit = limit;
-                                if (fractionData.FuelLeft > limit) 
-                                    fractionData.FuelLeft = limit;
-                                
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FuelcontrolCity, limit), 3000);
-                                break;
-                            case "fuelcontrol_police":
-                                fractionData = Manager.GetFractionData((int)Fractions.Models.Fractions.POLICE);
-                                if (fractionData == null)
-                                    return;
-                                fractionData.FuelLimit = limit;
-                                //Stocks.fracStocks[(int)Fractions.Models.Fractions.SHERIFF].FuelLimit = limit;
-                                if (fractionData.FuelLeft > limit)
-                                {
-                                    fractionData.FuelLeft = limit;
-                                    //Stocks.fracStocks[(int)Fractions.Models.Fractions.SHERIFF].FuelLeft = limit;
-                                }
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FuelcontrolPolice, limit), 3000);
-                                break;
-                            case "fuelcontrol_ems":
-                                fractionData = Manager.GetFractionData((int)Fractions.Models.Fractions.EMS);
-                                if (fractionData == null)
-                                    return;
-                                
-                                fractionData.FuelLimit = limit;
-                                if (fractionData.FuelLeft > limit) 
-                                    fractionData.FuelLeft = limit;
-                                
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FuelcontrolEms, limit), 3000);
-                                break;
-                            case "fuelcontrol_fib":
-                                fractionData = Manager.GetFractionData((int)Fractions.Models.Fractions.FIB);
-                                if (fractionData == null)
-                                    return;
-                                
-                                fractionData.FuelLimit = limit;
-                                if (fractionData.FuelLeft > limit) 
-                                    fractionData.FuelLeft = limit;
-                                
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FuelcontrolFib, limit), 3000);
-                                break;
-                            case "fuelcontrol_army":
-                                fractionData = Manager.GetFractionData((int)Fractions.Models.Fractions.ARMY);
-                                if (fractionData == null)
-                                    return;
-                                
-                                fractionData.FuelLimit = limit;
-                                if (fractionData.FuelLeft > limit)
-                                    fractionData.FuelLeft = limit;
-                                
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FuelcontrolArmy, limit), 3000);
-                                break;
-                            case "fuelcontrol_news":
-                                fractionData = Manager.GetFractionData((int)Fractions.Models.Fractions.LSNEWS);
-                                if (fractionData == null)
-                                    return;
-                                
-                                fractionData.FuelLimit = limit;
-                                if (fractionData.FuelLeft > limit) 
-                                    fractionData.FuelLeft = limit;
-                                
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FuelcontrolNews, limit), 3000);
-                                break;
-                        }
-                        return;
                     case "club_setprice":
                         limit = 0;
                         if (text.Contains('.')) text = text.Replace(".", null);
@@ -4030,36 +3951,7 @@ namespace NeptuneEvo
                         Log.Write($"payDayTrigger Foreach #3 Exception: {e.ToString()}");
                     }
                 }
-                if (DateTime.Now.Hour == 0)
-                {
-                    var fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.CITY);
-                    if (fractionData != null)
-                        fractionData.FuelLeft = fractionData.FuelLimit; // city
-                    
-                    fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.POLICE);
-                    if (fractionData != null)
-                        fractionData.FuelLeft = fractionData.FuelLimit; // police
-                    
-                    fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.SHERIFF);
-                    if (fractionData != null)
-                        fractionData.FuelLeft = fractionData.FuelLimit; // SHERIFF
-                    
-                    fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.EMS);
-                    if (fractionData != null)
-                        fractionData.FuelLeft = fractionData.FuelLimit; // fib
-                    
-                    fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.FIB);
-                    if (fractionData != null)
-                        fractionData.FuelLeft = fractionData.FuelLimit; // ems
-                    
-                    fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.ARMY);
-                    if (fractionData != null)
-                        fractionData.FuelLeft = fractionData.FuelLimit; // army
-                    
-                    fractionData = Fractions.Manager.GetFractionData((int) Fractions.Models.Fractions.LSNEWS);
-                    if (fractionData != null)
-                        fractionData.FuelLeft = fractionData.FuelLimit; // news
-                }
+                Core.GovernmentFuel.EnsureDaily();
 
                 foreach (GangsCapture.GangPoint point in GangsCapture.GangPoints.Values)
                 {
@@ -4363,6 +4255,7 @@ namespace NeptuneEvo
             {
                 if (!player.IsFractionLeader((int) Fractions.Models.Fractions.CITY)) return;
 
+                Core.GovernmentFuel.EnsureDaily();
                 var frameList = new FrameListData(); 
                 frameList.Header = LangFunc.GetText(LangType.Ru, DataName.GosZapravka); 
                 frameList.Callback = callback_fuelcontrol; 
@@ -4410,41 +4303,20 @@ namespace NeptuneEvo
                 Log.Write($"OpenFuelcontrolMenu Exception: {e.ToString()}");
             }
         }
-        private static void callback_fuelcontrol(ExtPlayer player, object listItem) /// Никитос Чини 
+        private static void callback_fuelcontrol(ExtPlayer player,object listItem)
         {
-            try
+            if(!(listItem is string choice))return;
+            int id=choice switch
             {
-                if (!(listItem is string))
-                    return;
-                
-                if (!player.IsCharacterData()||!player.IsFractionLeader((int)Fractions.Models.Fractions.CITY)) return;
-                
-                switch (listItem)
-                {
-                    case "set_city":
-                        Trigger.ClientEvent(player, "openInput", LangFunc.GetText(LangType.Ru, DataName.SetLimit), LangFunc.GetText(LangType.Ru, DataName.FuelLimitM), 5, "fuelcontrol_city");
-                        return;
-                    case "set_police":
-                        Trigger.ClientEvent(player, "openInput", LangFunc.GetText(LangType.Ru, DataName.SetLimit), LangFunc.GetText(LangType.Ru, DataName.FuelLimitP), 5, "fuelcontrol_police");
-                        return;
-                    case "set_ems":
-                        Trigger.ClientEvent(player, "openInput", LangFunc.GetText(LangType.Ru, DataName.SetLimit), LangFunc.GetText(LangType.Ru, DataName.FuelLimitE), 5, "fuelcontrol_ems");
-                        return;
-                    case "set_fib":
-                        Trigger.ClientEvent(player, "openInput", LangFunc.GetText(LangType.Ru, DataName.SetLimit), LangFunc.GetText(LangType.Ru, DataName.FuelLimitF), 5, "fuelcontrol_fib");
-                        return;
-                    case "set_army":
-                        Trigger.ClientEvent(player, "openInput", LangFunc.GetText(LangType.Ru, DataName.SetLimit), LangFunc.GetText(LangType.Ru, DataName.FuelLimitA), 5, "fuelcontrol_army");
-                        return;
-                    case "set_news":
-                        Trigger.ClientEvent(player, "openInput", LangFunc.GetText(LangType.Ru, DataName.SetLimit), LangFunc.GetText(LangType.Ru, DataName.FuelLimitN), 5, "fuelcontrol_news");
-                        return;
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"callback_fuelcontrol Exception: {e.ToString()}");
-            }
+                "set_city"=>6,
+                "set_police"=>7,
+                "set_ems"=>8,
+                "set_fib"=>9,
+                "set_army"=>14,
+                "set_news"=>15,
+                _=>0
+            };
+            if(id!=0)Core.GovernmentFuel.StartLimitDraft(player,id);
         }
         #endregion
         #endregion

@@ -1,4 +1,4 @@
-using GTANetworkAPI;
+﻿using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using MySqlConnector;
 using NeptuneEvo.Accounts;
@@ -2829,7 +2829,7 @@ namespace NeptuneEvo.Fractions
             }
         }
 
-        public static bool TreasuriesQuiet()=>Manager.Fractions.Values.All(f=>f!=null&&f.Treasury.IsQuiet);
+        public static bool TreasuriesQuiet()=>Manager.Fractions.Values.All(f=>f!=null&&f.Treasury.IsQuiet&&(!NeptuneEvo.Database.FuelBudgetStore.IsGovernment(f.Id)||f.FuelBudget.IsQuiet));
 
         // Controlled restart can retry a contended save without replaying the
         // rest of the asynchronous stock snapshot. A frozen scope cannot be saved.
@@ -2870,8 +2870,6 @@ namespace NeptuneEvo.Fractions
                             .Set(f => f.Lastserial, WeaponRepository.FractionsLastSerial[fractionId])
                             .Set(f => f.Isopen, Convert.ToSByte(fractionData.IsOpenStock))
                             .Set(f => f.Isopengunstock, Convert.ToSByte(fractionData.IsOpenGunStock))
-                            .Set(f => f.Fuellimit, fractionData.FuelLimit)
-                            .Set(f => f.Fuelleft, fractionData.FuelLeft)
                             .Set(f => f.Clothingsets,
                                 FractionClothingSets.FractionSets.ContainsKey((Models.Fractions) fractionId)
                                     ? JsonConvert.SerializeObject(

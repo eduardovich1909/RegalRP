@@ -78,23 +78,23 @@ namespace NeptuneEvo.Database
             private readonly IQueryable<global::Database.Businesses> shop;
             private readonly IQueryable<Moneys> bank;
             private readonly int uuid,bizId;
-            private readonly bool government;
+            private readonly bool government,cashFree;
             private readonly string productName;
             internal readonly int Cash,Bank,Stock,Price;
             internal readonly string Products;
             internal Settlement(ServerBD db,IQueryable<Characters> chars,IQueryable<global::Database.Businesses> shop,IQueryable<Moneys> bank,
-                int uuid,int bizId,bool government,string productName,int cash,int profitBalance,int stock,int price,string products,int quantity)
+                int uuid,int bizId,bool government,string productName,int cash,int profitBalance,int stock,int price,string products,int quantity,bool cashFree=false)
             {
                 this.db=db;this.chars=chars;this.shop=shop;this.bank=bank;this.uuid=uuid;this.bizId=bizId;
-                this.government=government;this.productName=productName;
-                Cash=cash-price;Bank=government?0:profitBalance+price;Stock=stock-quantity;Price=price;Products=products;
+                this.government=government;this.productName=productName;this.cashFree=cashFree;
+                Cash=cashFree?cash:cash-price;Bank=government?0:profitBalance+price;Stock=stock-quantity;Price=price;Products=products;
             }
             internal void Complete(DateTime now)
             {
                 if(shop.Set(b=>b.Products,Products).Update()!=1||
                     !government&&bank.Set(m=>m.Balance,Bank).Update()!=1||
                     db.Insert(new Businesshistories{Bizid=bizId,Uuid=uuid,Item=productName,Price=Price,Date=now})!=1||
-                    chars.Set(c=>c.Money,Cash).Update()!=1)
+                    !cashFree&&chars.Set(c=>c.Money,Cash).Update()!=1)
                     throw new InvalidOperationException("Business sale settlement changed.");
             }
         }
@@ -110,11 +110,18 @@ namespace NeptuneEvo.Database
             return PrepareCore(db,login,uuid,cash,bizId,1,owner,bizBankId,products,0,"Бензин",unitPrice,stock,profitBankId,profitBalance,quantity,total,true);
         }
 
+        internal static Settlement PrepareGovernmentFuel(ServerBD db,string login,int uuid,int cash,int bizId,string owner,int bizBankId,
+            string products,int unitPrice,int stock,int profitBankId,int profitBalance,int quantity,int total)
+        {
+            if(quantity<1||quantity>500||unitPrice<=0||(long)unitPrice*quantity!=total)return null;
+            return PrepareCore(db,login,uuid,cash,bizId,1,owner,bizBankId,products,0,"Бензин",unitPrice,stock,profitBankId,profitBalance,quantity,total,true,true);
+        }
+
         private static Settlement PrepareCore(ServerBD db,string login,int uuid,int cash,int bizId,int bizType,string owner,int bizBankId,
-            string products,int index,string productName,int unitPrice,int stock,int profitBankId,int profitBalance,int quantity,int price,bool fuel)
+            string products,int index,string productName,int unitPrice,int stock,int profitBankId,int profitBalance,int quantity,int price,bool fuel,bool cashFree=false)
         {
             bool government=owner==Government;
-            if(uuid<=0||cash<price||price<=0||bizId<0||(fuel?bizType!=1:(bizType!=0&&bizType!=8))||
+            if(uuid<=0||cash<0||!cashFree&&cash<price||price<=0||bizId<0||(fuel?bizType!=1:(bizType!=0&&bizType!=8))||
                 string.IsNullOrEmpty(owner)||bizBankId<=0||string.IsNullOrEmpty(productName)||productName.Length>50||
                 (government?(profitBankId!=0||profitBalance!=0):(profitBankId<=0||profitBankId==bizBankId||profitBalance<0||(long)profitBalance+price>int.MaxValue))||
                 !TryDecrement(products,index,productName,unitPrice,stock,quantity,out string next))return null;
@@ -134,7 +141,7 @@ namespace NeptuneEvo.Database
                 var owners=db.Characters.Where(c=>!c.IsDelete&&c.Bank==profitBankId).ToList();
                 if(owners.Count!=1||owner!=owners[0].Firstname+"_"+owners[0].Lastname)return null;
             }
-            return new Settlement(db,chars,shop,bank,uuid,bizId,government,productName,cash,profitBalance,stock,price,next,quantity);
+            return new Settlement(db,chars,shop,bank,uuid,bizId,government,productName,cash,profitBalance,stock,price,next,quantity,cashFree);
         }
     }
 }
