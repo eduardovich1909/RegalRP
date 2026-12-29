@@ -1,0 +1,115 @@
+"""Actual packaged REGAL inventory route, state and mouse/keyboard contracts.
+Run against built CEF with mock native bridge, never against a live game DB."""
+import base64
+import os
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+URL=os.environ.get('REGAL_CEF_PREVIEW_URL','http://127.0.0.1:8896/')
+assert urlparse(URL).hostname in ('127.0.0.1','localhost')
+def slot(index,item_id,count=1,data="",remote_id=None):
+    item={"Index":index,"ItemId":item_id,"Count":count,"SqlId":100+index,"Data":data}
+    if remote_id is not None:item["remoteId"]=remote_id
+    return item
+items=[slot(0,5,3),slot(1,2),slot(2,1,2),slot(3,3,4),slot(4,4),
+       slot(5,6),slot(6,7),slot(7,8),slot(8,9),slot(9,10),slot(12,11),slot(13,220,1,"sultan")]
+accessories=[slot(0,-12,1,"2_0_true"),slot(3,-13,1,"2_0_true"),slot(5,-11,1,"1_0_true"),
+             slot(8,-5,1,"40_0_true"),slot(9,-4,1,"1_0_true"),slot(13,-6,1,"1_0_true")]
+backpack=[slot(0,1,1),slot(2,11,2),slot(5,5,2)]
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.environ.get('REGAL_CHROMIUM_PATH'),headless=True,args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'])
+    page=browser.new_page(viewport={'width':1920,'height':1080})
+    errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
+    page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(URL) or route.request.url.startswith('data:') else route.abort())
+    page.add_init_script("""window.name='regal-preview';window.__regalCalls=[];
+    window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...a)=>window.__regalCalls.push(a),invoke:()=>{}};""")
+    page.goto(URL,wait_until='domcontentloaded',timeout=60000)
+    page.wait_for_function("typeof window.router==='object' && typeof window.getItem==='function' && typeof window.events?.callEvent==='function'")
+    page.evaluate("window.FadeScreen(false,0);window.router.setHud()")
+    page.wait_for_timeout(200)
+    page.evaluate("""([items,accessories,backpack])=>{
+        window.events.callEvent('cef.inventory.InitData',JSON.stringify({inventory:items,accessories,fastSlots:[]}));
+        window.events.callEvent('cef.inventory.InitMyData',20,JSON.stringify(backpack),true);
+        window.charStore.survivalNeeds(74,42);
+        window.events.callEvent('cef.inventory.Vitals',83,35);
+        window.router.updateStatic('PlayerInventory');
+    }""",[items,accessories,backpack])
+    inv=page.locator('.regal-inventory')
+    inv.wait_for()
+    assert page.locator('.regal-character-shell').count()==0,'I must not include F2'
+    assert page.locator('.box-nav').count()==0,'I must not include navigation tabs'
+    assert inv.locator('.regal-personal-grid .box-item').count()==35
+    assert inv.locator('.regal-ground-grid .box-item').count()==30
+    assert inv.locator('.regal-backpack-grid .box-item').count()==20
+    assert inv.locator('.regal-equip .box-item,.regal-equip-top .box-item,.regal-equip-bottom .box-item').count()==15
+    assert inv.locator('.regal-silhouette').count()==1
+    assert inv.locator('.regal-quick .box-item').count()==5
+    assert '83%' in inv.locator('.regal-vital.health').inner_text()
+    assert '74%' in inv.locator('.regal-vital.hunger').inner_text()
+    assert '42%' in inv.locator('.regal-vital.thirst').inner_text()
+    assert '35%' in inv.locator('.regal-armor-label').inner_text()
+    # approved actual local PNGs must load and the layout must have no overlaps.
+    gas=inv.locator('.regal-personal-grid .box-item').nth(1).locator('.item-png')
+    assert 'inventoryItems/items/2.png' in gas.evaluate('e=>e.style.backgroundImage')
+    assert page.evaluate("""async()=>{const image=new Image();image.src=window.regalAssets.image('cloud/inventoryItems/items/2.png');await image.decode();return image.naturalWidth===512;}""")
+    def check_layout(width,height):
+        panels=[page.locator(x).bounding_box() for x in ['.regal-inv-left','.regal-character','.regal-personal']]
+        for b in panels:
+            assert b and b['x']>=-1 and b['y']>=-1 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,b
+        assert panels[0]['x']+panels[0]['width']<=panels[1]['x']+1
+        assert panels[1]['x']+panels[1]['width']<=panels[2]['x']+1
+        assert inv.locator('.regal-personal-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')==5
+    check_layout(1920,1080)
+    if os.environ.get('REGAL_INVENTORY_SNAPSHOT'):
+        # Actual packaged image is only the screenshot fixture, never a production background.
+        bg=Path('src_cef/src/views/games/other/images/bg.png')
+        if bg.exists():
+            encoded=base64.b64encode(bg.read_bytes()).decode()
+            page.evaluate("bg=>{document.documentElement.style.backgroundImage='url(data:image/png;base64,'+bg+')';document.documentElement.style.backgroundSize='cover';}",encoded)
+        else:
+            page.evaluate("document.documentElement.style.backgroundColor='#22262a'")
+        page.mouse.move(0,0);page.wait_for_timeout(100)
+        page.screenshot(path=os.environ['REGAL_INVENTORY_SNAPSHOT'])
+    page.set_viewport_size({'width':1280,'height':1024});page.wait_for_timeout(100)
+    check_layout(1280,1024)
+    if os.environ.get('REGAL_INVENTORY_SNAPSHOT_1280'):
+        page.screenshot(path=os.environ['REGAL_INVENTORY_SNAPSHOT_1280'])
+    page.set_viewport_size({'width':1920,'height':1080});page.wait_for_timeout(100)
+    # Native drag through actual rendered slots, not direct invocation.
+    src=inv.locator('.regal-personal-grid .box-item').nth(0)
+    dst=inv.locator('.regal-personal-grid .box-item').nth(14)
+    page.evaluate('window.__regalCalls=[]')
+    a=src.bounding_box();b=dst.bounding_box()
+    page.mouse.move(a['x']+a['width']/2,a['y']+a['height']/2)
+    page.mouse.down()
+    page.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2,steps=12)
+    page.mouse.up()
+    calls=page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.gamemenu.inventory.move')")
+    assert calls==[['client.gamemenu.inventory.move','inventory',0,'inventory',14]],calls
+    page.evaluate("window.__regalCalls=[]")
+    # Client performs its existing optimistic slot swap after sending move.
+    # The source is now empty; keyboard context must target the moved item.
+    assert src.get_attribute("role") is None
+    assert dst.get_attribute("role")=="button"
+    dst.focus();page.keyboard.press('Enter')
+    context=page.locator('.box-use')
+    context.wait_for()
+    context.get_by_role('button',name='выбросить',exact=True).wait_for()
+    page.keyboard.press('Escape');context.wait_for(state='detached')
+    # Trade data/nearby data still reach the single persistent inventory host.
+    page.evaluate("window.events.callEvent('cef.inventory.InitTradeData','Trader','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')")
+    inv.locator('.regal-trade').wait_for()
+    assert inv.locator('.regal-trade .box-trade .box-item').count()==16
+    page.evaluate("window.events.callEvent('cef.inventory.Close');window.router.updateStatic('PlayerGameMenu')")
+    inv.wait_for(state='detached')
+    page.locator('.regal-character-shell').wait_for()
+    assert page.locator('.regal-personal-grid').count()==0,'F2 must not contain inventory'
+    page.evaluate("window.router.updateStatic('PlayerInventory')")
+    inv.wait_for()
+    assert inv.locator('.regal-personal-grid .box-item').count()==35
+    page.evaluate("window.__regalCalls=[]")
+    inv.get_by_role('button',name='Закрыть инвентарь').click()
+    assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.inventory.Close')")
+    assert not errors,errors
+    print('PASS actual packaged inventory: independent route, persistent data, real server capacities, assets, vitals, 1920×1080/1280×1024, mouse drag, keyboard context, trade and close')
+    browser.close()

@@ -15,7 +15,7 @@
     let art=$derived(selected?getVehicleArt(selected.model):null);
     let scope=$derived(data?.scope===$charUUID?data.scope:null);
     const key=row=>`car:${row.id}`;
-    const statusLabels={available:'Готов к доставке',stored:'На хранении',occupied:'Транспорт занят',impound:'На штрафстоянке',pending:'Проверяется',unavailable:'Доставка недоступна'};
+    const statusLabels={available:'Готов к доставке',stored:'На хранении',road:'На карте',occupied:'Транспорт занят',impound:'На штрафстоянке',pending:'Проверяется',unavailable:'Доставка недоступна'};
     function status(row,free){return (row.status==='available'||row.status==='stored')&&free===0?'Нет свободных мест':row.status==='unavailable'&&row.reason?row.reason:statusLabels[row.status]||statusLabels.unavailable;}
     let rows=$derived((data?.rows||[]).map(row=>({row,art:getVehicleArt(row.model)})).filter(({row,art})=>
         (tab==='all'||tab==='favorites'&&favorites.includes(key(row))||tab==='available'&&row.canDeliver)&&
@@ -33,8 +33,8 @@
     function select(row){if(!confirmed)selectedId=row.id;}
     function close(){if(data)executeClient('client.publicParking.exit',data.menu);}
     function deliver(){
-        if(!data||!selected?.canDeliver||confirmed||!Number.isSafeInteger(selected.price)||selected.price<=0)return;
-        if($charMoney<selected.price){window.notificationAdd(1,9,'Недостаточно наличных',3000);return;}
+        if(!data||!selected?.canDeliver||confirmed||(!selected.route&&(!Number.isSafeInteger(selected.price)||selected.price<=0)))return;
+        if(!selected.route&&$charMoney<selected.price){window.notificationAdd(1,9,'Недостаточно наличных',3000);return;}
         confirmed=true;executeClient('client.publicParking.deliver',data.menu,selected.id);
     }
     function keyboard(event){if(event.key!=='Escape'||event.repeat)return;event.preventDefault();if(!confirmed){if(selectedId!==null)selectedId=null;else close();}}
@@ -91,7 +91,7 @@
                         <div class="parking-detail-photo">{#if art.photo&&!failedPhotos[selected.id]}<img src={art.photo} alt={art.name} onerror={()=>failedPhotos={...failedPhotos,[selected.id]:true}}/>{:else}<span>Нет изображения</span>{/if}</div>
                         <div class="parking-line"><span>Статус</span><strong>{status(selected,data.free)}</strong></div>
                         {#if selected.price}<div class="parking-line"><span>Стоимость доставки</span><strong>${format('money',selected.price)}</strong></div>{/if}
-                        <button class="parking-deliver" type="button" onclick={deliver} disabled={!selected.canDeliver||confirmed}>{confirmed?'Запрос обрабатывается…':'Доставить на парковку'}</button>
+                        <button class="parking-deliver" type="button" onclick={deliver} disabled={!selected.canDeliver||confirmed}>{confirmed?'Запрос обрабатывается…':selected.route?'Построить маршрут':'Доставить на парковку'}</button>
                         <p class="parking-note">Доставка с восстановлением на свободное место рядом с автосервисом. Текущая стоимость берётся из настроек сервера. Оплата наличными после проверки.</p>
                     {:else}
                         <div class="parking-empty parking-empty-detail"><strong>Выберите транспорт</strong><span>В списке отображается личный транспорт. Сервер проверит состояние машины и свободное место перед оплатой.</span></div>

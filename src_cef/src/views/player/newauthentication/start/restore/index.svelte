@@ -20,31 +20,22 @@
     };
 </script>
 
-<div class="main">
-    <div class="main__box">
-        <form class="main__forms" on:submit|preventDefault={onSubmitRestore}>
+<main class="regal-auth-stage">
+    <section class="regal-auth-card" aria-label="Восстановление доступа">
+        <div class="regal-auth-eyebrow">БЕЗОПАСНОСТЬ АККАУНТА</div>
+        <h2>Восстановление доступа</h2>
+        <p>{step === 0 ? 'Укажите логин для получения кода на почту.' : 'Введите код из письма и новый пароль.'}</p>
+        <form class="regal-auth-form" on:submit|preventDefault={onSubmitRestore}>
             {#if step === 0}
-            <InputCustom setValue={value => login = value} value={login} placeholder="Логин" type="text" icon="auth-user"/>
+                <div class="regal-field-label">Логин</div><InputCustom setValue={value => login = value} value={login} placeholder="Логин" type="text" icon="auth-user"/>
             {:else}
-            <InputCustom setValue={value => code = value} value={code} placeholder="Код из письма (8 цифр)" type="text" icon="auth-user"/>
-            <InputCustom setValue={value => password = value} value={password} placeholder="Новый пароль" type="password" icon="auth-user"/>
-            <InputCustom setValue={value => repeat = value} value={repeat} placeholder="Повторите пароль" type="password" icon="auth-user"/>
-            <button type="button" class="native-auth-button" on:click={() => SetStep(0)}>Запросить новый код</button>
+                <div class="regal-field-label">Код из письма</div><InputCustom setValue={value => code = value} value={code} placeholder="8 цифр" type="text" icon="auth-mail"/>
+                <div class="regal-field-label">Новый пароль</div><InputCustom setValue={value => password = value} value={password} placeholder="Новый пароль" type="password" icon="auth-lock"/>
+                <div class="regal-field-label">Повторите пароль</div><InputCustom setValue={value => repeat = value} value={repeat} placeholder="Повторите пароль" type="password" icon="auth-pass-repeat"/>
+                <button type="button" class="regal-auth-quiet" on:click={() => SetStep(0)}>Запросить новый код</button>
             {/if}
-            <div class="box-flex">
-                <button type="submit" class="native-auth-button main__button main_button_size_large" style="width:100%;">
-                    <span class="main__button_left box-center">Восстановить</span>
-                    <span class="main__button_right box-center">
-                        <span class="main__button_square box-center">
-                            <span class="auth-arrow"></span>
-                        </span>
-                    </span>
-                </button>
-            </div>
-            <button type="button" class="main__button main_button_size_large native-auth-button" style="width:100%; margin-top: 30px" on:click={() => OnSelectViews("Authentication")}>
-                <span class="main__button_left box-center none">Назад</span>
-            </button>
+            <button type="submit" class="regal-auth-primary">{step === 0 ? 'Получить код' : 'Изменить пароль'} <span>→</span></button>
+            <button type="button" class="regal-auth-quiet" on:click={() => OnSelectViews("Authentication")}>← Вернуться ко входу</button>
         </form>
-        <div class="main__scroll"></div>
-    </div>
-</div>
+    </section>
+</main>

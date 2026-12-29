@@ -164,6 +164,7 @@ namespace NeptuneEvo.Core
             try
             {
                 Timers.Start("fuel", 30000, () => FuelControl(), true);
+                Timers.Start("personalVehicleIdle", 5000, VehicleIdleLifecycle.Tick, true);
 
                 Log.Write("Loading Vehicles...");
 
@@ -388,6 +389,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                VehicleIdleLifecycle.Reset(vehicle);
                 FactionCargo.Invalidate(player);
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
@@ -404,6 +406,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                VehicleIdleLifecycle.Reset(vehicle);
                 FactionCargo.Invalidate(player);
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) return;
@@ -566,6 +569,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                VehicleIdleLifecycle.Reset(vehicle);
                 FactionCargo.Invalidate(player);
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) return;
@@ -597,6 +601,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                VehicleIdleLifecycle.Reset(vehicle);
                 FactionCargo.Invalidate(player);
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) return;

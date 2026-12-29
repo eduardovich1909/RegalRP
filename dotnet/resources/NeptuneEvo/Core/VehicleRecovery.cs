@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -201,6 +201,7 @@ namespace NeptuneEvo.Core
                 if(!maps.TryGetValue(VehicleAccess.Personal,out var personal)||!maps.TryGetValue(VehicleAccess.Garage,out var garage))return false;
                 if(!VehicleEvacStore.TryMoveRegistry(personal,garage,plate,vehicle,target==VehicleAccess.Personal))return false;
                 local.Access=target;
+                VehicleIdleLifecycle.Reset(vehicle);
                 return true;
             }
             finally{Monitor.Exit(VehicleManager.PlateCacheGate);}
@@ -218,6 +219,11 @@ namespace NeptuneEvo.Core
         internal static PublicParking.Offer QuotePublic(ExtPlayer player,VehicleData.Models.VehicleData car,PublicParkingLayout.Site site)
         {
             if(!Actor(player)||car==null||car.Holder!=player.Name||!PublicParking.AtSite(player,site))return null;
+            // A live road vehicle is never delivered/teleported, even when
+            // occupied: a route-only offer binds the exact server handle.
+            var road=VehicleIdleLifecycle.RoadHandle(car);
+            if(road!=null&&road.Health>0&&VehicleIdleLifecycle.AssetAvailable(car))
+                return new PublicParking.Offer(player,car,road,site,0,true);
             var vehicle=ExactNative(car);
             int fee=PublicParking.Fee(site);
             if(fee<=0)return null;
@@ -229,7 +235,7 @@ namespace NeptuneEvo.Core
                 using var db=new global::Database.ServerBD("MainDB");
                 return VehicleEvacStore.CanQuoteStored(db,snapshot)?offer:null;
             }
-            return Capture(player,car,null,null,vehicle,true,offer)!=null?offer:null;
+            return null; // Only stored vehicles can be delivered; live vehicles receive a route.
         }
 
         internal static void Evacuate(ExtPlayer player,string number,PublicParking.Offer parking=null)

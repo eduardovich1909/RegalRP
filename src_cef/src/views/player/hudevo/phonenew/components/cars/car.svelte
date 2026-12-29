@@ -1,4 +1,5 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { TimeFormat } from 'api/moment';
     import { format } from 'api/formatter';
     import { executeClient, executeClientToGroup } from 'api/rage';
@@ -8,6 +9,7 @@
     export let inGarage=false;
     export let onBack;
     let photoFailed=false;
+    $: canDeliver=selectedCar?.canDeliver===true || (selectedCar?.canDeliver===undefined && selectedCar?.category==='personal' && !selectedCar.isRent && ['road','stored','occupied'].includes(selectedCar.status));
     $: art=getVehicleArt(selectedCar.model);
     $: if(selectedCar)photoFailed=false;
     // Original economic and recovery actions/parameters. The server still
@@ -40,6 +42,11 @@
         if(action.func==='sell')executeClientToGroup('close');
     }
     function rent(func){if(!allowAction())return;executeClient('client.rentcar.func',func);executeClientToGroup('close');}
+    function deliver(){
+        if(!canDeliver||!allowAction())return;
+        executeClient('client.vehicle.action',selectedCar.number,'deliver');
+        executeClientToGroup('close');
+    }
     function locate(){
         if(!selectedCar.canLocate)return;
         if(selectedCar.isRent){rent('gpstrack');return;}
@@ -57,7 +64,8 @@
         <div class="ap-data-line"><span>Госномер</span><strong>{selectedCar.number}</strong></div>
         <div class="ap-data-line"><span>Статус</span><strong>{statusLabel(selectedCar)}</strong></div>
         {#if selectedCar.isRent && !selectedCar.isJob}<div class="ap-data-line"><span>Аренда до</span><strong>{TimeFormat(selectedCar.date,"H:mm DD.MM.YYYY")}</strong></div>{/if}
-        {#if selectedCar.canLocate}<button type="button" class="ap-primary" onclick={locate}>Построить маршрут</button>{/if}
+        {#if canDeliver}<button type="button" class="ap-primary ap-deliver" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={deliver}>Доставить на парковку</button>{/if}
+        {#if selectedCar.canLocate}<button type="button" class:ap-primary={!canDeliver} class:ap-secondary={canDeliver} onclick={locate}>Построить маршрут</button>{/if}
         {#if selectedCar.isRent}
             {#if !selectedCar.isJob}<button type="button" class="ap-secondary" onclick={()=>rent('datetime')}>Продлить аренду за ${format('money',selectedCar.rentPrice)}</button>{/if}
             <button type="button" class="ap-secondary" onclick={()=>rent('stoprent')}>Отказаться от аренды</button>

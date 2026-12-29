@@ -1,20 +1,28 @@
 <script>
-    import { selectType, settings } from './store.js';
+    import { selectType, settings, selectIndex, selectChar } from './store.js';
     import List from './list/index.svelte';
-
     import Create from './create/index.svelte';
     import Spawn from './spawn/index.svelte';
     import Buy from './buy/index.svelte';
-    import PopupSelectPers from '../select/index.svelte';
+    import CharacterDetails from './selection.svelte';
 
-    const Views = {
-        [settings.create]: Create,
-        [settings.char]: Spawn,
-        [settings.buy]: Buy,
+    let showSpawn = false;
+    let lastSelected = -1;
+    $: if ($selectIndex !== lastSelected) {
+        lastSelected = $selectIndex;
+        showSpawn = false;
     }
 </script>
 
-<!-- <PopupSelectPers /> -->
 <List />
-
-<svelte:component this={Views[$selectType]} />
+{#if $selectType === settings.create && $selectIndex >= 0}
+    {#key $selectIndex}<Create />{/key}
+{:else if $selectType === settings.char && $selectChar?.Data}
+    {#if showSpawn}
+        <Spawn onBack={() => showSpawn=false}/>
+    {:else}
+        <CharacterDetails onContinue={() => showSpawn=true}/>
+    {/if}
+{:else if $selectType === settings.buy}
+    <Buy />
+{/if}

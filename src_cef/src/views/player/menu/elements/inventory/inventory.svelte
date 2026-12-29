@@ -3,7 +3,10 @@
     import { tick } from 'svelte';
     import { translateText } from 'lang'
     export let visible;
-    import { charGender, charMoney } from 'store/chars'
+    import { charGender, charMoney, charSurvivalNeeds } from 'store/chars'
+    import hungerIcon from '../../../hudevo/images/regal-hunger.svg';
+    import thirstIcon from '../../../hudevo/images/regal-thirst.svg';
+    import './regal-inventory.css';
     import { executeClient } from 'api/rage'
     import { ItemType, ItemId, itemsInfo } from 'json/itemsInfo.js'
     import { clothesData, ItemToWeaponHash, WeaponHashToItem, stageItem, clearSlot, defaulSelectItem, defaulHoverItem, maxSlots, otherName, otherType, clothes, clothesId, clothesName, itemIdCaseToId } from './functions.js';
@@ -81,6 +84,33 @@
         isArmyCar = false,
         isInVehicle = false;
     
+    let health = null, armor = null;
+    const Vitals = (value, armorValue) => {
+        if (Number.isInteger(value) && value >= 0 && value <= 100) health = value;
+        if (Number.isInteger(armorValue) && armorValue >= 0 && armorValue <= 100) armor = armorValue;
+    };
+    const equipment = {
+        left: [
+            ["Hats", "Головной убор"], ["Tops", "Верхняя одежда"], ["Legs", "Брюки"],
+            ["Watches", "Часы"], ["Shoes", "Обувь"]
+        ],
+        right: [
+            ["Masks", "Маска"], ["Accessories", "Аксессуары"], ["Suit", "Украшения"],
+            ["Torsos", "Перчатки"], ["Undershirts", "Нижняя одежда"]
+        ],
+        top: [["Ears", "Серьги"], ["Glasses", "Очки"], ["Bracelets", "Браслеты"]],
+        bottom: [["Armors", "Бронежилет"], ["Bags", "Рюкзак"]]
+    };
+    const occupied = items => items.filter(item => item && item.ItemId !== 0).length;
+    const dropOnGround = event => {
+        if (event.button !== 0 || !visible || tradeInfo.Active || selectItem.use !== stageItem.move ||
+            !["inventory","backpack","accessories"].includes(selectItem.arrayName) ||
+            getDropItem(selectItem.arrayName, selectItem.ItemId) === false) return;
+        event.stopPropagation();
+        executeClient("client.gamemenu.inventory.drop", selectItem.arrayName, selectItem.index);
+        itemNoUse(18);
+    };
+    $: groundPadding = Math.max(0, 30 - (OtherInfo.Id === otherType.Nearby ? ItemsData.other.length : 0));
     let keyboardMenuOrigin = null;
     let pendingTradeAction = null;
     let pendingTradeTimer = null;
@@ -113,6 +143,7 @@
     
     const Close = () => {
         clearTradePending();
+        health = null; armor = null;
         tradeInfo = {
             Active: false,
             Id: "",
@@ -241,9 +272,10 @@
             return;
         }
         OtherInfo.Id = otherId;
+        OtherItemId = 0; OtherSqlId = 0;
         OtherInfo.Name = otherName;
         OtherInfo.IsMyTent = _isMyTent;
-        if (selectItemId != 0 && selectItemId.split("_").length) {
+        if (typeof selectItemId === "string" && selectItemId !== "" && selectItemId !== "0" && selectItemId.split("_").length > 1) {
             OtherItemId = selectItemId.split("_")[0];
             OtherSqlId = selectItemId.split("_")[1];
         }
@@ -317,7 +349,8 @@
 
         window.events.callEvent ("cef.events.UpdateSlot", json);
         
-        const oldItem = ItemsData[inventoryType][inventoryIndex];
+        const oldItem = ItemsData[inventoryType]?.[inventoryIndex];
+        if (!oldItem) return;
 
         // Never execute an action from a stale item/quantity/price preview.
         if (selectItem.use === stageItem.useItem && selectItem.arrayName === inventoryType &&
@@ -382,6 +415,7 @@
         window.events.addEvent("cef.inventory.InitMyData", InitMyData);
 
         window.events.addEvent("cef.inventory.UpdateSpecialVars", UpdateSpecialVars);
+        window.events.addEvent("cef.inventory.Vitals", Vitals);
         
         // Инициализация инвентаря при взаимодействии с чем то
         window.events.addEvent("cef.inventory.InitOtherData", InitOtherData);
@@ -416,6 +450,7 @@
         window.events.removeEvent("cef.inventory.InitMyData", InitMyData);
 
         window.events.removeEvent("cef.inventory.UpdateSpecialVars", UpdateSpecialVars);
+        window.events.removeEvent("cef.inventory.Vitals", Vitals);
         
         // Инициализация инвентаря при взаимодействии с чем то
         window.events.removeEvent("cef.inventory.InitOtherData", InitOtherData);
@@ -427,7 +462,7 @@
         window.events.removeEvent("cef.inventory.UpdateSlot", UpdateSlot);
 
         // Обновление информации о items
-        window.events.removeEvent("cef.inventory.Init", Init);
+        // All registered inventory events are detached below.
 
         // Инициализация инвентаря игрока
         window.events.removeEvent("cef.inventory.TradeUpdate", TradeUpdate);
@@ -1828,8 +1863,27 @@
 
 <svelte:window onmousemove={handleGlobalMouseMove} onmouseup={handleGlobalMouseUp} onmousedown={handleGlobalMouseDown} onkeyup={onKeyUp} onkeydown={onKeyDown} onkeydowncapture={closeKeyboardMenu} onkeyupcapture={closeKeyboardMenu} />
 
+{#snippet equipmentSlot(key, label)}
+    <Slot item={ItemsData.accessories[clothes[key].slotId]}
+        iconInfo={window.getItem(ItemsData.accessories[clothes[key].slotId].ItemId)}
+        defaultIcon={clothes[key].icon} defaultName={label}
+        onOpenMenu={invOpacity === 0 ? null : event => openInventoryMenu(event.currentTarget, clothes[key].slotId, "accessories", true)}
+        onSlotMouseDown={event => handleMouseDown(event, clothes[key].slotId, "accessories")}
+        onSlotMouseUp={handleSlotMouseUp}
+        onSlotMouseEnter={event => handleSlotMouseEnter(event, clothes[key].slotId, "accessories")}
+        onSlotMouseLeave={handleSlotMouseLeave} />
+{/snippet}
+{#snippet storageSlot(item, index, location)}
+    <Slot key={index} {item} iconInfo={window.getItem(item.ItemId)}
+        onOpenMenu={invOpacity === 0 || (location === "other" && OtherInfo.Id === otherType.Nearby) ? null : event => openInventoryMenu(event.currentTarget, index, location, true)}
+        onSlotMouseDown={event => handleMouseDown(event, index, location)}
+        onSlotMouseUp={handleSlotMouseUp}
+        onSlotMouseEnter={event => handleSlotMouseEnter(event, index, location)}
+        onSlotMouseLeave={handleSlotMouseLeave} />
+{/snippet}
+
 {#if visible}
-<div class="box-inventory">
+<div class="box-inventory regal-inventory" class:inventory-hidden={invOpacity === 0}>
     {#if (selectItem.use === stageItem.move)}
         <div class="dragonDrop" style="width: {selectItem.width}px;height: {selectItem.height}px;top: {$coords.y - selectItem.offsetInElementY}px;left: {$coords.x - selectItem.offsetInElementX}px;">
             <Slot
@@ -2001,274 +2055,48 @@
     </div>
     {/if}
     
-    <div class="box-KeyInfo">
-        <div class="KeyInfo text">Ctrl</div>
-        {translateText('player1', 'Скрыть')}
-    </div>
-    <div class="box-between">
-        <div class="box-width-457 accessories box-column" style="position: {moveBlock["accessories"][0] == null ? "unset" : "unset"}">
-            <div class="battlepaass__box" role="button" tabindex={invOpacity === 0 ? -1 : 0} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onOpenBattlePass}>Нажмите, чтобы открыть зимний пропуск</div>
-            <div class="box-accessories" style="top: {moveBlock["accessories"][0]}px;left: {moveBlock["accessories"][1]}px;" onmousedown={(event) => handleMouseDownBlock(event, "box-accessories", "accessories")} onmouseup={setAccessories} onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
-                <div class={"skin " + (Bool($charGender) || "women")}></div>
-                <div class="inventory__accessories">
-                    <div class="box-column">
-                        <div class="inventory__title">{translateText('player1', 'Персонаж')}</div>
-                        <div class="inventory__text">{translateText('player1', 'Одежда, надетая на персонажа')}.</div>
-                    </div>
-                    <div class="box-between box-align-center">
-                        <Slot
-                        item={ItemsData["accessories"][clothes.Masks.slotId]}
-                        iconInfo={window.getItem (ItemsData["accessories"][clothes.Masks.slotId].ItemId)}
-                        defaultIcon={clothes.Masks.icon}
-                        defaultName={translateText('player1', 'маска')}
-                        onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Masks.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Masks.slotId, "accessories")}
-                        onSlotMouseUp={handleSlotMouseUp}
-                        onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Masks.slotId, "accessories")}
-                        onSlotMouseLeave={handleSlotMouseLeave} />
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Armors.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Armors.slotId].ItemId)}
-                            defaultIcon={clothes.Armors.icon}
-                            defaultName={translateText('player1', 'бронежилет')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Armors.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Armors.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Armors.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Bags.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Bags.slotId].ItemId)}
-                            defaultIcon={clothes.Bags.icon}
-                            defaultName={translateText('player1', 'рюкзак')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Bags.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Bags.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Bags.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                    </div>
-                    <div class="inventory__accessories_lines"></div>
-                    
-                    <div class="inventory_grid">
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Ears.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Ears.slotId].ItemId)}
-                            defaultIcon={clothes.Ears.icon}
-                            defaultName={translateText('player1', 'уши')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Ears.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Ears.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Ears.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Hats.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Hats.slotId].ItemId)}
-                            defaultIcon={clothes.Hats.icon}
-                            defaultName={translateText('player1', 'шапка')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Hats.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Hats.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Hats.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-    
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Glasses.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Glasses.slotId].ItemId)}
-                            defaultIcon={clothes.Glasses.icon}
-                            defaultName={translateText('player1', 'очки')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Glasses.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Glasses.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Glasses.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Accessories.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Accessories.slotId].ItemId)}
-                            defaultIcon={clothes.Accessories.icon}
-                            defaultName={translateText('player1', 'шея')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Accessories.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Accessories.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Accessories.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Undershirts.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Undershirts.slotId].ItemId)}                               
-                            defaultIcon={clothes.Undershirts.icon}
-                            defaultName={translateText('player1', 'футболка')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Undershirts.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Undershirts.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Undershirts.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Tops.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Tops.slotId].ItemId)}
-                            defaultIcon={clothes.Tops.icon}
-                            defaultName={translateText('player1', 'верх')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Tops.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Tops.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Tops.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Watches.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Watches.slotId].ItemId)}
-                            defaultIcon={clothes.Watches.icon}
-                            defaultName={translateText('player1', 'часы')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Watches.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Watches.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Watches.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Legs.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Legs.slotId].ItemId)}
-                            defaultIcon={clothes.Legs.icon}
-                            defaultName={translateText('player1', 'штаны')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Legs.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Legs.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Legs.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Bracelets.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Bracelets.slotId].ItemId)}
-                            defaultIcon={clothes.Bracelets.icon}
-                            defaultName={translateText('player1', 'браслет')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Bracelets.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Bracelets.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Bracelets.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Torsos.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Torsos.slotId].ItemId)}
-                            defaultIcon={"inv-item-hand-right"}
-                            defaultName={translateText('player1', 'перчатки')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Torsos.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Torsos.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Torsos.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Shoes.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Shoes.slotId].ItemId)}
-                            defaultIcon={clothes.Shoes.icon}
-                            defaultName={translateText('player1', 'обувь')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Shoes.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Shoes.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Shoes.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                    </div>
-                    <div class="inventory__accessories_line"></div>
-                    <div class="box-center">  
-                        <Slot
-                            item={ItemsData["accessories"][clothes.Suit.slotId]}
-                            iconInfo={window.getItem (ItemsData["accessories"][clothes.Suit.slotId].ItemId)}
-                            defaultIcon={clothes.Suit.icon}
-                            defaultName={translateText('player1', 'украшения')}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, clothes.Suit.slotId, "accessories", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, clothes.Suit.slotId, "accessories")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, clothes.Suit.slotId, "accessories")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                    </div>
+    <header class="regal-inv-header">
+        <div class="regal-inv-title"><h1>Инвентарь</h1><span>Предметы и экипировка</span></div>
+        <button class="regal-inv-close" aria-label="Закрыть инвентарь" onclick={() => executeClient("client.inventory.Close")}>×</button>
+    </header>
+    <div class="regal-inv-columns" class:trade-active={tradeInfo.Active}>
+        {#if !tradeInfo.Active}
+        <div class="regal-inv-left">
+            <section class="regal-panel regal-other" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
+                <div class="regal-panel-head">
+                    <div><h2>{OtherInfo.Id > otherType.None && OtherInfo.Id !== otherType.Nearby ? (otherName[OtherInfo.Id]?.name || OtherInfo.Name || "Хранилище") : "Окружение"}</h2><p>{OtherInfo.Id > otherType.None && OtherInfo.Id !== otherType.Nearby ? OtherInfo.Name || "Доступное хранилище" : "На земле рядом с вами"}</p></div>
+                    <span class="regal-storage-count">{OtherInfo.Id > otherType.None ? occupied(ItemsData.other) : 0}<i>/</i>{OtherInfo.Id > otherType.None && OtherInfo.Id !== otherType.Nearby ? ItemsData.other.length : 30}</span>
                 </div>
-            </div>
-        </div>
-        <div class="e-player">
-            <div class="box-absolute-player" style="position: absolute;top: {moveBlock["inventory"][0]}px;left: {moveBlock["inventory"][1]}px;" onmousedown={(event) => handleMouseDownBlock(event, "box-absolute-player", "inventory")}>
-                <div class="box-column" style="opacity: {invOpacity}">
-                    <div class="inventory__title">{translateText('player1', 'Инвентарь')}</div>
-                    <div class="inventory__text"><span class="inventoryicons-user inventory__icon"></span>{translateText('player1', 'Предметы, которые находятся у персонажа')}.</div>
-                </div>
-                <div class="box-player" style="opacity: {invOpacity}" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
-                    {#each ItemsData["inventory"] as item, index}
-                        <Slot
-                            key={index}
-                            item={item}
-                            iconInfo={window.getItem (item.ItemId)}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, index, "inventory", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, index, "inventory")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "inventory")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                    {/each}
-                </div>
-                {#if maxSlotBackpack > 0 && ItemsData["backpack"].length && ItemsData["backpack"][0] !== undefined && ItemsData["backpack"][0].use !== undefined} <!--  || (ItemsData["backpack"][0].use === false && OtherInfo.Id === otherType.None) -->
-                    <div style="opacity: {invOpacity}">
-                        <div class="box-column">
-                            <div class="inventory__title">{translateText('player1', 'Рюкзак')}</div>
-                            <div class="inventory__text"><span class="inventoryicons-backpack inventory__icon"></span>{translateText('player1', 'Переносное хранилище предметов')}.</div>
-                        </div>
-                        <div class="box-other box-between inventory__box_backpack" style="opacity: {!ItemsData["backpack"][0].use ? "0.5": 1}" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
-                            <div class="box-list backpack">
-                            {#each ItemsData["backpack"] as item, index}
-                                <Slot
-                                    key={index}
-                                    item={item}
-                                    iconInfo={window.getItem (item.ItemId)}
-                                    onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, index, "backpack", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, index, "backpack")}
-                                    onSlotMouseUp={handleSlotMouseUp}
-                                    onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "backpack")}
-                                    onSlotMouseLeave={handleSlotMouseLeave} />
-                            {/each}
-                            </div>
-                        </div>
-                    </div>
-                {/if}
-            </div>
-        </div>
-        {#if tradeInfo.Active === false}
-            <div class="box-width-457 box-other-main">
-                <div class="other">
-                    
+                <div class="regal-slot-grid regal-ground-grid" aria-label="Предметы в окружении">
                     {#if OtherInfo.Id > otherType.None}
-                        <!--<div class="box-between">
-                            <div class="box-column">
-                                <div class="inventory__title">Машина</div>
-                                <div class="inventory__text"><span class="inventoryicons-car inventory__icon"></span>Toyota Supra (LV2281337)<span class="inventoryicons-padlock inventory__icon carlock" style="color: {true ? "#CDF15C" : "#E71D36"}"></span></div>
-                            </div>
-                            <div class="box-column box-control">
-                                <span class="inventoryicons-top inventory__icon"></span>
-                                <div class="box-flex inventory__text">
-                                    <span class="inventoryicons-open-box inventory__icon"></span>
-                                    12/15
-                                </div>
-                            </div>
-                        </div> -->
-                        <div class="box-other" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
-                            
-                            <div class="box-between height-box">
-                                <div class="box-column height-box">
-                                    <div class="inventory__title">{otherName[OtherInfo.Id].name}</div>
-                                    <div class="inventory__text"><span class="{otherName[OtherInfo.Id].icon} inventory__icon"></span>{otherName[OtherInfo.Id].descr}</div>
-                                </div>
-                            </div>
-                            <div class="box-list">
-                                {#each ItemsData["other"] as item, index}
-                                    <Slot
-                                        key={index}
-                                        item={item}
-                                        iconInfo={window.getItem (item.ItemId)}
-                                        onOpenMenu={invOpacity === 0 || OtherInfo.Id === otherType.Nearby ? null : (event) => openInventoryMenu(event.currentTarget, index, "other", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, index, "other")}
-                                        onSlotMouseUp={handleSlotMouseUp}
-                                        onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "other")}
-                                        onSlotMouseLeave={handleSlotMouseLeave} />
-                                {/each}
-                            </div>
-                        </div>
+                        {#each ItemsData.other as item, index}
+                            {@render storageSlot(item,index,"other")}
+                        {/each}
+                    {/if}
+                    {#if [otherType.None, otherType.Nearby].includes(OtherInfo.Id)}
+                        {#each Array(groundPadding).fill(0) as _, index}
+                            <div class="box-item gray regal-ground-empty" role="presentation" onmouseup={dropOnGround}></div>
+                        {/each}
                     {/if}
                 </div>
-           </div>
+            </section>
+            {#if maxSlotBackpack > 0 && ItemsData.backpack.length && ItemsData.backpack[0]?.use !== undefined}
+                <section class="regal-panel regal-backpack" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
+                    <div class="regal-panel-head">
+                        <div><h2>Рюкзак</h2><p>{ItemsData.backpack[0].use ? "Переносное хранилище" : "Рюкзак не надет"}</p></div>
+                        <span class="regal-storage-count">{occupied(ItemsData.backpack)}<i>/</i>{maxSlotBackpack}</span>
+                    </div>
+                    <div class="regal-slot-grid regal-backpack-grid" aria-label="Предметы в рюкзаке" style="opacity: {ItemsData.backpack[0].use ? 1 : .55}">
+                        {#each ItemsData.backpack as item, index}
+                            {@render storageSlot(item,index,"backpack")}
+                        {/each}
+                    </div>
+                </section>
+            {/if}
+        </div>
         {:else}
-        <div class="box-width-457 box-other-trade">
-            <div class="box-width-356 trade">
+        <div class="regal-panel regal-trade box-other-trade">
+            <div class="trade">
                 <div class="box-between" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
                     <div class="box-column">
                         <div class="inventory__title">{translateText('player1', 'Обмен с')} {tradeInfo.WithName}</div>
@@ -2343,34 +2171,60 @@
                 {/if}
             </div>
         </div>
+
         {/if}
-    </div>
-    <div class="box-footer">
-        <div class="box-width-457"></div>
-        <div class="box-width-617" style="opacity: {invOpacity}" onmouseenter={e => mainInventoryArea = true} onmouseleave={e => mainInventoryArea = false}>
-            <div class="box-quickuse">
-                {#each ItemsData["fastSlots"] as item, index}
-                    <div class="fastslots">
-                        {#if index != -1}<div class="id">{index+1}</div>{/if}
-                        <Slot
-                            key={index}
-                            index={fastSlots [index]}
-                            item={item}
-                            iconInfo={window.getItem (item.ItemId)}
-                            defaultStyle="smoll"
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, index, "fastSlots", true)}
-                            onSlotMouseDown={(event) => handleMouseDown(event, index, "fastSlots")}
-                            onSlotMouseUp={handleSlotMouseUp}
-                            onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "fastSlots")}
-                            onSlotMouseLeave={handleSlotMouseLeave} />
-                    </div>
+        <section class="regal-panel regal-character" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
+            <div class="regal-panel-head">
+                <div><h2>Персонаж</h2><p>Экипировка</p></div>
+            </div>
+            <div class="regal-equip-top" onmouseup={setAccessories}>
+                {#each equipment.top as [key,label]}{@render equipmentSlot(key,label)}{/each}
+            </div>
+            <div class="regal-equip" onmouseup={setAccessories}>
+                <div class="regal-equip-side">
+                    {#each equipment.left as [key,label]}{@render equipmentSlot(key,label)}{/each}
+                </div>
+                <div class="regal-silhouette" aria-hidden="true"></div>
+                <div class="regal-equip-side">
+                    {#each equipment.right as [key,label]}{@render equipmentSlot(key,label)}{/each}
+                </div>
+            </div>
+            <div class="regal-vitals" aria-label="Состояние персонажа">
+                <div class="regal-vital health">
+                    <span class="regal-health-icon" aria-hidden="true">♥</span><span class="vital-caption">Здоровье</span>
+                    <b>{health === null ? "—" : health + "%"}</b><div class="regal-vital-line"><span style:width={health === null ? "0%" : health+"%"}></span></div>
+                </div>
+                <div class="regal-vital hunger">
+                    <img src={hungerIcon} alt="" /><span class="vital-caption">Голод</span>
+                    <b>{$charSurvivalNeeds === null ? "—" : $charSurvivalNeeds.hunger+"%"}</b><div class="regal-vital-line"><span style:width={$charSurvivalNeeds === null ? "0%" : $charSurvivalNeeds.hunger+"%"}></span></div>
+                </div>
+                <div class="regal-vital thirst">
+                    <img src={thirstIcon} alt="" /><span class="vital-caption">Жажда</span>
+                    <b>{$charSurvivalNeeds === null ? "—" : $charSurvivalNeeds.thirst+"%"}</b><div class="regal-vital-line"><span style:width={$charSurvivalNeeds === null ? "0%" : $charSurvivalNeeds.thirst+"%"}></span></div>
+                </div>
+            </div>
+            <div class="regal-equip-bottom" onmouseup={setAccessories}>
+                {#each equipment.bottom as [key,label]}{@render equipmentSlot(key,label)}{/each}
+                <div class="regal-armor-label"><span>Броня</span><strong>{armor === null ? "—" : armor + "%"}</strong></div>
+            </div>
+            <div class="regal-quick-label">Быстрые слоты</div>
+            <div class="regal-quick" aria-label="Быстрые слоты">
+                {#each ItemsData.fastSlots as item, index}
+                    <div class="fastslots"><span class="id">{index+1}</span>{@render storageSlot(item,index,"fastSlots")}</div>
                 {/each}
             </div>
-        </div>
-        
-        <div class="box-width-457">
-            
-        </div>
+        </section>
+        <section class="regal-panel regal-personal" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
+            <div class="regal-panel-head">
+                <div><h2>Инвентарь</h2><p>Личные предметы</p></div>
+                <span class="regal-storage-count">{occupied(ItemsData.inventory)}<i>/</i>{ItemsData.inventory.length}</span>
+            </div>
+            <div class="regal-slot-grid regal-personal-grid" aria-label="Личные предметы">
+                {#each ItemsData.inventory as item,index}
+                    {@render storageSlot(item,index,"inventory")}
+                {/each}
+            </div>
+        </section>
     </div>
 </div>
 {/if}

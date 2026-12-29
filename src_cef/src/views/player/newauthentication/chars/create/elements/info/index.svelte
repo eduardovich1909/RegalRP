@@ -28,9 +28,9 @@
 <svelte:window on:keyup={handleKeyUp} />
 
 <div class="auth__customization_elements">
-    <div class="auth__customization_image">
-        <div class="auth__customization_mother" style="z-index: {customization_image_use === 1 ? 2 : 1};background-image: url({document.cloud + `img/parents/${$customization.motherId}.png`})"></div>
-        <div class="auth__customization_father" style="z-index: {customization_image_use === 0 ? 2 : 1};background-image: url({document.cloud + `img/parents/${$customization.fatherId}.png`})"></div>
+    <div class="auth__customization_image" aria-label="Родители персонажа">
+        <div class="auth__customization_father"><span>{parents[true][$customization.fatherId]?.name || "Отец"}</span></div>
+        <div class="auth__customization_mother"><span>{parents[false][$customization.motherId]?.name || "Мать"}</span></div>
     </div>
     <div class="auth__customization_element" class:active={activeItem === 0} on:click={() => activeItem = 0}>
         <div class="auth__customization_leftside">Отец</div>

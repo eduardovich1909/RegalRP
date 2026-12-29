@@ -57,6 +57,7 @@ with sync_playwright() as p:
     n=notify(1234,'Demo contact',raw)
     n.get_by_text('Demo contact',exact=True).wait_for()
     page.evaluate("window.hudStore.isHudNewPhone(true,'mainmenu')")
+    page.get_by_role('button',name='Разблокировать телефон',exact=True).click()
     page.get_by_role('button',name='Сообщения',exact=True).click()
     page.locator('.newphone__messages_element').first.click()
     msg=page.locator('.message').filter(has_text='O\'Brian').first

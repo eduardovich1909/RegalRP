@@ -523,6 +523,11 @@ namespace NeptuneEvo.Houses
                     
                     if (vehicleLocalData != null)
                     {
+                        if(vehicleLocalData.Access==VehicleAccess.Personal&&vehicle.Dimension==0)
+                        {
+                            if(sender!=null)VehicleIdleLifecycle.Route(sender,vehicleData);
+                            return;
+                        }
                         if(!Core.VehicleRecovery.TryTransitionRegistry(vehicle,vehicleLocalData,VehicleAccess.Personal))return;
 
                         vehicle.Dimension = 0;
@@ -535,9 +540,17 @@ namespace NeptuneEvo.Houses
                 }
                 else
                 {
+                    // A stored personal vehicle may be retrieved here only if
+                    // its precise plate is not already registered/live.
+                    if(!VehicleStreaming.PlateVacant(number))
+                    {
+                        if(sender!=null)VehicleIdleLifecycle.Route(sender,vehicleData);
+                        return;
+                    }
                     var vehicle = VehicleStreaming.CreateVehicle(NAPI.Util.GetHashKey(vehicleData.Model), Position + new Vector3(0, 0, 0.3), Rotation.Z, 0, 0, number, petrol: vehicleData.Fuel, acc: VehicleAccess.Personal, dirt: vehicleData.Dirt);
                     VehicleStreaming.SetLockStatus(vehicle, true);
                     VehicleManager.ApplyCustomization(vehicle);
+                    if(vehicle!=null&&vehicle.Exists&&vehicleData.Health>0)vehicle.Health=Math.Min(vehicle.Health,vehicleData.Health);
                 }
             }
             catch (Exception e)
@@ -569,6 +582,44 @@ namespace NeptuneEvo.Houses
                 GarageManager.Log.Write($"SendVehicleIntoGarage Exception: {e.ToString()}");
             }
         }
+        internal void RestoreStoredAssignedCars(ExtPlayer player,House house)
+        {
+            if(player==null||house==null||player.Dimension!=0||player.Position.DistanceTo(Position)>4||
+                Type==-1||Type==6||!GarageManager.GarageTypes.TryGetValue(Type,out var grade))return;
+            lock(Character.Change.Repository.Gate)
+            lock(Players.Phone.Auction.Repository.AuctionGate)
+            lock(house)
+            lock(this)
+            {
+                if(ReleaseBlocked||house.IsAuction||house.GarageID!=Id||!house.CanPark(player.Name)||
+                    !ReferenceEquals(HouseManager.GetHouse(player),house)||!ReferenceEquals(house.GetGarageData(),this)||
+                    Core.StateHousePurchase.IsGaragePending(Id))return;
+                foreach(var slot in CarSlots.ToArray())
+                {
+                    if(slot.Key<0||slot.Key>=grade.MaxCars||slot.Key>=grade.VehiclesPositions.Count||
+                        slot.Key>=grade.VehiclesRotations.Count||CarSlots.Values.Count(id=>id==slot.Value)!=1)continue;
+                    var car=VehicleManager.GetVehicleToAutoId(slot.Value);
+                    if(car==null||!house.CanPark(car.Holder))continue;
+                    lock(car)
+                    {
+                        if(car.Health<=0||VehicleModel.AirAutoRoom.isAirCar(car.Model)||!string.IsNullOrEmpty(car.Position)||!string.IsNullOrEmpty(car.Rotation)||
+                            !VehicleIdleLifecycle.AssetAvailable(car)||!System.Threading.Monitor.TryEnter(VehicleManager.PlateCacheGate))continue;
+                        try
+                        {
+                            if(!ReferenceEquals(VehicleManager.GetVehicleToNumber(car.Number),car)||!VehicleStreaming.PlateVacant(car.Number)||
+                                !CarSlots.TryGetValue(slot.Key,out int current)||current!=car.SqlId||
+                                RAGE.Entities.Vehicles.All.OfType<ExtVehicle>().Any(v=>v.Exists&&v.Dimension==(uint)Dimension&&v.Position.DistanceTo(grade.VehiclesPositions[slot.Key])<2f))continue;
+                            SpawnCar(car.Number);
+                            var native=VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Garage,car.Number);
+                            if(native!=null&&native.Exists&&native.Dimension==(uint)Dimension&&native.GetVehicleLocalData()?.Access==VehicleAccess.Garage)
+                                native.Health=Math.Min(native.Health,car.Health);
+                        }
+                        finally{System.Threading.Monitor.Exit(VehicleManager.PlateCacheGate);}
+                    }
+                }
+            }
+        }
+
         public void SendPlayer(ExtPlayer player)
         {
             try
@@ -1072,14 +1123,14 @@ namespace NeptuneEvo.Houses
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarDestroyed), 3000);
                     return;
                 }
-                if (!garage.IsGarageToNumber(vehicleData.SqlId))
+                if(!house.CanPark(player.Name)||!house.CanPark(vehicleData.Holder)||!VehicleIdleLifecycle.AssetAvailable(vehicleData)||player.IsInVehicle)return;
+                if(VehicleIdleLifecycle.Route(player,vehicleData))return;
+                if(!string.IsNullOrEmpty(vehicleData.Position)||!string.IsNullOrEmpty(vehicleData.Rotation)||!VehicleStreaming.PlateVacant(number))
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarInState), 3000);
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.CarInState),3000);
                     return;
                 }
-                if (player.IsInVehicle) return;
-                
-                garage.GetVehicleFromGarage(number);
+                garage.GetVehicleFromGarage(number,player);
             }
             else
             {
@@ -1093,6 +1144,7 @@ namespace NeptuneEvo.Houses
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.OtpustiteChela), 3000);
                     return;
                 }
+                garage.RestoreStoredAssignedCars(player,house);
                 garage.SendPlayer(player);
             }
         }

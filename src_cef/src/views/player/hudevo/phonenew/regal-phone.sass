@@ -1,0 +1,520 @@
+@import '@/views/assets/css/main.sass'
+
+/* Device-level design system for every existing phone application. */
+#newphone
+    font-family: 'Regal Inter', Inter, Arial, sans-serif
+    font-weight: 400
+    --phone-accent: #D6293E
+    --phone-text: #16191D
+    --phone-muted: #858991
+    --phone-line: #E5E7EB
+    --phone-panel: #F3F4F6
+    @include fluid('padding-right',64)
+    @include fluid('padding-bottom',44)
+    .newphone__image
+        background: #08090C
+        border: 1px solid #6F747B
+        box-shadow: 0 0 0 2px #20252B, 0 5px 20px #0005
+        @include fluid('width',320)
+        @include fluid('height',660)
+        @include fluid('border-radius',44)
+        @include fluid('padding',9)
+        box-sizing: border-box
+        &::before, &::after
+            content: ''
+            position: absolute
+            background: #5D6268
+            @include fluid('width',3)
+            @include fluid('border-radius',2)
+        &::before
+            @include fluid('height',39)
+            @include fluid('top',128)
+            left: -3px
+        &::after
+            @include fluid('height',66)
+            @include fluid('top',190)
+            right: -3px
+        > .newphone__background, > .newphone__call, > .newphone__settings, > .newphone__rent, > .newphone__maps, > .newphone__weather, > .newphone__gallery, > .newphone__radio, > .newphone__forbes, > #regal-phone-gps, > .regal-bank-screen
+            @include fluid('border-radius',35)
+            overflow: hidden
+            position: relative
+            min-width: 0
+            min-height: 0
+    .regal-status-bar
+        display: flex
+        align-items: center
+        justify-content: space-between
+        flex-shrink: 0
+        color: #14171B
+        font-weight: 700
+        position: relative
+        @include fluid('min-height',40)
+        @include fluid('max-height',40)
+        @include fluid('padding-left',19)
+        @include fluid('padding-right',18)
+        @include fluid('font-size',13)
+        line-height: 1
+        &.regal-white
+            color: #FFFFFF
+        .regal-island
+            position: absolute
+            left: 50%
+            transform: translateX(-50%)
+            @include fluid('top',9)
+            @include fluid('width',91)
+            @include fluid('height',24)
+            margin: 0
+            border-radius: 100px
+            background: #050608
+            i
+                position: absolute
+                right: 9px
+                top: 50%
+                transform: translateY(-50%)
+                width: 7px
+                height: 7px
+                border-radius: 50%
+                border: 1px solid #1B2635
+                background: #0F1725
+        .regal-status-right
+            display: flex
+            align-items: center
+            @include fluid('gap',4)
+            svg
+                @include fluid('width',17)
+                @include fluid('height',12)
+                &:last-child
+                    @include fluid('width',21)
+            .regal-no-sim
+                @include fluid('font-size',10)
+                font-weight: 400
+    .newphone__homebutton
+        @include fluid('min-height',16)
+        @include fluid('height',16)
+        @include fluid('margin-top',3)
+        @include fluid('margin-bottom',5)
+        cursor: pointer
+        .newphone__homebutton_button
+            @include fluid('height',5)
+            @include fluid('width',116)
+            border-radius: 100px
+    .regal-home-indicator
+        display: block
+        background: #fff
+        @include fluid('width',116)
+        @include fluid('height',5)
+        border-radius: 100px
+        margin: 0 auto
+    .regal-phone-home
+        background-color: #111419
+        background-position: center
+        background-size: cover
+        color: #fff
+        width: 100%
+        height: 100%
+        display: flex
+        flex-direction: column
+        overflow: hidden
+        .regal-app-grid
+            display: grid
+            grid-template-columns: repeat(4, minmax(0, 1fr))
+            align-content: start
+            @include fluid('margin-top',14)
+            @include fluid('padding-left',11)
+            @include fluid('padding-right',11)
+            @include fluid('row-gap',16)
+            @include fluid('column-gap',4)
+            min-height: 0
+            overflow-y: auto
+            scrollbar-width: none
+            &::-webkit-scrollbar
+                display: none
+        .regal-app-button
+            appearance: none
+            background: transparent
+            border: 0
+            padding: 0
+            min-width: 0
+            color: inherit
+            display: flex
+            flex-direction: column
+            align-items: center
+            justify-content: flex-start
+            @include fluid('gap',6)
+            @include fluid('font-size',11)
+            @include fluid('line-height',14)
+            font-family: inherit
+            cursor: pointer
+            &:focus-visible
+                outline: 2px solid #fff
+                border-radius: 8px
+            &:hover .regal-app-icon
+                filter: brightness(1.12)
+            &:active .regal-app-icon
+                transform: scale(.94)
+            > span
+                text-align: center
+                min-width: 0
+                font-weight: 700
+                white-space: normal
+                overflow-wrap: anywhere
+                color: #fff
+                text-shadow: 0 1px 3px #0008
+        .regal-phone-dock
+            display: flex
+            justify-content: space-around
+            align-items: center
+            margin-top: auto
+            @include fluid('margin-left',8)
+            @include fluid('margin-right',8)
+            @include fluid('margin-bottom',9)
+            @include fluid('padding',9)
+            @include fluid('min-height',67)
+            background: rgba(215,218,226,.20)
+            border: 1px solid rgba(255,255,255,.18)
+            @include fluid('border-radius',22)
+        > .regal-home-indicator
+            @include fluid('margin-bottom',7)
+    .regal-phone-lock
+        color: #fff
+        background-color: #111419
+        background-position: center
+        background-size: cover
+        height: 100%
+        width: 100%
+        display: flex
+        flex-direction: column
+        overflow: hidden
+        .regal-lock-clock
+            font-family: inherit
+            flex: 0 0 auto
+            cursor: pointer
+            border: 0
+            background: transparent
+            color: #fff
+            text-align: center
+            display: flex
+            flex-direction: column
+            align-items: center
+            @include fluid('padding-top',18)
+            @include fluid('gap',7)
+            svg
+                @include fluid('height',21)
+                @include fluid('width',21)
+                opacity: .8
+            span
+                @include fluid('font-size',15)
+                @include fluid('line-height',19)
+                color: #e6e7ea
+                font-weight: 700
+                text-transform: capitalize
+            strong
+                @include fluid('font-size',70)
+                line-height: .96
+                font-weight: 700
+                letter-spacing: -.055em
+            &:focus-visible
+                outline: 1px solid #fff
+            &:hover
+                opacity: .9
+        .regal-lock-cards
+            display: flex
+            flex-direction: column
+            @include fluid('margin-top',28)
+            @include fluid('padding-left',11)
+            @include fluid('padding-right',11)
+            @include fluid('gap',7)
+            overflow: auto
+            min-height: 0
+        .regal-lock-card
+            width: 100%
+            display: flex
+            align-items: center
+            background: rgba(31,35,42,.86)
+            border: 1px solid rgba(255,255,255,.15)
+            color: #fff
+            text-align: left
+            @include fluid('padding',10)
+            @include fluid('border-radius',14)
+            @include fluid('gap',10)
+            cursor: pointer
+            font-family: inherit
+            &:focus-visible
+                outline: 2px solid #fff
+            .regal-app-icon
+                @include fluid('width',30)
+                @include fluid('height',30)
+                @include fluid('border-radius',8)
+            > span
+                display: flex
+                flex-direction: column
+                flex: 1
+                min-width: 0
+                @include fluid('gap',4)
+                b
+                    font-weight: 700
+                    @include fluid('font-size',12)
+                small
+                    color: #B5B8C0
+                    @include fluid('font-size',10)
+                    line-height: 1.2
+            strong
+                @include fluid('font-size',17)
+        .regal-lock-unlock
+            margin-top: auto
+            border: 0
+            color: #fff
+            background: transparent
+            font-family: inherit
+            @include fluid('font-size',11)
+            font-weight: 700
+            @include fluid('padding-top',14)
+            @include fluid('padding-bottom',7)
+            cursor: pointer
+            .regal-home-indicator
+                @include fluid('margin-top',9)
+            &:focus-visible
+                outline: 1px solid #fff
+    .regal-phone-is-locked
+        .regal-notification
+            @include fluid('top',231)
+        &.regal-phone-has-notification .regal-lock-cards
+            @include fluid('margin-top',119)
+
+    // Native iPhone-style contacts, settings and messages (actual legacy RPCs).
+    .newphone__call, .newphone__settings, .newphone__rent, .newphone__gallery
+        color: var(--phone-text)
+        font-family: inherit
+        .newphone__maps_header
+            @include fluid('font-size',24)
+            @include fluid('line-height',29)
+            font-weight: 700
+            letter-spacing: -.04em
+        .newphone__contacts_circle
+            border: none
+            color: var(--phone-accent)
+            @include fluid('font-size',28)
+            @include fluid('width',30)
+            @include fluid('height',30)
+            &:hover
+                border: 0
+                color: #B62436
+    .newphone__contacts, .newphone__messages
+        @include fluid('padding-top',19)
+        overflow: hidden
+    .newphone__contacts_inputblock
+        background: #F0F1F4
+        @include fluid('margin-top',10)
+        @include fluid('margin-bottom',14)
+        @include fluid('width',267)
+        @include fluid('height',35)
+        @include fluid('border-radius',8)
+        border: 1px solid #E5E7EB
+        .newphone__contacts_input
+            background: transparent
+            color: #16191D
+            @include fluid('font-size',13)
+    .newphone__contacts_info
+        @include fluid('font-size',15)
+        @include fluid('line-height',19)
+        .newphone__contacts_avatar
+            display: grid
+            place-items: center
+            background: #D8DADE
+            color: #757A83
+            flex: none
+            @include fluid('font-size',23)
+        .gray
+            @include fluid('font-size',11)
+            color: #777D86
+    .newphone__contacts_list
+        min-height: 0
+        flex: 1 1 auto
+        max-height: unset
+        @include fluid('padding-right',16)
+        .newphone__contacts_categorie
+            background: #fff
+            @include fluid('font-size',11)
+            @include fluid('padding-left',0)
+            @include fluid('min-height',25)
+            color: #858991
+            text-transform: uppercase
+            font-weight: 700
+        .newphone__contacts_element
+            @include fluid('min-height',40)
+            @include fluid('font-size',14)
+            @include fluid('padding-left',0)
+            border-bottom: 1px solid var(--phone-line)
+            &:hover
+                background: #F6F6F8
+    .contactgray
+        color: #838891
+        @include fluid('font-size',13)
+        font-weight: 400
+    .nephone__call_selectors
+        border-top: 1px solid #E9EAEE
+        @include fluid('height',89)
+        @include fluid('padding-top',10)
+        @include fluid('padding-left',17)
+        @include fluid('padding-right',17)
+        box-shadow: none
+        flex-shrink: 0
+        .newphone__call_selector
+            @include fluid('font-size',11)
+            color: #969AA1
+            font-weight: 400
+            &.active, &:active
+                color: var(--phone-accent)
+                font-weight: 700
+    .newphone__settings
+        background: #F1F2F5
+        .newphone__contacts_info.b-white
+            @include fluid('margin-top',10)
+            @include fluid('margin-bottom',15)
+            @include fluid('margin-left',11)
+            @include fluid('margin-right',11)
+            width: auto
+            @include fluid('border-radius',12)
+            border: 1px solid #E8E9ED
+        .newphone__contacts_list.n-p
+            @include fluid('margin-left',11)
+            @include fluid('margin-right',11)
+            width: auto
+            border: 1px solid #E8E9ED
+            @include fluid('border-radius',10)
+            background: #FFFFFF
+            flex: 0 1 auto
+        .newphone__settings_element
+            color: #191B20
+            @include fluid('font-size',13)
+            @include fluid('min-height',44)
+            .box-between
+                @include fluid('min-height',44)
+                border-bottom: 1px solid #E8E9ED
+            .newphone__settings_icon
+                flex-shrink: 0
+            &.bot
+                margin-top: 0
+                background: #fff
+        .switch input:checked + .slider
+            background: #DDF1E2
+            border-color: #CAE7D2
+            &::before
+                background: #359A55
+        .newphone__settings_flex .box-flex
+            color: var(--phone-accent)
+    .newphone__messages
+        .newphone__messages_list
+            max-height: none
+            flex: 1 1 auto
+            min-height: 0
+            @include fluid('padding-left',10)
+            @include fluid('padding-right',10)
+        .newphone__messages_element
+            @include fluid('min-height',65)
+            @include fluid('padding-left',4)
+            border-bottom: 1px solid #E5E7EB
+            &:hover
+                background: #F6F7F9
+            .box-column
+                border-bottom: none
+                flex: 1
+                min-width: 0
+            .pr-13
+                width: auto
+            .newphone__messages_name
+                width: auto
+                flex: 1
+                @include fluid('font-size',14)
+                @include fluid('line-height',18)
+            .newphone__messages_message
+                width: auto
+                max-width: 100%
+                @include fluid('font-size',12)
+                @include fluid('line-height',16)
+            .newphone__messages_time
+                @include fluid('font-size',10)
+                flex: none
+                color: #999DA4
+            .newphone__settings_bigicon
+                color: #7D858F
+                flex: none
+                background-color: #F0F1F4
+    .newphone__gallery, .newphone__rent, .newphone__forbes
+        .newphone__maps_headertitle, .newphone__maps_headertitleGPS
+            @include fluid('font-size',22)
+            letter-spacing: -.04em
+        .newphone__maps_headersubtitle, .newphone__maps_headersubtitleGPS
+            @include fluid('font-size',12)
+            color: #787D85
+    .newphone__dial
+        min-height: 0
+        flex: 1 1 auto
+        .newphone__dial_grid
+            margin-top: auto
+        .newphone__dial_input
+            color: #16191D
+            font-family: inherit
+        .newphone__dial_element
+            box-shadow: none
+            &.call
+                background: #27B65B
+    .regal-bank-screen
+        background: #F3F4F5
+        color: #16191D
+        width: 100%
+        height: 100%
+        display: flex
+        flex-direction: column
+        .regal-bank-content
+            flex: 1 1 auto
+            min-height: 0
+            overflow-y: auto
+            @include fluid('padding',14)
+            h2
+                @include fluid('font-size',24)
+                @include fluid('line-height',29)
+                margin: 0 0 10px
+                font-weight: 700
+        .regal-bank-card
+            background: #191D20
+            color: #fff
+            @include fluid('border-radius',14)
+            @include fluid('padding',15)
+            display: flex
+            flex-direction: column
+            @include fluid('gap',8)
+            @include fluid('margin-bottom',12)
+            .bank-mark
+                color: #8FD7B5
+                font-weight: 700
+                @include fluid('font-size',17)
+                letter-spacing: .03em
+            small
+                color: #ADB4B8
+                @include fluid('font-size',12)
+            strong
+                @include fluid('font-size',26)
+                @include fluid('line-height',31)
+                overflow-wrap: anywhere
+        .regal-bank-action
+            width: 100%
+            font: inherit
+            font-weight: 700
+            color: #16191D
+            background: #fff
+            border: 1px solid #E3E5E8
+            @include fluid('border-radius',9)
+            @include fluid('padding',12)
+            @include fluid('margin-bottom',7)
+            text-align: left
+            cursor: pointer
+            @include fluid('font-size',13)
+            display: flex
+            justify-content: space-between
+            &:hover
+                background: #EEF0F2
+        .regal-bank-note
+            @include fluid('font-size',11)
+            @include fluid('line-height',16)
+            color: #757A83

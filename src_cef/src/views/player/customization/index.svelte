@@ -1,55 +1,38 @@
 <script>
-    import { translateText } from 'lang'
-    import { gender, initExistingCreator } from 'store/customization';
+    import { gender, updateGender, initExistingCreator } from 'store/customization';
     import Create from '@/views/player/newauthentication/chars/create/index.svelte';
-    import CreateNewCustomization from 'store/random/index.js'
-    import { executeClient } from 'api/rage'
-
-    initExistingCreator();
-
-    const MouseUse = (toggled) => {
-        executeClient ("client.camera.toggled", toggled);
-    }
-
+    import '@/views/player/newauthentication/fonts/auth/auth.css';
+    import '@/views/player/newauthentication/main.sass';
+    import '@/views/assets/fonts/regal-inter/font.sass';
+    import '@/views/player/newauthentication/regal-onboarding.css';
+    import { executeClient } from 'api/rage';
+    import { onMount } from 'svelte';
+    let ready=false;
+    onMount(async()=>{await initExistingCreator();ready=true;});
+    const MouseUse=toggled=>executeClient("client.camera.toggled",toggled);
 </script>
-
-<div id="newauthentication">
+<div id="newauthentication" class="regal-characters">
+    <header class="regal-auth-header">
+        <div class="regal-auth-brand"><span class="regal-auth-wordmark"></span><span class="regal-auth-brand-divider"></span><span>ROLE PLAY</span></div>
+        <div class="regal-auth-server"><span></span> РЕДАКТОР ВНЕШНОСТИ</div>
+    </header>
     <div class="newauthentification__characters">
-
-        <div class="box-flex">
-            <div class="main__scroll big"></div>
-            <div class="auth__characters" on:mouseenter={() => MouseUse (false)} on:mouseleave={() => MouseUse (true)}>
-                <div class="auth__characters_block" class:active={true}>
-                    <div class="auth__characters_character">
-                        <div class="box-column">
-                            <b>{translateText('player', 'Создать')}</b>
-                            <div>{translateText('player', 'Персонажа')}</div>
-                        </div>
-                        <div class="auth__characters_circle orange">
-                            <div class="auth__characters_circle_text">
-                                <b class="auth-plus"></b>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="auth__characters_hover column">
-                        <div class="box-between w-100">
-                            <div class="auth__characters_button" class:active={$gender} on:click={() => updateGender (0, true)}>
-                                <div class="box red box-center">
-                                    <span class="auth-female"></span>
-                                </div>
-                                <div>{translateText('player', 'Мужчина')}</div>
-                            </div>
-                            <div class="auth__characters_button" class:active={!$gender} on:click={() => updateGender (0, false)}>
-                                <div class="box box-center">
-                                    <span class="auth-man"></span>
-                                </div>
-                                <div>{translateText('player', 'Женщина')}</div>
-                            </div>
+        {#if ready}
+            <section class="regal-character-list" onmouseenter={()=>MouseUse(false)} onmouseleave={()=>MouseUse(true)}>
+                <div class="regal-auth-eyebrow">ВАША ВНЕШНОСТЬ</div>
+                <h2>Настрой персонажа</h2>
+                <p>Параметры изменяются в реальном времени.</p>
+                <div class="regal-character-card active">
+                    <div class="regal-character-card-detail">
+                        <div class="regal-field-label">Пол персонажа</div>
+                        <div class="regal-gender-row">
+                            <button type="button" class:active={$gender} aria-pressed={$gender} onclick={()=>updateGender(0,true)}>Мужчина</button>
+                            <button type="button" class:active={!$gender} aria-pressed={!$gender} onclick={()=>updateGender(0,false)}>Женщина</button>
                         </div>
                     </div>
                 </div>
-            </div>
-        </div>
-        <Create isSendCreator={true} />
+            </section>
+            <Create isSendCreator={true}/>
+        {/if}
     </div>
 </div>

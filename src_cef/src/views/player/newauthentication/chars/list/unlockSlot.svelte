@@ -1,6 +1,4 @@
 <script>
-    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
-    import { translateText } from 'lang'
     import { selectIndex, selectType, settings } from './../store.js';
     export let charid;
 
@@ -11,22 +9,9 @@
 
 </script>
 
-<div class="auth__characters_block" class:active={$selectIndex === charid} role="button" tabindex="0" aria-pressed={$selectIndex === charid} aria-label={"Заблокированный слот " + (charid + 1)} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onSelectSlot}>
-    <div class="auth__characters_character">
-        <div class="box-column">
-            <b>{translateText('player2', 'Слот')}</b>
-            <div>{translateText('player2', 'заблокирован')}</div>
-        </div>
-        <div class="auth__characters_circle red">
-            <div class="auth__characters_circle_text">
-                <b class="auth-dollar"></b>
-            </div>
-        </div>
-    </div>
-    <div class="auth__characters_hover">
-        <div>{translateText('player2', 'Разблокировать')}</div>
-        <div class="main__button_square large box-center">
-            <span class="auth-arrow"></span>
-        </div>
-    </div>
-</div>
+<article class="regal-character-card" class:active={$selectIndex === charid}>
+    <button type="button" class="regal-character-card-main" aria-pressed={$selectIndex === charid} aria-label={"Заблокированный слот " + (charid + 1)} onclick={onSelectSlot}>
+        <div><small>СЛОТ {charid + 1}</small><strong>Заблокирован</strong><em>Дополнительный персонаж</em></div>
+        <span class="regal-character-card-symbol auth-lock"></span>
+    </button>
+</article>

@@ -30,6 +30,7 @@ with sync_playwright() as p:
  page.wait_for_function("typeof window.router==='object'")
  def open_phone():
   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(window.__autoPlusSnapshot.scope||123);window.hudStore.isHudNewPhone(true)")
+  page.locator('#newphone').get_by_role('button',name='Разблокировать телефон',exact=True).click(timeout=10000)
   page.locator('#newphone').get_by_role('button',name='Транспорт',exact=True).click(timeout=10000)
  def close_phone():
   page.evaluate("window.hudStore.isHudNewPhone(false)")
@@ -62,6 +63,10 @@ with sync_playwright() as p:
  detail=root.locator('.ap-details');detail.wait_for(); page.evaluate("window.__regalCalls=[]")
  detail.get_by_role('button',name='Построить маршрут',exact=True).click()
  assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.vehicle.action')")==[['client.vehicle.action','BA123','gps']]
+ page.wait_for_timeout(1100)
+ detail.get_by_role('button',name='Доставить на парковку',exact=True).click()
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.vehicle.action')")==[['client.vehicle.action','BA123','gps'],['client.vehicle.action','BA123','deliver']]
+ assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.phone.close')")
  # Phone close is requested through the mocked RAGE bridge; back navigation remains testable in this mock.
  detail.get_by_role('button',name='Назад к списку',exact=True).click();assert cards.count()==4
  print('PASS actual phone route, photos, true status, search, categories, favorite and guarded GPS bridge')

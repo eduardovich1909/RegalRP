@@ -417,12 +417,21 @@ class Regression(unittest.TestCase):
   self.assertNotIn('Convert.ToBoolean',meta)
  def test_auth_controls_are_keyboard_reachable_without_duplicate_global_shortcut(self):
   base='src_cef/src/views/player/newauthentication/'
-  for name in ['start/index.svelte','chars/index.svelte','chars/buy/index.svelte','chars/spawn/spawn.svelte','chars/create/index.svelte','confirm/index.svelte','select/index.svelte']:
-   text=read(base+name)
-   self.assertIn('role="button"',text,name)
-   self.assertIn('onkeydown={buttonKeyDown}',text,name)
-   self.assertIn('onkeyup={buttonKeyUp}',text,name)
-   self.assertNotRegex(text,r'on:(click|keydown|keyup|mouseenter|mouseleave|submit)',name)
+  for name in ['start/index.svelte','chars/index.svelte','chars/buy/index.svelte','chars/spawn/spawn.svelte','chars/create/index.svelte','chars/selection.svelte']:
+   source=read(base+name)
+   # Real buttons are focusable and activate on Enter/Space without the role-button helper.
+   self.assertRegex(source,r'<button[^>]*type="(?:button|submit)"',name)
+   self.assertIn('onclick=',source,name)
+   self.assertNotRegex(source,r'<button[^>]*tabindex="-1"',name)
+   self.assertNotRegex(source,r'on:(click|keydown|keyup|mouseenter|mouseleave|submit)',name)
+   if name in ['chars/buy/index.svelte','chars/spawn/spawn.svelte','chars/create/index.svelte','chars/selection.svelte']:
+    self.assertIn('event.target.closest(',source,name)
+    self.assertIn('button,[role=button]',source,name)
+  for name in ['confirm/index.svelte','select/index.svelte']:
+   source=read(base+name)
+   self.assertIn('role="button"',source,name)
+   self.assertIn('onkeydown={buttonKeyDown}',source,name)
+   self.assertIn('onkeyup={buttonKeyUp}',source,name)
   helper=read('src_cef/src/api/keyboard-access.mjs')
   self.assertIn('event.stopPropagation()',helper)
   self.assertIn('pressed.delete(target)',helper)
@@ -430,8 +439,17 @@ class Regression(unittest.TestCase):
  def test_game_menu_phone_and_radio_keyboard_controls(self):
   base='src_cef/src/views/player/'
   phone='hudevo/phonenew/components/'
-  components={'clothesEditor/index.svelte':14,'menu/index.svelte':8,'hudevo/walkietalkie/index.svelte':20}
-  components.update({phone+name:count for name,count in {'calls/dial.svelte':13,'calls/call.svelte':3,'calls/callView.svelte':3,'calls/contacts.svelte':3,'gps/categories.svelte':2,'gps/index.svelte':4,'gps/item.svelte':3,'gps/list.svelte':3,'property/business/menu.svelte':8,'property/houses/menu.svelte':10,'settings/main.svelte':4,'settings/soundList.svelte':2,'settings/soundSms.svelte':2,'settings/wallpaper.svelte':2,'mainmenu.svelte':5,'homebutton.svelte':1}.items()})
+  components={'clothesEditor/index.svelte':14,'hudevo/walkietalkie/index.svelte':20}
+  # F2 renders a data-driven native button per accessible section, not eight
+  # duplicated custom div controls. Native focus and the release handlers remain.
+  menu=read(base+'menu/index.svelte')
+  self.assertIn('{#each availablePages as page (page.id)}',menu)
+  self.assertRegex(menu,r'<button[^>]*class="regal-character-nav"[^>]*type="button"')
+  self.assertGreaterEqual(menu.count('on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click='),2)
+  self.assertIn('aria-current={selectView === page.id',menu)
+  self.assertIn('<Inventory visible={inventoryVisible}',menu)
+  self.assertIn('{#if visible && !inventoryVisible}',menu)
+  components.update({phone+name:count for name,count in {'calls/dial.svelte':13,'calls/call.svelte':3,'calls/callView.svelte':3,'calls/contacts.svelte':3,'gps/categories.svelte':2,'gps/index.svelte':4,'gps/item.svelte':3,'gps/list.svelte':3,'property/business/menu.svelte':8,'property/houses/menu.svelte':10,'settings/main.svelte':4,'settings/soundList.svelte':2,'settings/soundSms.svelte':2,'settings/wallpaper.svelte':2,'homebutton.svelte':1}.items()})
   for name,count in components.items():
    text=read(base+name)
    self.assertGreaterEqual(text.count('data-keyboard-control'),count,name)
@@ -442,19 +460,33 @@ class Regression(unittest.TestCase):
    else:
     self.assertGreaterEqual(text.count('role="button" tabindex="0" data-keyboard-control'),count,name)
    self.assertGreaterEqual(text.count('onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick='),count,name+' activates on key release')
+  # The new home screen renders native buttons from actual apps and dock arrays.
+  home=read(base+phone+'mainmenu.svelte')
+  self.assertIn('{#each apps as app (app.key)}',home)
+  self.assertIn('{#each dock as app (app.key)}',home)
+  self.assertEqual(home.count('class="regal-app-button"'),2)
+  self.assertGreaterEqual(home.count('data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick='),2)
+  for app in ("'call'","'messages'","'contacts'","'settings'","'camera'","'cars'"):
+   self.assertIn(app,home)
+  lock=read(base+phone+'lockscreen.svelte')
+  self.assertIn('aria-label="Разблокировать телефон"',lock)
+  self.assertGreaterEqual(lock.count('data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick='),2)
   self.assertIn('[data-keyboard-control]:focus-visible',read('src_cef/src/views/assets/css/style.css'))
  def test_character_card_actions_are_independent(self):
   base='src_cef/src/views/player/newauthentication/chars/list/'
   for file in ['createdByChar.svelte','toCreateChar.svelte']:
-   text=read(base+file)
-   outer=text.split('<div class="auth__characters_block"',1)[1].split('>',1)[0]
+   source=read(base+file)
+   outer=source.split('<article class="regal-character-card"',1)[1].split('>',1)[0]
    self.assertNotIn('onclick',outer)
    self.assertNotIn('role="button"',outer)
-   self.assertIn('auth__characters_character" role="button"',text)
-   self.assertIn('aria-hidden={$selectIndex !== charid}',text)
-  text=read(base+'createdByChar.svelte')
-  self.assertIn('Подтвердить удаление персонажа',text)
-  self.assertIn('if ($selectIndex !== charid || charid > 2) return;',text)
+   self.assertRegex(source,r'<button[^>]*class="regal-character-card-main"[^>]*onclick=\{onSelectChar\}')
+   self.assertIn('{#if $selectIndex === charid',source)
+   self.assertIn('</button>\n    {#if $selectIndex === charid',source)
+  source=read(base+'createdByChar.svelte')
+  self.assertIn('Подтвердите удаление',source)
+  self.assertIn('event.stopPropagation()',source)
+  self.assertIn('if ($selectIndex !== charid || charid > 2) return;',source)
+  self.assertIn('executeClient("client.char.delete",charid)',source)
  def test_phone_contact_callbacks_and_native_switches(self):
   base='src_cef/src/views/player/hudevo/phonenew/components/'
   self.assertIn('onclick={onClosePopup}',read(base+'calls/addContact.svelte'))

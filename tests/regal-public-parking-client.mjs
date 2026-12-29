@@ -24,4 +24,13 @@ open(menu,[{id:3,model:'t20',number:'T20DEMO',status:'stored',token,price:100},{
 deliver(menu,4);assert.deepEqual(calls,[]);
 deliver(menu,3);assert.deepEqual(calls.splice(0),[['server.publicParking.deliver',menu,3,token]]);
 deliver(menu,3);assert.deepEqual(calls,[]);events['client.publicParking.close'](menu);
-console.log('PASS public parking bridge exact typed menu, one-use owned row, stale refresh and unavailable rows');
+// Already-live vehicles route for free even when storage delivery pads are full.
+events['client.publicParking.open'](JSON.stringify({menu,scope:123,site:'Demo',free:0,total:2,safe:true,rows:[
+ {id:5,model:'adder',number:'BA321',status:'road',token,price:null},
+ {id:6,model:'adder',number:'AB321',status:'stored',token:offer2,price:200}
+]}));
+assert(scripts.at(-1).includes('"route":true'));assert(!scripts.at(-1).includes(token));
+deliver(menu,6);assert.deepEqual(calls,[]);
+deliver(menu,5);deliver(menu,5);assert.deepEqual(calls.splice(0),[['server.publicParking.deliver',menu,5,token]]);
+events['client.publicParking.close'](menu);
+console.log('PASS public parking bridge one-use exact menu, stored delivery and free live-vehicle route with full pads');

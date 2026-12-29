@@ -46,15 +46,16 @@ namespace NeptuneEvo.Core
             internal readonly Car Car;
             internal readonly ExtVehicle Vehicle;
             internal bool Stored=>Vehicle==null;
+            internal readonly bool RouteOnly;
             internal readonly object Account,Character,Session,Local;
             internal readonly PublicParkingLayout.Site Site;
             internal readonly int Fee;
             internal readonly long Epoch;
             internal readonly Guid Token=Guid.NewGuid();
             internal readonly DateTime Expires=DateTime.UtcNow.AddMinutes(2);
-            internal Offer(ExtPlayer player,Car car,ExtVehicle vehicle,PublicParkingLayout.Site site,int fee)
+            internal Offer(ExtPlayer player,Car car,ExtVehicle vehicle,PublicParkingLayout.Site site,int fee,bool routeOnly=false)
             {
-                Player=player;Car=car;Vehicle=vehicle;Site=site;Fee=fee;Epoch=car.OwnershipEpoch;
+                Player=player;Car=car;Vehicle=vehicle;Site=site;Fee=fee;Epoch=car.OwnershipEpoch;RouteOnly=routeOnly;
                 Account=player.GetAccountData();Character=player.GetCharacterData();Session=player.GetSessionData();Local=vehicle?.GetVehicleLocalData();
             }
         }
@@ -176,7 +177,7 @@ namespace NeptuneEvo.Core
             ReferenceEquals(Main.GetPlayerByUUID(p.GetUUID()),p);
         private static string Status(Car car,Offer offer)
         {
-            if(offer!=null)return offer.Stored?"stored":"available";
+            if(offer!=null)return offer.RouteOnly?"road":offer.Stored?"stored":"available";
             if(Ticket.IsVehicleTickets(car.SqlId))return "impound";
             if(VehicleRecovery.IsPending(0,car.SqlId)||Ticket.HasPendingPrivateTicket(car.SqlId)||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Vehicle,car.SqlId)||
                 Players.Phone.Auction.Repository.IsElement(AuctionType.Vehicle,car.SqlId))return "pending";
@@ -216,8 +217,8 @@ namespace NeptuneEvo.Core
                             !ReferenceEquals(VehicleManager.GetVehicleToAutoId(car.SqlId),car))continue;
                         var offer=VehicleRecovery.QuotePublic(player,car,site);
                         var status=Status(car,offer);
-                        if(offer!=null&&free>0&&!menu.Offers.ContainsKey(car.SqlId))menu.Offers.Add(car.SqlId,offer);
-                        rows.Add(new {id=car.SqlId,model=car.Model,number=car.Number,status,reason=status=="unavailable"?VehicleRecovery.StoredUnavailableReason(car):null,token=menu.Offers.ContainsKey(car.SqlId)?offer.Token.ToString("N"):null,price=offer?.Fee});
+                        if(offer!=null&&(offer.RouteOnly||free>0)&&!menu.Offers.ContainsKey(car.SqlId))menu.Offers.Add(car.SqlId,offer);
+                        rows.Add(new {id=car.SqlId,model=car.Model,number=car.Number,status,reason=status=="unavailable"?VehicleRecovery.StoredUnavailableReason(car):null,token=menu.Offers.ContainsKey(car.SqlId)?offer.Token.ToString("N"):null,price=offer?.RouteOnly==true?(int?)null:offer?.Fee});
                     }
                     int actor=player.GetUUID();
                     lock(OfferGate)
@@ -249,7 +250,18 @@ namespace NeptuneEvo.Core
             try
             {
                 if(!Consume(player,menuToken,vehicleId,offerToken,out var offer)||!MenuActor(player,offer.Site)){Error(player);Trigger.ClientEvent(player,"client.publicParking.close",menuToken);return;}
-                VehicleRecovery.Evacuate(player,offer.Car.Number,offer);
+                if(offer.RouteOnly)
+                {
+                    lock(Character.Change.Repository.Gate)
+                    lock(Players.Phone.Auction.Repository.AuctionGate)
+                    lock(offer.Car)
+                    {
+                        if(offer.Car.Holder!=player.Name||offer.Car.OwnershipEpoch!=offer.Epoch||
+                            !ReferenceEquals(offer.Account,player.GetAccountData())||!ReferenceEquals(offer.Local,offer.Vehicle?.GetVehicleLocalData())||
+                            !VehicleIdleLifecycle.Route(player,offer.Car,offer.Vehicle))Error(player);
+                    }
+                }
+                else VehicleRecovery.Evacuate(player,offer.Car.Number,offer);
                 Trigger.ClientEvent(player,"client.publicParking.close",menuToken);
             }
             catch(Exception e){Log.Write($"Public parking delivery: {e.GetType().Name}");Error(player);Trigger.ClientEvent(player,"client.publicParking.close",menuToken);}

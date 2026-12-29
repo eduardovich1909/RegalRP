@@ -8,8 +8,8 @@
     import {currentPage, selectedImage, selectedImageFunc, selectNumber} from './stores'
 
     export let initialPage = "mainmenu";
-    currentPage.set(initialPage === "maps" ? "maps" : "mainmenu");
     setGroup (".phone.");
+    currentPage.set(initialPage === "maps" ? "maps" : "lockscreen");
 
     const isPhoneCall = () => {
         executeClientAsyncToGroup("isCall").then((result) => {
@@ -24,9 +24,13 @@
     addListernEvent ("isPhoneCall", isPhoneCall)
 
     import './main.sass';
+    import '@/views/assets/fonts/regal-inter/font.sass';
+    import './regal-phone.sass';
+    import LockScreen from './components/lockscreen.svelte';
 
     import mainmenu from './components/mainmenu.svelte'
     import weather from './components/weather/index.svelte'
+    import bank from './components/bank/index.svelte'
     import maps from './components/gps/index.svelte'
     import gallery from './components/gallery/index.svelte'
     import Popup from './components/gallery/popup.svelte'
@@ -69,6 +73,7 @@
         settings,
         messages,
         weather,
+        bank,
         maps,
         gallery,
         taxi,
@@ -119,7 +124,7 @@
 <svelte:window on:keyup={onKeyUp} />
 
 <div id="newphone" in:fly={{ y: phoneNotification ? 100 : 200, duration: phoneNotification ? 250 : 500 }} out:fly={{ y: 200, duration: phoneNotification ? 0 : 250 }}>
-    <div class="newphone__image">
+    <div class="newphone__image" class:regal-phone-is-locked={$currentPage === "lockscreen"} class:regal-phone-has-notification={Boolean(phoneNotification)}>
         {#if phoneNotification}
             <Notification {phoneNotification} />
         {/if}
@@ -132,6 +137,10 @@
             <Loader />
         {/if}
 
-        <svelte:component this={views[$currentPage]} />
+        {#if $currentPage === "lockscreen"}
+            <LockScreen />
+        {:else}
+            <svelte:component this={views[$currentPage]} />
+        {/if}
     </div>
 </div>

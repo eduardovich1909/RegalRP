@@ -1958,7 +1958,7 @@ namespace NeptuneEvo.Houses
                 }
 
                 if(action=="repair"){Core.VehicleRecovery.Repair(player,number);return;}
-                if(action=="evac"){Core.VehicleRecovery.Evacuate(player,number);return;}
+                if(action=="evac"||action=="deliver"){Players.Phone.Cars.Repository.Deliver(player,number);return;}
                 if(action!="gps"&&(Core.VehicleRecovery.IsPending(characterData.UUID,vehicleData.SqlId)||
                     Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId)))return;
                 var isAir = VehicleModel.AirAutoRoom.isAirCar(vehicleData.Model);

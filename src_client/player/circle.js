@@ -478,16 +478,12 @@ gm.events.add('client.circle.events', (func, index) => {
 						break;
 					case 2:
 						if (global.fractionId !== 0) {
-							mp.gui.emmit(`window.gameMenuView ("Fractions");`);
-							if (!global.gamemenu)
-								global.binderFunctions.GameMenuOpen ();
+							global.binderFunctions.CharacterMenuOpen("Fractions");
 						}
 						break;
 					case 3:
 						if (global.organizationId !== 0) {
-							mp.gui.emmit(`window.gameMenuView ("Organization");`);
-							if (!global.gamemenu)
-								global.binderFunctions.GameMenuOpen ();
+							global.binderFunctions.CharacterMenuOpen("Organization");
 						}
 						break;
 					case 4:
@@ -736,16 +732,12 @@ gm.events.add('client.circle.events', (func, index) => {
 				switch (func) {
 					case "fraction_table":
 						if (global.fractionId !== 0) {
-							mp.gui.emmit(`window.gameMenuView ("Fractions");`);
-							if (!global.gamemenu)
-								global.binderFunctions.GameMenuOpen ();
+							global.binderFunctions.CharacterMenuOpen("Fractions");
 						}
 						break;
 					case "org_table":
 						if (global.organizationId !== 0) {
-							mp.gui.emmit(`window.gameMenuView ("Organization");`);
-							if (!global.gamemenu)
-								global.binderFunctions.GameMenuOpen ();
+							global.binderFunctions.CharacterMenuOpen("Organization");
 						}
 						break;
 					case "fraction_news":

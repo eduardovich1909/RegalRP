@@ -39,3 +39,7 @@ client_packages/DISABLE_ENCRYPTION_LIST
 
 /client_packages/interface/build/
 /client_packages/main.js.LICENSE.txt
+
+# Runtime server-observed DLC class cache (retain on updates)
+/settings/public-parking-observed-models.json
+/settings/public-parking-observed-models.json.*.tmp

@@ -41,6 +41,8 @@ namespace NeptuneEvo.VehicleData.LocalData.Models
         public bool IsDeath { get; set; } = false;     
         public DateTime DeathTime { get; set; } = DateTime.Now;
         public bool IsFbAttach { get; set; } = false;   
+        internal long IdleSince { get; set; } = -1;
+        internal Vector3 IdlePoint { get; set; } = null;
         public DateTime ExitTime { get; set; } = DateTime.Now;   
         public bool IsTicket { get; set; } = false;   
         

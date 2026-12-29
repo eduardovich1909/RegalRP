@@ -1,12 +1,12 @@
 @import '@/views/assets/css/main.sass'
 
 #newphone #regal-auto-plus
-    background: #101113
-    color: #F7F7F8
+    background: #F5F6F8
+    color: #202327
     font-family: 'Regal Inter', Arial, sans-serif
     font-weight: 400
     overflow: hidden
-    @include fluid('border-radius',38)
+    @include fluid('border-radius',35)
     *
         box-sizing: border-box
     button
@@ -23,21 +23,21 @@
     .newphone__header
         flex-shrink: 0
         .newphone__header_text, .time, .phoneicons-location, .newphone__header_battery
-            color: #F7F7F8
+            color: #202327
             text-shadow: none
     .newphone__homebutton
         flex-shrink: 0
         .newphone__homebutton_button
-            background: #F7F7F8
+            background: #202327
     .ap-content
         flex: 1 1 auto
         display: flex
         flex-direction: column
         min-height: 0
-        @include fluid('padding-top',18)
+        @include fluid('padding-top',9)
         @include fluid('padding-left',13)
         @include fluid('padding-right',13)
-        @include fluid('padding-bottom',30)
+        @include fluid('padding-bottom',5)
         @include fluid('font-size',13)
         @include fluid('line-height',17)
     .ap-list-view, .ap-details
@@ -66,7 +66,7 @@
         font-weight: 700
         letter-spacing: 1.2px
     .ap-refresh
-        background: #222427
+        background: #E9EBEF
         @include fluid('font-size',25)
         @include fluid('width',30)
         @include fluid('height',30)
@@ -84,8 +84,9 @@
             @include fluid('height',32)
             @include fluid('border-radius',8)
             @include fluid('padding',0)
-            background: #202226
-            color: #F7F7F8
+            background: #FFFFFF
+            border: 1px solid #E1E3E6
+            color: #777D86
             svg
                 display: block
                 @include fluid('width',20)
@@ -98,7 +99,7 @@
     .ap-current-category
         @include fluid('margin-top',5)
         @include fluid('font-size',11)
-        color: #B5B7BE
+        color: #777D86
         font-weight: 700
     .ap-search
         display: flex
@@ -108,20 +109,20 @@
         @include fluid('margin-top',8)
         @include fluid('padding-left',9)
         @include fluid('border-radius',8)
-        background: #202226
-        color: #A7A9B0
+        background: #FFFFFF
+        color: #838892
         flex-shrink: 0
         input
             background: transparent
             border: 0
-            color: #f7f7f8
+            color: #202327
             min-width: 0
             flex: 1
             padding: 0 6px 0 0
             font: inherit
             @include fluid('font-size',11)
             &::placeholder
-                color: #A7A9B0
+                color: #838892
             &:focus
                 outline: none
         &:focus-within
@@ -133,9 +134,9 @@
         flex-shrink: 0
         @include fluid('margin-top',9)
         @include fluid('font-size',11)
-        color: #9B9EA7
+        color: #737983
         strong
-            color: #F7F7F8
+            color: #202327
     .ap-list, .ap-detail-scroll
         min-height: 0
         flex: 1 1 auto
@@ -145,13 +146,13 @@
         &::-webkit-scrollbar
             width: 3px
         &::-webkit-scrollbar-thumb
-            background: #50535C
+            background: #B9BDC4
             border-radius: 2px
     .ap-card
         display: flex
         align-items: stretch
-        background: #181A1D
-        border: 1px solid #2A2D31
+        background: #FFFFFF
+        border: 1px solid #E0E2E6
         @include fluid('border-radius',10)
         @include fluid('margin-bottom',7)
         overflow: hidden
@@ -163,9 +164,9 @@
             text-align: left
             background: transparent
             @include fluid('padding',8)
-            @include fluid('min-height',83)
+            @include fluid('min-height',76)
             &:hover
-                background: #24262B
+                background: #F1F2F4
         .ap-card-text
             flex: 1 1 auto
             min-width: 0
@@ -177,31 +178,31 @@
                 overflow-wrap: anywhere
             .ap-plate
                 @include fluid('font-size',11)
-                color: #B8BBC1
+                color: #737983
                 @include fluid('margin-top',4)
                 overflow-wrap: anywhere
             .ap-status
                 display: block
                 @include fluid('font-size',10)
                 @include fluid('line-height',13)
-                color: #B5B7BE
+                color: #777D86
                 @include fluid('margin-top',3)
                 &.ap-busy
-                    color: #F07683
+                    color: #AB2638
         .ap-favorite
             width: 12%
             min-width: 20px
             background: transparent
             font-weight: 700
             @include fluid('font-size',19)
-            color: #767982
+            color: #A2A6AD
             flex-shrink: 0
             &.ap-saved
                 color: #D6293E
             &:hover:not(:disabled)
-                background: #282B30
+                background: #E9EAED
     .ap-picture
-        width: 45%
+        width: 47%
         flex-shrink: 0
         @include fluid('height',66)
         @include fluid('margin-left',4)
@@ -211,7 +212,7 @@
         span
             font-size: .75em
             text-align: center
-            color: #A7A9B0
+            color: #838892
     .ap-photo
         display: block
         width: 100%
@@ -226,9 +227,9 @@
         text-align: center
         flex: 1
         @include fluid('padding',15)
-        color: #B5B7BE
+        color: #777D86
         strong
-            color: #F7F7F8
+            color: #202327
     .ap-back
         text-align: left
         flex-shrink: 0
@@ -236,27 +237,27 @@
         @include fluid('height',30)
         font-weight: 700
     .ap-detail-picture
-        background: #181A1D
-        border: 1px solid #2A2D31
+        background: #FFFFFF
+        border: 1px solid #E0E2E6
         @include fluid('border-radius',12)
         @include fluid('height',137)
         @include fluid('margin-top',12)
         display: flex
         align-items: center
         justify-content: center
-        color: #A7A9B0
+        color: #838892
     .ap-data-line
         display: flex
         align-items: center
         justify-content: space-between
         gap: 6px
-        border-bottom: 1px solid #2A2D31
+        border-bottom: 1px solid #E0E2E6
         @include fluid('padding-top',8)
         @include fluid('padding-bottom',8)
-        color: #A7A9B0
+        color: #838892
         strong
             text-align: right
-            color: #F7F7F8
+            color: #202327
     .ap-primary, .ap-secondary
         display: block
         width: 100%
@@ -265,15 +266,21 @@
         @include fluid('margin-top',8)
         @include fluid('border-radius',8)
         font-weight: 700
-        background: #D6293E
+        background: #25282D
         color: #fff
     .ap-secondary
-        background: #222427
-        color: #F7F7F8
-        border: 1px solid #34383D
+        background: #E9EBEF
+        color: #202327
+        border: 1px solid #DCDDE2
         &:hover
-            background: #303238
+            background: #E7E8EC
+    .ap-primary.ap-deliver
+        @include fluid('min-height',42)
+        @include fluid('margin-top',12)
+        background: #25282D
+        &:hover
+            background: #3B3E44
     .ap-explainer
-        color: #A7A9B0
+        color: #838892
         @include fluid('font-size',11)
         margin: 8px 0

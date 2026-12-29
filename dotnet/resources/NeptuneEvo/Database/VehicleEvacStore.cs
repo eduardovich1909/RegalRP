@@ -12,7 +12,60 @@ using LinqToDB.Data;
 namespace NeptuneEvo.Database
 {
     public enum VehicleEvacDestination { Air=1,Interior=2,Parking=3,PublicParking=4,PublicStoredParking=5 }
-    // Trusted packaged GTA model metadata, not a client-provided class.
+    // Server-authored native class observations are persisted separately from
+    // the packaged metadata so installed DLC can be retrieved after a restart.
+    // Never overwrite conflicting observations or the trusted stock catalogue.
+    public sealed class VehicleObservedClassCache
+    {
+        private readonly object Gate=new object();
+        private readonly string FilePath;
+        private readonly Dictionary<uint,int> Entries=new Dictionary<uint,int>();
+        private bool Healthy=true;
+        public VehicleObservedClassCache(string filePath)
+        {
+            FilePath=Path.GetFullPath(filePath);
+            try
+            {
+                if(!File.Exists(FilePath))return;
+                using var doc=JsonDocument.Parse(File.ReadAllText(FilePath));
+                foreach(var entry in doc.RootElement.EnumerateObject())
+                {
+                    if(!uint.TryParse(entry.Name,out uint hash)||!entry.Value.TryGetInt32(out int cls)||cls<0||cls>9||Entries.ContainsKey(hash))
+                        throw new InvalidDataException("Invalid observed vehicle class.");
+                    Entries.Add(hash,cls);
+                }
+            }
+            catch{Entries.Clear();Healthy=false;}
+        }
+        public bool TryGet(uint hash,out int cls)
+        {lock(Gate){cls=-1;return Healthy&&Entries.TryGetValue(hash,out cls);}}
+        public bool TryRecord(uint hash,int cls)
+        {
+            if(hash==0||cls<0||cls>9)return false;
+            lock(Gate)
+            {
+                if(!Healthy)return false;
+                if(Entries.TryGetValue(hash,out int existing))return existing==cls;
+                var next=new Dictionary<uint,int>(Entries){{hash,cls}};
+                string temporary=FilePath+"."+Guid.NewGuid().ToString("N")+".tmp";
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                    using(var file=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                    {
+                        var data=System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(next.ToDictionary(x=>x.Key.ToString(System.Globalization.CultureInfo.InvariantCulture),x=>x.Value)));
+                        file.Write(data,0,data.Length);file.Flush(true);
+                    }
+                    File.Move(temporary,FilePath,true);
+                    Entries.Add(hash,cls);return true;
+                }
+                catch{return false;}
+                finally{try{if(File.Exists(temporary))File.Delete(temporary);}catch{}}
+            }
+        }
+    }
+    // Trusted packaged GTA model metadata plus exact native observations,
+    // never a class or model hash supplied by a remote client.
     public static class PublicStoredVehicleModels
     {
         private static readonly Lazy<Dictionary<uint,int>> Classes=new Lazy<Dictionary<uint,int>>(()=>{
@@ -27,17 +80,28 @@ namespace NeptuneEvo.Database
             catch{result.Clear();}
             return result;
         });
-        public static bool TryGetClass(string model,out int cls)
+        private static readonly Lazy<VehicleObservedClassCache> Observed=new Lazy<VehicleObservedClassCache>(()=>
+            new VehicleObservedClassCache(Path.Combine("settings","public-parking-observed-models.json")));
+        private static bool TryHash(string model,out uint hash)
         {
-            cls=-1;
+            hash=0;
             if(string.IsNullOrEmpty(model)||model.Length>64||model.Any(c=>!(c>='a'&&c<='z'||c>='A'&&c<='Z'||c>='0'&&c<='9'||c=='_')))return false;
-            uint hash=0;
             unchecked
             {
                 foreach(char c in model.ToLowerInvariant()){hash+=(byte)c;hash+=hash<<10;hash^=hash>>6;}
                 hash+=hash<<3;hash^=hash>>11;hash+=hash<<15;
             }
-            return Classes.Value.TryGetValue(hash,out cls);
+            return hash!=0;
+        }
+        public static bool TryGetClass(string model,out int cls)
+        {
+            cls=-1;
+            return TryHash(model,out uint hash)&&(Classes.Value.TryGetValue(hash,out cls)||Observed.Value.TryGet(hash,out cls));
+        }
+        public static bool TryRecordNativeClass(string model,uint nativeHash,int cls)
+        {
+            if(cls<0||cls>9||!TryHash(model,out uint expected)||expected!=nativeHash)return false;
+            return Classes.Value.TryGetValue(expected,out int stock)?stock==cls:Observed.Value.TryRecord(expected,cls);
         }
     }
     public sealed class VehicleEvacSnapshot

@@ -139,7 +139,7 @@ global.userBinder = [ //Тут нужно переписать все досту
         title: translateText("Инвентарь"),
         keyCode: global.Keys.VK_I,
         keyCodeDefault: global.Keys.VK_I,
-        function: "GameMenuOpen",
+        function: "InventoryOpen",
         type: binderType.all,
         group: binderGroup.user,
         menu: menuType.all//+
@@ -317,8 +317,8 @@ global.userBinder = [ //Тут нужно переписать все досту
     },
     {//32
         title: translateText("Взаимодействие с предметами"),
-        keyCode: global.Keys.VK_F2,
-        keyCodeDefault: global.Keys.VK_F2,
+        keyCode: global.Keys.VK_K,
+        keyCodeDefault: global.Keys.VK_K,
         function: "dropObject",
         type: binderType.all,
         group: binderGroup.user,
@@ -598,6 +598,15 @@ global.userBinder = [ //Тут нужно переписать все досту
         keyCode: global.Keys.VK_F3,
         keyCodeDefault: global.Keys.VK_F3,
         function: "openNavigation",
+        type: binderType.all,
+        group: binderGroup.user,
+        menu: menuType.all
+    },
+    {//63
+        title: translateText("Меню персонажа"),
+        keyCode: global.Keys.VK_F2,
+        keyCodeDefault: global.Keys.VK_F2,
+        function: "CharacterMenuOpen",
         type: binderType.all,
         group: binderGroup.user,
         menu: menuType.all
@@ -919,8 +928,14 @@ gm.events.add('loadBindConfig', (params) => {
         params = JSON.parse(params);
         let key;
         for(key in params) {
-            if (params[key] && global.userBinder [Number (key)])
-                binder.update (Number (params[key]), Number (key));
+            if (!params[key] || !global.userBinder [Number (key)]) continue;
+            const index = Number(key);
+            const savedKey = Number(params[key]);
+            // Migrate old F2 object interaction to its new, separately bound key.
+            // Old configs must not override the new dedicated character menu.
+            const migratedKey = index === 32 && savedKey === global.Keys.VK_F2
+                ? global.Keys.VK_K : savedKey;
+            binder.update (migratedKey, index);
         }	
 	}
 	catch (e) 

@@ -1,10 +1,9 @@
 <script>
-    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
-    import { translateText } from 'lang'
 	import Authentication from './authentication/index.svelte';
 	import Registration from './registration/index.svelte';
 	import News from './../news/index.svelte';
     import Restore from './restore/index.svelte';
+    import { onDestroy } from "svelte";
     import { addListernEvent } from 'api/functions'
     import { executeClient } from 'api/rage';
     let registrationCode = '';
@@ -68,7 +67,7 @@
         isSend.set (toggled)
     })
 
-    accountLogin.subscribe((value) => {
+    const unsubscribeLogin = accountLogin.subscribe((value) => {
         if (value == -99) return;
         if (value == -1 || value == "-1") {
             SelectViews = "Registration";
@@ -79,45 +78,42 @@
             PagesSorted = ["News", "Authentication", "Restore"];
         }
     });
+    onDestroy(unsubscribeLogin);
 </script>
 <svelte:window onkeyup={onKeyUp} />
-<div id="newauthentication">
-    {#if $isSend}
-    <div class="newauthentication__popup">
-        <div class="newauthentication__popup_title">{translateText('player2', 'Мы отправили письмо вам на почту!')}</div>
-        <div class="newauthentication__popup_subtitle">{translateText('player2', 'Подтвердите адрес электронной почты, чтобы перейти к созданию персонажа.')}</div>
-        <form onsubmit={(event) => { event.preventDefault(); verifyRegistration(); }}>
-            <input aria-label="Код из письма" inputmode="numeric" maxlength="8" bind:value={registrationCode} placeholder="8 цифр" />
-            <button type="submit" class="main__button main__button_mail">Подтвердить</button>
-            <button type="button" class="main__button main__button_mail" onclick={() => isSend.set(false)}>Изменить почту / запросить новый код</button>
-        </form>
-        <div class="auth-mail newauthentication__popup_iconmail"></div>
-    </div>
+<div id="newauthentication" class="regal-entry">
+    <header class="regal-auth-header">
+        <div class="regal-auth-brand"><span class="regal-auth-wordmark"></span><span class="regal-auth-brand-divider"></span><span>ROLE PLAY</span></div>
+        <nav class="regal-auth-nav" aria-label="Меню входа">
+            <button type="button" class="regal-key" onclick={onClickQ} disabled={$isSend} aria-label="Предыдущий раздел">Q</button>
+            {#each PagesSorted as page}
+                <button type="button" class:active={SelectViews === page} aria-pressed={SelectViews === page} disabled={$isSend} onclick={() => OnSelectViews(page)}>{({News:'Новости', Authentication:'Вход', Registration:'Регистрация', Restore:'Восстановление'})[page]}</button>
+            {/each}
+            <button type="button" class="regal-key" onclick={onClickE} disabled={$isSend} aria-label="Следующий раздел">E</button>
+        </nav>
+        <div class="regal-auth-server"><span></span> REGAL ROLE PLAY</div>
+    </header>
+    {#if SelectViews !== 'News'}
+        <aside class="regal-auth-welcome">
+            <div class="regal-auth-eyebrow">LOS SANTOS · SAN ANDREAS</div>
+            <h1>Твоя история<br />начинается здесь.</h1>
+            <p>Открытый мир. Свой путь.<br />Создай жизнь своего персонажа.</p>
+        </aside>
     {/if}
-
-    <div class="header">
-        <div class="header__logo"></div>
-        <div class="box-flex">
-            <div class="header-key box-center" class:active={false} onclick={onClickQ} role="button" tabindex={$isSend ? -1 : 0} aria-disabled={$isSend} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="Предыдущая вкладка (Q)">
-                Q
-            </div>
-            <div class="header__element" class:active={SelectViews === "News"} onclick={() => OnSelectViews("News")} role="button" tabindex={$isSend ? -1 : 0} aria-disabled={$isSend} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-pressed={SelectViews === "News"}>
-                {translateText('player2', 'Новости')}
-            </div>
-            {#if PagesSorted.includes("Authentication")}
-            <div class="header__element" class:active={SelectViews === "Authentication"} onclick={() => OnSelectViews("Authentication")} role="button" tabindex={$isSend ? -1 : 0} aria-disabled={$isSend} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-pressed={SelectViews === "Authentication"}>
-                {translateText('player2', 'Авторизация')}
-            </div>
-            {:else if PagesSorted.includes("Registration")}
-            <div class="header__element" class:active={SelectViews === "Registration"} onclick={() => OnSelectViews("Registration")} role="button" tabindex={$isSend ? -1 : 0} aria-disabled={$isSend} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-pressed={SelectViews === "Registration"}>
-                {translateText('player2', 'Регистрация')}
-            </div>
-            {/if}
-            <div class="header-key box-center" class:active={false} onclick={onClickE} role="button" tabindex={$isSend ? -1 : 0} aria-disabled={$isSend} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="Следующая вкладка (E)">
-                E
-            </div>
+    <svelte:component this={Views[SelectViews]} OnSelectViews={OnSelectViews} />
+    {#if $isSend}
+        <div class="newauthentication__popup regal-verification">
+            <section class="regal-verification-card" role="dialog" aria-modal="true" aria-label="Подтверждение электронной почты">
+                <div class="regal-auth-eyebrow">БЕЗОПАСНОСТЬ АККАУНТА</div>
+                <div class="newauthentication__popup_title">Подтвердите почту</div>
+                <div class="newauthentication__popup_subtitle">Введите восьмизначный код из письма, чтобы завершить регистрацию.</div>
+                <form onsubmit={(event) => { event.preventDefault(); verifyRegistration(); }}>
+                    <input aria-label="Код из письма" inputmode="numeric" maxlength="8" bind:value={registrationCode} placeholder="00000000" />
+                    <button type="submit" class="regal-auth-primary" disabled={!/^\d{8}$/.test(registrationCode)}>Подтвердить <span>→</span></button>
+                    <button type="button" class="regal-auth-quiet" onclick={() => isSend.set(false)}>Изменить почту / запросить новый код</button>
+                </form>
+            </section>
         </div>
-        <div class="header__money"></div>
-    </div>
-    <svelte:component this={Views[SelectViews]} OnSelectViews={OnSelectViews}/>
+    {/if}
+    <footer class="regal-auth-footer">REGAL RP <span>·</span> Играй свою историю</footer>
 </div>

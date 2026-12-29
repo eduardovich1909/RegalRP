@@ -1,6 +1,4 @@
 <script>
-    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
-    import { translateText } from 'lang'
     import {executeClient, executeClientAsync} from 'api/rage'
 	import News from './../news/index.svelte';
 	import Chars from './chars.svelte';
@@ -60,7 +58,7 @@
     const onKeyUp = (event) => {
         if (!isMerger) 
             return;
-        if ($isInput)
+        if ($isInput || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
             return;
         const { keyCode } = event;
         
@@ -86,32 +84,18 @@
 </script>
 <svelte:window onkeyup={onKeyUp} />
 
-<div id="newauthentication">
-    <div class="header box-center">
-        <div class="header__logo"></div>
-        <div class="box-flex" onmouseenter={() => MouseUse (false)} onmouseleave={() => MouseUse (true)}>
-            <div class="header-key box-center" onclick={onClickQ} role="button" tabindex="0" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="Предыдущая вкладка (Q)">
-                Q
-            </div>
-            <div class="header__element" class:active={SelectViews === "News"} onclick={() => OnSelectViews("News")} role="button" tabindex="0" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-pressed={SelectViews === "News"}>
-                {translateText('player2', 'Новости')}
-            </div>
-            <div class="header__element" class:active={SelectViews === "Chars"} onclick={() => OnSelectViews("Chars")} role="button" tabindex="0" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-pressed={SelectViews === "Chars"}>
-                {translateText('player2', 'Авторизация')}
-            </div>
-            {#if isMergerToggled}
-            <div class="header__element" class:active={SelectViews === "Merger"} onclick={() => OnSelectViews("Merger")} role="button" tabindex="0" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-pressed={SelectViews === "Merger"}>
-                {translateText('player2', 'Перенести персонажей с White/Red')}
-            </div>
-            {/if}
-            <div class="header-key box-center" onclick={onClickE} role="button" tabindex="0" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="Следующая вкладка (E)">
-                E
-            </div>
-        </div>
-        <div class="header__money">
-            {format("money", $accountRedbucks)} <span class="header__money_redbucks"></span>
-        </div>
-    </div>
+<div id="newauthentication" class="regal-characters">
+    <header class="regal-auth-header">
+        <div class="regal-auth-brand"><span class="regal-auth-wordmark"></span><span class="regal-auth-brand-divider"></span><span>ROLE PLAY</span></div>
+        <nav class="regal-auth-nav" aria-label="Меню персонажей" onmouseenter={() => MouseUse(false)} onmouseleave={() => MouseUse(true)}>
+            <button type="button" class="regal-key" disabled={!isMerger} onclick={onClickQ} aria-label="Предыдущий раздел">Q</button>
+            {#each PagesSorted as page}
+                <button type="button" disabled={!isMerger} class:active={SelectViews === page} aria-pressed={SelectViews === page} onclick={() => OnSelectViews(page)}>{({News:'Новости', Chars:'Персонажи', Merger:'Перенос персонажей'})[page]}</button>
+            {/each}
+            <button type="button" class="regal-key" disabled={!isMerger} onclick={onClickE} aria-label="Следующий раздел">E</button>
+        </nav>
+        <div class="regal-currency">{format("money", $accountRedbucks)} <small>RB</small></div>
+    </header>
     <div class="newauthentification__characters">
         <svelte:component this={Views[SelectViews]} {SetMerger} {isMerger} />
     </div>

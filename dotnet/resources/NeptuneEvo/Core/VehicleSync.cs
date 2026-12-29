@@ -117,7 +117,7 @@ namespace NeptuneEvo.Core
         internal static bool PlateVacant(string numberPlate,ExtVehicle except=null)
         {
             string plate=PurchaseStore.CanonicalPlate(numberPlate);
-            if(plate==null)return false;
+            if(plate==null||VehicleIdleLifecycle.SpawnBlocked(numberPlate))return false;
             try
             {
                 if(VehicleData.LocalData.Repository.VehicleNumberToHandle.Values.Any(map=>map.Keys.Any(key=>PurchaseStore.CanonicalPlate(key)==plate)))return false;
@@ -144,6 +144,7 @@ namespace NeptuneEvo.Core
             {
                 if(Main.IsReady&&acc==VehicleAccess.Fraction&&FactionCargo.IsBlocked(numberPlate))return null;
                 if((acc==VehicleAccess.Personal||acc==VehicleAccess.Garage)&&VehicleRecovery.StoredSpawnBlocked(numberPlate)&&!requireVacantPlate)return null;
+                if((acc==VehicleAccess.Personal||acc==VehicleAccess.Garage)&&VehicleIdleLifecycle.SpawnBlocked(numberPlate))return null;
                 if(requireVacantPlate&&(acc!=VehicleAccess.Personal||!Monitor.IsEntered(VehicleManager.PlateCacheGate)||!PlateVacant(numberPlate)))return null;
                 var veh = (ExtVehicle) NAPI.Vehicle.CreateVehicle(model, pos, rot, color1, color2, numberPlate, alpha, locked, engine, dimension);
 
@@ -198,6 +199,7 @@ namespace NeptuneEvo.Core
                 }
                 else SetEngineState(veh, engine);
                 SetVehicleDirt(veh, dirt);
+                VehicleIdleLifecycle.Reset(veh);
                 return veh;
             }
             catch (Exception e)

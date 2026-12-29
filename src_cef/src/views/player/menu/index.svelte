@@ -1,200 +1,139 @@
 <script>
-    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
-    import { translateText } from 'lang'
+    import { onDestroy } from 'svelte';
+    import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
     import './main.sass';
+    import './character-menu.css';
     import './fonts/inv/style.css';
     import './fonts/items/style.css';
     import './fonts/gamemenu/style.css';
+    import '@/views/assets/fonts/regal-inter/font.sass';
 
-    import { serverDateTime, isEvent } from 'store/server'
-    import { TimeFormat } from 'api/moment'
-
-    export let visible = false;
-    
-    let selectView = "Inventory";
-    let timerView = "Inventory";
+    import { serverDateTime, isEvent } from 'store/server';
+    import { TimeFormat } from 'api/moment';
+    import { charFractionID, charOrganizationID, charName, charLVL } from 'store/chars';
+    import { executeClient } from 'api/rage';
+    import { onInputBlur } from './elements/fractions/data';
 
     import Inventory from "./elements/inventory/inventory.svelte";
     import Stats from "./elements/stats.svelte";
     import Settings from "./elements/settings/index.svelte";
     import Quests from "./elements/quests/index.svelte";
     import Events from "./elements/events.svelte";
-    import Support from "./elements/support/index.svelte";
     import RewardsList from "./elements/rewardslist/index.svelte";
     import Table from "./elements/fractions/index.svelte";
 
-    const Views = {
-        Stats,
-        Settings,
-        Quests,
-        Events,
-        Support,
-        RewardsList,
-        Fractions: Table,
-        Organization: Table,
-    }
-    
-    window.gameMenuView = (wiew) => {
-        selectView = wiew;
-        timerView = wiew;
-    }
-    const defaultSorted = ["Inventory", "Stats", "Settings", "Quests", "RewardsList", "Fractions", "Organization", "Events"];
-    let _pagesSorted = ["Inventory", "Stats", "Settings", "Quests", "RewardsList"];
-    let PagesSorted = ["Inventory", "Stats", "Settings", "Quests", "RewardsList"];
+    export let visible = false;
+    export let inventoryVisible = false;
 
-    const updatePage = (name, value) => {
+    const Views = {Stats, Settings, Quests, Events, RewardsList, Fractions:Table, Organization:Table};
+    const pages = [
+        {id:'Stats', label:'Персонаж', icon:'gamemenu-stats', detail:'Профиль, имущество, навыки'},
+        {id:'Quests', label:'Задания', icon:'gamemenu-quest', detail:'Прогресс заданий'},
+        {id:'RewardsList', label:'Награды', icon:'gamemenu-gift', detail:'Ежедневные награды'},
+        {id:'Fractions', label:'Фракция', icon:'gamemenu-friends', detail:'Состав и управление'},
+        {id:'Organization', label:'Организация', icon:'gamemenu-friends', detail:'Состав и управление'},
+        {id:'Events', label:'Мероприятие', icon:'gamemenu-event', detail:'Активное мероприятие'},
+        {id:'Settings', label:'Настройки', icon:'gamemenu-settings', detail:'Игра и управление'}
+    ];
 
-        const index = _pagesSorted.indexOf(name)
-
-        if (index !== -1 && !value)
-            _pagesSorted.splice(index, 1);
-        else if (index === -1 && value)
-            _pagesSorted.push(name)
-
-        let sorted = [];
-
-        defaultSorted.forEach((value) => {
-            if (_pagesSorted.includes (value))
-                sorted.push(value)
-        })
-
-        PagesSorted = sorted;
-    }
-
-    import { charFractionID, charOrganizationID } from 'store/chars'
-
-
-    isEvent.subscribe(value => {
-        updatePage ("Events", value);
-    });
-    charFractionID.subscribe(value => {
-        updatePage ("Fractions", value > 0);
-    });
-    charOrganizationID.subscribe(value => {
-        updatePage ("Organization", value > 0);
-    });
-
-
-    let UseVisible = visible;
-    let TimeQE = 0;
-
-    import { onInputBlur } from './elements/fractions/data'
-
-    $: {
-        if (UseVisible != visible) {
-            UseVisible = visible;
-            TimeQE = new Date().getTime() + 250;
-            if (!visible) {
-                selectView = "Inventory";
-                timerView = "Inventory";
-                onInputBlur ();
-            }
-        }
-    }
-
+    let selectView = 'Stats';
+    let wasVisible = false;
     let isFocusInput = false;
+    let timeQE = 0;
+    $: availablePages = pages.filter(page =>
+        (page.id !== 'Fractions' || $charFractionID > 0) &&
+        (page.id !== 'Organization' || $charOrganizationID > 0) &&
+        (page.id !== 'Events' || $isEvent));
+    $: currentPage = pages.find(page => page.id === selectView) || pages[0];
 
-    window.onFocusInput = (value) => isFocusInput = value;
-
-    let timerId = null;
-
-    const setPage = () => {
-        if (timerId !== null)
-            clearTimeout(timerId);
-            
-        timerId = setTimeout(() => {
-            selectView = timerView;
-            timerId = null;
-        }, 200)
+    // Live server/client callers (fractions, organizations and award popups) retain
+    // their direct entry point. They never reopen the inventory tab on F2.
+    function showPage(page) {
+        const requested = page === 'EverydayReward' ? 'RewardsList' : page;
+        if (Object.prototype.hasOwnProperty.call(Views, requested)) selectView = requested;
     }
+    window.gameMenuView = showPage;
+    window.onFocusInput = value => {isFocusInput = value;};
 
-    function onClickQ() {
-        let index = PagesSorted.findIndex (p => p === selectView)
-        
-        if(--index >= 0) {
-            selectView = PagesSorted [index];
-            //setPage ();
+    $: if (wasVisible !== visible) {
+        wasVisible = visible;
+        timeQE = Date.now() + 250;
+        if (!visible) {
+            selectView = 'Stats';
+            isFocusInput = false;
+            onInputBlur();
         }
     }
 
-    function onClickE() {
-        let index = PagesSorted.findIndex (p => p === selectView)
-
-        if (++index < PagesSorted.length) {
-            selectView = PagesSorted [index];
-            //setPage ();
-        }
+    function onKeyUp(event) {
+        if (!visible || inventoryVisible || isFocusInput || Date.now() < timeQE) return;
+        if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
+        const delta = event.keyCode === 81 ? -1 : event.keyCode === 69 ? 1 : 0;
+        if (!delta) return;
+        const i = availablePages.findIndex(page => page.id === selectView);
+        if (availablePages[i + delta]) showPage(availablePages[i + delta].id);
     }
-    
-    const onKeyUp = (event) => {
-        if (isFocusInput)
-            return;
 
-        if (!visible) return;
-        else if (TimeQE > new Date().getTime()) return;
-
-        const { keyCode } = event;
-        
-        if(keyCode == 81) {
-            onClickQ ();
-        } else if(keyCode == 69) { 
-            onClickE ();
-        }
-    }
+    onDestroy(() => {
+        if (window.gameMenuView === showPage) window.gameMenuView = undefined;
+    });
 </script>
-<svelte:window onkeyup={onKeyUp} />
-<div id="box-menu" style="display: {visible ? 'flex' : 'none'}">
-    <div class="box-nav">
-        <div class="header"></div>
-        <div class="nav">
-            <div class="box-key">Q</div>
-            <div class="nav-lists">
-                <div class="item" class:active={selectView === "Inventory"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Inventory"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Inventory")}>
-                    {translateText('player1', 'Инвентарь')}
-                    <span class="gamemenu-inventory gamemenu__item_absolute"></span>
+
+<svelte:window on:keyup={onKeyUp} />
+<!-- Inventory remains mounted to receive initialization, backpack and trade events
+     even when neither menu is visible. Its own markup renders only for I. -->
+<div id="box-menu" class:regal-inventory-host={inventoryVisible} class:regal-character-host={visible && !inventoryVisible}
+     style="display:{visible || inventoryVisible ? 'flex' : 'none'}">
+    <Inventory visible={inventoryVisible} />
+    {#if visible && !inventoryVisible}
+        <section class="regal-character-shell" aria-label="Меню персонажа">
+            <aside class="regal-character-sidebar">
+                <div class="regal-character-brand">
+                    <div class="regal-character-wordmark">REGAL<span> RP</span></div>
+                    <div class="regal-character-caption">Меню игрока</div>
                 </div>
-                <div class="item" class:active={selectView === "Stats"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Stats"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Stats")}>
-                    {translateText('player1', 'Статистика')}
-                    <span class="gamemenu-stats gamemenu__item_absolute"></span>
-                </div>
-                <div class="item" class:active={selectView === "Settings"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Settings"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Settings")}>
-                    {translateText('player1', 'Настройки')}
-                    <span class="gamemenu-settings gamemenu__item_absolute"></span>
-                </div>
-                <div class="item" class:active={selectView === "Quests"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Quests"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Quests")}>
-                    {translateText('player1', 'Квесты')}
-                    <span class="gamemenu-quest gamemenu__item_absolute"></span>
-                </div>
-                <div class="item" class:active={selectView === "RewardsList"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "RewardsList"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("RewardsList")}>
-                    {translateText('player1', 'Ежедневные награды')}
-                    <span class="gamemenu-gift gamemenu__item_absolute"></span>
-                </div>
-               <div class="item" class:active={selectView === "Events"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Events"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Events")}>
-                    {translateText('player1', 'Мероприятие')}
-                    <span class="gamemenu-event gamemenu__item_absolute"></span>
-                </div>
-                {#if PagesSorted.includes("Fractions")}
-                <div class="item" class:active={selectView === "Fractions"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Fractions"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Fractions")}>
-                    {translateText('player1', 'Фракция')}
-                    <span class="gamemenu-friends gamemenu__item_absolute"></span>
-                </div>
-                {/if}
-                {#if PagesSorted.includes("Organization")}
-                    <div class="item" class:active={selectView === "Organization"} role="button" tabindex="0" data-keyboard-control aria-pressed={selectView === "Organization"} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => window.gameMenuView ("Organization")}>
-                        {translateText('player1', 'Организация')}
-                        <span class="gamemenu-friends gamemenu__item_absolute"></span>
+                <div class="regal-character-side-label">ИГРОВОЕ МЕНЮ</div>
+                <nav aria-label="Разделы персонажа">
+                    {#each availablePages as page (page.id)}
+                        <button class="regal-character-nav" class:active={selectView === page.id}
+                            aria-current={selectView === page.id ? 'page' : undefined}
+                            type="button" on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={() => showPage(page.id)}>
+                            <span class={page.icon} aria-hidden="true"></span>
+                            <span>{page.label}</span>
+                        </button>
+                    {/each}
+                </nav>
+                <div class="regal-character-side-footer">
+                    <div class="regal-character-player">
+                        <span class="gamemenu-stats" aria-hidden="true"></span>
+                        <div>
+                            <strong>{$charName || 'Персонаж'}</strong>
+                            <small>Уровень {$charLVL}</small>
+                        </div>
                     </div>
-                {/if}
-            </div>
-            <div class="box-key">E</div>
-        </div>
-        <div class="box-date">
-            <div class="box-time">
-                <div class="time">{TimeFormat ($serverDateTime, "H:mm")}</div>
-                {TimeFormat ($serverDateTime, "DD.MM.YYYY")}
-            </div>
-        </div>
-    </div>
-    <Inventory visible={selectView === "Inventory"} />
-    <svelte:component this={Views[selectView]} {visible} {selectView} />
+                    <div class="regal-character-keys"><kbd>Q</kbd><kbd>E</kbd><span>Переключение</span></div>
+                </div>
+            </aside>
+            <main class="regal-character-main">
+                <header class="regal-character-header">
+                    <div>
+                        <div class="regal-character-eyebrow">REGAL RP / {currentPage.label.toUpperCase()}</div>
+                        <h1>{currentPage.label}</h1>
+                        <p>{currentPage.detail}</p>
+                    </div>
+                    <div class="regal-character-header-right">
+                        <div class="regal-character-clock">
+                            <strong>{TimeFormat($serverDateTime, 'H:mm')}</strong>
+                            <small>{TimeFormat($serverDateTime, 'DD.MM.YYYY')}</small>
+                        </div>
+                        <button type="button" class="regal-character-close" title="Закрыть" aria-label="Закрыть меню персонажа"
+                            on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={() => executeClient('escape')}><kbd>ESC</kbd><span>×</span></button>
+                    </div>
+                </header>
+                <div class="regal-character-content" class:regal-character-legacy={selectView !== 'Stats'}>
+                    <svelte:component this={Views[selectView]} {visible} {selectView} />
+                </div>
+            </main>
+        </section>
+    {/if}
 </div>

@@ -1,0 +1,175 @@
+/* Native inventory screen: intentionally scoped away from F2/other legacy UI.
+   Flat charcoal overlays keep the game world visible. All cells use server
+   capacities, not decorative/fake inventory rows. */
+#box-menu.regal-inventory-host {
+    background: transparent !important;
+    padding: 0 !important;
+}
+#box-menu .regal-inventory {
+    --inv-scale: min(1vw, 1.65vh);
+    --inv-slot: clamp(42px, 6.05vh, 68px);
+    --inv-gap: clamp(3px, .55vh, 7px);
+    --inv-pad: clamp(10px, 1.35vh, 17px);
+    --inv-red: #d6293e;
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: clamp(24px, 4.5vh, 50px) 2.8vw 3.5vh;
+    box-sizing: border-box;
+    background: rgba(8, 10, 14, .30);
+    color: #f3f4f6;
+    font: 400 clamp(11px, 1.25vh, 14px)/1.4 'Regal Inter', Inter, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: clamp(12px, 2.0vh, 24px);
+}
+#box-menu .regal-inventory *, #box-menu .regal-inventory button, #box-menu .regal-inventory input {
+    font-family: inherit;
+    box-sizing: border-box;
+}
+#box-menu .regal-inventory.inventory-hidden {opacity:0; pointer-events:none;}
+#box-menu .regal-inventory .regal-inv-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: min(100%, 1480px);
+    max-width: calc(3 * (5 * var(--inv-slot) + 4 * var(--inv-gap) + 2 * var(--inv-pad)) + 6vw);
+    border-bottom: 1px solid rgba(255,255,255,.14);
+    padding: 0 0 14px;
+}
+#box-menu .regal-inventory .regal-inv-title { display:flex; flex-direction:column; gap:4px; }
+#box-menu .regal-inventory h1 {
+    margin: 0;
+    font: 700 clamp(24px,3.8vh,40px)/1.05 'Regal Inter', Inter, Arial,sans-serif;
+    letter-spacing:-.028em;
+}
+#box-menu .regal-inventory .regal-inv-title > span {color:rgba(255,255,255,.54); font-size:clamp(11px,1.3vh,14px);}
+#box-menu .regal-inventory .regal-inv-close {
+    appearance:none; border:1px solid rgba(255,255,255,.22); background:rgba(16,18,23,.32);
+    height:36px;width:36px;border-radius:4px;color:#eee;font-size:25px;line-height:1;cursor:pointer;
+}
+#box-menu .regal-inventory .regal-inv-close:hover, #box-menu .regal-inventory .regal-inv-close:focus-visible {border-color:var(--inv-red);color:#fff;background:rgba(214,41,62,.2);}
+#box-menu .regal-inventory .regal-inv-columns {
+    display:grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,.92fr) minmax(0,1fr);
+    gap: clamp(10px,1.5vw,25px);
+    align-items:start;
+    width: min(100%, 1480px);
+    flex:1 1 auto;
+    min-height:0;
+    max-width: calc(3 * (5 * var(--inv-slot) + 4 * var(--inv-gap) + 2 * var(--inv-pad)) + 6vw);
+}
+#box-menu .regal-inventory .regal-panel {
+    width:100%;
+    min-width:0;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    background:rgba(20,23,29,.30);
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:5px;
+    padding:var(--inv-pad);
+    overflow:visible;
+}
+#box-menu .regal-inventory .regal-inv-left {display:flex;flex-direction:column;gap:12px;min-height:0;max-height:100%;}
+#box-menu .regal-inventory .regal-other, #box-menu .regal-inventory .regal-backpack {flex:0 1 auto;min-height:0;overflow:hidden;}
+#box-menu .regal-inventory .regal-panel-head {
+    display:flex; justify-content:space-between;align-items:flex-start;gap:8px;
+    margin-bottom:clamp(9px,1.2vh,14px); min-height:35px;
+}
+#box-menu .regal-inventory .regal-panel-head h2 {margin:0;color:#f5f5f7;font-size:clamp(15px,1.9vh,20px);line-height:1.15;font-weight:650;}
+#box-menu .regal-inventory .regal-panel-head p {margin:5px 0 0;color:rgba(255,255,255,.51);font-size:clamp(10px,1.15vh,12px);}
+#box-menu .regal-inventory .regal-storage-count {font-size:clamp(12px,1.5vh,16px);font-weight:600;white-space:nowrap;line-height:1.35;font-variant-numeric:tabular-nums;}
+#box-menu .regal-inventory .regal-storage-count i {font-style:normal;color:rgba(255,255,255,.45);padding:0 4px;font-weight:400;}
+#box-menu .regal-inventory .regal-slot-grid {
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    grid-auto-rows:minmax(0,var(--inv-slot));
+    gap:var(--inv-gap);
+    align-content:start;
+    width:100%;
+    min-height:0;
+    overflow:auto;
+    padding-right:3px;
+}
+#box-menu .regal-inventory .regal-ground-grid {max-height:calc(6 * var(--inv-slot) + 5 * var(--inv-gap));}
+#box-menu .regal-inventory .regal-backpack-grid {max-height:calc(3 * var(--inv-slot) + 2 * var(--inv-gap));}
+#box-menu .regal-inventory .regal-personal {max-height:100%;}
+#box-menu .regal-inventory .regal-personal-grid {max-height:calc(7 * var(--inv-slot) + 6 * var(--inv-gap));}
+#box-menu .regal-inventory .regal-slot-grid::-webkit-scrollbar {width:3px;}
+#box-menu .regal-inventory .regal-slot-grid::-webkit-scrollbar-track {background:rgba(0,0,0,.2);}
+#box-menu .regal-inventory .regal-slot-grid::-webkit-scrollbar-thumb {background:rgba(255,255,255,.35);border-radius:3px;}
+#box-menu .regal-inventory .box-item {
+    width:100%;height:100%;min-width:0;min-height:0;
+    aspect-ratio:1 / 1;
+    background:rgba(35,38,44,.50);
+    border:1px solid rgba(255,255,255,.16);
+    border-radius:3px;
+    color:#f3f4f6;
+    transition:background .12s,border-color .12s;
+    overflow:hidden;
+}
+#box-menu .regal-inventory .box-item.gray {background:rgba(10,12,16,.22);border-color:rgba(255,255,255,.10);}
+#box-menu .regal-inventory .box-item:hover, #box-menu .regal-inventory .box-item.hover,
+#box-menu .regal-inventory .box-item.active, #box-menu .regal-inventory .box-item:focus-visible {
+    background:rgba(214,41,62,.17);border-color:rgba(214,41,62,.90);outline:none;
+}
+#box-menu .regal-inventory .box-item.noUse {background:rgba(16,18,21,.19);border-color:rgba(255,255,255,.07);cursor:default;}
+#box-menu .regal-inventory .box-item .item-png {width:82%;height:82%;filter:none;}
+#box-menu .regal-inventory .box-item .count {bottom:4px;right:5px;font:600 clamp(10px,1.08vh,12px)/1.2 'Regal Inter', Inter, Arial,sans-serif;color:#f6f6f8;text-shadow:0 1px 3px #000;}
+#box-menu .regal-inventory .box-item .icon {font-size:clamp(19px,2.7vh,29px);opacity:.45;}
+#box-menu .regal-inventory .box-item .box-item-name {bottom:4px;padding:0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;font:500 clamp(8px,.97vh,10px)/1.2 'Regal Inter', Inter,Arial,sans-serif;color:rgba(255,255,255,.55);}
+#box-menu .regal-inventory .regal-character {align-items:stretch;max-height:100%;overflow:auto;}
+#box-menu .regal-inventory .regal-equip {display:grid;grid-template-columns:var(--inv-slot) minmax(0,1fr) var(--inv-slot);align-items:stretch;gap:var(--inv-gap);position:relative;}
+#box-menu .regal-inventory .regal-equip-side {display:grid;grid-template-rows:repeat(5,var(--inv-slot));gap:var(--inv-gap);}
+#box-menu .regal-inventory .regal-silhouette {
+    background: url('./regal-silhouette.svg') no-repeat center / contain;
+    min-width:0;
+    min-height:0;
+    align-self:stretch;
+    pointer-events:none;
+}
+#box-menu .regal-inventory .regal-equip-top {
+    display:grid;grid-template-columns:repeat(3,var(--inv-slot));
+    gap:var(--inv-gap);justify-content:center;margin-bottom:var(--inv-gap);
+}
+#box-menu .regal-inventory .regal-equip-top .box-item,
+#box-menu .regal-inventory .regal-equip-bottom .box-item {height:var(--inv-slot);}
+#box-menu .regal-inventory .regal-vitals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 11px;}
+#box-menu .regal-inventory .regal-vital {position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px 4px;--vital:#d6293e;}
+#box-menu .regal-inventory .regal-vital.hunger {--vital:#e7bc57;}
+#box-menu .regal-inventory .regal-vital.thirst {--vital:#73b7ef;}
+#box-menu .regal-inventory .regal-vital img {height:13px;width:13px;object-fit:contain;opacity:.95;}
+#box-menu .regal-inventory .regal-health-icon {color:#d6293e;font-size:13px;line-height:1;}
+#box-menu .regal-inventory .regal-vital .vital-caption {font:500 clamp(9px,1.05vh,12px)/1.15 'Regal Inter', Inter, Arial,sans-serif;color:rgba(255,255,255,.62);}
+#box-menu .regal-inventory .regal-vital b {grid-column:1 / -1;font-size:clamp(11px,1.25vh,13px);font-weight:600;font-variant-numeric:tabular-nums;}
+#box-menu .regal-inventory .regal-vital-line {grid-column:1 / -1;background:rgba(255,255,255,.12);height:3px;border-radius:2px;overflow:hidden;}
+#box-menu .regal-inventory .regal-vital-line span {display:block;height:100%;background:var(--vital);}
+#box-menu .regal-inventory .regal-equip-bottom {display:grid;grid-template-columns:repeat(2,var(--inv-slot)) minmax(0,1fr);gap:var(--inv-gap);align-items:center;}
+#box-menu .regal-inventory .regal-armor-label {display:flex;flex-direction:column;padding-left:4px;font-size:11px;color:rgba(255,255,255,.60);}
+#box-menu .regal-inventory .regal-armor-label strong {font-size:17px;color:#eee;}
+#box-menu .regal-inventory .regal-quick-label {margin:12px 0 7px;color:rgba(255,255,255,.65);font-size:11px;font-weight:550;}
+#box-menu .regal-inventory .regal-quick {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--inv-gap);}
+#box-menu .regal-inventory .regal-quick .fastslots {width:100%;height:clamp(30px,5vh,57px);background:none;position:relative;}
+#box-menu .regal-inventory .regal-quick .fastslots .id {position:absolute;top:3px;left:4px;z-index:2;pointer-events:none;color:rgba(255,255,255,.65);font:500 10px/1 'Regal Inter', Inter,Arial,sans-serif;}
+#box-menu .regal-inventory .regal-trade {max-height:100%;overflow:auto;}
+#box-menu .regal-inventory .regal-trade .trade, #box-menu .regal-inventory .regal-trade .box-input,
+#box-menu .regal-inventory .regal-trade .btn-box-trade, #box-menu .regal-inventory .regal-trade .box-trade {width:100%;min-width:0;}
+#box-menu .regal-inventory .regal-trade .box-trade {height:auto;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:var(--inv-slot);grid-template-rows:repeat(2,var(--inv-slot));gap:var(--inv-gap);}
+#box-menu .regal-inventory .regal-trade .box-input {background:rgba(12,13,16,.3);border:1px solid rgba(255,255,255,.15);}
+#box-menu .regal-inventory .regal-trade .btn-trade {width:auto;flex:1;min-width:0;margin-right:5px;font-size:12px;}
+#box-menu .regal-inventory .regal-trade .btn-trade.red {margin-right:0;}
+#box-menu .regal-inventory .box-item-info, #box-menu .regal-inventory .box-stack,
+#box-menu .regal-inventory .box-use {z-index:20;background:rgba(16,18,23,.95);border:1px solid rgba(255,255,255,.2);border-radius:5px;color:#f2f3f3;}
+#box-menu .regal-inventory .box-use .item:hover {background:rgba(214,41,62,.22);color:white;}
+#box-menu .regal-inventory .dragonDrop {z-index:100;pointer-events:none;}
+/* 4:3 and low-height setups still retain useful cells and scrolling; no squashed silhouette. */
+@media(max-aspect-ratio:5/4), (max-height:720px) {
+    #box-menu .regal-inventory {--inv-slot:clamp(34px,5.7vh,54px);--inv-pad:10px;padding:20px 2vw 2vh;gap:10px}
+    #box-menu .regal-inventory .regal-vitals {margin:7px 0;gap:4px}
+    #box-menu .regal-inventory .regal-quick-label {margin:7px 0 4px}
+}

@@ -8,9 +8,14 @@ with sync_playwright() as p:
  errors=[]
  page.on('pageerror', lambda e: errors.append(str(e)))
  page.route('**/*',lambda route: route.continue_() if route.request.url.startswith('http://127.0.0.1:8888/') or route.request.url.startswith('data:') else route.abort())
- page.add_init_script("""window.name="regal-preview"; window.__regalCalls=[];
+ page.add_init_script("""window.name="regal-preview"; window.__regalCalls=[];window.__gpsSelections=[];window.__gpsWaypoints=[];
+ window.__gpsCatalog={state:"ready",revision:12,position:{x:120.0,y:-940.0,z:0},
+ categories:[{id:0,name:"Важное",icon:"recent"},{id:1,name:"Аренда транспорта",icon:"recent"}],
+ rows:[{key:"0:0:0",category:0,categoryName:"Важное",name:"Автошкола",pos:{x:435.8382,y:-984.11847,z:0},dist:320},
+ {key:"1:0:0",category:1,categoryName:"Аренда транспорта",name:"Аренда транспорта",pos:{x:150,y:-940,z:0},dist:30}]};
  window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>{
   window.__regalCalls.push(args);
+  if(args[0]==="client.phone.gps.refresh")setTimeout(()=>window.listernEvent("phoneGpsLoad"),5);
   if(args[0]!=="__rpc:process")return;
   const req=JSON.parse(args[1]);
   if(!req.req)return;
@@ -21,10 +26,20 @@ with sync_playwright() as p:
    "rpc.phone.settings.wallpaper":"",
    "rpc.phone.settings.isAir":false,
    "rpc.phone.settings.forbesVisible":false,
-   "rpc.phone.gps.getRoutes":JSON.stringify([{name:"Важное",icon:"recent"}]),
-   "rpc.phone.gps.getList":JSON.stringify({name:"Важное",icon:"recent",content:[{name:"Автошкола",pos:{x:435.8382,y:-984.11847,z:0},dist:320}]}),
-   "rpc.phone.gps.getItem":JSON.stringify({name:"Автошкола",icon:"recent",pos:{x:435.8382,y:-984.11847,z:0},dist:320})
+   "rpc.phone.gps.catalog":JSON.stringify(window.__gpsCatalog),
+   "rpc.getStreetName":"Демо-улица",
+   "rpc.getAreaName":"Демонстрационный район"
   };
+  // Reflect the real client contract: resolve the current catalogue revision and
+  // exact row key, never CEF-supplied arbitrary coordinates.
+  if(req.name==="rpc.phone.gps.setRoute"){
+   window.__gpsSelections.push(req.args);
+   const row=req.args?.revision===window.__gpsCatalog.revision &&
+      Object.keys(req.args).sort().join(",")==="key,revision" ?
+      window.__gpsCatalog.rows.find(row=>row.key===req.args.key):null;
+   if(row)window.__gpsWaypoints.push(row.pos);
+   mock[req.name]=JSON.stringify({ok:!!row});
+  }
   if(Object.hasOwn(mock,req.name))setTimeout(()=>window["__rpc:process"](JSON.stringify({ret:1,id:req.id,env:"client",res:mock[req.name]})),0);
  },invoke:()=>{}};""")
  page.goto('http://127.0.0.1:8888/',wait_until='domcontentloaded',timeout=60000)
@@ -35,7 +50,7 @@ with sync_playwright() as p:
  page.evaluate("window.FadeScreen(false, 0); window.accountStore.accountLogin('preview_user'); window.router.setView('PlayerAuthentication')")
  page.locator('#newauthentication input').first.wait_for(timeout=10000)
  # Real keyboard events in the isolated mock, not direct handler invocation.
- nav=page.locator('#newauthentication .header__element[role=button]')
+ nav=page.locator('#newauthentication .regal-auth-nav button[aria-pressed]')
  assert nav.count()>=2
  nav.nth(0).focus(); page.keyboard.press('Space'); page.wait_for_timeout(100)
  assert nav.nth(0).get_attribute('aria-pressed')=='true'
@@ -49,7 +64,7 @@ with sync_playwright() as p:
  page.wait_for_timeout(200)
  assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client:OnSignInv2').length")==1,'login submission'
  print('PASS enter dispatches exactly one login')
- page.locator('button.main__button_restore').click()
+ page.locator('.regal-auth-form').get_by_role('button',name='Забыли пароль?',exact=True).click()
  page.wait_for_timeout(200)
  assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client:OnSignInv2').length")==1,'restore submitted login'
  print('PASS restore navigation does not submit login')
@@ -57,7 +72,7 @@ with sync_playwright() as p:
  page.locator('#newauthentication form button[type=submit]').click()
  assert page.evaluate("window.__regalCalls.some(x=>x[0]==='restorepass'&&x[1]===0&&x[2]==='preview_user')")
  page.evaluate("window.events.callEvent('cef.authentication.restoreStep',1)")
- page.get_by_label('Код из письма (8 цифр)').fill('12345678')
+ page.locator('.regal-auth-form').get_by_label('8 цифр',exact=True).fill('12345678')
  page.get_by_label('Новый пароль',exact=True).fill('NewSecret12345')
  page.get_by_label('Повторите пароль',exact=True).fill('NewSecret12345')
  page.locator('#newauthentication form button[type=submit]').click()
@@ -92,29 +107,34 @@ with sync_playwright() as p:
  window.router.setView("PlayerAuthentication");''')
  page.wait_for_timeout(300)
  page.evaluate("window.events.callEvent('cef.authentication.setView','Chars')")
- page.locator('.auth__spawn_element').first.wait_for(timeout=10000)
- assert page.locator('.auth__spawn_element').count()==2
+ page.locator('.regal-character-details .regal-auth-primary').wait_for(timeout=10000)
+ assert page.locator('.regal-spawn-stage').count()==0,'spawn selection must be explicit'
+ page.locator('.regal-character-details .regal-auth-primary').focus(); page.keyboard.press('Enter')
+ page.locator('.regal-spawn-card').first.wait_for(timeout=10000)
+ assert page.locator('.regal-spawn-card').count()==2
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client:OnSelectCharacterv2')"),'Enter on character details also spawned player'
  page.locator('body').press('ArrowRight')
- assert page.locator('.auth__spawn_element[aria-pressed=true]').inner_text().startswith('Дома')
+ assert page.locator('.regal-spawn-card[aria-pressed=true] strong').inner_text()=='Дома',page.locator('.regal-spawn-card[aria-pressed=true]').inner_text()
  page.locator('body').press('ArrowLeft')
- assert page.locator('.auth__spawn_element[aria-pressed=true]').inner_text().startswith('Место выхода')
- print('PASS spawn keyboard reaches house and returns')
- # Existing, empty and locked cards expose independent actions rather than nesting buttons.
- cards=page.locator('.auth__characters_block')
+ assert page.locator('.regal-spawn-card[aria-pressed=true] strong').inner_text()=='Место выхода',page.locator('.regal-spawn-card[aria-pressed=true]').inner_text()
+ print('PASS explicit spawn step and keyboard reaches house and returns')
+ page.locator('.regal-spawn-back').focus();page.keyboard.press('Enter')
+ page.locator('.regal-character-details .regal-auth-primary').wait_for(timeout=5000)
+ # Native buttons retain keyboard reachability; articles never nest actions inside a button.
+ cards=page.locator('.regal-character-card')
  assert cards.count()==3
- first=cards.nth(0).locator('.auth__characters_character')
- create=cards.nth(1).locator('.auth__characters_character')
- locked=cards.nth(2)
- assert first.get_attribute('role')=='button','character selection is mouse-only'
- assert create.get_attribute('role')=='button'
- assert locked.get_attribute('role')=='button'
- assert cards.nth(1).locator('input').first.evaluate("(e)=>e.getClientRects().length===0 || getComputedStyle(e).visibility==='hidden'"),'inactive creation fields remain in keyboard navigation'
+ first=cards.nth(0).locator('.regal-character-card-main')
+ create=cards.nth(1).locator('.regal-character-card-main')
+ locked=cards.nth(2).locator('.regal-character-card-main')
+ for control in [first,create,locked]:
+  assert control.evaluate("e=>e.tagName==='BUTTON' && e.tabIndex>=0 && !e.disabled && !e.querySelector('button,input,[role=button]')"),'card selection must be independent and keyboard reachable'
+ assert cards.nth(1).locator('input').count()==0,'inactive creation fields remain in keyboard navigation'
  page.evaluate("window.__regalCalls=[]")
- delete=cards.nth(0).get_by_role('button',name='Удалить персонажа',exact=True)
+ delete=cards.nth(0).locator('.regal-character-delete')
  delete.focus(); page.keyboard.press('Enter')
  assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.char.delete')")
- confirm=cards.nth(0).get_by_role('button',name='Подтвердить удаление персонажа',exact=True)
- assert confirm.evaluate('e=>document.activeElement===e'),'confirmation lost keyboard focus'
+ assert delete.inner_text()=='Подтвердить'
+ assert delete.evaluate('e=>document.activeElement===e'),'confirmation lost keyboard focus'
  create.focus(); page.keyboard.press('Space')
  assert create.get_attribute('aria-pressed')=='true'
  gender=cards.nth(1).get_by_role('button',name='Женщина',exact=True)
@@ -122,7 +142,7 @@ with sync_playwright() as p:
  assert gender.get_attribute('aria-pressed')=='true'
  first.focus(); page.keyboard.press('Space')
  assert first.get_attribute('aria-pressed')=='true'
- cards.nth(0).get_by_role('button',name='Удалить персонажа',exact=True).wait_for(timeout=5000)
+ cards.nth(0).get_by_role('button',name='Удалить',exact=True).wait_for(timeout=5000)
  locked.focus(); page.keyboard.press('Enter')
  assert locked.get_attribute('aria-pressed')=='true'
  assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='buyNewSlot'||x[0]==='client.char.delete')"),'selecting a card triggered an irreversible action'
@@ -156,7 +176,7 @@ with sync_playwright() as p:
  page.evaluate("window.router.setHud()")
  page.wait_for_timeout(200)
  page.evaluate("""window.charStore.charMoney(1000);
- window.router.updateStatic("PlayerGameMenu"); window.gameMenuView("Inventory");
+ window.router.updateStatic("PlayerInventory");
  window.events.callEvent("cef.inventory.InitTradeData","Preview Trader","cccccccccccccccccccccccccccccccc");""")
  trade=page.locator('.box-other-trade')
  trade.wait_for(timeout=10000)
@@ -187,9 +207,9 @@ with sync_playwright() as p:
  # Real keyboard context action on an actual occupied inventory slot, not empty slots.
  page.evaluate('''window.events.callEvent("cef.inventory.Close");
  window.events.callEvent("cef.inventory.InitData",JSON.stringify({inventory:[{Index:0,ItemId:5,Count:3,SqlId:123,Data:""}]})); window.__regalCalls=[];''')
- slot=page.locator('.box-player .box-item').first
+ slot=page.locator('.regal-personal-grid .box-item').first
  assert slot.get_attribute('role')=='button'
- assert page.locator('.box-player .box-item').nth(1).get_attribute('role') is None
+ assert page.locator('.regal-personal-grid .box-item').nth(1).get_attribute('role') is None
  slot.focus(); page.keyboard.press('Enter')
  context=page.locator('.box-use')
  context.wait_for(timeout=10000)
@@ -250,7 +270,7 @@ with sync_playwright() as p:
     {Index:3,ItemId:100,Count:1,SqlId:128,Data:''}
  ]}));""")
  page.wait_for_function("""()=>{
-   const p=[...document.querySelectorAll('.box-player .box-item .item-png')].map(e=>e.style.backgroundImage);
+   const p=[...document.querySelectorAll('.regal-personal-grid .box-item .item-png')].map(e=>e.style.backgroundImage);
    return p.some(x=>x.includes('inventoryItems/items/2.png'))&&
      p.some(x=>x.includes('inventoryItems/items/-5.png'))&&
      p.some(x=>x.includes('inventoryItems/items/220.png'))&&
@@ -261,36 +281,34 @@ with sync_playwright() as p:
 
  page.evaluate("window.router.setHud()")
  page.wait_for_timeout(200)
- # Menu and clothing controls must be reachable and act once on key release.
- page.evaluate('window.router.updateStatic("PlayerGameMenu"); window.gameMenuView("Inventory")')
- stats=page.locator('#box-menu .nav-lists .item').nth(1)
- stats.wait_for(timeout=10000)
- assert stats.get_attribute('role')=='button','menu tab is mouse-only'
- stats.focus()
- page.keyboard.down('Enter')
- assert stats.get_attribute('aria-pressed')=='false','activation before key release'
- page.keyboard.up('Enter')
- assert stats.get_attribute('aria-pressed')=='true','keyboard did not select stats'
- timing=page.locator('.box-stats .info-box').filter(has_text='До +1 EXP')
- assert timing.count()==0,'passive timing shown before server snapshot'
+ # F2 is a separate character view and must never render inventory or its navigation.
+ page.evaluate('''window.charStore.charData(JSON.stringify({UUID:777,Name:"Preview Player",Login:"preview_user",VipLvl:0,Warns:0,LVL:1,EXP:0,WorkID:0,Money:1000,BankMoney:100,Licenses:[1,0,0,0,0,0,0,0,0],TodayTime:30,MonthTime:90,YearTime:120,TotalTime:180}));window.charStore.charName("Preview Player");window.charStore.charLVL(1);window.charStore.charEXP(0);window.router.updateStatic("PlayerGameMenu");''')
+ shell=page.locator('.regal-character-shell');shell.wait_for(timeout=10000)
+ assert page.locator('.box-inventory').count()==0,'F2 unexpectedly displays inventory'
+ assert page.get_by_role('button',name='Персонаж',exact=True).get_attribute('aria-current')=='page'
+ timing=page.locator('.regal-stat-progress')
+ assert 'До +1 EXP' not in timing.inner_text(),'passive timing shown before server snapshot'
  page.evaluate("window.charStore.passiveXpMilliseconds(3599999)")
- timing.get_by_text('1 мин.',exact=True).wait_for(timeout=10000)
+ timing.get_by_text('До +1 EXP: 1 мин.',exact=True).wait_for(timeout=10000)
  page.evaluate("window.charStore.passiveXpMilliseconds(3600000)")
- assert timing.get_by_text('1 мин.',exact=True).is_visible(),'invalid remainder replaced committed state'
+ assert timing.get_by_text('До +1 EXP: 1 мин.',exact=True).is_visible(),'invalid remainder replaced committed state'
  page.evaluate("window.charStore.passiveXpMilliseconds(0)")
- timing.get_by_text('60 мин.',exact=True).wait_for(timeout=10000)
- print('PASS own stats display passive XP countdown from valid server snapshots only')
+ timing.get_by_text('До +1 EXP: 60 мин.',exact=True).wait_for(timeout=10000)
  page.evaluate("window.charStore.passiveXpActive(false)")
- timing.get_by_text('60 мин. (пауза)',exact=True).wait_for(timeout=10000)
+ timing.get_by_text('До +1 EXP: 60 мин. (пауза)',exact=True).wait_for(timeout=10000)
  page.evaluate("window.charStore.passiveXpActive('true')")
- assert timing.get_by_text('60 мин. (пауза)',exact=True).is_visible()
+ assert timing.get_by_text('До +1 EXP: 60 мин. (пауза)',exact=True).is_visible()
  page.evaluate("window.charStore.passiveXpActive(true)")
- timing.get_by_text('60 мин.',exact=True).wait_for(timeout=10000)
- print('PASS passive XP pause indicator follows only validated active-time state')
- inv=page.locator('#box-menu .nav-lists .item').nth(0)
- inv.focus(); page.keyboard.press('Space')
- assert inv.get_attribute('aria-pressed')=='true'
- print('PASS menu navigation selects tabs by keyboard release')
+ timing.get_by_text('До +1 EXP: 60 мин.',exact=True).wait_for(timeout=10000)
+ print('PASS dedicated F2 character stats: passive XP countdown and pause use valid server snapshots only')
+ tab=page.get_by_role('button',name='Лицензии',exact=True)
+ tab.focus();page.keyboard.down('Enter');assert tab.get_attribute('aria-current')!= 'page'
+ page.keyboard.up('Enter');assert tab.get_attribute('aria-current')=='page'
+ assert page.locator('.regal-license-button').count()==9
+ page.evaluate("window.router.updateStatic('PlayerInventory')")
+ page.locator('.box-inventory').wait_for(timeout=10000)
+ assert page.locator('.regal-character-shell').count()==0,'I exposes character navigation'
+ print('PASS F2 tabs select on keyboard release; I remains inventory-only')
  page.evaluate("window.router.setView('BusinessAutoShop')")
  shop=page.locator('#autoshop')
  shop.wait_for(timeout=10000)
@@ -317,24 +335,41 @@ with sync_playwright() as p:
  assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.clothesEditor.update').length")==1
  print('PASS clothing component arrow sends one scoped update on key release')
  page.evaluate("window.router.setHud(); window.hudStore.isHudNewPhone(true, 'maps')")
- gps=page.locator('#newphone .newphone__maps')
+ gps=page.locator('#regal-phone-gps')
  important=gps.get_by_role('button',name='Важное',exact=True)
  important.wait_for(timeout=10000)
- important.focus(); page.keyboard.press('Enter')
- school=gps.get_by_role('button',name='Автошкола 320 м.',exact=True)
+ rows=gps.locator('.gps-row')
+ assert rows.count()==2
+ important.focus();page.keyboard.down('Enter')
+ assert rows.count()==2,'category acted before release'
+ page.keyboard.up('Enter')
+ assert rows.count()==1
+ school=gps.get_by_role('button',name='Место Автошкола',exact=True)
  school.wait_for(timeout=10000)
- school.focus(); page.keyboard.press('Space')
- go=gps.get_by_role('button',name='Вперёд!',exact=True)
+ school.focus();page.keyboard.down('Space')
+ assert gps.get_by_role('button',name='Построить маршрут',exact=True).count()==0
+ assert page.evaluate("window.__gpsSelections.length")==0
+ page.keyboard.up('Space')
+ go=gps.get_by_role('button',name='Построить маршрут',exact=True)
  go.wait_for(timeout=10000)
+ assert gps.get_by_text('320 м по прямой',exact=True).count()==1
+ assert page.evaluate("window.__gpsSelections.length")==0
  page.evaluate("window.__regalCalls=[]")
- go.focus(); page.keyboard.press('Enter')
- assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='createWaypoint'&&x[1]===435.8382&&x[2]===-984.11847).length")==1
- print('PASS GPS direct-open, Important, driving school and exact waypoint')
+ go.focus();page.keyboard.down('Enter')
+ assert page.evaluate("window.__gpsSelections.length")==0
+ page.keyboard.up('Enter')
+ page.wait_for_function("window.__gpsSelections.length===1")
+ page.wait_for_function("window.__regalCalls.some(x=>x[0]==='client.phone.close')")
+ assert page.evaluate("window.__gpsSelections")==[{'revision':12,'key':'0:0:0'}]
+ assert page.evaluate("window.__gpsWaypoints")==[{'x':435.8382,'y':-984.11847,'z':0}]
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='createWaypoint')"),'CEF bypassed the guarded client route RPC'
+ print('PASS GPS direct-open, Important, driving school exact catalogue revision/key and resolved waypoint on keyboard release')
  page.evaluate("window.hudStore.isHudNewPhone(false)")
  page.locator('#newphone').wait_for(state='detached',timeout=10000)
  page.evaluate("window.hudStore.isHudNewPhone(true)")
  phone=page.locator('#newphone')
  phone.wait_for(timeout=10000)
+ phone.get_by_role('button',name='Разблокировать телефон',exact=True).click()
  app=phone.get_by_role('button',name='Телефон',exact=True)
  app.focus(); page.keyboard.press('Enter')
  row=phone.locator('.newphone__recent_element')
@@ -409,20 +444,25 @@ with sync_playwright() as p:
  needs=page.locator('.survival-needs')
  assert needs.count()==0,'needs should be hidden before a valid server snapshot'
  page.evaluate("window.hudStore.isPlayer(true); window.charStore.survivalNeeds(98,42)")
- hunger=page.get_by_role('progressbar',name='Сытость',exact=True)
- thirst=page.get_by_role('progressbar',name='Вода',exact=True)
- hunger.wait_for(timeout=10000)
- assert hunger.get_attribute('aria-valuenow')=='98' and thirst.get_attribute('aria-valuenow')=='42'
+ assert needs.count()==0,'noncritical needs must not clutter HUD'
+ page.evaluate("window.charStore.survivalNeeds(98,0)")
+ thirst=page.locator('[data-need="thirst"]')
+ hunger=page.locator('[data-need="hunger"]')
+ thirst.wait_for(timeout=10000)
+ assert thirst.get_attribute('aria-label')=='Жажда: 0%' and hunger.count()==0
  page.evaluate("window.charStore.survivalNeeds(-1,101)")
- assert hunger.get_attribute('aria-valuenow')=='98' and thirst.get_attribute('aria-valuenow')=='42'
+ assert thirst.get_attribute('aria-label')=='Жажда: 0%' and hunger.count()==0,'invalid snapshot changed confirmed needs'
  page.evaluate("window.charStore.survivalNeeds(0,0)")
- assert hunger.get_attribute('aria-valuenow')=='0' and thirst.get_attribute('aria-valuenow')=='0'
- assert needs.locator('.depleted').count()==2
+ hunger.wait_for(timeout=10000)
+ assert hunger.get_attribute('aria-label')=='Голод: 0%' and thirst.get_attribute('aria-label')=='Жажда: 0%'
+ assert needs.locator('.need').count()==2
  page.evaluate("window.hudStore.isPlayer(false)")
  needs.wait_for(state='detached',timeout=10000)
  page.evaluate("window.hudStore.isPlayer(true)")
  hunger.wait_for(timeout=10000)
- print('PASS HUD survival displays confirmed hunger/thirst, handles zero and rejects invalid snapshots')
+ page.evaluate("window.charStore.survivalNeeds(1,1)")
+ needs.wait_for(state='detached',timeout=10000)
+ print('PASS HUD survival displays only confirmed critical needs, rejects invalid snapshots and hides recovered needs')
  # The actual station component captures the native server quote at mount.
  token_a='a'*32
  token_b='b'*32

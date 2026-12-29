@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const source=readFileSync(new URL('../src_client/inventory/index.js',import.meta.url),'utf8');
+const events=new Map(), emmits=[], remotes=[], windowEvents=[];
+let opened=false, opens=0, closes=0, selectedRoute='';
+const global={loggedin:true, binderFunctions:{},renderName:{'500ms':'timer'},menuCheck:()=>opened,
+ menuOpen:()=>{opened=true;opens++;},menuClose:()=>{opened=false;closes++;},
+ localplayer:{position:{x:0,y:0,z:0},vehicle:null,getHealth:()=>170,getArmour:()=>52},wait:()=>Promise.resolve()};
+const previewWindow={router:{updateStatic:r=>selectedRoute=r,setHud:()=>selectedRoute='hud'},
+    events:{callEvent:(...v)=>windowEvents.push(v)},gameMenuView:p=>windowEvents.push(['page',p]),accountStore:{otherStatsData:data=>windowEvents.push(["otherStats",data])}};
+const context=vm.createContext({global,window:previewWindow,require:()=>{},translateText:x=>x,
+ gm:{events:{add:(name,fn)=>events.set(name,fn)},discord:()=>{}},
+ mp:{events:{callRemote:(...args)=>remotes.push(args),call:()=>{}},
+     objects:{forEachInStreamRangeItems:()=>{},exists:()=>true},
+     gui:{emmit:src=>{emmits.push(src);vm.runInContext(src,context);}},game:{gameplay:{}}},
+ console});
+vm.runInContext(source,context,{filename:'src_client/inventory/index.js'});
+const binder=global.binderFunctions;
+binder.InventoryOpen();
+assert.equal(selectedRoute,'PlayerInventory');
+assert.equal(opens,1);
+assert.ok(windowEvents.some(e=>e[0]==='cef.inventory.Vitals'&&e[1]===70&&e[2]===52));
+assert.equal(windowEvents.filter(e=>e[0]==='page').length,0);
+global.myStats=true;
+const beforeStats=remotes.filter(e=>e[0]==='server.gamemenu.updatestats').length;
+binder.CharacterMenuOpen();
+assert.ok(windowEvents.some(e=>e[0]==='otherStats'&&e[1]==='{}'));
+assert.equal(remotes.filter(e=>e[0]==='server.gamemenu.updatestats').length,beforeStats+1);
+assert.equal(selectedRoute,'PlayerGameMenu');
+assert.ok(windowEvents.some(e=>e[0]==='page'&&e[1]==='Stats'));
+assert.equal(opens,1,'switching must not acquire twice');
+assert.equal(remotes.filter(e=>e[0]==='server.gamemenu.inventory.close').length,1);
+binder.CharacterMenuOpen('Fractions');
+assert.equal(selectedRoute,'PlayerGameMenu');
+assert.ok(windowEvents.some(e=>e[0]==='page'&&e[1]==='Fractions'));
+binder.InventoryOpen();
+assert.equal(selectedRoute,'PlayerInventory');
+assert.equal(opens,1);
+binder.InventoryOpen();
+assert.equal(selectedRoute,'hud');
+assert.equal(closes,1);
+binder.CharacterMenuOpen();
+assert.equal(selectedRoute,'PlayerGameMenu');
+events.get('client.inventory.InitTradeData')("O'Brian",'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+assert.equal(selectedRoute,'PlayerInventory','external trade opens actual inventory from F2');
+assert.equal(opens,2);
+assert.ok(windowEvents.some(e=>e[0]==='cef.inventory.InitTradeData'&&e[1]==="O'Brian"));
+const inventoryPayload=JSON.stringify({inventory:[{ItemId:5,Index:0,Count:1,Data:"O'Brian"}]});
+events.get('client.inventory.InitData')(inventoryPayload,true);
+assert.ok(windowEvents.some(e=>e[0]==='cef.inventory.InitData'&&e[1]===inventoryPayload&&e[2]===true),'apostrophe-safe actual inventory payload');
+events.get('client.inventory.Open')();
+await Promise.resolve(); await Promise.resolve();
+assert.equal(selectedRoute,'PlayerInventory','server-open is idempotent and never toggles a visible inventory closed');
+binder.GameMenuClose();
+assert.equal(selectedRoute,'hud');
+assert.ok(!remotes.some(e=>e[0]==='client_trycatch'),JSON.stringify(remotes));
+console.log('PASS I inventory only; F2 separate; direct faction route; safe trade and item payload; vitals; idempotent server-open; one native menu lifecycle');

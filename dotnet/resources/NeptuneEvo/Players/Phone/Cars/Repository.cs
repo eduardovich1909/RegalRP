@@ -139,6 +139,15 @@ namespace NeptuneEvo.Players.Phone.Cars
                 return "unavailable";
             }
             if (assigned) { destination=garage.Position; return "assigned"; }
+            if (car.Holder==player.Name&&VehicleIdleLifecycle.AssetAvailable(car)&&car.Health>0&&!VehicleModel.AirAutoRoom.isAirCar(car.Model)&&
+                string.IsNullOrEmpty(car.Position)&&string.IsNullOrEmpty(car.Rotation)&&
+                PublicStoredVehicleModels.TryGetClass(car.Model,out int cls)&&cls>=0&&cls<=9&&
+                GarageManager.Garages.Values.All(g=>g!=null&&!g.CarSlots.Values.Contains(car.SqlId))&&PublicParking.StoredEnabled&&
+                VehicleStreaming.PlateVacant(car.Number))
+            {
+                var site=PublicParking.GpsSites().OrderBy(site=>PublicParking.Position(site.Booth).DistanceTo(player.Position)).FirstOrDefault();
+                if(site!=null){destination=PublicParking.Position(site.Booth);return "stored";}
+            }
             if (car.Holder==player.Name && VehicleModel.AirAutoRoom.isAirCar(car.Model))
             { destination=VehicleModel.AirAutoRoom.NpcSpawnPosition; return "air-service"; }
             return "unavailable";
@@ -170,12 +179,57 @@ namespace NeptuneEvo.Players.Phone.Cars
                             return;
                         }
                         Trigger.ClientEvent(player,"createWaypoint",point.X,point.Y);
-                        var text=status=="impound"?"Маршрут к штрафстоянке построен.":status=="garage"||status=="assigned"?"Маршрут к гаражу построен.":status=="air-service"?"Маршрут к площадке воздушного транспорта построен.":"Маршрут к транспорту построен.";
+                        var text=status=="stored"?"Маршрут к автосервису парковки построен.":status=="impound"?"Маршрут к штрафстоянке построен.":status=="garage"||status=="assigned"?"Маршрут к гаражу построен.":status=="air-service"?"Маршрут к площадке воздушного транспорта построен.":"Маршрут к транспорту построен.";
                         Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,text,3000);
                     }
                 }
             }
             catch { /* No waypoint on uncertain state. */ }
+        }
+
+        // A phone request is an instruction to locate an extant car or to
+        // use the trusted booth delivery flow for an actually stored vehicle.
+        // No client coordinates or price participate in the decision.
+        public static void Deliver(ExtPlayer player,string number)
+        {
+            try
+            {
+                if(player==null||!player.Exists||player.GetCharacterData()?.IsSpawned!=true||player.GetSessionData()?.IsConnect!=true||
+                    string.IsNullOrWhiteSpace(number))return;
+                lock(Character.Change.Repository.Gate)
+                lock(Players.Phone.Auction.Repository.AuctionGate)
+                {
+                    var house=HouseManager.GetHouse(player);var garage=house?.GetGarageData();var car=VehicleManager.GetVehicleToNumber(number);
+                    if(car==null||car.Number!=number)return;
+                    lock((object)house??car)
+                    lock((object)garage??car)
+                    lock(car)
+                    {
+                        if(!CanAccessVehicle(player,car,house,garage)||!VehicleIdleLifecycle.AssetAvailable(car))return;
+                        if(VehicleIdleLifecycle.Route(player,car))return;
+                        var status=Status(player,car,house,garage,out var destination);
+                        if(status=="stored")
+                        {
+                            var current=PublicParking.GpsSites().FirstOrDefault(x=>PublicParking.AtSite(player,x));
+                            if(current!=null)
+                            {
+                                // Opening the existing confirmation avoids silently
+                                // charging cash on a phone click.
+                                PublicParking.Open(player,current.Id);
+                                return;
+                            }
+                        }
+                        if(ValidPoint(destination))
+                        {
+                            Trigger.ClientEvent(player,"createWaypoint",destination.X,destination.Y);
+                            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,
+                                status=="stored"?"Маршрут к ближайшему автосервису парковки построен.":"Маршрут к транспорту построен.",3500);
+                        }
+                        else Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Транспорт пока недоступен для доставки.",3500);
+                    }
+                }
+            }
+            catch { /* Fail closed on ambiguous or changing vehicle state. */ }
         }
 
         public static List<List<object>> GetCarToHouse(ExtPlayer player, string ownerName, List<string> vehiclesNumber, Garage garage = null, bool inPark = false)

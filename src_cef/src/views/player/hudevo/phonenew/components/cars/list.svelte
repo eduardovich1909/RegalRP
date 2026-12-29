@@ -47,7 +47,7 @@
                 <div class="ap-card-text">
                     <strong>{art.name}</strong>
                     <div class="ap-plate">{car.number}</div>
-                    <span class="ap-status" class:ap-busy={car.status==='occupied'||car.status==='impound'||car.status==='pending'}>{statusLabel(car)}</span>
+                    {#if ['occupied','impound','pending'].includes(car.status)}<span class="ap-status ap-busy">{statusLabel(car)}</span>{/if}
                 </div>
                 <div class="ap-picture">
                     {#if art.photo&&!failedPhotos[key]}<img class="ap-photo" src={art.photo} alt={art.name} onerror={()=>markFailed(key)}/>{:else}<span>Нет изображения</span>{/if}

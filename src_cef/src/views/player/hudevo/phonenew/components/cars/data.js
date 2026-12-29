@@ -11,7 +11,7 @@ export const categoryLabels = {
     personal: 'Личные', rent: 'Аренда', homeowner: 'Домовладельца', resident: 'Подселённого'
 };
 export const statusLabels = {
-    road: 'На карте', occupied: 'Транспорт занят', garage: 'В гараже', assigned: 'Место в гараже назначено',
+    road: 'На карте', stored: 'Припаркован', occupied: 'Транспорт занят', garage: 'В гараже', assigned: 'Место в гараже назначено',
     impound: 'На штрафстоянке', pending: 'Проверяется', 'air-service': 'Воздушная площадка', unavailable: 'Местоположение недоступно'
 };
 export const carKey = (car) => car?.isRent ? `rent:${car.number}:${car.date ?? ''}` : Number.isSafeInteger(car?.sqlId) && car.sqlId > 0 ? `car:${car.sqlId}` : '';

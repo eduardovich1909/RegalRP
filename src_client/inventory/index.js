@@ -13,35 +13,71 @@ global.pInt = (value) => {
 }
 
 
-global.binderFunctions.GameMenuOpen = () => {
-	if (global.tableInFocus)
-		return;
-
-    if (!global.gamemenu) OpenGameMenu ();
-    else global.binderFunctions.GameMenuClose ();
+// Keep one native menu lifecycle, but two distinct CEF routes. The I key
+// never exposes the character-menu tabs; F2 opens only the character menu.
+let menuMode = null;
+const toBool = value => value === true || value === 1 || String(value).toLowerCase() === "true";
+const updateVitals = () => {
+    if (menuMode !== "inventory") return;
+    const player = global.localplayer;
+    if (!player) return;
+    // RAGE native getHealth convention may report 0..100 or GTA's 100..200.
+    const rawHealth = Number(player.getHealth());
+    const rawArmor = Number(player.getArmour());
+    if (!Number.isFinite(rawHealth) || !Number.isFinite(rawArmor)) return;
+    const clamp = value => Math.max(0, Math.min(100, Math.round(value)));
+    const health = clamp(rawHealth > 100 ? rawHealth - 100 : rawHealth);
+    mp.gui.emmit(`window.events.callEvent("cef.inventory.Vitals", ${health}, ${clamp(rawArmor)});`);
 };
 
-const OpenGameMenu = () => {
-	try
-	{
-		if (!global.loggedin || global.chatActive || global.editing || global.cuffed || global.isDeath == true || global.isDemorgan == true || global.attachedtotrunk || global.menuCheck() || (global.inAirsoftLobby !== undefined && global.inAirsoftLobby >= 0)) return;
-		if (!global.myStats) mp.events.callRemote('server.gamemenu.updatestats');    
-		mp.gui.emmit(`window.router.updateStatic("PlayerGameMenu");`);
-		global.gamemenu = true;
-		global.menuOpen(true);
-		mp.events.call("sounds.playInterface", "inventory/open_inv", 0.005);
-		gm.discord(translateText("Исследует инвентарь"));
-		mp.gui.emmit(`window.events.callEvent("cef.inventory.UpdateSpecialVars", ${global.localplayer.vehicle ? true : false})`);
-	}
-	catch (e) 
-	{
-		mp.events.callRemote("client_trycatch", "inventory/index", "OpenGameMenu", e.toString());
-	}
-}
+const OpenGameMenu = (mode = "inventory", page = "Stats", force = false) => {
+    try {
+        if (global.tableInFocus && !force) return;
+        if (global.gamemenu && menuMode === mode) {
+            if (force) return;
+            if (mode === "character" && page !== "Stats") {
+                mp.gui.emmit(`window.gameMenuView(${JSON.stringify(page)});`);
+                return;
+            }
+            global.binderFunctions.GameMenuClose();
+            return;
+        }
+        if (!global.loggedin || global.chatActive || global.editing || global.cuffed || global.isDeath === true ||
+            global.isDemorgan === true || global.attachedtotrunk || (!global.gamemenu && global.menuCheck()) ||
+            (global.inAirsoftLobby !== undefined && global.inAirsoftLobby >= 0)) return;
 
+        if (global.gamemenu && menuMode === "inventory" && mode === "character") {
+            mp.events.callRemote("server.gamemenu.inventory.close");
+            mp.gui.emmit(`window.events.callEvent("cef.inventory.Close");`);
+            mp.gui.emmit(`window.accountStore.otherStatsData('{}');`);
+            global.myStats = false;
+            openOtherToggled = false;
+        }
+        if (!global.myStats) mp.events.callRemote("server.gamemenu.updatestats");
+        const starting = !global.gamemenu;
+        menuMode = mode;
+        global.gamemenu = true;
+        mp.gui.emmit(`window.router.updateStatic(${JSON.stringify(mode === "inventory" ? "PlayerInventory" : "PlayerGameMenu")});`);
+        if (mode === "character") mp.gui.emmit(`window.gameMenuView(${JSON.stringify(page)});`);
+        if (starting) global.menuOpen(true);
+        mp.events.call("sounds.playInterface", "inventory/open_inv", 0.005);
+        gm.discord(translateText(mode === "inventory" ? "Исследует инвентарь" : "Изучает меню персонажа"));
+        if (mode === "inventory") {
+            mp.gui.emmit(`window.events.callEvent("cef.inventory.UpdateSpecialVars", ${Boolean(global.localplayer.vehicle)});`);
+            updateVitals();
+            getDrops();
+        }
+    } catch (e) {
+        mp.events.callRemote("client_trycatch", "inventory/index", "OpenGameMenu", e.toString());
+    }
+};
+global.binderFunctions.InventoryOpen = () => OpenGameMenu("inventory");
+global.binderFunctions.CharacterMenuOpen = (page = "Stats") => OpenGameMenu("character", typeof page === "string" ? page : "Stats");
+global.binderFunctions.GameMenuOpen = global.binderFunctions.InventoryOpen;
 
-gm.events.add(global.renderName ["500ms"], () => {
-	getDrops ();
+gm.events.add(global.renderName["500ms"], () => {
+    getDrops();
+    updateVitals();
 });
 
 const getDrops = () => {
@@ -49,7 +85,7 @@ const getDrops = () => {
 	{
 		if (openOtherToggled) return;
         else if (global.localplayer.vehicle) return;
-		else if (!global.gamemenu) return;
+		else if (!global.gamemenu || menuMode !== "inventory") return;
 		let DropsObject = [];
 
 		const playerPosition = global.localplayer.position;
@@ -79,7 +115,7 @@ const getDrops = () => {
         });
 
         if (DropsObject.length > 0) {
-            mp.gui.emmit(`window.events.callEvent("cef.inventory.InitOtherData", 8, '${translateText("На земле")}', '${JSON.stringify(DropsObject)}', ${DropsObject.length})`);
+            mp.gui.emmit(`window.events.callEvent("cef.inventory.InitOtherData", 8, ${JSON.stringify(translateText("На земле"))}, ${JSON.stringify(JSON.stringify(DropsObject))}, ${DropsObject.length})`);
         } else {
             mp.gui.emmit(`window.events.callEvent("cef.inventory.InitOtherData", 0)`);
         }
@@ -91,21 +127,21 @@ const getDrops = () => {
 }
 
 gm.events.add("client.inventory.InitBackpack", (maxSlot, json, use) => {
-    mp.gui.emmit(`window.events.callEvent("cef.inventory.InitMyData", ${maxSlot}, '${json}', ${use})`);
+    mp.gui.emmit(`window.events.callEvent("cef.inventory.InitMyData", ${maxSlot}, ${JSON.stringify(json)}, ${toBool(use)})`);
 });
 
 gm.events.add("client.inventory.InitData", (json, use) => {
-    mp.gui.emmit(`window.events.callEvent("cef.inventory.InitData", '${json}', ${use})`);
+    mp.gui.emmit(`window.events.callEvent("cef.inventory.InitData", ${JSON.stringify(json)}, ${toBool(use)})`);
 });
 
 gm.events.add("client.inventory.InitOtherData", (otherId, otherName, json, maxSlot, itemId, isArmyCar, isMyTent) => {
-    mp.gui.emmit(`window.events.callEvent("cef.inventory.InitOtherData", ${otherId}, '${otherName}', '${json}', ${maxSlot}, '${itemId}', ${isArmyCar}, ${isMyTent})`);
+    mp.gui.emmit(`window.events.callEvent("cef.inventory.InitOtherData", ${JSON.stringify(otherId)}, ${JSON.stringify(otherName)}, ${JSON.stringify(json)}, ${JSON.stringify(maxSlot)}, ${JSON.stringify(String(itemId ?? ""))}, ${toBool(isArmyCar)}, ${toBool(isMyTent)})`);
     openOtherToggled = true;
-    if (!global.gamemenu) global.binderFunctions.GameMenuOpen ();
+    OpenGameMenu("inventory", "Stats", true);
 });
 
 gm.events.add("client.inventory.SlotToPrice", (json) => {
-    mp.gui.emmit(`window.events.callEvent("cef.inventory.SlotToPrice", '${json}')`);
+    mp.gui.emmit(`window.events.callEvent("cef.inventory.SlotToPrice", ${JSON.stringify(json)})`);
 });
 
 gm.events.add("client.inventory.OtherClose", () => {
@@ -118,11 +154,11 @@ gm.events.add("client.inventory.InitTradeData", (Name, id) => {
     mp.gui.emmit(`window.events.callEvent("cef.inventory.InitTradeData", ${JSON.stringify(Name)}, ${JSON.stringify(id)})`);
     
     openOtherToggled = true;
-    if (!global.gamemenu) global.binderFunctions.GameMenuOpen ();
+    OpenGameMenu("inventory", "Stats", true);
 });
 
 gm.events.add("client.inventory.UpdateSlot", (Location, SlotId, json, isInfo) => {
-    mp.gui.emmit(`window.events.callEvent("cef.inventory.UpdateSlot", '${Location}', ${SlotId}, '${json}', ${isInfo})`);
+    mp.gui.emmit(`window.events.callEvent("cef.inventory.UpdateSlot", ${JSON.stringify(Location)}, ${SlotId}, ${JSON.stringify(json)}, ${toBool(isInfo)})`);
 });
 
 gm.events.add("client.inventory.TradeUpdate", (status, id) => {
@@ -141,7 +177,7 @@ gm.events.add("client.inventory.Open", async () => {
     global.myStats = true;
       
     await global.wait(50);
-    global.binderFunctions.GameMenuOpen ();
+    OpenGameMenu("inventory", "Stats", true);
 });
 
 gm.events.add("client.gamemenu.inventory.move", (selectArrayName, selectIndex, hoverArrayName, hoverIndex) => {
@@ -209,6 +245,7 @@ global.binderFunctions.GameMenuClose = (toggled = true) => {
 		mp.gui.emmit(`window.router.setHud();`);
 		mp.gui.emmit(`window.events.callEvent("cef.inventory.Close")`);
 		global.gamemenu = false;
+        menuMode = null;
 		global.menuClose();
 		openOtherToggled = false;
 		mp.events.call("sounds.playInterface", "inventory/open_inv", 0.005);

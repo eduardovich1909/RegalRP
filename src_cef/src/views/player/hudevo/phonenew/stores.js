@@ -11,37 +11,24 @@ export const radioState = writable(false);
 export const radioStation = writable(0);
 
 
-let pageArray = [];
+let pageArray=[];
+let previousPage=null, restoring=false;
+export const currentPage=writable("mainmenu");
 
-export const currentPage = writable("mainmenu");
-
-currentPage.subscribe(page => {
-    if (page === "mainmenu") {
-        pageArray = [];
-        executeClientToGroup ("finger", 1)
-    } else if (page !== "callView") {
-        pageArray.push(page)
-        executeClientToGroup ("finger", 5)
-    }
+currentPage.subscribe(page=>{
+    const root=page==="mainmenu"||page==="lockscreen";
+    if(root)pageArray=[];
+    else if(!restoring&&previousPage&&previousPage!==page)pageArray.push(previousPage);
+    previousPage=page;
+    executeClientToGroup("finger",root?1:5);
 });
 
-
-export const pageBack = () => {
-
-    let page = "mainmenu";
-    const lastIndex = pageArray.length - 1;
-
-    if (typeof pageArray [lastIndex] === "string") {
-        page = pageArray [lastIndex];
-        pageArray.splice(lastIndex, 1);
-    }
-
-    if (page !== "call")
-        selectNumber.set(null);
-
-    currentPage.set (page);
-}
-
+export const pageBack=()=>{
+    const page=pageArray.pop()||"mainmenu";
+    if(page!=="call")selectNumber.set(null);
+    restoring=true;
+    try{currentPage.set(page);}finally{restoring=false;}
+};
 
 export const selectNumber = writable(null);
 

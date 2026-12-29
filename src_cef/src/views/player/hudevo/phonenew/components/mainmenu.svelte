@@ -1,171 +1,80 @@
 <script>
     import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { charWorkID } from 'store/chars';
-    import Header from './header.svelte'
-    import { currentPage, currentWeather } from '../stores'
-    
-    import MapsIcon from '../assets/images/maps.png'
-    import GalleryIcon from '../assets/images/gallery.png'
-    import TaxiIcon from '../assets/images/taxi.png'
-    import CarsIcon from '../assets/images/rent.png'
-    import NewsIcon from '../assets/images/news.png'
-    import MechIcon from '../assets/images/mech.png'
-    import PropertyIcon from '../assets/images/property.png'
-    import TinderIcon from '../assets/images/tinder.png'
+    import Header from './header.svelte';
+    import AppIcon from './appicon.svelte';
+    import { currentPage, selectNumber } from '../stores';
+    import { currentView } from './calls/stores';
+    import { fade } from 'svelte/transition';
+    import { onMessage } from '../data';
+    import {executeClientAsyncToGroup, executeClientToGroup} from 'api/rage';
 
-
-    import RadioIcon from '../assets/images/radio.png'
-    import ForbesIcon from '../assets/images/forbes.png'
-    import TruckerIcon from '../assets/images/trucker.png'
-    import AucIcon from '../assets/images/auction.png'
-    import CallIcon from '../assets/images/call.png'
-    import MessagesIcon from '../assets/images/messages.png'
-    import CameraIcon from '../assets/images/camera.png'
-    import SettingsIcon from '../assets/images/settings.png'
-    import GiftIcon from '../assets/images/gift.png'
-
-    let menuArray = [
-        {
-            name: "GPS",
-            icon: MapsIcon,
-            link: "maps"
-        },
-        {
-            name: "Галерея",
-            icon: GalleryIcon,
-            link: "gallery"
-        },
-        {
-            name: "Имущество",
-            icon: PropertyIcon,
-            link: "property"
-        },
-        {
-            name: "Транспорт",
-            icon: CarsIcon,
-            link: "cars"
-        },
-        {
-            name: "W.News",
-            icon: NewsIcon,
-            link: "news"
-        },
-        {
-            name: "Развозчик",
-            icon: TruckerIcon,
-            link: "trucker",
-            jobId: 6
-        },
-        {
-            name: "Такси",
-            icon: TaxiIcon,
-            link: "taxi"
-        },
-        {
-            name: "Механик",
-            icon: MechIcon,
-            link: "mech"
-        },
-/*         {
-            name: "RAvito",
-            icon: RAvitoIcon,
-            link: "avito"
-        }, */
-        {
-            name: "Радио",
-            icon: RadioIcon,
-            link: "radio"
-        },
-       {
-            name: "Forbes",
-            icon: ForbesIcon,
-            link: "forbes"
-        },
-       /*  {
-            name: "RA",
-            icon: SocialIcon,
-            link: "social"
-        },
-        {
-            name: "Darknet",
-            icon: DarknetIcon,
-            link: "darknet"
-        }, */
-        {
-            name: "Аукцион",
-            icon: AucIcon,
-            link: "auction"
-        },
-        {
-            name: "Подарок",
-            icon: GiftIcon,
-            link: 101
-        },
-        {
-            name: "Tinder",
-            icon: TinderIcon,
-            link: "tinder"
-        },
-    ]
-
-    import WeatherWidget from './weather/widget.svelte'
-    import { fade } from 'svelte/transition'
-
-
-    import { onMessage } from "@/views/player/hudevo/phonenew/data";
-    import {executeClientAsyncToGroup, executeClientToGroup} from "api/rage";
+    const apps=[
+        {name:'Auto Plus',label:'Транспорт',key:'cars',link:'cars'},
+        {name:'Банк',key:'bank',link:'bank'},
+        {name:'Радио',key:'radio',link:'radio'},
+        {name:'Weazel News',key:'news',link:'news'},
+        {name:'Такси',key:'taxi',link:'taxi'},
+        {name:'Камера',key:'camera',link:'camera'},
+        {name:'Погода',key:'weather',link:'weather'},
+        {name:'GPS',key:'maps',link:'maps'},
+        {name:'Фото',label:'Галерея',key:'gallery',link:'gallery'},
+        {name:'Имущество',key:'property',link:'property'},
+        {name:'Механик',key:'mech',link:'mech'},
+        {name:'Forbes',key:'forbes',link:'forbes'},
+        {name:'Аукцион',key:'auction',link:'auction'},
+        {name:'Подарок',key:'gift',link:101},
+        {name:'Tinder',key:'tinder',link:'tinder'},
+        {name:'Развозчик',key:'trucker',link:'trucker',jobId:6}
+    ];
+    const dock=[
+        {name:'Телефон',key:'call',link:'call'},
+        {name:'Сообщения',key:'messages',link:'messages'},
+        {name:'Контакты',key:'contacts',link:'contacts'},
+        {name:'Настройки',key:'settings',link:'settings'}
+    ];
 
     const onSelectPage = (pageName) => {
-        if (typeof pageName === "string") {
-            if (pageName === "camera") {
-                executeClientAsyncToGroup("getGallery").then((result) => {
-                    result = JSON.parse(result);
-
-                    if (result.length >= 25) {
-                        currentPage.set("gallery");
-                        window.notificationAdd(4, 9, `На телефоне закончилось место, сначала удалите фотографии`, 3000);
-                    } else
-                        currentPage.set("camera");
-                });
-            } else
-                currentPage.set(pageName);
-        } else if (typeof pageName === "number") {
-            onMessage(pageName);
-            executeClientToGroup("messageDefault", pageName);
+        if(typeof pageName==='number'){
+            onMessage(pageName);executeClientToGroup('messageDefault',pageName);return;
         }
-    }
-
-    let background = ""
-    executeClientAsyncToGroup("settings.wallpaper").then((result) => {
-        background = result;
-    });
+        if(pageName==='call'||pageName==='contacts'){
+            selectNumber.set(null);currentView.set(pageName==='contacts'?'contacts':'recent');currentPage.set('call');return;
+        }
+        if(pageName==='camera'){
+            executeClientAsyncToGroup('getGallery').then(result=>{
+                let photos=[];try{photos=JSON.parse(result)||[];}catch{}
+                if(photos.length>=25){
+                    currentPage.set('gallery');
+                    window.notificationAdd(4,9,'На телефоне закончилось место, сначала удалите фотографии',3000);
+                }else currentPage.set('camera');
+            }).catch(()=>{});return;
+        }
+        currentPage.set(pageName);
+    };
+    const wallpapers=Array.from({length:6},(_,i)=>document.cloud+`img/iphone/wallpapers/${i+1}.svg`);
+    let background=wallpapers[0];
+    executeClientAsyncToGroup('settings.wallpaper').then(value=>{if(wallpapers.includes(value))background=value;}).catch(()=>{});
 </script>
-<div class="newphone__background" in:fade="{{duration: 200}}" style="background-image: url({background})">
-    <Header />
-    <div class="newphone__mainmenu_grid">
-        <WeatherWidget />
 
-        {#each menuArray as item}
-            {#if item.jobId === undefined || item.jobId === $charWorkID}
-                <div class="newphone__mainmenu_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectPage(item.link)}>
-                    <div class="newphone__mainmenu_icon" style="background-image: url({item.icon})"></div>
-                    <div class="newphone__mainmenu_name">{item.name}</div>
-                </div>
+<div class="newphone__background regal-phone-home" in:fade={{duration:160}} style:background-image={`url(${JSON.stringify(background)})`}>
+    <Header light={true}/>
+    <div class="regal-app-grid" aria-label="Приложения телефона">
+        {#each apps as app (app.key)}
+            {#if app.jobId===undefined||app.jobId===$charWorkID}
+                <button type="button" class="regal-app-button" aria-label={app.label||app.name} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectPage(app.link)}>
+                    <AppIcon app={app.key}/>
+                    <span>{app.name}</span>
+                </button>
             {/if}
         {/each}
     </div>
-    <div class="newphone__mainmenu_bottom">
-        <div class="newphone__mainmenu_element" role="button" tabindex="0" data-keyboard-control aria-label="Телефон" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectPage("call")}>
-            <div class="newphone__mainmenu_icon" style="background-image: url({CallIcon})"></div>
-        </div>
-        <div class="newphone__mainmenu_element" role="button" tabindex="0" data-keyboard-control aria-label="Сообщения" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectPage("messages")}>
-            <div class="newphone__mainmenu_icon" style="background-image: url({MessagesIcon})"></div>
-        </div>
-        <div class="newphone__mainmenu_element" role="button" tabindex="0" data-keyboard-control aria-label="Камера" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectPage("camera")}>
-            <div class="newphone__mainmenu_icon" style="background-image: url({CameraIcon})"></div>
-        </div>
-        <div class="newphone__mainmenu_element" role="button" tabindex="0" data-keyboard-control aria-label="Настройки" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectPage("settings")}>
-            <div class="newphone__mainmenu_icon" style="background-image: url({SettingsIcon})"></div>
-        </div>
+    <div class="regal-phone-dock" aria-label="Избранные приложения">
+        {#each dock as app (app.key)}
+            <button type="button" class="regal-app-button" aria-label={app.name} title={app.name} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectPage(app.link)}>
+                <AppIcon app={app.key}/>
+            </button>
+        {/each}
     </div>
+    <div class="regal-home-indicator" aria-hidden="true"></div>
 </div>

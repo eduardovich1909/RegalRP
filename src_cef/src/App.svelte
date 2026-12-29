@@ -388,7 +388,7 @@
 	<svelte:component this={Views[$router.view]} viewData={$router.viewData} />
 	{/if}
 	<!--<UiFilter/>-->
-	<PlayerGameMenu visible={$router.PlayerGameMenu} />
+	<PlayerGameMenu visible={$router.PlayerGameMenu} inventoryVisible={$router.PlayerInventory} />
 	<PlayerHud visible={$router.PlayerHud} />
 	<!--<svelte:component this={Views.PlayerGameMenu} visible={$router.PlayerGameMenu} />
 	<svelte:component this={Views.PlayerHud} visible={$router.PlayerHud} />

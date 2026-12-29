@@ -1,7 +1,7 @@
 <script>
     import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
-    import { charSim } from 'store/chars';
+    import { charSim, charName } from 'store/chars';
     import { executeClientToGroup, executeClientAsyncToGroup } from 'api/rage'
     import { selectNumber } from './../../stores'
 
@@ -87,10 +87,10 @@
             <input type="text" class="newphone__contacts_input" placeholder="Поиск" bind:value={searchText} onfocus={onInputFocus} onblur={onInputBlur}>
         </div>
         <div class="newphone__contacts_info newphone__project_padding16">
-            <div class="newphone__contacts_avatar"></div>
+            <div class="newphone__contacts_avatar phoneicons-contacts" aria-hidden="true"></div>
             <div class="box-column">
-                <div class="gray">{translateText('player2', 'Мой телефон')}</div>
-                <div>{$charSim == -1 ? "Нет сим-карты" : $charSim}</div>
+                <div>{$charName || 'Мой профиль'}</div>
+                <div class="gray">Мой номер: {$charSim == -1 ? "Нет сим-карты" : $charSim}</div>
             </div>
         </div>
         <div class="newphone__contacts_list">

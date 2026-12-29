@@ -11,7 +11,7 @@ let state = "loading";
 let capacity = null;
 let scope = null;
 const categories = new Set(["personal", "rent", "homeowner", "resident"]);
-const statuses = new Set(["road", "occupied", "garage", "assigned", "impound", "air-service", "pending", "unavailable"]);
+const statuses = new Set(["road", "occupied", "stored", "garage", "assigned", "impound", "air-service", "pending", "unavailable"]);
 const categoryLabel = (category) => translateText({personal:"Личный",rent:"Аренда",homeowner:"Домовладельца",resident:"Подселённого"}[category]);
 
 const reset = (nextState) => {

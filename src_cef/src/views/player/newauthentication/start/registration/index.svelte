@@ -16,7 +16,7 @@
             regusername &&
             regemail &&
             regpass1 &&
-            regpass2 && $accountLogin !== -99) {
+            regpass2 && regpass1 === regpass2 && $accountLogin !== -99) {
 
             executeClient ('client:OnSignUpv2', regusername, regemail, regpromo, regpass1, regpass2);
         }
@@ -24,41 +24,24 @@
     let language = "?";
 </script>
 
-<div class="main">
-    <div class="main__box">
-        <form class="main__forms" on:submit|preventDefault={onRegister}>
-            <InputCustom updateLang={(lang) => language = lang} setValue={(value) => regusername = value} value={regusername} placeholder={translateText('player2', 'Логин..')} type="text" icon="auth-user"/>
-            <InputCustom updateLang={(lang) => language = lang} setValue={(value) => regemail = value} value={regemail} placeholder={translateText('player2', 'Почта..')} type="email" icon="auth-mail"/>
-            <InputCustom updateLang={(lang) => language = lang} setValue={(value) => regpass1 = value} value={regpass1} placeholder={translateText('player2', 'Пароль..')} type="password" icon="auth-lock"/>
-            <InputCustom updateLang={(lang) => language = lang} setValue={(value) => regpass2 = value} value={regpass2} placeholder={translateText('player2', 'Повторите пароль..')} type="password" icon="auth-pass-repeat"/>
-            <InputCustom updateLang={(lang) => language = lang} setValue={(value) => regpromo = value} value={regpromo} placeholder={translateText('player2', 'Промокод..')} type="text" icon="auth-gift"/>
-            <!--<div class="main__buttons_box main__buttons_registration">
-                <InputCustom setValue={(value) => regpromo = value} value={regpromo} placeholder="Промокод.." type="text" icon="auth-gift"/>
-                <div class="main__button main_button_size_small">
-                    <div class="main__button_top box-center">
-                        <span class="auth-lock"/>
-                    </div>
-                    <div class="main__button_bottom box-center">
-                        <div class="main__button_rectangle box-center">ALT</div>
-                    </div>
-                </div>
-            </div>-->
-            <div class="box-flex">
-                <button type="submit" class="native-auth-button main__button main_button_size_large">
-                    <span class="main__button_left box-center">{translateText('player2', 'Создать')}</span>
-                    <span class="main__button_right box-center">
-                        <span class="main__button_square box-center">
-                            <span class="auth-arrow"></span>
-                        </span>
-                    </span>
-                </button>
-                <div class="main__button main_button_size_small box-center">
-                    <div class="main__button_bottom box-center">
-                        <div class="main__button_rectangle box-center">{language}</div>
-                    </div>
-                </div>
-            </div>
+<main class="regal-auth-stage regal-auth-stage-registration">
+    <section class="regal-auth-card" aria-label="Регистрация">
+        <div class="regal-auth-eyebrow">НОВЫЙ АККАУНТ</div>
+        <h2>Создай аккаунт</h2>
+        <p>Первый шаг к собственной истории в Los Santos.</p>
+        <form class="regal-auth-form" on:submit|preventDefault={onRegister}>
+            <div class="regal-field-label">Логин</div>
+            <InputCustom updateLang={(lang) => language = lang} setValue={(value) => regusername = value} value={regusername} placeholder="Придумайте логин" type="text" icon="auth-user"/>
+            <div class="regal-field-label">Электронная почта</div>
+            <InputCustom updateLang={(lang) => language = lang} setValue={(value) => regemail = value} value={regemail} placeholder="name@example.com" type="email" icon="auth-mail"/>
+            <div class="regal-field-label">Пароль <span class="regal-input-language">{language === '?' ? '—' : language.toUpperCase()}</span></div>
+            <InputCustom updateLang={(lang) => language = lang} setValue={(value) => regpass1 = value} value={regpass1} placeholder="Придумайте пароль" type="password" icon="auth-lock"/>
+            <div class="regal-field-label">Повторите пароль</div>
+            <InputCustom updateLang={(lang) => language = lang} setValue={(value) => regpass2 = value} value={regpass2} placeholder="Повторите пароль" type="password" icon="auth-pass-repeat"/>
+            {#if regpass1 && regpass2 && regpass1 !== regpass2}<small class="regal-auth-error">Пароли не совпадают</small>{/if}
+            <div class="regal-field-label">Промокод <span class="regal-optional">необязательно</span></div>
+            <InputCustom updateLang={(lang) => language = lang} setValue={(value) => regpromo = value} value={regpromo} placeholder="Введите промокод" type="text" icon="auth-gift"/>
+            <button type="submit" class="regal-auth-primary" disabled={!regusername || !regemail || !regpass1 || !regpass2 || regpass1 !== regpass2 || $accountLogin === -99}>Создать аккаунт <span>→</span></button>
         </form>
-        <div class="main__scroll"></div>
-    </div>
-</div>
+    </section>
+</main>

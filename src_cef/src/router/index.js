@@ -9,6 +9,7 @@ function routerStore() {
         view: "PlayerAuthentication",
         viewData: null,
         PlayerGameMenu: false,
+        PlayerInventory: false,
         PlayerHud: false,
         opacity: 1
     };
@@ -23,6 +24,7 @@ function routerStore() {
                 view: page,
                 viewData: data,
                 PlayerGameMenu: false,
+                PlayerInventory: false,
                 PlayerHud: false,
                 opacity: 1
             }
@@ -57,6 +59,7 @@ function routerStore() {
                 view: "",
                 viewData: null,
                 PlayerGameMenu: false,
+                PlayerInventory: false,
                 PlayerHud: false,
                 opacity: 1
             }
@@ -75,6 +78,7 @@ function routerStore() {
                     view: "",
                     viewData: null,
                     PlayerGameMenu: false,
+                    PlayerInventory: false,
                     PlayerHud: true,
                     opacity: 1
                 }
@@ -88,6 +92,7 @@ function routerStore() {
                 view: "",
                 viewData: null,
                 PlayerGameMenu: false,
+                PlayerInventory: false,
                 PlayerHud: false,
                 opacity: 1
             }

@@ -2,7 +2,7 @@
     import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { fade } from 'svelte/transition'
-    import { charSim } from 'store/chars';
+    import { charSim, charName } from 'store/chars';
     import { executeClientAsyncToGroup, executeClientToGroup } from "api/rage";
     export let onSelectedView;
 
@@ -56,10 +56,10 @@
         <div></div>
     </div>
     <div class="newphone__contacts_info newphone__project_padding16 b-white">
-        <div class="newphone__contacts_avatar"></div>
+        <div class="newphone__contacts_avatar phoneicons-contacts" aria-hidden="true"></div>
         <div class="box-column">
-            <div class="gray">{translateText('player2', 'Текущий номер')}</div>
-            <div>{$charSim == -1 ? "Нет сим-карты" : $charSim}</div>
+            <div>{$charName || 'Мой профиль'}</div>
+            <div class="gray">Мой номер: {$charSim == -1 ? "Нет сим-карты" : $charSim}</div>
         </div>
     </div>
     <div class="newphone__contacts_list n-p big">

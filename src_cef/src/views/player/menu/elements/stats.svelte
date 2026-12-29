@@ -1,34 +1,50 @@
 <script>
+    import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
     import { experienceThreshold } from 'api/progression.mjs';
-    import { translateText } from 'lang'    
-    import { otherStatsData } from 'store/account'
-    import { charData, charEXP, charLVL, passiveXpMilliseconds, passiveXpActive } from 'store/chars';
+    import { translateText } from 'lang';
+    import { otherStatsData } from 'store/account';
+    import { charData, charEXP, charLVL, charMoney, charBankMoney, charWanted, charWorkID, passiveXpMilliseconds, passiveXpActive } from 'store/chars';
     import { passiveMinutesRemaining } from 'api/passive-progress.mjs';
-    import { format } from 'api/formatter'
-    import moment from 'moment'
-    import fraction from 'json/fraction.js'
-    import jobs from 'json/jobs.js'
-    import vipinfo from 'json/vipinfo.js'
+    import { format } from 'api/formatter';
+    import moment from 'moment';
+    import fraction from 'json/fraction.js';
+    import jobs from 'json/jobs.js';
+    import vipinfo from 'json/vipinfo.js';
+
     export let visible;
-
-    let selectCharData = $charData;   
-
-    let useVisible = -1;
-    
-    $: {
-        if (useVisible != visible) {
-            if (visible && $otherStatsData.Name/* && $otherStatsData.UUID !== selectCharData.UUID*/) {
-                selectCharData = $otherStatsData;
-            } else if (visible && !$otherStatsData.Name && selectCharData !== $charData) {
-                selectCharData = $charData;
-            } else if (!visible && $otherStatsData.Name) {
-                selectCharData = $charData;
-                window.accountStore.otherStatsData ('{}');
-            }
-            useVisible = visible;
-        }
-    }
+    const tabs = ['Основное', 'Статистика', 'Имущество', 'Навыки', 'Лицензии'];
+    let selectedTab = 'Основное';
     let LicId = 0;
+    $: isOther = Boolean($otherStatsData?.Name);
+    // Always consume the real game stores, including live bank/cash and XP updates.
+    $: data = isOther ? $otherStatsData : $charData;
+    $: ready = Number(data?.UUID) > 0 && data?.Name;
+    $: level = isOther ? Number(data?.LVL) : $charLVL;
+    $: experience = isOther ? Number(data?.EXP) : $charEXP;
+    $: threshold = experienceThreshold(level);
+    $: progress = Math.max(0, Math.min(100, threshold > 0 ? experience * 100 / threshold : 0));
+    $: cash = isOther ? data?.Money : $charMoney;
+    $: bankBalance = isOther ? data?.BankMoney : $charBankMoney;
+    $: wanted = isOther ? data?.Wanted : $charWanted;
+    $: work = isOther ? data?.WorkID : $charWorkID;
+    $: minutes = isOther ? null : passiveMinutesRemaining($passiveXpMilliseconds);
+    $: hasHome = data?.houseId !== null && data?.houseId !== undefined;
+    $: hasBusiness = data?.BizId !== null && data?.BizId !== undefined;
+    $: licenses = Array.isArray(data?.Licenses) ? data.Licenses : [];
+    $: skills = Array.isArray(data?.jobSkillsInfo) ? data.jobSkillsInfo : [];
+    $: initials = (data?.Name || '').split(/\s+/).filter(Boolean).slice(0,2).map(s=>s[0].toUpperCase()).join('');
+    const bool = value => String(value).toLowerCase() === 'true' || value === 1 || value === '1';
+    const valueOrDash = value => value === undefined || value === null || value === '' ? '—' : value;
+    const money = value => value === undefined || value === null || !Number.isFinite(Number(value)) ? '—' : '$ ' + format('money', value);
+    const date = value => value && moment(value).isValid() ? moment(value).format('DD.MM.YYYY HH:mm') : '—';
+    const duration = value => {
+        if (value === undefined || value === null || !Number.isFinite(Number(value))) return '—';
+        const total = Math.max(0, Math.floor(Number(value))), d=Math.floor(total/1440), h=Math.floor(total%1440/60), m=total%60;
+        return [d ? d+' д.' : '', h ? h+' ч.' : '', m+' мин.'].filter(Boolean).join(' ');
+    };
+    const rank = item => Math.max(0, Math.min(5, Number(item.currentLevel) || 0));
+    const skillProgress = item => rank(item) >= 5 ? 100 : Math.max(0, Math.min(100, rank(item) * 20 + (Number(item.nextLevel)>0 ? Math.min(1,Math.max(0,Number(item.current)/Number(item.nextLevel))) * 20 : 0)));
+    const licenseIcons = ['inv-lic-moto','inv-lic-car','inv-lic-truck','inv-lic-boat','inv-lic-helipad','inv-lic-drone','inv-lic-gun','inv-lic-medical','inv-lic-health'];
     const LicData = [
         [translateText('player2', 'Лицензия на мотоцикл'), translateText('player2', 'Получить данную лицензию можно в здании автошколы. Полиция может оштрафовать за езду без лицензии.')],
         [translateText('player2', 'Лицензия на легковой транспорт'), translateText('player2', 'Получить данную лицензию можно в здании автошколы. Требуется для работы таксистом, почтальоном и механиком. Полиция может оштрафовать за езду без лицензии.')],
@@ -41,307 +57,122 @@
         [translateText('player2', 'Лицензия парамедика'), translateText('player2', 'Оформить данную лицензию можно в EMS, для этого необходим 10 уровень персонажа. Лиц. парамедика значительно повышает шанс успешного оказания ПМП при использовании аптечки. Подробную информацию об оформлении и стоимости уточняйте в EMS.')],
     ]
 
-    const Bool = (text) => {
-        return String(text).toLowerCase() === "true";
-    }
-</script>
-{#if selectCharData !== undefined && selectCharData.Warns !== undefined}
-<div class="box-stats margin-top-70">
-    <div class="box-column margin-right-20">
-        <div class="box-bg box-width-352" style="align-items: center">
-            <div class="box-icon stats__person_image"></div>
-            <div class="title">{selectCharData.Login}</div>
-            <div class="font-size-24 margin-bottom-34" style="width: 100%">{translateText('player2', 'Информация об аккаунте')}</div>
 
-            <div class="info-box">
-                <span class="right">{translateText('player2', 'Премиум аккаунт')}</span>
-                <div class="info-line"></div>
-                <span class="white">{selectCharData.VipLvl > 0 ? `${vipinfo[selectCharData.VipLvl]} (До ${moment(selectCharData.VipDate).format('DD.MM.YYYY')})` : vipinfo[selectCharData.VipLvl]}</span>
+    $: accountRows = ready ? [
+        ['Логин', data.Login],
+        ['Подписка', vipinfo[data.VipLvl] || 'Игрок'],
+        ...(Number(data.VipLvl)>0 ? [['Действует до', date(data.VipDate)]] : []),
+        ['Предупреждения', data.Warns],
+        ...(Number(data.Warns)>0 ? [['Снятие предупреждения',date(data.Unwarn)]] : []),
+        ['Дата создания', date(data.CreateDate)]
+    ] : [];
+    $: profileRows = ready ? [
+        ['Имя и фамилия', data.Name],
+        ['Статус', bool(data.isAdmin) ? 'Администратор' : 'Игрок'],
+        ['Пол', bool(data.Gender) ? 'Мужской' : 'Женский'],
+        ['Семейное положение', data.WeddingName || 'Нет'],
+        ['Телефон', Number(data.Sim) === -1 ? 'Нет SIM-карты' : data.Sim],
+        ['Работа', jobs[work] || 'Безработный'],
+        ...(Number(data.FractionID)>0 ? [['Фракция', fraction[data.FractionID]],['Должность',data.FractionLVL]]: []),
+        ...(Number(data.OrganizationID)>0 ? [['Организация','#'+data.OrganizationID],['Должность',data.OrganizationLVL]]: []),
+        ['ID-карта', '#'+data.UUID],
+        ['Номер банковского счёта', data.Bank]
+    ] : [];
+    $: homeRows = hasHome ? [['Дом','#'+data.houseId],['Класс',data.houseType],['Налоговый счёт',data.houseCash],['Списывается в час',data.houseCopiesHour],['Оплачено на',data.housePaid+' ч.'],['Гаражных мест',data.maxcars]] : [];
+    $: businessRows = hasBusiness ? [['Бизнес','#'+data.BizId],['Налоговый счёт',data.BizCash],['Списывается в час',data.BizCopiesHour],['Оплачено на',data.BizPaid+' ч.']] : [];
+</script>
+
+{#if ready}
+    <section class="regal-stats">
+        <div class="regal-stat-hero">
+            <div class="regal-stat-identity">
+                <div class="regal-stat-avatar" aria-hidden="true">{initials}</div>
+                <div><span class="regal-stat-small">ПЕРСОНАЖ / #{data.UUID}</span><h2>{data.Name}</h2><p>{jobs[work] || 'Безработный'} <span>·</span> {vipinfo[data.VipLvl] || 'Игрок'}</p></div>
             </div>
-            <div class="info-box margin-top-18">
-                <span class="right">{translateText('player2', 'Варны')}</span>
-                <div class="info-line"></div>
-                <span class="white">{selectCharData.Warns > 0 ? `${selectCharData.Warns} до ${moment(selectCharData.Unwarn).format('DD.MM.YYYY HH:mm')}` : 0}</span>
-            </div>
-            <div class="info-box margin-top-18">
-                <span class="right">{translateText('player2', 'Онлайн сегодня')}</span>
-                <div class="info-line"></div>
-                <span class="white">{moment.duration(selectCharData.TodayTime, "minutes").format("h[ч.] m[м.]")}</span>
-            </div>
-            <div class="info-box margin-top-18">
-                <span class="right">{translateText('player2', 'Онлайн за месяц')}</span>
-                <div class="info-line"></div>
-                <span class="white">{moment.duration(selectCharData.MonthTime, "minutes").format("w[нед.] d[д.] h[ч.] m[м.]")}</span>
-            </div>
-            <div class="info-box margin-top-18">
-                <span class="right">{translateText('player2', 'Онлайн за год')}</span>
-                <div class="info-line"></div>
-                <span class="white">{moment.duration(selectCharData.YearTime, "minutes").format("M[мес.] w[нед.] d[д.] h[ч.] m[м.]")}</span>
-            </div>
-            <div class="info-box margin-top-18">
-                <span class="right">{translateText('player2', 'Общий онлайн')}</span>
-                <div class="info-line"></div>
-                <span class="white">{moment.duration(selectCharData.TotalTime, "minutes").format("y[г.] M[мес.] w[нед.] d[д.] h[ч.] m[м.]")}</span>
+            <div class="regal-stat-progress">
+                <div class="regal-stat-progress-top"><span>Уровень <strong>{level}</strong></span><span>{experience} / {threshold} EXP</span></div>
+                <div class="regal-stat-progress-track" role="progressbar" aria-label="Прогресс уровня" aria-valuenow={progress} aria-valuemax="100" aria-valuemin="0"><span style:width={progress+'%'}></span></div>
+                {#if minutes !== null}<small>До +1 EXP: {minutes} мин.{$passiveXpActive === false ? ' (пауза)' : ''}</small>{/if}
             </div>
         </div>
-        {#if selectCharData.jobSkillsInfo}
-        <div class="box-bg box-width-352 margin-top-20 h-370" style="align-items: center">
-            <div class="font-size-24 margin-bottom-34" style="width: 100%">{translateText('player2', 'Навыки на работах')}</div>
-            {#each selectCharData.jobSkillsInfo as job, index}
-                <div class="info-box margin-top-18">
-                    <span class="right width-120">{job.name}</span>
-                    <div class="stars-box">
-                        <span class="tooltiptext">{job.current}/{job.nextLevel}</span>
-                        <div class="stars-box-current" style="width: {job.currentLevel >= 5 ? 100 : (((job.currentLevel / 5) * 100) + ((job.current / job.nextLevel) * 20))}%">
-                            <div class="star"></div>
-                            <div class="star"></div>
-                            <div class="star"></div>
-                            <div class="star"></div>
-                            <div class="star"></div>
-                        </div>
-                        <div class="star"></div>
-                        <div class="star"></div>
-                        <div class="star"></div>
-                        <div class="star"></div>
-                        <div class="star"></div>
-                    </div>
-                </div>
+        <div class="regal-stat-tabs" role="navigation" aria-label="Разделы профиля">
+            {#each tabs as tab}
+                <button class="regal-stat-tab" class:active={selectedTab === tab} aria-current={selectedTab===tab?'page':undefined} type="button" on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>selectedTab=tab}>{tab}</button>
             {/each}
         </div>
+        {#if selectedTab === 'Основное'}
+            <div class="regal-stat-balance-grid">
+                <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Наличные</div><strong>{money(cash)}</strong><small>На руках</small></article>
+                <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Банковский счёт</div><strong>{money(bankBalance)}</strong><small>Счёт #{valueOrDash(data.Bank)}</small></article>
+                <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Время в игре сегодня</div><strong>{duration(data.TodayTime)}</strong><small>Фактический онлайн</small></article>
+            </div>
+            <div class="regal-stat-grid">
+                <article class="regal-stat-card"><h3>Личная информация</h3><dl class="regal-stat-rows">
+                    {#each profileRows as [name,val]}<div><dt>{name}</dt><dd>{valueOrDash(val)}</dd></div>{/each}
+                </dl></article>
+                <div class="regal-stat-stack">
+                    <article class="regal-stat-card"><h3>Аккаунт</h3><dl class="regal-stat-rows">
+                        {#each accountRows as [name,val]}<div><dt>{name}</dt><dd>{valueOrDash(val)}</dd></div>{/each}
+                    </dl></article>
+                    <article class="regal-stat-card"><h3>Имущество</h3><dl class="regal-stat-rows">
+                        <div><dt>Недвижимость</dt><dd>{hasHome ? '#'+data.houseId : 'Нет'}</dd></div>
+                        <div><dt>Бизнес</dt><dd>{hasBusiness ? '#'+data.BizId : 'Нет'}</dd></div>
+                        {#if hasHome}<div><dt>Гаражных мест</dt><dd>{valueOrDash(data.maxcars)}</dd></div>{/if}
+                    </dl></article>
+                </div>
+            </div>
+        {:else if selectedTab === 'Статистика'}
+            <div class="regal-stat-grid">
+                <article class="regal-stat-card"><h3>Игровая активность</h3><dl class="regal-stat-rows">
+                    <div><dt>Онлайн сегодня</dt><dd>{duration(data.TodayTime)}</dd></div>
+                    <div><dt>Онлайн за месяц</dt><dd>{duration(data.MonthTime)}</dd></div>
+                    <div><dt>Онлайн за год</dt><dd>{duration(data.YearTime)}</dd></div>
+                    <div><dt>Общий онлайн</dt><dd>{duration(data.TotalTime)}</dd></div>
+                    <div><dt>Дата создания</dt><dd>{date(data.CreateDate)}</dd></div>
+                </dl></article>
+                <article class="regal-stat-card"><h3>Статус и нарушения</h3><dl class="regal-stat-rows">
+                    <div><dt>Уровень розыска</dt><dd class:regal-stat-alert={Number(wanted)>0}>{Number(wanted)>0 ? wanted : 'Нет'}</dd></div>
+                    <div><dt>Предупреждения</dt><dd class:regal-stat-alert={Number(data.Warns)>0}>{valueOrDash(data.Warns)}</dd></div>
+                    {#if Number(data.Warns)>0}<div><dt>Действуют до</dt><dd>{date(data.Unwarn)}</dd></div>{/if}
+                </dl></article>
+            </div>
+        {:else if selectedTab === 'Имущество'}
+            <div class="regal-stat-grid">
+                <article class="regal-stat-card"><h3>Недвижимость</h3>
+                    {#if hasHome}<dl class="regal-stat-rows">{#each homeRows as [name,val]}<div><dt>{name}</dt><dd>{valueOrDash(val)}</dd></div>{/each}</dl>
+                    {:else}<p class="regal-stat-empty">Нет недвижимости</p>{/if}
+                </article>
+                <article class="regal-stat-card"><h3>Бизнес</h3>
+                    {#if hasBusiness}<dl class="regal-stat-rows">{#each businessRows as [name,val]}<div><dt>{name}</dt><dd>{valueOrDash(val)}</dd></div>{/each}</dl>
+                    {:else}<p class="regal-stat-empty">Нет бизнеса</p>{/if}
+                </article>
+            </div>
+        {:else if selectedTab === 'Навыки'}
+            <article class="regal-stat-card"><h3>Рабочие навыки</h3>
+                {#if skills.length}
+                    <div class="regal-stat-skills">{#each skills as skill}
+                        <div class="regal-stat-skill"><div><strong>{skill.name}</strong><small>Уровень {rank(skill)} / 5</small></div>
+                            <div class="regal-stat-skill-track"><span style:width={skillProgress(skill)+'%'}></span></div>
+                            <span>{rank(skill)>=5?'Максимум':valueOrDash(skill.current)+' / '+valueOrDash(skill.nextLevel)}</span>
+                        </div>
+                    {/each}</div>
+                {:else}<p class="regal-stat-empty">Данные навыков не получены.</p>{/if}
+            </article>
+        {:else if selectedTab === 'Лицензии'}
+            <article class="regal-stat-card"><h3>Документы и лицензии</h3>
+                <div class="regal-license-grid">
+                    {#each LicData as license, index}
+                        <button class="regal-license-button" class:active={LicId===index} type="button" on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>LicId=index}>
+                            <span class={licenseIcons[index]} aria-hidden="true"></span>
+                            <strong>{license[0]}</strong>
+                            <small class:regal-license-valid={bool(licenses[index])}>{bool(licenses[index])?'Получена':'Не получена'}</small>
+                        </button>
+                    {/each}
+                </div>
+                <div class="regal-license-description"><strong>{LicData[LicId][0]}</strong><p>{LicData[LicId][1]}</p></div>
+            </article>
         {/if}
-        <!--
-        <div class="box-bg box-height-466 box-width-352 margin-top-20" style="opacity: 0.5">
-            <div class="font-size-24 margin-bottom-34">Нарушения</div>
-            <div class="margin-bottom-34">
-                <div class="font-size-18 margin-bottom-32">IC Нарушения</div>
-                <div class="info-box margin-top-18">
-                    <span class="right">Преступления</span>
-                    <div class="info-line" />
-                    <span class="white">Не обнаружено</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">Штрафов</span>
-                    <div class="info-line" />
-                    <span class="white">2</span>
-                </div>
-            </div>
-
-            <div>
-                <div class="font-size-18 margin-bottom-32">IC Нарушения</div>
-                <div class="info-box margin-top-18">
-                    <span class="right">Преступления</span>
-                    <div class="info-line" />
-                    <span class="white">Не обнаружено</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">Штрафов</span>
-                    <div class="info-line" />
-                    <span class="white">2</span>
-                </div>
-
-            </div>
-            <div class="box-center"><div class="btn-select">Журнал Нарушений</div></div>
-        </div>-->
-    </div>
-    <div class="box-column">
-        <div class="box-flex">
-            <div class="box-bg box-width-352 margin-right-20">
-                <div class="font-size-24 margin-bottom-34">{translateText('player2', 'Информация о персонаже')}</div>
-                <div class="info-box">
-                    <span class="right">{translateText('player2', 'Имя Фамилия')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.Name}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Статус')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.isAdmin ? "Админ" : "Игрок"}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Брак')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.WeddingName}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Пол')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{Bool(selectCharData.Gender) ? "Мужской" : "Женский"}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Уровень')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{!$otherStatsData.Name ? $charLVL : selectCharData.LVL} ({!$otherStatsData.Name ? $charEXP : selectCharData.EXP} / {experienceThreshold(!$otherStatsData.Name ? $charLVL : selectCharData.LVL)})</span>
-                </div>
-                {#if !$otherStatsData.Name && passiveMinutesRemaining($passiveXpMilliseconds) !== null}
-                    <div class="info-box margin-top-18">
-                        <span class="right">До +1 EXP</span>
-                        <div class="info-line"></div>
-                        <span class="white">{passiveMinutesRemaining($passiveXpMilliseconds)} мин.{$passiveXpActive === false ? " (пауза)" : ""}</span>
-                    </div>
-                {/if}
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Телефон')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.Sim == -1 ? "Нет сим-карты" : selectCharData.Sim}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Работа')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{jobs[selectCharData.WorkID]}</span>
-                </div>
-                {#if selectCharData.FractionID > 0}
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Фракция')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{fraction[selectCharData.FractionID]}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Должность')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.FractionLVL}</span>
-                </div>
-                {/if}
-                {#if selectCharData.OrganizationID > 0}
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Семья')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">#{selectCharData.OrganizationID}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Должность')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.OrganizationLVL}</span>
-                </div>
-                {/if}
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Номер ID карты')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.UUID}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Номер счета в банке')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.Bank}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Денег в банке')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">${format("money", selectCharData.BankMoney)}</span>
-                </div>                        
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Денег на руках')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">${format("money", selectCharData.Money)}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Дата создания')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{moment(selectCharData.CreateDate).format('DD.MM.YYYY HH:mm')}</span>
-                </div>
-            </div>
-            <div class="box-bg box-width-352">
-                <!--<div class="font-size-24 margin-bottom-34">{translateText('player2', 'Имущество')}</div>-->
-                <div class="font-size-18 margin-bottom-32">{translateText('player2', 'Недвижимость')}</div>
-                {#if selectCharData.houseId}
-                <div class="info-box">
-                    <span class="right">{translateText('player2', 'Дом')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">#{selectCharData.houseId}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'На счету дома')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.houseCash}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Списывается в час')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.houseCopiesHour}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Оплачено на')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.housePaid}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Класс дома')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.houseType}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Вместительность гаража')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.maxcars}</span>
-                </div>
-                {/if}
-                {#if selectCharData.BizId}
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Бизнес')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">#{selectCharData.BizId}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'На счету бизнеса')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.BizCash}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Списывается в час')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.BizCopiesHour}</span>
-                </div>
-                <div class="info-box margin-top-18">
-                    <span class="right">{translateText('player2', 'Оплачено на')}</span>
-                    <div class="info-line"></div>
-                    <span class="white">{selectCharData.BizPaid}</span>
-                </div>
-                {/if}
-            </div>
-        </div>
-
-        <div class="box-bg box-width-724 box-height-321 margin-top-20">
-            <div class="font-size-24 margin-bottom-34">{translateText('player2', 'Лицензии')}</div>
-            <div class="box-flex margin-bottom-34">
-                <div class="icon-box" class:active={Boolean(selectCharData.Licenses[0]) == true} on:mouseenter={() => LicId = 0}>
-                    <span class="inv-lic-moto"></span>
-                    <div class="circle-icon"></div>
-                </div>
-                <div class="icon-box" class:active={Boolean(selectCharData.Licenses[1]) == true} on:mouseenter={() => LicId = 1}>
-                    <span class="inv-lic-car"></span>
-                    <div class="circle-icon"></div>
-                </div>
-                <div class="icon-box" class:active={Boolean(selectCharData.Licenses[2]) == true} on:mouseenter={() => LicId = 2}>
-                    <span class="inv-lic-truck"></span>
-                    <div class="circle-icon"></div>
-                </div>
-                <div class="icon-box" class:active={Boolean(selectCharData.Licenses[3]) == true} on:mouseenter={() => LicId = 3}>
-                    <span class="inv-lic-boat"></span>
-                    <div class="circle-icon"></div>
-                </div>
-                <div class="icon-box" class:active={Boolean(selectCharData.Licenses[4]) == true} on:mouseenter={() => LicId = 4}>
-                    <span class="inv-lic-helipad"></span>
-                    <div class="circle-icon"></div>
-                </div>
-                <div class="icon-box" class:active={Boolean(selectCharData.Licenses[5]) == true} on:mouseenter={() => LicId = 5}>
-                    <span class="inv-lic-drone"></span>
-                    <div class="circle-icon"></div>
-                </div>
-                <div class="icon-box" class:active={Boolean(selectCharData.Licenses[6]) == true} on:mouseenter={() => LicId = 6}>
-                    <span class="inv-lic-gun"></span>
-                    <div class="circle-icon"></div>
-                </div>
-                <div class="icon-box" class:active={Boolean(selectCharData.Licenses[7]) == true} on:mouseenter={() => LicId = 7}>
-                    <span class="inv-lic-medical"></span>
-                    <div class="circle-icon"></div>
-                </div>
-                <div class="icon-box" class:active={Boolean(selectCharData.Licenses[8]) == true} on:mouseenter={() => LicId = 8}>
-                    <span class="inv-lic-health"></span>
-                    <div class="circle-icon"></div>
-                </div>
-            </div>
-            <div class="font-size-18">{LicData [LicId][0]}</div>
-            <div class="margin-top-20 box-desc" style="width: 100%;white-space: normal">{LicData [LicId][1]}</div>
-        </div>
-    </div>
-</div>
+    </section>
+{:else}
+    <div class="regal-stat-loading"><span></span><strong>Загрузка данных персонажа…</strong><small>Ожидание ответа сервера</small></div>
 {/if}

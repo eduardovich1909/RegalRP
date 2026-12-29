@@ -3,6 +3,8 @@
     import { executeClient } from 'api/rage'
     import './fonts/auth/auth.css';
     import './main.sass';
+    import '@/views/assets/fonts/regal-inter/font.sass';
+    import './regal-onboarding.css';
 
 	import Start from './start/index.svelte';
 	import Chars from './chars/index.svelte';
@@ -43,10 +45,10 @@
 
 
 {#if queueText}
-    <div class="newauthentication__popup">
-        <div class="newauthentication__popup_title">{translateText('player2', 'Вы находитесь в очереди')}</div>
+    <div class="newauthentication__popup regal-queue">
+        <div class="regal-verification-card"><div class="regal-auth-eyebrow">REGAL RP</div><div class="newauthentication__popup_title">{translateText('player2', 'Вы находитесь в очереди')}</div>
         <div class="newauthentication__popup_subtitle">{queueText}</div>
-        <div class="auth-login-error newauthentication__popup_iconmail"></div>
+        <div class="regal-queue-spinner" aria-hidden="true"></div></div>
     </div>
 {:else}
 <svelte:component this={Views[SelectViews]} />
