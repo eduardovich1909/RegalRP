@@ -1841,3 +1841,36 @@ $circleTransitionDelay: 185ms
             background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 100%) !important
     .mr-6
         @include fluid("margin-right", 6)
+// REGAL gameplay presentation only; leave phone/dialogue styles and stores untouched.
+#hudevo.regal-game-hud
+    font-family: 'Regal Inter', Inter, Arial, sans-serif
+    .hudevo__playerinfo
+        margin-bottom: 12px
+        .hudevo__weaponbox
+            height: auto
+    .hudevo__chat_messages
+        font-family: 'Regal Inter', Inter, Arial, sans-serif
+    .hudevo__left_bottom
+        .hudevo__map
+            margin-right: 14px
+    .regal-key-hints
+        margin-top: 8px
+        .buttonsinfo
+            align-items: flex-end
+            .box-flex
+                align-items: center
+                justify-content: flex-end
+        .buttonsinfo__button
+            border: 0
+            border-image: none !important
+            background: rgba(3,4,5,.45)
+            border-radius: 3px
+            font-family: 'Regal Inter', Inter, Arial, sans-serif
+            font-size: 12px
+            padding: 3px 6px
+        .buttonsinfo__element
+            background: transparent
+            font-family: 'Regal Inter', Inter, Arial, sans-serif
+            font-size: 12px
+    .hudevo__quests
+        align-items: flex-end

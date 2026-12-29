@@ -40,8 +40,11 @@ let weather1 = null;
 let weather2 = null;
 
 let weatherNextTime = null;
+let weatherName1=null, weatherName2=null, lastHudWeather=null;
+const publishHudWeather=(name)=>{if(!global.loggedin||!weatherArray.includes(name)||lastHudWeather===name)return;lastHudWeather=name;mp.gui.emmit(`window.hudStore.worldWeather(${JSON.stringify(name)})`);};
 
 gm.events.add('SetWeather', (w1, w2, wTime) => {
+	weatherName1=weatherArray[w1];weatherName2=weatherArray[w2];
 	weather1 = mp.game.gameplay.getHashKey(weatherArray[w1]);
 	weather2 = mp.game.gameplay.getHashKey(weatherArray[w2]);
 
@@ -92,10 +95,12 @@ const updateWeather = () => {
 
 	if (!updateGameWeather) {
 		mp.game.gameplay.setWeatherTypeNow(weatherArray[0]);
+        publishHudWeather(weatherArray[0]);
 		return;
 	}
 	if (customWeather) {
 		mp.game.gameplay.setWeatherTypeNow(customWeather);
+        publishHudWeather(customWeather);
 		return;
 	}
 
@@ -108,10 +113,11 @@ const updateWeather = () => {
 		progress = 0.0;
 
 	mp.game.gameplay.setWeatherTypeTransition(weather1, weather2, progress);
+    publishHudWeather(progress>=0.5?weatherName2:weatherName1);
 }
 
 gm.events.add("render", () => {
-	if (!global.loggedin) return;
+	if (!global.loggedin){lastHudWeather=null;return;}
 
 	updateWeather ();
 })

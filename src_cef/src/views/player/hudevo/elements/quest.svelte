@@ -60,19 +60,9 @@
 </script>
 {#if quest && quest.Title && $isHelp}
     <div class="hudevo__quests" in:fly={{ y: 50, duration: 500 }} out:fly={{ y: 50, duration: 250 }}>
-        <div class="hudevo__quest">
-            <div class="box-flex mb-6">
-                <div class="hudevo__quest_circle"><div class="questcircle"></div></div>
-                <div class="hudevo__quest_title">{@html quest.Title}</div>
-            </div>
-            <div class="box-flex ml-13 mb-6">
-                <div class="hudevo__quest_square"></div>
-                <div class="hudevo__quest_subtitle">{@html quest.Text}</div>
-            </div>
-            <div class="box-flex ml-13">
-                <div class="hudevo__quest_button">{keysName[$keys[12]]}</div>
-                <div class="hudevo__quest_info">Информация</div>
-            </div>
+        <div class="hudevo__quest regal-quest">
+            <div class="regal-quest-objective">{@html quest.Text}</div>
+            <div class="regal-quest-hint"><span>{keysName[$keys[12]]}</span> Информация</div>
         </div>
     <!--     <div class="hudevo__quest">
             <div class="box-flex mb-6">
@@ -90,3 +80,9 @@
         </div> -->
     </div>
 {/if}
+<style>
+.regal-quest {font-family:'Regal Inter',Inter,Arial,sans-serif;align-items:flex-end!important;max-width:320px;text-align:right;gap:4px;text-shadow:0 1px 2px #030405;}
+.regal-quest-objective {font-size:clamp(13px,.9vw,17px);font-weight:600;line-height:1.28;color:#f5f7fa;}
+.regal-quest-hint {font-size:clamp(10px,.68vw,13px);color:#d1d4d9;}
+.regal-quest-hint span {background:rgba(3,4,5,.45);padding:2px 6px;border-radius:3px;color:#f5f7fa;}
+</style>

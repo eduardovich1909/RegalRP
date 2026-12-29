@@ -1,70 +1,19 @@
 <script>
     import { itemsInfo } from 'json/itemsInfo.js'
     import { serverDonatMultiplier } from 'store/server'
-    import { charWanted, charMoney, charBankMoney } from 'store/chars'
+    import { charWanted } from 'store/chars'
     import { isWaterMark, isPlayer } from 'store/hud'
     import { fly } from 'svelte/transition';
-    import { format } from 'api/formatter'
-    import CountUp from 'api/countup';
+    import '@/views/assets/fonts/regal-inter/font.sass';
     export let SafeSone;
     
-    let userData = {
-        targetMoney: 0,
-        changeMoney: 0,
-        timerIdMoney: 0,
-        Money: 0,
-        targetBank: 0,
-        changeBank: 0,
-        timerIdBank: 0,
-        Bank: 0,
-    };
-
-    import { onMount } from 'svelte';
-    onMount(async () => {
-        //bar.animate(1.0);
-
-        charMoney.subscribe(value => {
-            if (userData.Money !== value) {
-                CounterUpdate ("Money", value);
-            }
-        });
-        charBankMoney.subscribe(value => {
-            if (userData.Bank !== value) {
-                CounterUpdate ("Bank", value);
-            }
-        });
-    });
-
-    const CounterUpdate = (args, value) => {
-        if (userData["timerId" + args])
-            clearTimeout (userData["timerId" + args]);
-        userData["change" + args] = userData[args] > value ? (0 - (userData[args] - value)) : (value - userData[args]);
-        userData[args] = value;
-        userData["timerId" + args] = setTimeout (() => {
-            userData["timerId" + args] = 0;
-            userData["change" + args] = 0;
-            if (!userData["target" + args]) {
-                userData["target" + args] = new CountUp("target" + args, value);
-                //userData["target" + args].start();
-                //userData["target" + args].update(value);
-            }
-            else
-                userData["target" + args].update(value);
-        }, !userData["target" + args] ? 0 : 5000)
-    }
-
     let serverName = "";
     window.setServerName = (name) => serverName = name;
 
-    let isRotate = false;
-    
-    const secretFunction = () => {
-        isRotate = !isRotate;
-
-    }
-
     let serverPlayerId = 0;
     window.serverStore.serverPlayerId = (value) => serverPlayerId = value;
+    let serverOnline = null;
+    window.serverStore.serverOnline = value => {if(Number.isInteger(value)&&value>=0)serverOnline=value;};
 
     let weaponItemId = 0;
     window.hudStore.weaponItemId = (value) => weaponItemId = value;
@@ -89,44 +38,10 @@
 
 </script>
 <div class="hudevo__playerinfo">
-    <div class="box-flex mb-5">
-        <div class="box-column align-end">
-            <div class="hudevo__playerinfo_link">REGAL RP</div>
-            <div class="box-flex">
-                <div class="hudevo__playerinfo_online hudevo__elementparams paramsright">
-                    <span class="hudevoicon-person"></span>#{serverPlayerId}
-                </div>
-                <div class="hudevo__playerinfo_name">{serverName}</div>
-            </div>
-        </div>
-        <div class="hudevo__playerinfo_logo {isRotate ? "transform" : ""}" on:click={()=> secretFunction()}>
-            <div class="hudevo__playerinfo_icon"></div>
-        </div>
-    </div>
-    <div class="box-flex mb-5">
-        <div class="hudevo__playerinfo_money hudevo__elementparams paramsright">
-            <div class="box-flex" class:hudevo__playerinfo_hide={userData["changeMoney"] !== 0}>$ <div id="targetMoney">0</div></div>
-
-            {#if userData["changeMoney"] !== 0}
-                <div in:fly={{ x: (userData["changeMoney"] > 0 ? -5 : 5), duration: 250 }}
-                    style={`color:${userData["changeMoney"] > 0 ? "#c1ff3d" : "#fe5b3b"}`}>{userData["changeMoney"] > 0 ? "+" : "-"}{format("money", userData["changeMoney"])}</div>
-            {/if}
-        </div>
-
-        <div class="hudevo__playerinfo_icon"><div class="hudevoicon-wallet"></div></div>
-    </div>
-    <div class="box-flex mb-5">
-
-        <div class="hudevo__playerinfo_money hudevo__elementparams paramsright">
-            <div class="box-flex" class:hudevo__playerinfo_hide={userData["changeBank"] !== 0}>$ <div id="targetBank">0</div></div>
-
-            {#if userData["changeBank"] !== 0}
-                <div in:fly={{ x: 5, duration: 250 }}
-                    style={`color:${userData["changeBank"] > 0 ? "#c1ff3d" : "#fe5b3b"}`}>{userData["changeBank"] > 0 ? "+" : "-"}{format("money", userData["changeBank"])}</div>
-            {/if}
-        </div>
-
-        <div class="hudevo__playerinfo_icon"><div class="hudevoicon-bank"></div></div>
+    <div class="regal-server-identity">
+        <strong>REGAL RP</strong>
+        <div>{serverName}{#if serverOnline!==null} · {serverOnline} онлайн{/if}</div>
+        <div>ID {serverPlayerId}</div>
     </div>
     <div class="hudevo__weaponbox">
         <div class="hudevo__playerinfo_stars mb-5" class:newhud__hide={!$isPlayer}>
@@ -153,3 +68,7 @@
         <div class="hudevo__playerinfo_donate" style="margin-right: -{SafeSone.x}px" in:fly={{ x: -50, duration: 500 }} out:fly={{ x: 50, duration: 250 }}></div>
     {/if}
 </div>
+<style>
+.regal-server-identity {font-family:'Regal Inter',Inter,Arial,sans-serif;display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-shadow:0 1px 2px #030405;text-align:right;font-size:clamp(11px,.75vw,14px);color:#d1d4d9;}
+.regal-server-identity strong {font-weight:800;font-size:clamp(21px,1.42vw,28px);line-height:1.05;color:#f5f7fa;}
+</style>

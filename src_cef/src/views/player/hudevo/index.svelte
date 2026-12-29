@@ -5,6 +5,7 @@
     export let visible;
     import { isPlayer, isPhone } from 'store/hud'
     import './main.sass';
+    import '@/views/assets/fonts/regal-inter/font.sass';
     import './fonts/style.css';
     import './fonts/hudfonts/style.css';
     import { fly } from 'svelte/transition';
@@ -161,12 +162,11 @@
     }
 </script>
 <Notification night={isDay(hour)} />
-<div id="hudevo" class:hudevo__hide={!(visible && isHudVisible)} class:night={isDay(hour)}>
+<div id="hudevo" class="regal-game-hud" class:hudevo__hide={!(visible && isHudVisible)} class:night={isDay(hour)}>
     <Chat {SafeSone} />
     <div class="hudevo__left">
         <div class="hudevo__chat_obman"></div>
         <div class="box-column hudevo__leftcenter_absolute">
-            <ButtonsInfo />
             <PetControl />
             {#if isTaxiCounter}
                 <TaxiCount />
@@ -196,11 +196,9 @@
         </div>
     </div>
     <div class="hudevo__right">
-        <div class="box-flex flex-start justify-start">
-            <Gift {SafeSone}/>
-            <Quest />
-            <PlayerInfo {SafeSone}/>
-        </div>
+        <div class="box-flex flex-start justify-start"><Gift {SafeSone}/><PlayerInfo {SafeSone}/></div>
+        <Quest />
+        <div class="regal-key-hints"><ButtonsInfo /></div>
         <!-- <Lobby /> -->
         <AdminInfo />
         <BizWar />
