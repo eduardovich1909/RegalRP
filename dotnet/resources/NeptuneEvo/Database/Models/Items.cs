@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,6 +28,14 @@ namespace NeptuneEvo.Database.Models
 
         private static readonly SemaphoreSlim WriteGate=new SemaphoreSlim(1,1);
         private static readonly LatestWrites<int, ItemWrite> Pending = new LatestWrites<int, ItemWrite>();
+        // Uncertain ground settlements must not be overwritten by a delayed
+        // legacy write of an affected SQL identity, even after reconnect.
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int,byte> FrozenIdentities=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
+        internal static void FreezeIdentities(System.Collections.Generic.IEnumerable<int> ids)
+        {
+            foreach(int id in ids.Where(x=>x>0))FrozenIdentities.TryAdd(id,0);
+        }
+
         public static bool HasPending => Pending.Count > 0;
         public static void Start()
         {
@@ -49,7 +57,7 @@ namespace NeptuneEvo.Database.Models
                             await WriteGate.WaitAsync();
                             try
                             {
-                                if(!Pending.TryPeek(entry.Key,out var current)||!ReferenceEquals(current,entry))continue;
+                                if(!Pending.TryPeek(entry.Key,out var current)||!ReferenceEquals(current,entry)||FrozenIdentities.ContainsKey(entry.Key))continue;
                                 if (entry.Value.Delete)
                                     await TransactionPersistence.DeleteItem(db, entry.Key);
                                 else
@@ -93,6 +101,7 @@ namespace NeptuneEvo.Database.Models
             try
             {
                 var captured=snapshots.Where(x=>x!=null).ToArray();
+                if(captured.Any(x=>FrozenIdentities.ContainsKey(x.AutoId)))return false;
                 if(strictOwner!=null)
                 {
                     if(db==null||captured.Any(x=>x.DataId!=strictOwner)||captured.Select(x=>x.AutoId).Distinct().Count()!=captured.Length)return false;
@@ -127,6 +136,7 @@ namespace NeptuneEvo.Database.Models
             WriteGate.Wait();
             try
             {
+                if(ids.Any(id=>FrozenIdentities.ContainsKey(id)))return false;
                 if(Pending.Snapshot().Any(p=>ids.Contains(p.Key)||p.Value.DataId!=null&&(names.Contains(p.Value.DataId)||(extraLocation?.Invoke(p.Value.DataId)==true))))return false;
                 return commit();
             }
@@ -142,7 +152,7 @@ namespace NeptuneEvo.Database.Models
                 return;
             }
             WriteGate.Wait();
-            try{Pending.Put(sqlId, new ItemWrite(false, locationName, count, data, location, (short)slotId), old => !old.Delete);}
+            try{if(FrozenIdentities.ContainsKey(sqlId))return;Pending.Put(sqlId, new ItemWrite(false, locationName, count, data, location, (short)slotId), old => !old.Delete);}
             finally{WriteGate.Release();}
         }
 
@@ -150,7 +160,7 @@ namespace NeptuneEvo.Database.Models
         {
             if(sqlId<=0)return;
             WriteGate.Wait();
-            try{Pending.Put(sqlId,new ItemWrite(true));}finally{WriteGate.Release();}
+            try{if(FrozenIdentities.ContainsKey(sqlId))return;Pending.Put(sqlId,new ItemWrite(true));}finally{WriteGate.Release();}
         }
     }
 }

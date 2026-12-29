@@ -14,6 +14,8 @@ using NeptuneEvo.Inventory.Drop.Models;
 using NeptuneEvo.Players;
 using Newtonsoft.Json;
 using Redage.SDK;
+using NeptuneEvo.Database;
+using LinqToDB;
 
 namespace NeptuneEvo.Inventory.Drop
 {
@@ -22,6 +24,148 @@ namespace NeptuneEvo.Inventory.Drop
         private static readonly nLog Log = new nLog("Inventory.Drop.Repository");
         private static ConcurrentDictionary<GTANetworkAPI.Object, DropData> DropsData = new ConcurrentDictionary<GTANetworkAPI.Object, DropData>();
 
+
+        private static readonly ConcurrentDictionary<string,byte> Frozen=new ConcurrentDictionary<string,byte>();
+        private static readonly ConcurrentDictionary<int,byte> FrozenActors=new ConcurrentDictionary<int,byte>();
+        internal static bool IsActorFrozen(int uuid)=>uuid>0&&FrozenActors.ContainsKey(uuid);
+        internal static bool IsOwnerFrozen(string owner)=>owner!=null&&owner.StartsWith("char_",StringComparison.Ordinal)&&
+            int.TryParse(owner.Substring(5),out int uuid)&&IsActorFrozen(uuid);
+        internal static void FreezeActor(int uuid,IEnumerable<int> ids)
+        {
+            if(uuid<=0)return;
+            FrozenActors.TryAdd(uuid,0);InventoryAccess.Block("char_"+uuid);
+            Database.Models.Items.FreezeIdentities(ids);
+        }
+
+        internal static bool IsFrozen(string id)=>string.IsNullOrEmpty(id)||Frozen.ContainsKey(id);
+        internal static void Freeze(string id){if(!string.IsNullOrEmpty(id))Frozen.TryAdd(id,0);}
+        private static GroundPosition ObjectPosition(GTANetworkAPI.Object obj)
+            =>new GroundPosition(obj.Position.X,obj.Position.Y,obj.Position.Z,0,0,0,obj.Dimension);
+        private static string Shared(global::Database.ItemsData item)=>JsonConvert.SerializeObject(new Dictionary<string,object>
+        {
+            {"ItemId",(ItemId)item.ItemId.Value},{"Count",item.ItemCount.Value},{"Data",item.ItemData}
+        });
+        private static bool Readback(GTANetworkAPI.Object obj,GroundDropRow ground,global::Database.ItemsData item)
+            =>obj!=null&&obj.Exists&&ground.Position.Near(ObjectPosition(obj),0.1)&&
+                obj.GetSharedData<string>("DropData")==Shared(item);
+        internal static bool Matches(GTANetworkAPI.Object obj,GroundDropRow ground,global::Database.ItemsData item)
+            =>obj!=null&&ground!=null&&!IsFrozen(ground.Id)&&DropsData.TryGetValue(obj,out var d)&&GroundDropStore.Same(d.Ground,ground)&&
+                FactionResourceTransferStore.Equal(d.GroundItem,item)&&Readback(obj,ground,item);
+        internal static bool PublishNew(GroundDropResult result)
+        {
+            var ground=result?.Ground;var item=result?.Item;
+            if(!GroundDropStore.Valid(ground,item)||IsFrozen(ground.Id)||DropsData.Values.Any(x=>x.Ground?.Id==ground.Id))return false;
+            var observed=new InventoryItemData(item.AutoId,(ItemId)item.ItemId.Value,item.ItemCount.Value,item.ItemData);
+            if(!Chars.Repository.IsOrdinaryGroundItem(observed)||!Chars.Repository.ItemsInfo.TryGetValue(observed.ItemId,out var info))return false;
+            GTANetworkAPI.Object obj=null;
+            try
+            {
+                obj=NAPI.Object.CreateObject(info.Model,new Vector3((float)ground.X,(float)ground.Y,(float)ground.Z),
+                    new Vector3((float)ground.Rx,(float)ground.Ry,(float)ground.Rz),255,ground.Dimension);
+                if(obj==null||!obj.Exists)return false;
+                obj.SetSharedData("DropData",Shared(item));
+                if(!Readback(obj,ground,item))throw new InvalidOperationException("Ground object readback failed.");
+                if(!DropsData.TryAdd(obj,new DropData{Ground=ground,GroundItem=FactionResourceTransferStore.Copy(item),Item=observed,DeleteTime=ground.Expires.ToLocalTime()}))
+                    throw new InvalidOperationException("Ground object registration failed.");
+                return Matches(obj,ground,item);
+            }
+            catch
+            {
+                if(obj!=null){DropsData.TryRemove(obj,out _);if(obj.Exists)obj.Delete();}
+                return false;
+            }
+        }
+        internal static bool PublishPickup(GTANetworkAPI.Object obj,GroundDropRow ground,global::Database.ItemsData item,GroundDropResult result)
+        {
+            if(!Matches(obj,ground,item)||result?.Receipt==null||result.Receipt.DropId!=ground.Id)return false;
+            if(result.Item==null)
+            {
+                obj.Delete();
+                if(obj.Exists)return false;
+                return DropsData.TryRemove(obj,out _);
+            }
+            if(!GroundDropStore.Same(result.Ground,ground)||!GroundDropStore.Valid(result.Ground,result.Item)||result.Item.AutoId!=item.AutoId)return false;
+            obj.SetSharedData("DropData",Shared(result.Item));
+            if(!Readback(obj,ground,result.Item))return false;
+            DropsData[obj]=new DropData{Ground=ground,GroundItem=FactionResourceTransferStore.Copy(result.Item),
+                Item=new InventoryItemData(result.Item.AutoId,(ItemId)result.Item.ItemId.Value,result.Item.ItemCount.Value,result.Item.ItemData),DeleteTime=ground.Expires.ToLocalTime()};
+            return Matches(obj,ground,result.Item);
+        }
+        private static bool RemovalMatches(GTANetworkAPI.Object obj,DropData drop)
+            =>obj!=null&&drop?.Ground!=null&&!IsFrozen(drop.Ground.Id)&&DropsData.TryGetValue(obj,out var current)&&ReferenceEquals(current,drop)&&
+                GroundDropStore.Valid(drop.Ground,drop.GroundItem)&&(!obj.Exists||Readback(obj,drop.Ground,drop.GroundItem));
+        private static bool RemovePersistent(GTANetworkAPI.Object obj,DropData drop,bool admin=false)
+        {
+            lock(Chars.Repository.InventoryDragGate)
+            {
+                if(!RemovalMatches(obj,drop))return false;
+                string id=drop.Ground.Id;bool attempted=false;
+                try
+                {
+                    using var db=new global::Database.ServerBD("MainDB");
+                    return Database.Models.Items.CommitClear(new[]{drop.GroundItem},new[]{GroundDropStore.Owner(id)},()=>
+                    {
+                        if(!RemovalMatches(obj,drop))return false;
+                        attempted=true;
+                        try
+                        {
+                            var receipt=GroundDropStore.Expire(db,Guid.NewGuid(),drop.Ground,drop.GroundItem,DateTime.UtcNow,admin);
+                            if(receipt==null){attempted=false;return false;}
+                            if(obj.Exists)obj.Delete();
+                            if(obj.Exists||!DropsData.TryRemove(obj,out _)||!GroundDropStore.MarkPublished(db,receipt))
+                                throw new InvalidOperationException("Ground removal publication failed.");
+                            return true;
+                        }
+                        catch
+                        {
+                            Freeze(id);Database.Models.Items.FreezeIdentities(new[]{drop.GroundItem.AutoId});throw;
+                        }
+                    });
+                }
+                catch(Exception e){if(attempted){Freeze(id);Database.Models.Items.FreezeIdentities(new[]{drop.GroundItem.AutoId});}Log.Write($"Ground removal failed: {e.GetType().Name}",nLog.Type.Error);return false;}
+            }
+        }
+        // Normal restart keeps legacy cleanup semantics. Only a verified,
+        // unpublished public dimension-0 drop can survive crash recovery;
+        // never replay inventory grants, and quarantine mismatch/unknown rows.
+        internal static void RecoverStartup()
+        {
+            using var db=new global::Database.ServerBD("MainDB");
+            var pending=db.GetTable<GroundDropReceipt>().Where(x=>!x.Published).ToArray();
+            var restored=new HashSet<string>();
+            foreach(var receipt in pending)
+            {
+                try
+                {
+                    if(!GroundDropStore.Reconcile(db,receipt))throw new InvalidOperationException("Ground receipt mismatch.");
+                    var ground=db.GetTable<GroundDropRow>().SingleOrDefault(x=>x.Id==receipt.DropId);
+                    if(ground!=null&&ground.Dimension==0&&ground.Expires>DateTime.UtcNow)
+                    {
+                        var item=GroundDropStore.ReadGround(db,ground);
+                        if(!PublishNew(new GroundDropResult{Ground=ground,Item=item}))throw new InvalidOperationException("Ground recovery publication failed.");
+                        restored.Add(ground.Id);
+                    }
+                    if(!GroundDropStore.MarkPublished(db,receipt))throw new InvalidOperationException("Ground recovery ack failed.");
+                }
+                catch(Exception e)
+                {
+                    Freeze(receipt.DropId);
+                    if(receipt.Actor>0)FreezeActor(receipt.Actor,db.ItemsData.Where(x=>x.DataId=="char_"+receipt.Actor).Select(x=>x.AutoId).ToArray().Concat(new[]{receipt.ItemSqlId}));
+                    Log.Write($"Ground receipt needs reconciliation: {e.GetType().Name}",nLog.Type.Error);
+                }
+            }
+            foreach(var ground in db.GetTable<GroundDropRow>().ToArray())
+            {
+                if(restored.Contains(ground.Id)||IsFrozen(ground.Id))continue;
+                try
+                {
+                    var item=GroundDropStore.ReadGround(db,ground);
+                    var receipt=GroundDropStore.Expire(db,Guid.NewGuid(),ground,item,DateTime.UtcNow,true);
+                    if(receipt==null||!GroundDropStore.MarkPublished(db,receipt))throw new InvalidOperationException("Ground startup cleanup failed.");
+                }
+                catch(Exception e){Freeze(ground.Id);Log.Write($"Ground startup cleanup: {e.GetType().Name}",nLog.Type.Error);}
+            }
+        }
 
         public static void OnResourceStart()
         {
@@ -46,7 +190,7 @@ namespace NeptuneEvo.Inventory.Drop
             try
             {
                 var characterData = player.GetCharacterData();
-                if (characterData == null||item==null||item.Count<=0||item.ItemId==ItemId.Debug)
+                if (characterData == null||IsActorFrozen(characterData.UUID)||item==null||item.Count<=0||item.ItemId==ItemId.Debug)
                     return false;
                 
                 var itemInfo = Chars.Repository.ItemsInfo[item.ItemId];
@@ -101,6 +245,7 @@ namespace NeptuneEvo.Inventory.Drop
                     return;
                 
                 var dropData = DropsData[obj];
+                if(dropData.Ground!=null){RemovePersistent(obj,dropData);return;}
 
                 if (dropData.Item != null)
                 {
@@ -140,6 +285,12 @@ namespace NeptuneEvo.Inventory.Drop
                 
                 if (sessionData.AdminData.IsRemoveObject)
                 {
+                    if(dropData.Ground!=null)
+                    {
+                        if(characterData.AdminLVL>0&&obj.Exists&&obj.Position.DistanceTo(player.Position)<5&&obj.Dimension==UpdateData.GetPlayerDimension(player))
+                            RemovePersistent(obj,dropData,true);
+                        sessionData.AdminData.IsRemoveObject=false;return;
+                    }
                     DeleteObject(obj);
                     sessionData.AdminData.IsRemoveObject = false;
                     return;
@@ -168,6 +319,13 @@ namespace NeptuneEvo.Inventory.Drop
                     return;
                 
                 var itemsInfo = Chars.Repository.ItemsInfo[dropItem.ItemId];
+                if(dropData.Ground!=null)
+                {
+                    if(!Chars.Repository.PickupOrdinary(player,obj,dropData.Ground,dropData.GroundItem,out bool whole))return;
+                    Commands.RPChat("sme",player,$"поднял"+(characterData.Gender?"":"а")+(whole?" ":" часть ")+itemsInfo.Name);
+                    if(whole)BattlePass.Repository.UpdateReward(player,17);
+                    PlayPickup(player);return;
+                }
                 var count = Chars.Repository.isFreeSlots(player, dropItem.ItemId, dropItem.Count, false);
                 if (count < 0) return;
                 if (dropItem.ItemId == ItemId.BagWithDrill || dropItem.ItemId == ItemId.BagWithMoney)
@@ -231,6 +389,15 @@ namespace NeptuneEvo.Inventory.Drop
                     
                     //odata.entity.SetSharedData("InteriorItem", false);
                 }
+                PlayPickup(player);
+            }
+            catch (Exception e)
+            {
+                Log.Write($"ItemRaise Exception: {e.ToString()}");
+            }
+        }
+        private static void PlayPickup(ExtPlayer player)
+        {
                 Main.OnAntiAnim(player);
                 player.PlayAnimation("random@domestic", "pickup_low", 39);
                 // Trigger.ClientEventInRange(player.Position, 250f, "PlayAnimToKey", player, false, "itemraise");
@@ -244,11 +411,6 @@ namespace NeptuneEvo.Inventory.Drop
                     }
                     catch { Log.Write("objectSelected11 ERROR"); }
                 });
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ItemRaise Exception: {e.ToString()}");
-            }
         }
         /// <summary>
         /// 
@@ -275,7 +437,7 @@ namespace NeptuneEvo.Inventory.Drop
                 
                 var dropData = DropsData[obj];
                 
-                if (!obj.Exists || obj.Position.DistanceTo(player.Position) >= 5)
+                if (dropData.Ground!=null||!obj.Exists || obj.Position.DistanceTo(player.Position) >= 5||obj.Dimension!=UpdateData.GetPlayerDimension(player))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TooFar), 1500);
                     return;
@@ -285,7 +447,7 @@ namespace NeptuneEvo.Inventory.Drop
                 
                 int value = 0;
                 
-                if (dropItem.ItemId == ItemId.Debug)
+                if (dropItem==null||dropItem.ItemId != ItemId.Hookah)
                     return;
 
                 if (!int.TryParse(dropItem.Data, out value) || value <= 0)

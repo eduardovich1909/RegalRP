@@ -24,7 +24,7 @@ namespace NeptuneEvo.Chars
         public static bool CanRead(ExtPlayer player,string location,int slot)
         {
             var s=player.GetSessionData();var c=player.GetCharacterData();
-            if(s==null||c==null||!s.IsConnect||!s.BalanceWritesOpen||s.DeathData.InDeath||s.CuffedData.Cuffed||s.CreatorData.Inside||
+            if(s==null||c==null||Inventory.Drop.Repository.IsActorFrozen(c.UUID)||!s.IsConnect||!s.BalanceWritesOpen||s.DeathData.InDeath||s.CuffedData.Cuffed||s.CreatorData.Inside||
                 !InventoryMoveRules.IsLocation(location))return false;
             if(Blocked.ContainsKey(Repository.GetLocationName(player,location)??""))return false;
             if(location=="backpack")
