@@ -99,8 +99,7 @@ gm.events.add('client.furniture.open', (json,token) => {//+
 });
 
 gm.events.add('client.furniture.buy', (name, type) => {//+
-    if(type===1)mp.events.callRemote('server.furniture.buy',name,1);
-    else if(type===0){if(furnitureCashToken){const token=furnitureCashToken;furnitureCashToken=null;mp.events.callRemote('server.furniture.cash.confirm',token,name);}else mp.events.call("notify",1,9,translateText("Откройте магазин мебели заново"),3000);}
+    if(type===0||type===1){if(furnitureCashToken){const token=furnitureCashToken;furnitureCashToken=null;mp.events.callRemote(type===0?'server.furniture.cash.confirm':'server.furniture.craft.confirm',token,name);}else mp.events.call("notify",1,9,translateText("Откройте магазин мебели заново"),3000);}
 });
 
 gm.events.add('client.furniture.close', () => {//+

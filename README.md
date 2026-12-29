@@ -74,6 +74,12 @@ REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=reg
 REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-furniture-trade-migration.sh
 ```
 
+Для Stage 80B после неё примените схему крафта мебели:
+
+```bash
+REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-furniture-craft-migration.sh
+```
+
 Эти шаги добавляют только квитанции изменения типа и виртуальных игровых флагов (`20261229_organization_option.sql`) и передачи лидерства (`20261229_organization_leader.sql`). Сервер проверяет обе схемы до готовности к игре и не создаёт её автоматически. Не импортируйте `main.sql` поверх действующей базы.
 
 ## Ресурсы интерфейса

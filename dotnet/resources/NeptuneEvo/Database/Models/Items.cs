@@ -99,12 +99,15 @@ namespace NeptuneEvo.Database.Models
             =>CommitBatchInternal(db,snapshots,strictOwner,null,commit);
         internal static bool CommitBackpackBatch(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,int actor,int bagId,Func<bool> commit)
             =>actor>0&&bagId>0&&CommitBatchInternal(db,snapshots,null,(actor,bagId),commit);
-        private static bool CommitBatchInternal(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,string strictOwner,(int Actor,int BagId)? backpack,Func<bool> commit)
+        internal static bool CommitFurnitureCraft(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,int actor,int house,int id,Func<bool> commit)
+            =>actor>0&&house>=0&&id>=0&&CommitBatchInternal(db,snapshots,"char_"+actor,null,commit,FurnitureTradeStore.StorageOwner(house,id));
+        private static bool CommitBatchInternal(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,string strictOwner,(int Actor,int BagId)? backpack,Func<bool> commit,string emptyFurnitureOwner=null)
         {
             WriteGate.Wait();
             try
             {
                 var captured=snapshots.Where(x=>x!=null).ToArray();
+                if(emptyFurnitureOwner!=null&&Pending.Snapshot().Any(p=>FurnitureTradeStore.Alias(p.Value.DataId,emptyFurnitureOwner)||p.Value.DataId!=strictOwner&&FurnitureTradeStore.Alias(p.Value.DataId,strictOwner)))return false;
                 if(captured.Any(x=>FrozenIdentities.ContainsKey(x.AutoId)))return false;
                 if(backpack.HasValue)
                 {

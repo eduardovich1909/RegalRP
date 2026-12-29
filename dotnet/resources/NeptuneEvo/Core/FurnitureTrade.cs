@@ -25,7 +25,7 @@ namespace NeptuneEvo.Core
     private static readonly HashSet<int> Actors=new HashSet<int>(),Houses=new HashSet<int>();
     private sealed class Catalog
     {
-        internal string Name,Model;internal int Price;internal bool Storage;
+        internal string Name,Model;internal int Price;internal bool Storage;internal IReadOnlyDictionary<short,int> Recipe;
         internal bool Same(Catalog x)=>x!=null&&x.Name==Name&&x.Model==Model&&x.Price==Price&&x.Storage==Storage;
     }
     private sealed class Offer
@@ -58,7 +58,7 @@ namespace NeptuneEvo.Core
     private static Catalog Definition(string name)
     {
         if(string.IsNullOrWhiteSpace(name)||!FurnitureManager.NameModels.TryGetValue(name,out var entry)||entry.Price<0||string.IsNullOrWhiteSpace(entry.Prop))return null;
-        return new Catalog{Name=name,Model=entry.Prop,Price=entry.Price,Storage=entry.Type=="Хранилища"};
+        return new Catalog{Name=name,Model=entry.Prop,Price=entry.Price,Storage=entry.Type=="Хранилища",Recipe=entry.Items?.ToDictionary(x=>(short)x.Key,x=>x.Value)};
     }
     private static HouseUpgradeQuote Capture(ExtPlayer p,bool sale,out House h,out Dictionary<int,HouseFurniture> cache)
     {
@@ -130,10 +130,12 @@ namespace NeptuneEvo.Core
         }finally{Monitor.Exit(Chars.Repository.InventoryDragGate);}
     }
     [RemoteEvent("server.furniture.cash.confirm")]
-    public static void Buy(ExtPlayer p,string token,string name)=>Trigger.SetMainTask(()=>Complete(p,token,name,-1));
+    public static void Buy(ExtPlayer p,string token,string name)=>Trigger.SetMainTask(()=>Complete(p,token,name,-1,false));
     [RemoteEvent("server.furniture.sell.confirm")]
-    public static void Sell(ExtPlayer p,string token,int id)=>Trigger.SetMainTask(()=>{if(id>=0)Complete(p,token,null,id);});
-    private static void Complete(ExtPlayer p,string token,string name,int id)
+    public static void Sell(ExtPlayer p,string token,int id)=>Trigger.SetMainTask(()=>{if(id>=0)Complete(p,token,null,id,false);});
+    [RemoteEvent("server.furniture.craft.confirm")]
+    public static void Craft(ExtPlayer p,string token,string name)=>Trigger.SetMainTask(()=>Complete(p,token,name,-1,true));
+    private static void Complete(ExtPlayer p,string token,string name,int id,bool craft)
     {
         var a=p.GetAccountData();var c=p.GetCharacterData();var s=p.GetSessionData();if(a==null||c==null||s==null||!Guid.TryParseExact(token,"N",out Guid operation))return;
         Offer offer;lock(Gate){if(!Offers.TryGetValue((c.UUID,id),out offer)||offer.Token!=operation||!offer.Actor(p))return;Offers.Remove((c.UUID,id));}
@@ -166,6 +168,7 @@ namespace NeptuneEvo.Core
                                     (sale?cache.TryGetValue(itemId,out var item)&&ReferenceEquals(item,offer.Item)&&item.Model==q.Model&&!item.IsSet&&(item.obj==null||!item.obj.Exists):!cache.ContainsKey(itemId));
                             }
                             if(!Current())return;
+                            if(craft){ok=CompleteCraftLocked(p,h,cache,q,def,offer,operation,Current);return;}
                             int cash=(int)c.Money;ulong earned=c.EarnedMoney;
                             if(!FurnitureTradeStore.TryBalance(q.Mode,q.CatalogPrice,cash,earned,out int afterCash,out ulong afterEarned,out int price)||!sale&&price>0&&Chars.UpdateData.CanIChange(p,price,true)!=255)return;
                             using(var flush=new ServerBD("MainDB"))
@@ -210,6 +213,52 @@ namespace NeptuneEvo.Core
             if(!sale&&offer.Actor(p))Trigger.ClientEvent(p,"client.furniture.cash.offer",IssueShop(p));
         }
     }
+    private static bool CompleteCraftLocked(ExtPlayer p,House h,Dictionary<int,HouseFurniture> cache,FurnitureTradeQuote q,Catalog definition,Offer offer,Guid operation,Func<bool> current)
+    {
+        var a=p.GetAccountData();var c=p.GetCharacterData();var s=p.GetSessionData();
+        if(a==null||c==null||s==null||!current()||!FurnitureCraftStore.ValidRecipe(definition.Recipe)||c.Money<0||c.Money>int.MaxValue)return false;
+        var quote=new FurnitureCraftQuote{Furniture=q,Recipe=definition.Recipe.ToDictionary(x=>x.Key,x=>x.Value)};
+        var scope=Chars.Repository.CaptureVirtualBagScope(p);if(!FurnitureCraftStore.TryPlan(quote,scope,out var planned))return false;
+        int cash=(int)c.Money;ulong earned=c.EarnedMoney;string owner=FurnitureTradeStore.StorageOwner(h.ID,q.Id);
+        bool Current()=>current()&&c.Money==cash&&c.EarnedMoney==earned&&FurnitureCraftStore.SameRecipe(quote.Recipe,Definition(q.Name)?.Recipe)&&FactionResourceTransferStore.EqualScope(scope,Chars.Repository.CaptureVirtualBagScope(p));
+        void FreezeCraft()
+        {
+            Freeze(c.UUID,h.ID,q.Id,h);
+            Inventory.Drop.Repository.FreezeActor(c.UUID,scope.Select(x=>x.AutoId));
+        }
+        if(!Current())return false;
+        using(var flush=new ServerBD("MainDB"))
+            if(!NeptuneEvo.Database.Models.Money.FlushWallet(flush,c.UUID).GetAwaiter().GetResult()||!NeptuneEvo.Database.Models.Money.FlushDonate(flush,a.Login).GetAwaiter().GetResult())return false;
+        FurnitureCraftResult committed=null;
+        var result=NeptuneEvo.Database.Models.Money.CommitOfflineClear(c.UUID,a.Login,()=>
+        {
+            if(!Current())return null;using var db=new ServerBD("MainDB");
+            bool applied=NeptuneEvo.Database.Models.Items.CommitFurnitureCraft(db,scope,c.UUID,h.ID,q.Id,()=>
+            {
+                if(!Current())return false;
+                try
+                {
+                    committed=FurnitureCraftStore.Settle(db,quote,operation,scope,cash,earned,DateTime.UtcNow);if(committed==null)return false;var r=committed.Receipt;
+                    if(!Current()||r==null||r.Operation!=operation.ToString("N")||r.Actor!=c.UUID||r.House!=h.ID||r.Id!=q.Id||r.Name!=q.Name||r.Model!=q.Model||r.Cash!=cash||r.Recipe!=FurnitureCraftStore.RecipeJson(quote.Recipe)||r.ScopeBefore!=FactionResourceTransferStore.ScopeHash(scope)||r.ScopeAfter!=FactionResourceTransferStore.ScopeHash(planned.After)||
+                        !FactionResourceTransferStore.EqualScope(committed.Plan.After,planned.After)||!FurnitureTradeStore.SameFurniture(r.After,planned.Furniture.After))throw new InvalidOperationException("Furniture craft committed identity changed.");
+                    if(!Chars.Repository.PublishFurnitureCraft(p,scope,committed))throw new InvalidOperationException("Furniture craft material cache publication failed.");
+                    cache.Add(q.Id,new HouseFurniture(q.Id,q.Name,q.Model));h.IsFurnitureSave=false;
+                    if(!offer.Actor(p)||!ReferenceEquals(FurnitureManager.HouseFurnitures[h.ID],cache)||!FurnitureTradeStore.SameFurniture(JsonConvert.SerializeObject(cache),r.After)||
+                        !h.HasFurnitureAbsent(q.Id)||!CacheStorageEmpty(owner)||c.Money!=cash||c.EarnedMoney!=earned||!FurnitureCraftStore.MarkPublished(db,r))throw new InvalidOperationException("Furniture craft acknowledgement failed.");
+                    return true;
+                }
+                catch{FreezeCraft();throw;}
+            });
+            return applied?committed:null;
+        },out bool uncertain);
+        if(result==null){if(uncertain||committed!=null)FreezeCraft();return false;}
+        try
+        {
+            foreach(var x in result.Plan.Changes)GameLog.Items($"item({x.Before.AutoId})","server",x.Before.ItemId.Value,x.Before.ItemCount.Value-(x.After?.ItemCount??0),x.Before.ItemData);
+            Notify.Send(p,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы успешно скрафтили {q.Name}",3000);HouseManager.FurniturePurchaseRewards(p);
+        }catch(Exception e){Log.Write($"Furniture craft notice: {e.GetType().Name}");}
+        return true;
+    }
     internal static void RestorePending(ServerBD db)
     {
         foreach(var r in db.GetTable<FurnitureTradeReceipt>().Where(x=>!x.Published).ToArray())
@@ -218,6 +267,15 @@ namespace NeptuneEvo.Core
             if(h!=null&&h.Owner==r.Owner&&h.Type==r.HouseType&&h.Price==r.MarketPrice&&h.BankID==r.Bank&&h.GarageID==r.Garage&&h.Healkit==r.Healkit&&h.Alarm==r.Alarm&&
                 FurnitureManager.HouseFurnitures.TryGetValue(h.ID,out var cache)&&FurnitureTradeStore.SameFurniture(JsonConvert.SerializeObject(cache),r.After)&&h.HasFurnitureAbsent(r.Id)&&CacheStorageEmpty(FurnitureTradeStore.StorageOwner(r.House,r.Id))&&FurnitureTradeStore.Reconcile(db,r))continue;
             Freeze(r.Actor,r.House,r.Id,h);
+        }
+        foreach(var r in db.GetTable<FurnitureCraftReceipt>().Where(x=>!x.Published).ToArray())
+        {
+            var h=HouseManager.Houses.SingleOrDefault(x=>x.ID==r.House);
+            if(h!=null&&h.Owner==r.Owner&&h.Type==r.HouseType&&h.Price==r.MarketPrice&&h.BankID==r.Bank&&h.GarageID==r.Garage&&h.Healkit==r.Healkit&&h.Alarm==r.Alarm&&
+                FurnitureManager.HouseFurnitures.TryGetValue(h.ID,out var entries)&&FurnitureTradeStore.SameFurniture(JsonConvert.SerializeObject(entries),r.After)&&h.HasFurnitureAbsent(r.Id)&&CacheStorageEmpty(FurnitureTradeStore.StorageOwner(r.House,r.Id))&&FurnitureCraftStore.Reconcile(db,r))continue;
+            Freeze(r.Actor,r.House,r.Id,h);
+            var ids=db.ItemsData.Where(x=>x.DataId=="char_"+r.Actor).Select(x=>x.AutoId).ToArray();
+            Inventory.Drop.Repository.FreezeActor(r.Actor,ids);
         }
     }
  }

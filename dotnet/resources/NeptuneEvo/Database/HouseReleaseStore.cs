@@ -55,7 +55,7 @@ namespace NeptuneEvo.Database
                 s.GarageId>0&&!ValidObject(s.GarageSlots))return false;
             string id=s.Id.ToString(CultureInfo.InvariantCulture);
             var house=db.Houses.Where(h=>h.Id==id&&h.Owner==s.Owner&&h.Type==s.Type&&h.Price==s.Price&&h.Bank==s.BankId&&h.Garage==s.GarageId);
-            if(house.Set(h=>h.Owner,h=>h.Owner).Update()!=1||db.Execute<int>("SELECT (SELECT COUNT(*) FROM house_upgrade_receipts WHERE published=0 AND house_id=@house)+(SELECT COUNT(*) FROM garage_upgrade_receipts WHERE published=0 AND house_id=@house)+(SELECT COUNT(*) FROM furniture_trade_receipts WHERE published=0 AND house_id=@house)",new DataParameter("house",s.Id))!=0)return false;
+            if(house.Set(h=>h.Owner,h=>h.Owner).Update()!=1||db.Execute<int>("SELECT (SELECT COUNT(*) FROM house_upgrade_receipts WHERE published=0 AND house_id=@house)+(SELECT COUNT(*) FROM garage_upgrade_receipts WHERE published=0 AND house_id=@house)+(SELECT COUNT(*) FROM furniture_trade_receipts WHERE published=0 AND house_id=@house)+(SELECT COUNT(*) FROM furniture_craft_receipts WHERE published=0 AND house_id=@house)",new DataParameter("house",s.Id))!=0)return false;
             var persisted=house.Single();
             if(persisted.Owner!=s.Owner||persisted.Roommates!=s.Roommates||db.Auctions.Any(a=>a.Type==0&&a.ElementId==s.Id&&!a.IsEnd))return false;
             if(db.Houses.Any(h=>h.Id!=id&&h.Bank==s.BankId)||db.Businesses.Any(b=>b.Money==s.BankId)||db.Characters.Any(c=>c.Bank==s.BankId))return false;

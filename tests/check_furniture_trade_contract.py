@@ -9,7 +9,7 @@ assert 'CommitOfflineClear' in core and 'FlushWallet' in core and 'Items.CommitC
 assert 'HasFurnitureAbsent' in core and 'StorageEmpty' in store and 'CacheStorageEmpty' in core
 assert 'furnishings.Set(x=>x.Uuid,x=>x.Uuid).Update()!=1' in store and 'db.Insert(r)!=1' in store
 assert 'dbEarned>earned' in store and 'Earnedmoney,nextEarned' in store
-assert 'if(type!=1)return; // Legacy craft only' in house and 'if(type!=1)return; // Bare resale' in house
+assert 'private void OnFurnitureBuy(ExtPlayer player,string name,int type=0) { }' in house and 'if(type!=1)return; // Bare resale' in house
 assert 'PutAway(player,house,furniture)' in house and 'FurnitureTrade.RestorePending' in (d/'Main.cs').read_text()
 for name in ['HouseReleaseStore','HouseSaleStore','HouseUpgradeStore','StateHousePurchaseSettlement']:
     assert 'furniture_trade_receipts' in (d/f'Database/{name}.cs').read_text()

@@ -7,7 +7,7 @@ phone=(r/'Players/Phone/Property/Houses/Repository.cs').read_text()
 client=Path('src_client/phone/property/house.js').read_text()
 assert 'HouseManager.GetHouse(p,true)' in core and 'HasExactInterior(p)' in core
 assert 'HouseUpgrade.Offers(player)' in phone and 'server.house.upgrade.confirm' in core and 'server.house.upgrade.confirm' in client
-assert 'if(name=="Домашняя аптечка"||name=="Сигнализация")return;' in house
+assert 'private void OnHouseFurnitureBuy(ExtPlayer player,string name) { }' in house
 assert 'CommitOfflineClear' in core and 'FlushWallet' in core and 'FlushDonate' in core
 assert 'BeginTransaction(System.Data.IsolationLevel.ReadCommitted)' in store and 'db.Insert(r)!=1' in store
 assert 'UpdateColShapeHealkit();' in core and 'HasExactHealkit()' in core and 'CanUseHealkit(player)' in house

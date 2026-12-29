@@ -33,6 +33,7 @@ python3 tests/check_garage_upgrade_contract.py
 node tests/regal-garage-upgrade-client.mjs
 python3 tests/check_furniture_trade_contract.py
 node tests/regal-furniture-trade-client.mjs
+python3 tests/check_furniture_craft_contract.py
 node tests/regal-org-upgrade-client.mjs
 node tests/regal-org-fleet-client.mjs
 python3 tests/check_fraction_resource_contract.py

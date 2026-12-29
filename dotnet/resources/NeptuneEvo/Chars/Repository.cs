@@ -7469,6 +7469,19 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             }
             return FactionResourceTransferStore.ValidScopeFor(p.GetUUID(),rows)?rows:null;
         }
+        internal static bool PublishFurnitureCraft(ExtPlayer player,IReadOnlyList<ItemsData> scope,FurnitureCraftResult result)
+        {
+            if(!Monitor.IsEntered(InventoryDragGate)||result?.Receipt==null||result.Plan==null||
+                !FactionResourceTransferStore.EqualScope(CaptureOwnedInventoryScope(player),scope)||
+                result.Receipt.ScopeBefore!=FactionResourceTransferStore.ScopeHash(scope))return false;
+            foreach(var change in result.Plan.Changes)
+            {
+                if(change.Before?.Location!="inventory")return false;
+                PublishBatchSlot(player,change,0,false);
+            }
+            var after=CaptureOwnedInventoryScope(player);
+            return after!=null&&FactionResourceTransferStore.EqualScope(after,result.Plan.After)&&result.Receipt.ScopeAfter==FactionResourceTransferStore.ScopeHash(after);
+        }
         internal static bool PublishVirtualBagRedemption(ExtPlayer p,BagRedemptionSnapshot q,BagRedemptionReceipt receipt,IReadOnlyList<ItemsData> scope)
         {
             if(!Monitor.IsEntered(InventoryDragGate)||q==null||receipt==null||!VirtualBagStore.ValidScope(q,scope)||
