@@ -25,6 +25,8 @@ python3 tests/check_state_business_purchase_contract.py
 python3 tests/check_organization_upgrade_contract.py
 python3 tests/check_organization_option_contract.py
 python3 tests/check_organization_leader_contract.py
+python3 tests/check_vehicle_tuning_contract.py
+node tests/regal-vehicle-tuning-client.mjs
 node tests/regal-org-upgrade-client.mjs
 node tests/regal-org-fleet-client.mjs
 python3 tests/check_fraction_resource_contract.py

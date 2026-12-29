@@ -27,26 +27,6 @@ namespace NeptuneEvo.Organizations.Models
             this.customization = customization;
         }
 
-        public void SaveCustomization(int orgId,string number)
-        {
-            Trigger.SetTask(async () =>
-            {
-                try
-                {
-	
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    if(OrgVehicleGovSale.IsBlocked(orgId,number)||OrgVehicleGovSale.IsRetiredNumber(number))return;
-                    await db.Orgvehicles
-                        .Where(o => o.Organization==orgId&&o.Number == number)
-                        .Set(o => o.Components, JsonConvert.SerializeObject(customization))
-                        .UpdateAsync();
-                }
-                catch (Exception e)
-                {
-                    Debugs.Repository.Exception(e);
-                }
-            });
-        }
+        public void SaveCustomization(int orgId,string number) { } // Obsolete delayed customization writer; paid tuning is transactional.
     }
 }

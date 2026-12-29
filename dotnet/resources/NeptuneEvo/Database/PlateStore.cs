@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using global::Database;
 using LinqToDB;
+using LinqToDB.Data;
 
 namespace NeptuneEvo.Database
 {
@@ -82,7 +83,7 @@ namespace NeptuneEvo.Database
             var character=chars.Single();
             if(holder!=character.Firstname+"_"+character.Lastname)return false;
             foreach(string key in new[]{firstKey,secondKey}.OrderBy(x=>x,StringComparer.Ordinal))
-                if(!PurchaseStore.AcquirePlateMutex(db,key))return false;
+                if(!PurchaseStore.AcquirePlateMutex(db,key)||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",key))!=0)return false;
             var first=db.Vehicles.Where(v=>v.AutoId==firstId&&v.Holder==holder&&v.Number==firstNumber);
             var second=db.Vehicles.Where(v=>v.AutoId==secondId&&v.Holder==holder&&v.Number==secondNumber);
             foreach(var row in firstId<secondId?new[]{first,second}:new[]{second,first})
@@ -106,7 +107,7 @@ namespace NeptuneEvo.Database
                 oldKey==null||!PurchaseStore.ValidPlate(number)||oldKey==number)return false;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
             foreach(string key in new[]{oldKey,number}.OrderBy(x=>x,StringComparer.Ordinal))
-                if(!PurchaseStore.AcquirePlateMutex(db,key))return false;
+                if(!PurchaseStore.AcquirePlateMutex(db,key)||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",key))!=0)return false;
             var car=db.Vehicles.Where(v=>v.AutoId==vehicleId&&v.Holder==holder&&v.Number==expected);
             if(car.Set(v=>v.Health,v=>v.Health).Update()!=1||
                 db.Auctions.Any(a=>a.Type==2&&a.ElementId==vehicleId&&!a.IsEnd)||

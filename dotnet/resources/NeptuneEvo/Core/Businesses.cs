@@ -17,6 +17,7 @@ using NeptuneEvo.Quests;
 using Newtonsoft.Json;
 using Redage.SDK;
 using System;
+using NeptuneEvo.Database;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
@@ -1547,6 +1548,7 @@ public static void Init()
                     if (vehicleData == null) return;
                     string model = vehicleData.Model;
                     if (!BusProductsData.ContainsKey(model)) return;
+                    if(!VehicleTuning.Eligible(player,vehicle,0,bizId))return;
                     characterData.TuningShop = bizId;
 
                     uint dim = Dimensions.RequestPrivateDimension(player.Value);
@@ -1568,7 +1570,7 @@ public static void Init()
                     int modelPrice = BusProductsData[model].Price;
                     modelPrice = CarsNames[2].Contains(model) ? modelPrice * 10 : modelPrice;
 
-                    Trigger.ClientEvent(player, "client.custom.open", biz.Products[0].Price, modelPrice, JsonConvert.SerializeObject(vehicleData.Components), 0);
+                    VehicleTuning.Open(player,vehicle,0,bizId);
 
                 }
                 else if (vehicleLocalData.Access == VehicleAccess.Organization && player.IsOrganizationAccess(RankToAccess.OrgTuning))
@@ -1585,6 +1587,7 @@ public static void Init()
                     if (organizationData == null) 
                         return;
                     
+                    if(!VehicleTuning.Eligible(player,vehicle,1,bizId))return;
                     characterData.TuningShop = bizId;
 
                     var organizationVehicle = organizationData.Vehicles[vehicle.NumberPlate];
@@ -1610,7 +1613,7 @@ public static void Init()
                     //NAPI.Vehicle.SetVehicleNeonState(veh, true);
                     //NAPI.Vehicle.SetVehicleNeonColor(veh, 0, 0, 0);
 
-                    Trigger.ClientEvent(player, "client.custom.open", 100, modelPrice, JsonConvert.SerializeObject(organizationVehicle.customization), 1);
+                    VehicleTuning.Open(player,vehicle,1,bizId);
                 }
             }
             catch (Exception e)
@@ -1619,62 +1622,7 @@ public static void Init()
             }
         }
         [RemoteEvent("server.custom.exit")]
-        public static void RemoteEvent_exitTuning(ExtPlayer player, int eventType)
-        {
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (!player.IsInVehicle) return;
-
-                var vehicle = (ExtVehicle) player.Vehicle;
-                
-                var bizId = characterData.TuningShop;
-                switch (eventType)
-                {
-                    case 0:
-                    case 2:
-                        if (eventType == 0)
-                        {
-                            if (bizId == -1) return;
-                            vehicle.Position = new Vector3(BizList[bizId].EnterPoint.X, BizList[bizId].EnterPoint.Y, (BizList[bizId].EnterPoint.Z + 1.0));
-                            vehicle.Rotation = new Vector3(0, 0, player.Vehicle.Rotation.Z);
-                        }
-                        else
-                        {
-                            var positionData = VehicleModel.AirAutoRoom.GetSpawnPosition();
-                            vehicle.Position = positionData.Item1;
-                            vehicle.Rotation = positionData.Item2;
-                        }
-                        Trigger.Dimension(vehicle, 0);
-                        VehicleManager.ApplyCustomization(vehicle);
-                        VehicleManager.GetVehicleCustomization(player, vehicle);
-                        characterData.TuningShop = -1;
-                        break;
-                    case 1:
-                        if (bizId == -1) return;
-                        
-                        var organizationData = player.GetOrganizationData();
-                        if (organizationData == null) 
-                            return;
-
-                        vehicle.Position = new Vector3(BizList[bizId].EnterPoint.X, BizList[bizId].EnterPoint.Y, (BizList[bizId].EnterPoint.Z + 1.0));
-                        vehicle.Rotation = new Vector3(0, 0, player.Vehicle.Rotation.Z);                        
-                        Trigger.Dimension(vehicle, 0);
-
-                        
-                        var number = NAPI.Vehicle.GetVehicleNumberPlate(vehicle);
-                        var organizationVehicle = organizationData.Vehicles[number];
-                        VehicleManager.GetVehicleCustomization(player, vehicle);
-                        VehicleManager.OrgApplyCustomization(vehicle, organizationVehicle.customization);
-                        break;
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoteEvent_exitTuning Exception: {e.ToString()}");
-            }
-        }
+        public static void RemoteEvent_exitTuning(ExtPlayer player,int eventType) { } // Obsolete unbound teleport.
 
         public static IReadOnlyDictionary<string, float> ComponentsPrice = new Dictionary<string, float>()
         {
@@ -1733,207 +1681,20 @@ public static void Init()
         }
 
         [RemoteEvent("server.custom.buy")]
-        public static void RemoteEvent_buyTuning(ExtPlayer player, string category, int index, int otherIndex, int r, int g, int b)
-        {
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (!player.IsInVehicle) return;
-                if (!VehicleManager.canAccessByNumber(player, player.Vehicle.NumberPlate))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoKeysFromVeh), 3000);
-                    return;
-                }
-                int bizID = characterData.TuningShop;
-                if (!BizList.ContainsKey(bizID)) return;
-                Business biz = BizList[bizID];
-                string number = player.Vehicle.NumberPlate;
-                var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                if (vehicleData == null)
-                    return;
-                string vehModel = vehicleData.Model;
-                int modelPrice = BusProductsData[vehModel].Price;
-                modelPrice = BusinessManager.CarsNames[2].Contains(vehModel) ? modelPrice * 10 : modelPrice;
-                int price = GetPrice(category, index, biz.Products[0].Price, modelPrice);
-                if (price == 0)
-                {
-                    if (modelPrice < 100000)
-                    {
-                        price = 1;
-                    }
-                    else
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoDetailsError), 3000);
-                        return;
-                    }
-                }
-                int amount = Convert.ToInt32(price * 0.45 / 2000);
-                if (amount <= 0) amount = 1;
-                if (!takeProd(biz.ID, amount, "Запчасти", price))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoDetails), 3000);
-                    return;
-                }
-                
-                if (SetCustomization(player, category, index, otherIndex, r, g, b, price, $"biz({biz.ID})"))
-                    biz.BuyItemBusiness(characterData.UUID, "Запчасти", price);
-                
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoteEvent_buyTuning Exception: {e.ToString()}");
-            }
-        }
-
+        public static void RemoteEvent_buyTuning(ExtPlayer player,string category,int index,int otherIndex,int r,int g,int b) { }
         [RemoteEvent("server.custom.gosBuy")]
-        public static void RemoteEvent_buyGosTuning(ExtPlayer player, string category, int index, int otherIndex, int r, int g, int b)
-        {
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (!player.IsInVehicle) return;
-                if (!VehicleManager.canAccessByNumber(player, player.Vehicle.NumberPlate))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoKeysFromVeh), 3000);
-                    return;
-                }
-                
-                string number = player.Vehicle.NumberPlate;
-                var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                if (vehicleData == null)
-                    return;
-                string vehModel = vehicleData.Model;                
-                int modelPrice = BusProductsData[vehModel].Price;
-                modelPrice = CarsNames[2].Contains(vehModel) ? modelPrice * 10 : modelPrice;
-                int price = GetPrice(category, index, 100, modelPrice);
-                if (price == 0)
-                {
-                    if (modelPrice < 100000)
-                    {
-                        price = 1;
-                    }
-                    else
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoDetailsError), 3000);
-                        return;
-                    }
-                }
-
-                SetCustomization(player, category, index, otherIndex, r, g, b, price);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoteEvent_buyGosTuning Exception: {e.ToString()}");
-            }
-        }
-        private static bool SetCustomization(ExtPlayer player, string category, int index, int otherIndex, int r, int g, int b, int price, string textLogs = "ExoticAutoRoom")
-        {
-            var characterData = player.GetCharacterData();
-            if (characterData == null) return false;
-            if (!player.IsInVehicle) return false;
-            
-            string number = player.Vehicle.NumberPlate;
-            var vehicleData = VehicleManager.GetVehicleToNumber(number);
-            if (vehicleData == null)
-                return false;
-            
-            if (UpdateData.CanIChange(player, price, true) != 255) 
-                return false;
-            
-            GameLog.Money($"player({characterData.UUID})", textLogs, price, $"buyTuning({player.Vehicle.NumberPlate},{category},{index} ({r}, {g}, {b}))");
-            Wallet.Change(player, -price);
-            
-            vehicleData.Components = GetCustomization(vehicleData.Components, category, index, otherIndex, r, g, b);
-                
-            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BuyTunNotify, Wallet.Format(price)), 3000);
-            BattlePass.Repository.UpdateReward(player, 44);
-            Trigger.ClientEvent(player, "client.custom.updatecomponents", JsonConvert.SerializeObject(vehicleData.Components));
-            
-            Trigger.SetTask(async () =>
-            {
-                try
-                {
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    await db.Vehicles
-                        .Where(v => v.AutoId == vehicleData.SqlId)
-                        .Set(v => v.Components, JsonConvert.SerializeObject(vehicleData.Components))
-                        .UpdateAsync();
-                }
-                catch (Exception e)
-                {
-                    Debugs.Repository.Exception(e);
-                }
-            });
-            
-            qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage28, 1, isUpdateHud: true);
-            qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage28, true);
-            return true;
-        }
-        
+        public static void RemoteEvent_buyGosTuning(ExtPlayer player,string category,int index,int otherIndex,int r,int g,int b) { }
         [RemoteEvent("server.custom.orgBuy")]
-        public static void RemoteEvent_orgBuyTuning(ExtPlayer player, string category, int index, int otherIndex, int r, int g, int b)
+        public static void RemoteEvent_orgBuyTuning(ExtPlayer player,string category,int index,int otherIndex,int r,int g,int b) { }
+
+        internal static void TuningRewards(ExtPlayer player)
         {
-            try
-            {
-                if (!player.IsOrganizationAccess(RankToAccess.OrgTuning)) return;
-                
-                var vehicle = (ExtVehicle) player.Vehicle;
-                if (vehicle == null) return;
-                
-                var organizationData = player.GetOrganizationData();
-                if (organizationData == null) 
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoKeysFromVeh), 3000);
-                    Trigger.ClientEvent(player, "tunBuySuccess", -2);
-                    return;
-                }
-                
-                var number = NAPI.Vehicle.GetVehicleNumberPlate(vehicle);
-                if (!organizationData.Vehicles.ContainsKey(number)||OrgVehicleGovSale.IsBlocked(organizationData.Id,number)||OrgVehicleGovSale.IsRetiredNumber(number))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoKeysFromVeh), 3000);
-                    Trigger.ClientEvent(player, "tunBuySuccess", -2);
-                    return;
-                }
-
-                var organizationVehicle = organizationData.Vehicles[number];
-                var vehModel = organizationVehicle.model;
-                int modelPrice = BusProductsData[vehModel].Price;
-                modelPrice = CarsNames[2].Contains(vehModel) ? modelPrice * 10 : modelPrice;
-                int price = GetPrice(category, index, 100, modelPrice);
-                if (price == 0)
-                {
-                    if (modelPrice < 100000)
-                    {
-                        price = 1;
-                    }
-                    else
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoDetailsError), 3000);
-                        return;
-                    }
-                }
-                if (UpdateData.CanIChange(player, price, true) != 255) return;
-
-                GameLog.Money($"player({player.GetUUID()})", $"server", price, $"buyOrgTuning({number},{category},{index} ({r}, {g}, {b}))");
-                Wallet.Change(player, -price);
-
-                var customization = organizationVehicle.customization;
-                organizationVehicle.customization = GetCustomization(customization, category, index, otherIndex, r, g, b);
-                organizationVehicle.SaveCustomization(organizationData.Id,number);
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BuyTunNotify, Wallet.Format(price)), 3000);
-                Trigger.ClientEvent(player, "client.custom.updatecomponents", JsonConvert.SerializeObject(customization));
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoteEvent_orgBuyTuning Exception: {e.ToString()}");
-            }
+            BattlePass.Repository.UpdateReward(player,44);
+            qMain.UpdateQuestsStage(player,Zdobich.QuestName,(int)zdobich_quests.Stage28,1,isUpdateHud:true);
+            qMain.UpdateQuestsComplete(player,Zdobich.QuestName,(int)zdobich_quests.Stage28,true);
         }
 
-        private static VehicleCustomization GetCustomization(VehicleCustomization myvehcustom, string category, int index, int otherIndex, int r, int g, int b)
+        internal static VehicleCustomization GetCustomization(VehicleCustomization myvehcustom, string category, int index, int otherIndex, int r, int g, int b)
         {                
             switch (category)
             {
@@ -3956,6 +3717,17 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             product.Lefts=sale.Stock;LastSavedProducts=sale.Products;
             if(profitBankId>0)Bank.PublishShopProfit(profitBankId,owner,sale.Bank);
             Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+sale.Price);
+        }
+
+        internal bool ContainsTuningPoint(Vector3 point)=>Type==12&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
+        internal void PublishTuningSettlement(Product product,int stock,int markup,string owner,int bank,VehicleTuningResult result)
+        {
+            if(result==null||product==null||!Products.Contains(product)||product.Name!="Запчасти"||product.Price!=markup||product.Lefts!=stock||Owner!=owner||
+                stock<TuningRules.Parts(result.Price)||result.Stock!=stock-TuningRules.Parts(result.Price))
+                throw new InvalidOperationException("Tuning settlement cache mismatch.");
+            product.Lefts=result.Stock;LastSavedProducts=result.Products;
+            if(bank>0)Bank.PublishShopProfit(bank,owner,result.Bank);
+            Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+result.Price);
         }
 
         public void BuyItemBusiness(int uuid, string itemName, int cost)

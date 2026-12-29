@@ -2249,46 +2249,8 @@ namespace NeptuneEvo.Houses
         }
 
         [RemoteEvent("server.vehicle.tuning")]
-        public void VehicleTuning(ExtPlayer player, ExtVehicle vehicle)
-        {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) 
-                return;
-                
-            var accountData = player.GetAccountData();
-            if (accountData == null) 
-                return;
-                    
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-            
-            if (!player.IsInVehicle)
-                return;
-            
-            var vehicleLocalData = vehicle.GetVehicleLocalData();
-            if (vehicleLocalData == null)
-                return;
-            
-            var vehicleData = VehicleManager.GetVehicleToNumber(vehicleLocalData.NumberPlate);
+        public void VehicleTuning(ExtPlayer player, ExtVehicle vehicle) { } // Legacy unbound callback; actual aircraft NPC action owns the menu.
 
-            if (vehicleData == null)
-            {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Вы не можете въехать в гараж на этой машине", 3000);
-                return;
-            }
-            
-            string model = vehicleData.Model;
-            uint dim = Dimensions.RequestPrivateDimension(player.Value);
-            Trigger.Dimension(vehicle, dim);
-            vehicle.Position = new Vector3(-1145.9514, -2864.3853, 13.845062);
-            vehicle.Rotation = new Vector3(0.01658115, 0.055898327, 149.61893);
-            int modelPrice = BusinessManager.BusProductsData[model].Price;
-            modelPrice = BusinessManager.CarsNames[2].Contains(model) ? modelPrice * 10 : modelPrice;
-
-            Trigger.ClientEvent(player, "client.custom.open", 100, modelPrice, JsonConvert.SerializeObject(vehicleData.Components), 2);
-        }
-        
         [RemoteEvent("server.vehicle.action")]
         public void VehicleAction(ExtPlayer player, string number, string action)
         {
@@ -2348,6 +2310,7 @@ namespace NeptuneEvo.Houses
                         }
                        
                         var vehiclePlayer = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Personal, number);
+                        if(!NeptuneEvo.Core.VehicleTuning.CanBoardAircraft(player,vehiclePlayer,number))return;
                         var vehicleLocalData = vehiclePlayer.GetVehicleLocalData();
                         if (vehicleLocalData == null)
                             return;
@@ -2369,8 +2332,8 @@ namespace NeptuneEvo.Houses
                         {
                             try
                             {
-                                if (!player.IsCharacterData()) return;
-                                
+                                if(!ReferenceEquals(player.GetSessionData(),sessionData)||!ReferenceEquals(player.GetCharacterData(),characterData)||!NeptuneEvo.Core.VehicleTuning.Eligible(player,vehiclePlayer,2,-1)||!VehicleModel.AirAutoRoom.IsVehicleToSpawn(vehiclePlayer.Position))return;
+
                                 string model = vehicleData.Model;
                                 uint dim = Dimensions.RequestPrivateDimension(player.Value);
                                 Trigger.Dimension(vehiclePlayer, dim);
@@ -2379,7 +2342,7 @@ namespace NeptuneEvo.Houses
                                 int modelPrice = BusinessManager.BusProductsData[model].Price;
                                 modelPrice = BusinessManager.CarsNames[2].Contains(model) ? modelPrice * 10 : modelPrice;
 
-                                Trigger.ClientEvent(player, "client.custom.open", 100, modelPrice, JsonConvert.SerializeObject(vehicleData.Components), 2);
+                                NeptuneEvo.Core.VehicleTuning.Open(player,vehiclePlayer,2,-1);
                             }
                             catch (Exception e)
                             {

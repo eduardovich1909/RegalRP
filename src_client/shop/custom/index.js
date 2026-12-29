@@ -4,6 +4,9 @@ import { ModIndexs, Components, ModUses, ComponentsPrice, blockedModLabels, getS
 let selectCategory = false;
 let defaultComponents = {};
 let eventId = 0;
+let tuningToken = null;
+let tuningSelection = null;
+const validToken=x=>typeof x==="string"&&/^[a-f0-9]{32}$/i.test(x)?x:null;
 let selectData = {
     red: 255,
     green: 255,
@@ -46,7 +49,7 @@ gm.events.add({
 //});
 
 
-gm.events.add('client.custom.open', async (pPercent, pVehicle, components, _eventId = 0) => {
+gm.events.add('client.custom.open', async (pPercent, pVehicle, components, _eventId = 0, token) => {
     try
     {
         await global.IsSeatVehicle ();
@@ -58,6 +61,8 @@ gm.events.add('client.custom.open', async (pPercent, pVehicle, components, _even
         priceVehicle = pVehicle / 100;
         defaultComponents = JSON.parse (components);
         eventId = _eventId;
+        tuningToken = validToken(token);
+        tuningSelection = null;
         //LeaveShape = true;
         const vehicle = global.localplayer.vehicle;
         vehicle.setOnGroundProperly();
@@ -113,7 +118,9 @@ gm.events.add('client.custom.color', (red, green, blue) => {
     OnSetTuneComponentColor (red, green, blue);
 });
 
-gm.events.add('client.custom.updatecomponents', (components) => {
+gm.events.add('client.custom.updatecomponents', (components,token) => {
+    tuningToken=validToken(token);
+    tuningSelection=null;
     defaultComponents = JSON.parse (components);
 });
 
@@ -136,7 +143,8 @@ gm.events.add('client.custom.buy', () => {
         let text;
         if(selectCategory == "Color1" || selectCategory == "Color2") text = translateText("Вы действительно хотите покрасить машину в данный цвет?");
         else text = translateText("Вы действительно хотите установить данную модификацию?");
-        mp.events.call('openDialog', 'tuningbuy', text);
+        tuningSelection=tuningToken?{token:tuningToken,category:selectCategory,...selectData}:null;
+        if(tuningSelection)mp.events.call('openDialog', 'tuningbuy', text);
     }
     catch (e) 
     {
@@ -144,20 +152,17 @@ gm.events.add('client.custom.buy', () => {
     }
 });
 
-const eventList = [
-    'server.custom.buy',
-    'server.custom.orgBuy',
-    'server.custom.gosBuy',
-];
-
 gm.events.add('client.custom.sbuy', (state) => {
     try
     {
         if (!global.localplayer.vehicle || selectCategory == false)
             return;
         
-        if (state)
-            mp.events.callRemote(eventList [eventId], selectCategory, selectData.index, selectData.otherIndex, selectData.red, selectData.green, selectData.blue);
+        const chosen=tuningSelection;tuningSelection=null;
+        if (state && tuningToken && chosen && chosen.token===tuningToken) {
+            tuningToken=null;
+            mp.events.callRemote('server.custom.confirm',chosen.token,chosen.category,chosen.index,chosen.otherIndex,chosen.red,chosen.green,chosen.blue);
+        }
     }
     catch (e) 
     {
@@ -190,7 +195,9 @@ gm.events.add('client.custom.exit', () => {
 });
 
 const Exit = () => {
-    mp.events.callRemote('server.custom.exit', eventId);
+    if(!tuningToken)return;
+    const token=tuningToken;tuningToken=null;tuningSelection=null;
+    mp.events.callRemote('server.custom.leave',token);
     setDefaultComponent ("Headlights");
     setDefaultComponent ("Xenon");
     selectCategory = false;
