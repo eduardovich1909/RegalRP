@@ -26,7 +26,6 @@ void Check(bool condition, string name) {
     if (!condition) throw new Exception("FAIL: " + name);
     Console.WriteLine("PASS: " + name); count++;
 }
-int Balance(int id) { using var db = new ServerBD("MainDB"); return db.Money.Single(x=>x.Id==id).Balance; }
 ulong? PromoUsed() { using var db = new ServerBD("MainDB"); return db.PromocodesNew.Single(x=>x.Promo==tag).Used; }
 var now = DateTime.Now;
 var hash = PasswordHash.Hash("Strong!TestPassword123");
@@ -36,7 +35,7 @@ Accounts NewAccount(string login, string email) => new() {
     Characters="[-2,-2,-2,-2,-2,-2]", @case="[0,0,0]", SubscribeEndTime=now, SubscribeTime=now,
     CollectionGifts="[]", ReceivedAward="[]", Unique=tag[..16], ExitDate=now, Ga=""
 };
-int a=0,b=0,itemId=0;
+int itemId=0;
 string trigger = tag + "_note_fail";
 try {
     using(var db = new ServerBD("MainDB")) {
@@ -48,15 +47,59 @@ try {
             "fresh schema contains no orphan vehicle garage slots");
         Check(seededSlots.SelectMany(slots=>slots.Values).Distinct().Count()==seededSlots.Sum(slots=>slots.Count),
             "fresh schema contains no repeated vehicle garage references");
-        a=db.InsertWithInt32Identity(new Moneys{Type=2, Holder=tag, Balance=100});
-        b=db.InsertWithInt32Identity(new Moneys{Type=2, Holder=tag, Balance=10});
         db.Insert(new PromocodesNews { Promo=tag, Used=0 });
     }
-    using(var db = new ServerBD("MainDB")) Check(TransactionPersistence.Transfer(db,a,b,70,40),"bank transfer commits");
-    Check(Balance(a)==70 && Balance(b)==40,"both balances persisted");
-    using(var db = new ServerBD("MainDB")) Check(!TransactionPersistence.Transfer(db,a,int.MaxValue,50,60),"missing recipient rejects transfer");
-    Check(Balance(a)==70 && Balance(b)==40,"failed second update rolls back first");
-    using(var db = new ServerBD("MainDB")) Check(!TransactionPersistence.Transfer(db,a,a,20,20),"same account rejected");
+    {
+        using var db=new ServerBD("MainDB");
+        string login=tag+"_wire",first=tag+"wire",destFirst=tag+"recv",sourceHolder=first+"_Owner",destHolder=destFirst+"_Owner",fault=tag+"_wire_fail";
+        int source=db.InsertWithInt32Identity(new Moneys{Type=1,Holder=sourceHolder,Balance=100});
+        int dest=db.InsertWithInt32Identity(new Moneys{Type=1,Holder=destHolder,Balance=10});
+        int other=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=10});
+        int sender=0,recipient=0,duplicate=0;
+        int NewWireActor(string name,int bank){db.Execute("INSERT INTO characters (firstname,lastname,money,bank,lvl,adminlvl,SelectedQuest,biz) VALUES (@name,'Owner',100,@bank,3,0,'','[]')",new DataParameter("name",name),new DataParameter("bank",bank));return db.Execute<int>("SELECT LAST_INSERT_ID()");}
+        try
+        {
+            sender=NewWireActor(first,source);recipient=NewWireActor(destFirst,dest);
+            var acc=NewAccount(login,login+"@example.invalid");acc.Character1=sender;db.Insert(acc);
+            var wireNowUtc=DateTime.UtcNow;
+            AtmTransferQuote Quote(int amount=30,int? target=null,string holder=null,int type=1,bool admin=false,string account=null,string from=null,int? actor=null)=>AtmTransferQuote.Create(actor??sender,account??login,source,from??sourceHolder,target??dest,holder??destHolder,type,amount,admin,wireNowUtc);
+            AtmTransferResult Settle(AtmTransferQuote q,int s,int d,bool dirtyS=false,bool dirtyD=false)=>AtmTransferStore.Settle(db,q,s,d,dirtyS,dirtyD,wireNowUtc);
+            bool Exact(int s,int d)=>db.Money.Single(m=>m.Id==source).Balance==s&&db.Money.Single(m=>m.Id==dest).Balance==d;
+            var wirePending=new AtmTransferPending();
+            var q1=Quote();var q2=Quote(20);
+            wirePending.Issue(q1);wirePending.Issue(q2);
+            Check(wirePending.Take(q1.Token,true,wireNowUtc)==null&&wirePending.Take(q2.Token,true,wireNowUtc)==q2&&wirePending.Take(q2.Token,true,wireNowUtc)==null,"ATM stale or repeated confirmation cannot consume a newer quote");
+            wirePending.Issue(q1);Check(wirePending.Take(q1.Token,false,wireNowUtc)==null&&wirePending.Take(q1.Token,true,wireNowUtc)==null,"ATM cancel consumes only matching quote");
+            wirePending.Issue(q1);Check(wirePending.Take(q1.Token,true,wireNowUtc.AddSeconds(31))==null,"ATM expired confirmation rejects payment");
+            wirePending.Issue(q1);wirePending.Clear();Check(wirePending.Take(q1.Token,true,wireNowUtc)==null,"ATM menu close clears quote");
+            Check(Quote(0)==null&&Quote(-1)==null&&Quote(30,source)==null&&Quote(30,other,"",3)==null,"ATM invalid amount, self transfer and nonadmin reserve quote denied");
+            Check(Settle(q1,100,10)?.SourceAfter==70&&Exact(70,40),"bank transfer commits both exact balances and conserves total");
+            Check(Settle(q1,100,10)==null&&Exact(70,40),"stale bank transfer snapshot cannot debit again");
+            Check(Settle(Quote(30,int.MaxValue),70,40)==null&&Exact(70,40),"missing recipient rejects bank transfer");
+            Check(Settle(Quote(30,from:sourceHolder+"X"),70,40)==null&&Settle(Quote(30,holder:destHolder+"X"),70,40)==null&&Exact(70,40),"bank transfer rejects renamed source or recipient");
+            Check(Settle(Quote(30,account:login+"X"),70,40)==null&&Settle(Quote(30,actor:recipient),70,40)==null&&Exact(70,40),"bank transfer rejects foreign initiating account or character");
+            Check(Settle(Quote(71),70,40)==null&&Settle(Quote(30),70,int.MaxValue)==null&&Exact(70,40),"bank transfer rejects insufficient funds and overflow");
+            duplicate=NewWireActor(destFirst+"Duplicate",dest);
+            Check(Settle(Quote(),70,40)==null&&Exact(70,40),"bank transfer rejects duplicate personal bank owner");
+            db.Characters.Where(c=>c.Uuid==duplicate).Delete();duplicate=0;
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON money FOR EACH ROW BEGIN IF OLD.id={dest} AND NEW.balance<>OLD.balance THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced destination failure'; END IF; END");
+            try{bool wireFailed=false;try{Settle(Quote(),70,40);}catch(Exception){wireFailed=true;}Check(wireFailed&&Exact(70,40),"failed second bank update rolls back first");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var raceQuote=Quote(20);
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");return AtmTransferStore.Settle(conn,raceQuote,70,40,false,false,wireNowUtc);})));
+            Check(race.Count(r=>r!=null)==1&&Exact(50,60),"concurrent exact snapshot transfer settles once");
+            Check(Settle(Quote(10),55,65,true,true)?.DestinationAfter==75&&Exact(45,75),"dirty authorized prior bank movements merged into transfer");
+            Check(Settle(Quote(5,other,"",3,true),45,10)==null&&Exact(45,75),"DB rechecks admin permission for nonpersonal recipient");
+            db.Characters.Where(c=>c.Uuid==sender).Set(c=>c.Adminlvl,10).Update();
+            Check(Settle(Quote(5,other,"",3,true),45,10)?.DestinationAfter==15&&db.Money.Single(m=>m.Id==source).Balance==40,"authorized admin transfer to existing nonpersonal account preserved");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            db.Accounts.Where(a=>a.Login==login).Delete();
+            db.Characters.Where(c=>c.Uuid==sender||c.Uuid==recipient||c.Uuid==duplicate).Delete();
+            db.Money.Where(m=>m.Id==source||m.Id==dest||m.Id==other).Delete();
+        }
+    }
     using(var db = new ServerBD("MainDB")) Check(await TransactionPersistence.Register(db,NewAccount(tag,tag+"@example.invalid"), tag),"registration with promo commits");
     Check(PromoUsed()==1,"promo count committed");
     using(var db = new ServerBD("MainDB")) {

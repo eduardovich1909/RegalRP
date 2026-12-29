@@ -134,7 +134,7 @@ class Regression(unittest.TestCase):
   self.assertNotIn("import { isFraction } from \"@/views/player/menu/elements/fractions/index.svelte\"",s)
  def test_atm_confirmation_consumes_pending_intent(self):
   s=read('dotnet/resources/NeptuneEvo/MoneySystem/Bank.cs').split('public static void AcceptTransfer',1)[1].split('[RemoteEvent',1)[0]
-  self.assertIn('CurrentBankTransferSum = 0',s);self.assertIn('if (!Bank.Transfer',s)
+  self.assertIn('PendingAtmTransfer.Take',s);self.assertIn('if(!Bank.Transfer(player,quote))',s)
  def test_startup_has_fail_closed_readiness_gate(self):
   main=read('dotnet/resources/NeptuneEvo/Main.cs')
   self.assertIn('if (!MySQL.Test())',main)

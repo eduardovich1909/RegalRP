@@ -2159,6 +2159,14 @@ namespace NeptuneEvo
                     return;
                 }
                 if(callback=="HOUSE_SELL")return;
+                if(callback!=null&&callback.StartsWith("AcceptBankTransfer:",StringComparison.Ordinal))
+                {
+                    const string prefix="AcceptBankTransfer:";
+                    if(callback.Length!=prefix.Length+32||!Guid.TryParseExact(callback.Substring(prefix.Length),"N",out var transferToken))return;
+                    MoneySystem.ATM.AcceptTransfer(player,transferToken,yes&&!IHaveDemorgan(player,true));
+                    return;
+                }
+                if(callback=="AcceptBankTransfer")return;
                 if(callback!=null&&callback.StartsWith("BusinessSale:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=45||!Guid.TryParseExact(callback.Substring(13),"N",out var businessDealToken))return;
@@ -2532,9 +2540,6 @@ namespace NeptuneEvo
                             return;
                         case "PAY_AIRDROP_ORDER":
                             Events.AirDrop.Repository.PayAirdropOrder(player);
-                            return;
-                        case "AcceptBankTransfer":
-                            MoneySystem.ATM.AcceptTransfer(player);
                             return;
                         case "CallGovMemberDialog":
                             Manager.AcceptCallFractionMemberDialog(player, (int) Fractions.Models.Fractions.CITY);

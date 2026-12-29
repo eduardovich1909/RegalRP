@@ -256,35 +256,48 @@ namespace NeptuneEvo.MoneySystem
         }
         #endregion Changing account balance
         #region Transfer money from 1-Acc to 2-Acc
-        public static bool Transfer(int firstAccID, int lastAccID, long amount)
+        internal static bool Transfer(ExtPlayer player,NeptuneEvo.Database.AtmTransferQuote quote)
         {
-            if (firstAccID <= 0 || lastAccID <= 0 || firstAccID == lastAccID || amount <= 0 || Admin.IsServerStoping) return false;
-            Data source, destination;
-            lock (BalanceLock)
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null||quote==null)return false;
+            Data source,destination;
+            lock(Character.Change.Repository.Gate)
+            lock(account)
+            lock(character)
+            lock(BalanceLock)
             {
-                if (FrozenPayoutBanks.Contains(firstAccID)||FrozenPayoutBanks.Contains(lastAccID)||!Accounts.TryGetValue(firstAccID, out source) || !Accounts.TryGetValue(lastAccID, out destination) ||
-                    !BalanceRules.TryTransfer(source.Balance, destination.Balance, amount, out var sourceAfter, out var destinationAfter))
-                    return false;
+                bool Current()=>!Admin.IsServerStoping&&FunctionsAccess.IsWorking("atmtransfer")&&
+                    ReferenceEquals(player.GetAccountData(),account)&&ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetSessionData(),session)&&
+                    session.IsConnect&&session.BalanceWritesOpen&&!character.PurchaseProgressUncertain&&!account.PurchaseStateUncertain&&!account.ReferralVipUncertain&&
+                    character.UUID==quote.Actor&&account.Chars.Contains(quote.Actor)&&string.Equals(account.Login,quote.Login,StringComparison.OrdinalIgnoreCase)&&
+                    character.Bank==quote.Source&&player.Name==quote.SourceHolder&&character.LVL>=1&&character.DemorganTime<=0&&
+                    (character.WantedLVL==null||character.WantedLVL.Level<=0)&&(quote.DestinationType==1||quote.Admin&&character.AdminLVL>0);
+                if(!Current()||DateTime.UtcNow>=quote.ExpiresUtc||!RenameBanksAvailable(new[]{quote.Source,quote.Destination})||
+                    !Accounts.TryGetValue(quote.Source,out source)||!Accounts.TryGetValue(quote.Destination,out destination)||
+                    source.Type!=1||source.Holder!=quote.SourceHolder||destination.Type!=quote.DestinationType||destination.Holder!=quote.DestinationHolder||
+                    source.IsSaveHolder||destination.IsSaveHolder||
+                    !BalanceRules.TryTransfer(source.Balance,destination.Balance,quote.Amount,out long sourceAfter,out long destinationAfter))return false;
+                bool started=false;
                 try
                 {
-                    using var db = new ServerBD("MainDB");
-                    if (!NeptuneEvo.Database.TransactionPersistence.Transfer(db, firstAccID, lastAccID, (int)sourceAfter, (int)destinationAfter))
-                        return false;
-                    source.Balance = sourceAfter;
-                    destination.Balance = destinationAfter;
-                    source.IsSave = source.IsSaveHolder;
-                    destination.IsSave = destination.IsSaveHolder;
+                    using var db=new ServerBD("MainDB");
+                    if(!Current())return false;
+                    started=true;
+                    var result=NeptuneEvo.Database.AtmTransferStore.Settle(db,quote,source.Balance,destination.Balance,source.IsSave,destination.IsSave,DateTime.UtcNow);
+                    if(result==null)return false;
+                    if(result.SourceAfter!=sourceAfter||result.DestinationAfter!=destinationAfter||!Current())throw new InvalidOperationException("Bank transfer publication changed.");
+                    source.Balance=result.SourceAfter;destination.Balance=result.DestinationAfter;
+                    source.IsSave=false;destination.IsSave=false;
                 }
-                catch (Exception e)
+                catch(Exception e)
                 {
-                    Log.Write($"Transfer failed: {e.GetType().Name}", nLog.Type.Error);
-                    return false;
+                    if(started){session.BalanceWritesOpen=false;character.PurchaseProgressUncertain=true;FreezeRenameBanks(new[]{quote.Source,quote.Destination});}
+                    Log.Write($"Transfer failed: {e.GetType().Name}",nLog.Type.Error);return false;
                 }
             }
-            NotifyBalance(source, -amount);
-            NotifyBalance(destination, amount);
-            try { GameLog.Money($"bank({firstAccID})", $"bank({lastAccID})", amount, "bankTransfer"); }
-            catch (Exception e) { Log.Write($"Transfer log failed: {e.GetType().Name}"); }
+            NotifyBalance(source,-quote.Amount);NotifyBalance(destination,quote.Amount);
+            try{GameLog.Money($"bank({quote.Source})",$"bank({quote.Destination})",quote.Amount,"bankTransfer");}
+            catch(Exception e){Log.Write($"Transfer log failed: {e.GetType().Name}");}
             return true;
         }
         #endregion Transfer money from 1-Acc to 2-Acc
@@ -561,7 +574,7 @@ namespace NeptuneEvo.MoneySystem
                 }
                 var session=player.GetSessionData();
                 if(session==null)return;
-                session.ATMData.Type=-1;session.ATMData.ClearBusinessSelection();
+                session.ATMData.Type=-1;session.ATMData.ClearBusinessSelection();session.PendingAtmTransfer.Clear();
                 Trigger.ClientEvent(player, "setatm", characterData.Bank.ToString(), player.Name, Bank.GetBalance(characterData.Bank).ToString(), "");
                 Trigger.ClientEvent(player, "openatm");
                 //Trigger.PlayAnimation(player, "amb@prop_human_atm@female@enter", "enter", 2);
@@ -625,7 +638,6 @@ namespace NeptuneEvo.MoneySystem
                 if(args==null||args.Length<1)return;
                 string data = Convert.ToString(args[0]);
                 int amount;
-                int myamount;
                 if (!int.TryParse(data, out amount)) return;
                 switch (type)
                 {
@@ -675,58 +687,46 @@ namespace NeptuneEvo.MoneySystem
                         sessionData.ATMData.Type = 44;
                         break;
                     case 44:
-                        if (!FunctionsAccess.IsWorking("atmtransfer"))
+                    {
+                        if(!FunctionsAccess.IsWorking("atmtransfer"))
                         {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FunctionOffByAdmins), 3000);
-                            return;
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.FunctionOffByAdmins),3000);return;
                         }
-                        if (characterData.LVL < 1)
+                        if(characterData.LVL<1)
                         {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.flvltotransact), 3000);
-                            return;
-                        }   
-                        if (DateTime.Now < sessionData.TimingsData.NextBankTransfer)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NextTransactionSoon), 3000);
-                            return;
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.flvltotransact),3000);return;
                         }
-                        int bank = sessionData.ATMData.Amount;
-                        if (!Bank.Accounts.ContainsKey(bank) || bank <= 0)
+                        if(DateTime.Now<sessionData.TimingsData.NextBankTransfer)
                         {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantFindBankAccount), 3000);
-                            Trigger.ClientEvent(player, "closeatm");
-                            Trigger.StopAnimation(player);
-                            return;
+                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NextTransactionSoon),3000);return;
                         }
-                        if (Bank.Accounts[bank].Type != 1 && characterData.AdminLVL == 0)
+                        NeptuneEvo.Database.AtmTransferQuote quote;
+                        lock(Character.Change.Repository.Gate)
+                        lock(accountData)
+                        lock(characterData)
+                        lock(Bank.BalanceLock)
                         {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantFindBankAccount), 3000);
-                            Trigger.ClientEvent(player, "closeatm");
-                            Trigger.StopAnimation(player);
-                            return;
+                            int bank=sessionData.ATMData.Amount;
+                            if(amount<=0||!sessionData.IsConnect||!sessionData.BalanceWritesOpen||!ReferenceEquals(player.GetSessionData(),sessionData)||
+                                !ReferenceEquals(player.GetAccountData(),accountData)||!ReferenceEquals(player.GetCharacterData(),characterData)||
+                                sessionData.ATMData.Type!=44||!accountData.Chars.Contains(characterData.UUID)||characterData.PurchaseProgressUncertain||
+                                !Bank.RenameBanksAvailable(new[]{characterData.Bank,bank})||!Bank.Accounts.TryGetValue(characterData.Bank,out var source)||
+                                !Bank.Accounts.TryGetValue(bank,out var destination)||source.Type!=1||source.Holder!=player.Name||source.IsSaveHolder||destination.IsSaveHolder||
+                                !BalanceRules.TryTransfer(source.Balance,destination.Balance,amount,out _,out _)){Bank.BankNotify(player,Bank.BankNotifyType.PayError,"");return;}
+                            quote=NeptuneEvo.Database.AtmTransferQuote.Create(characterData.UUID,accountData.Login,characterData.Bank,player.Name,
+                                bank,destination.Holder,destination.Type,amount,characterData.AdminLVL>0,DateTime.UtcNow);
+                            if(quote==null){Bank.BankNotify(player,Bank.BankNotifyType.PayError,"");return;}
+                            sessionData.PendingAtmTransfer.Issue(quote);
+                            sessionData.ATMData.Type=-1;sessionData.ATMData.Amount=0;
+                            if(characterData.AdminLVL==0)sessionData.TimingsData.NextBankTransfer=DateTime.Now.AddSeconds(10);
                         }
-                        /*if (characterData.Bank == bank || (characterData.AdminLVL >= 1 && characterData.AdminLVL <= 5))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TransactionCancelled), 3000);
-                            Trigger.ClientEvent(player, "closeatm");
-                            Trigger.StopAnimation(player);
-                            return;
-                        }*/
-                        myamount = Math.Abs(amount);
-                        if (myamount <= 0) return;
-
-                        sessionData.CurrentBankTransferSumAccBankInfo = characterData.Bank;
-                        sessionData.CurrentBankTransferBankInfo = bank;
-                        sessionData.CurrentBankTransferSum = myamount;
-                        sessionData.CurrentBankTransferExpiresUtc = DateTime.UtcNow.AddSeconds(30);
-
-                        Trigger.ClientEvent(player, "closeatm");
+                        Trigger.ClientEvent(player,"closeatm");
                         Trigger.StopAnimation(player);
-                        Trigger.ClientEvent(player, "openDialog", "AcceptBankTransfer", LangFunc.GetText(LangType.Ru, DataName.TransactionConfirm1, myamount) + (Bank.Accounts[bank].Holder.Length > 3 ? LangFunc.GetText(LangType.Ru, DataName.TransactionConfirm2, Bank.Accounts[bank].Holder) : "на неизвестный счет?"));
-
-                        //Bank.Transfer(acc.Bank, bank, myamount);
-                        if (characterData.AdminLVL == 0) sessionData.TimingsData.NextBankTransfer = DateTime.Now.AddSeconds(10);
+                        string recipient=string.IsNullOrEmpty(quote.DestinationHolder)?$"#{quote.Destination}":$"{quote.DestinationHolder} (#{quote.Destination})";
+                        Trigger.ClientEvent(player,"openDialog","AcceptBankTransfer:"+quote.Token.ToString("N"),
+                            LangFunc.GetText(LangType.Ru,DataName.TransactionConfirm1,quote.Amount)+" "+LangFunc.GetText(LangType.Ru,DataName.TransactionConfirm2,recipient));
                         break;
+                    }
                     default:
                         // Not supposed to end up here. 
                         break;
@@ -737,26 +737,13 @@ namespace NeptuneEvo.MoneySystem
                 Bank.Log.Write($"ClientEvent_ATMVAL Exception: {e.ToString()}");
             }
         }
-        public static void AcceptTransfer(ExtPlayer player)
+        public static void AcceptTransfer(ExtPlayer player,Guid token,bool accepted)
         {
-            var sessionData = player.GetSessionData();
-            var character = player.GetCharacterData();
-            if (sessionData == null || character == null) return;
-            int source, destination, amount;
-            lock (sessionData)
-            {
-                source = sessionData.CurrentBankTransferSumAccBankInfo;
-                destination = sessionData.CurrentBankTransferBankInfo;
-                amount = sessionData.CurrentBankTransferSum;
-                bool expired = sessionData.CurrentBankTransferExpiresUtc < DateTime.UtcNow;
-                sessionData.CurrentBankTransferSumAccBankInfo = 0;
-                sessionData.CurrentBankTransferBankInfo = 0;
-                sessionData.CurrentBankTransferSum = 0;
-                sessionData.CurrentBankTransferExpiresUtc = DateTime.MinValue;
-                if (expired || source != character.Bank || source <= 0 || destination <= 0 || amount <= 0) return;
-            }
-            if (!Bank.Transfer(source, destination, amount))
-                Bank.BankNotify(player, Bank.BankNotifyType.PayError, "");
+            var session=player.GetSessionData();
+            if(session==null)return;
+            var quote=session.PendingAtmTransfer.Take(token,accepted,DateTime.UtcNow);
+            if(quote==null)return;
+            if(!Bank.Transfer(player,quote))Bank.BankNotify(player,Bank.BankNotifyType.PayError,"");
         }
         [RemoteEvent("atmDP")]
         public static void ClientEvent_ATMDupe(ExtPlayer player)
@@ -788,7 +775,7 @@ namespace NeptuneEvo.MoneySystem
                 int index = Convert.ToInt32(args[1]);
                 if (index == -1)
                 {
-                    sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();
+                    sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();sessionData.PendingAtmTransfer.Clear();
                     Trigger.ClientEvent(player, "closeatm");
                     Trigger.StopAnimation(player);
                     return;
@@ -796,7 +783,7 @@ namespace NeptuneEvo.MoneySystem
                 switch (type)
                 {
                     case 1:
-                        sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();
+                        sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();sessionData.PendingAtmTransfer.Clear();
                         switch (index)
                         {
                             case 0:
@@ -852,7 +839,7 @@ namespace NeptuneEvo.MoneySystem
                         }
                         break;
                     case 2:
-                        sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();
+                        sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();sessionData.PendingAtmTransfer.Clear();
                         Trigger.ClientEvent(player, "atmOpen", "[1,0,0]");
                         Trigger.ClientEvent(player, "setatm", characterData.Bank, player.Name, Bank.GetBalance(characterData.Bank), "");
                         break;

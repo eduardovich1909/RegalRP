@@ -8,18 +8,6 @@ namespace NeptuneEvo.Database
     // Persistence is kept independent of native game entities and tested against MariaDB.
     public static class TransactionPersistence
     {
-        public static bool Transfer(ServerBD db, int sourceId, int destinationId, int sourceAfter, int destinationAfter)
-        {
-            if (sourceId <= 0 || destinationId <= 0 || sourceId == destinationId ||
-                sourceAfter < 0 || destinationAfter < 0) return false;
-            using var transaction = db.BeginTransaction();
-            if (db.Money.Where(m => m.Id == sourceId).Set(m => m.Balance, sourceAfter).Update() != 1 ||
-                db.Money.Where(m => m.Id == destinationId).Set(m => m.Balance, destinationAfter).Update() != 1)
-                return false;
-            transaction.Commit();
-            return true;
-        }
-
         public static async Task<bool> SetWallet(ServerBD db, int uuid, int amount)
         {
             if (uuid <= 0 || amount < 0) return false;

@@ -118,10 +118,7 @@ namespace NeptuneEvo.Players.Models
         public Vector3 PositionCaptureOrBizwar { get; set; } = null;
         public byte UsedTPOnCaptureOrBizwar { get; set; } = 0;
         public bool IsInAirDropZone { get; set; } = false;
-        public int CurrentBankTransferSumAccBankInfo { get; set; } = 0;
-        public int CurrentBankTransferBankInfo { get; set; } = 0;
-        public int CurrentBankTransferSum { get; set; } = 0;
-        public DateTime CurrentBankTransferExpiresUtc { get; set; } = DateTime.MinValue;
+        public NeptuneEvo.Database.AtmTransferPending PendingAtmTransfer { get; } = new NeptuneEvo.Database.AtmTransferPending();
         public byte IsCalledGovMember { get; set; } = 0;
         public bool WasOnStartCapture { get; set; } = false;
         public int IsInBoomboxShape { get; set; } = -1;
