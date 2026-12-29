@@ -868,6 +868,7 @@ namespace NeptuneEvo
                     var pendingMayorTreasury=passiveSchema.GetTable<MayorTreasuryReceipt>().Where(r=>!r.Published).ToList();
                     Core.MayorTreasury.RestorePending(pendingMayorTreasury);
                     Core.OrganizationCash.RestorePending(passiveSchema);
+                    Core.OrganizationStockResources.RestorePending(passiveSchema);
                     Core.StateHousePurchase.RestorePending(passiveSchema);
                     Core.FactionStockMoney.RestorePending(passiveSchema.GetTable<FactionStockMoneyReceipt>().Where(r=>!r.Published).ToList());
                     Core.FactionStockResources.RestorePending(passiveSchema.GetTable<FactionResourceTransferReceipt>().Where(r=>!r.Published).ToList());
@@ -1532,18 +1533,9 @@ namespace NeptuneEvo
         }
 
         [RemoteEvent("setStock")]
-        public void ClientEvent_setStock(ExtPlayer player, string stock)
+        public void ClientEvent_setStock(ExtPlayer player,string stock)
         {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                sessionData.SelectData.SelectedStock = stock;
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ClientEvent_setStock Exception: {e.ToString()}");
-            }
+            // Obsolete untyped selection; all cash/resource stock menus use server intents.
         }
         [RemoteEvent("inputCallback")]
         public void ClientEvent_inputCallback(ExtPlayer player, params object[] arguments)
@@ -1567,6 +1559,7 @@ namespace NeptuneEvo
                 if(callback.StartsWith("FuelLimitDraft:",StringComparison.Ordinal)){Core.GovernmentFuel.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("FactionCargoDraft:",StringComparison.Ordinal)){Core.FactionCargo.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("FactionStockResourceDraft:",StringComparison.Ordinal)){Core.FactionStockResources.DraftInput(player,callback,text);return;}
+                if(callback.StartsWith("OrganizationResourceDraft:",StringComparison.Ordinal)){Core.OrganizationStockResources.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("OrganizationCashDraft:",StringComparison.Ordinal)){Core.OrganizationCash.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("FactionStockMoneyDraft:",StringComparison.Ordinal)){Core.FactionStockMoney.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("MayorTreasuryDraft:",StringComparison.Ordinal)){Core.MayorTreasury.DraftInput(player,callback,text);return;}

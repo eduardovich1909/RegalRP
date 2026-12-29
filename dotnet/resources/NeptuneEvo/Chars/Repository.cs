@@ -3617,6 +3617,76 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             }
         }
 
+        internal static ResourceTransferStatus CommitOrganizationResourceTransfer(ExtPlayer player,OrganizationResourceSnapshot q,Guid token,int amount,
+            FractionResourceState.Lease lease,IReadOnlyList<ItemsData> snapshots,Func<bool> current,out OrganizationResourceResult result)
+        {
+            result=null;
+            var a=player?.GetAccountData();var c=player?.GetCharacterData();var s=player?.GetSessionData();
+            bool Exact()=>a!=null&&c!=null&&s!=null&&ReferenceEquals(player.GetAccountData(),a)&&ReferenceEquals(player.GetCharacterData(),c)&&
+                ReferenceEquals(player.GetSessionData(),s)&&s.IsConnect&&s.BalanceWritesOpen;
+            bool Current()=>Exact()&&current!=null&&current()&&!Admin.IsServerStoping;
+            if(q==null||lease==null||!Current()||!Monitor.IsEntered(InventoryDragGate)||!Monitor.IsEntered(a)||!Monitor.IsEntered(c)||
+                c.UUID!=q.Authority.Actor||!OrganizationResourceStore.TryPlan(q,amount,snapshots,out var planned))return ResourceTransferStatus.Rejected;
+            string owner="char_"+c.UUID;
+            if(!Monitor.IsEntered(WarehouseCache.Gate(owner))||InventoryAccess.IsBlocked(owner))return ResourceTransferStatus.Rejected;
+            bool flushing=false,settling=false;
+            try
+            {
+                using var db=new ServerBD("MainDB");
+                if(OrganizationResourceStore.HasPending(db,c.UUID,q.Authority.OrgId))
+                {
+                    if(db.GetTable<OrganizationResourceReceipt>().Any(x=>!x.Published&&x.Actor==c.UUID))InventoryAccess.Block(owner);
+                    if(db.GetTable<OrganizationResourceReceipt>().Any(x=>!x.Published&&x.OrgId==q.Authority.OrgId))lease.Freeze();
+                    return ResourceTransferStatus.ReloadRequired;
+                }
+                var baseline=lease.Persisted;var live=lease.Current;
+                ResourceTransferStatus status=ResourceTransferStatus.Rejected;OrganizationResourceResult committed=null;
+                flushing=true;
+                bool applied=Database.Models.Items.CommitScopedBatch(db,snapshots,owner,()=>
+                {
+                    if(!Current())return false;
+                    settling=true;
+                    try
+                    {
+                        status=OrganizationResourceStore.Settle(db,q,token,amount,baseline,snapshots,DateTime.UtcNow,out committed);
+                        if(status!=ResourceTransferStatus.Applied)return false;
+                        // Keep the same item persistence writer gate through
+                        // exact cache publication and receipt acknowledgement.
+                        var r=committed?.Receipt;var plan=committed?.Plan;
+                        if(r==null||plan==null||r.Operation!=token.ToString("N")||r.Actor!=c.UUID||r.OrgId!=q.Authority.OrgId||r.OwnerUuid!=q.Authority.OwnerUuid||r.Name!=q.Authority.Name||!string.Equals(r.Login,q.Authority.Login,StringComparison.OrdinalIgnoreCase)||r.OfficeUpgrade!=q.Authority.OfficeUpgrade||
+                            r.Kind!=(int)q.Kind||r.Direction!=(int)q.Direction||r.Amount!=amount||r.StockEpoch!=q.Authority.StockEpoch||r.BeforeHash!=FactionResourceTransferStore.ScopeHash(snapshots)||
+                            r.AfterHash!=FactionResourceTransferStore.ScopeHash(committed.After)||plan.StockAfter!=planned.StockAfter||plan.InventoryBefore!=planned.InventoryBefore||plan.InventoryAfter!=planned.InventoryAfter||
+                            r.MaterialsBaseline!=baseline.Materials||r.DrugsBaseline!=baseline.Drugs||r.MedkitsBaseline!=baseline.Medkits||r.MaterialsBefore!=live.Materials||r.DrugsBefore!=live.Drugs||r.MedkitsBefore!=live.Medkits||
+                            r.MaterialsAfter!=plan.StockAfter.Materials||r.DrugsAfter!=plan.StockAfter.Drugs||r.MedkitsAfter!=plan.StockAfter.Medkits||r.InventoryBefore!=plan.InventoryBefore||r.InventoryAfter!=plan.InventoryAfter||
+                            !Current()||!lease.PublishCommitted(baseline,live,plan.StockAfter))throw new InvalidOperationException("Resource transfer cache state changed.");
+                        foreach(var change in plan.Changes)PublishBatchSlot(player,change,0,false);
+                        var confirmed=CaptureFactionResourceInventory(player);
+                        if(!Exact()||confirmed==null||!FactionResourceTransferStore.EqualScope(confirmed,committed.After)||FactionResourceTransferStore.ScopeHash(confirmed)!=r.AfterHash||
+                            lease.Current!=plan.StockAfter||lease.Persisted!=plan.StockAfter||!OrganizationResourceStore.MarkPublished(db,r))throw new InvalidOperationException("Resource transfer acknowledgement failed.");
+                        return true;
+                    }
+                    catch
+                    {
+                        InventoryAccess.Block(owner);lease.Freeze();throw;
+                    }
+                });
+                if(!applied)
+                {
+                    if(status==ResourceTransferStatus.StockConflict)lease.Freeze();
+                    if(status==ResourceTransferStatus.ReloadRequired)InventoryAccess.Block(owner);
+                    return status;
+                }
+                result=committed;return ResourceTransferStatus.Applied;
+            }
+            catch(Exception e)
+            {
+                if(flushing)InventoryAccess.Block(owner);
+                if(settling)lease.Freeze();
+                Log.Write($"Family resource settlement failed: {e.GetType().Name}",nLog.Type.Error);
+                return flushing?ResourceTransferStatus.ReloadRequired:ResourceTransferStatus.Rejected;
+            }
+        }
+
         // A medkit quote captures one exact owned inventory stack, never a client item ID.
         internal static ItemsData CaptureMedkit(ExtPlayer medic,int selected=-1)
         {

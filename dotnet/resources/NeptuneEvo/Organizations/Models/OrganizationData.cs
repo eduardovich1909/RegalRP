@@ -18,6 +18,10 @@ namespace NeptuneEvo.Organizations.Models
     {
         public readonly NeptuneEvo.Database.FractionTreasuryState Treasury=new NeptuneEvo.Database.FractionTreasuryState();
         public readonly NeptuneEvo.Database.OrganizationCashCredits PendingCashCredits=new NeptuneEvo.Database.OrganizationCashCredits();
+        public readonly NeptuneEvo.Database.FractionResourceState Resources=new NeptuneEvo.Database.FractionResourceState();
+        public override int Materials {get=>Resources.Current.Materials;set=>throw new InvalidOperationException("Family resources require their lease.");}
+        public override int Drugs {get=>Resources.Current.Drugs;set=>throw new InvalidOperationException("Family resources require their lease.");}
+        public override int MedKits {get=>Resources.Current.Medkits;set=>throw new InvalidOperationException("Family resources require their lease.");}
         public override int Money { get=>Treasury.Balance; set=>throw new InvalidOperationException("Family money requires its treasury lease."); }
         private readonly object stockGate=new object();
         private int stockOpen;
@@ -92,9 +96,6 @@ namespace NeptuneEvo.Organizations.Models
         {
             await db.Organizations
                 .Where(o => o.Organization == this.Id)
-                .Set(o => o.Drugs, this.Drugs)
-                .Set(o => o.Mats, this.Materials)
-                .Set(o => o.MedKits, this.MedKits)
                 .Set(o => o.AttackingCount, JsonConvert.SerializeObject(this.AttackingCount))
                 .Set(o => o.ProtectingCount, JsonConvert.SerializeObject(this.ProtectingCount))
                 .UpdateAsync();

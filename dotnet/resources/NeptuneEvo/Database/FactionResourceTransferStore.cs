@@ -177,16 +177,23 @@ namespace NeptuneEvo.Database
         public static bool TryPlan(ResourceTransferSnapshot q,int amount,IReadOnlyList<ItemsData> rows,out ResourceTransferPlan plan)
         {
             plan=null;
-            if(!Valid(q)||amount<=0)return false;
-            string owner="char_"+q.Authority.Uuid;short id=Item(q.Kind);int stack=CarryLimit(q.Kind);
+            return Valid(q)&&TryPlanFor(q.Authority.Uuid,q.Kind,q.Direction,q.Stock,StockLimit(q.Kind,q.Authority.FractionId),amount,rows,out plan);
+        }
+        // Shared narrow resource-counter planner, not a generic unbacked inventory allowance.
+        // Caller supplies an already-authorized server-owned counter and its actual cap.
+        internal static bool TryPlanFor(int actor,FractionResourceKind kind,StockMoneyDirection direction,FractionResourceSnapshot stock,int stockLimit,int amount,IReadOnlyList<ItemsData> rows,out ResourceTransferPlan plan)
+        {
+            plan=null;
+            if(actor<=0||Item(kind)==0||stockLimit<=0||!stock.Valid||amount<=0||(direction!=StockMoneyDirection.Put&&direction!=StockMoneyDirection.Take))return false;
+            string owner="char_"+actor;short id=Item(kind);int stack=CarryLimit(kind);
             if(!ValidScope(owner,rows)||rows.Any(x=>x.ItemId==id&&x.ItemCount>stack))return false;
-            long delta=q.Direction==StockMoneyDirection.Put?(long)amount:-(long)amount;
-            if(!q.Stock.TryAdjust(q.Kind,delta,out var afterStock)||delta>0&&afterStock.Get(q.Kind)>StockLimit(q.Kind,q.Authority.FractionId))return false;
+            long delta=direction==StockMoneyDirection.Put?(long)amount:-(long)amount;
+            if(!stock.TryAdjust(kind,delta,out var afterStock)||delta>0&&afterStock.Get(kind)>stockLimit)return false;
             var selected=rows.Where(x=>x.Location=="inventory"&&x.ItemId==id).OrderBy(x=>x.SlotId).ToArray();
             long total=selected.Sum(x=>(long)x.ItemCount.Value);
             if(total>int.MaxValue)return false;
             var changes=new List<InventorySlotChange>();int remaining=amount;
-            if(q.Direction==StockMoneyDirection.Put)
+            if(direction==StockMoneyDirection.Put)
             {
                 // Counter resources have no per-item metadata. Never erase
                 // an unrelated custom identity to fund a counter deposit.
@@ -234,7 +241,7 @@ namespace NeptuneEvo.Database
             return !pending.Any(x=>!exact.Contains(x.Id)&&(x.Owner==owner||old.Contains(x.Id)));
         }
         public static bool HasPending(ServerBD db,int actor,int fraction)=>db==null||db.GetTable<FactionResourceTransferReceipt>().Any(r=>!r.Published&&(r.Actor==actor||r.FractionId==fraction));
-        private static ItemsData[] ScopeLocked(ServerBD db,string owner)
+        internal static ItemsData[] ScopeLocked(ServerBD db,string owner)
         {
             var variants=Enumerable.Range(0,16).Select(mask=>
             {
@@ -244,24 +251,9 @@ namespace NeptuneEvo.Database
             string sql="SELECT * FROM items_data WHERE data_id IN ("+string.Join(",",variants.Select(v=>"@"+v.Name))+") FOR UPDATE";
             return db.Query<ItemsData>(sql,variants).ToArray();
         }
-        private static string ChangeJson(IEnumerable<InventorySlotChange> changes)=>JsonSerializer.Serialize(changes.Select(x=>new{x.Before,x.After}).ToArray());
-        public static ResourceTransferStatus Settle(ServerBD db,ResourceTransferSnapshot q,Guid op,int amount,FractionResourceSnapshot baseline,IReadOnlyList<ItemsData> snapshots,DateTime now,out ResourceTransferResult result)
+        internal static string ChangeJson(IEnumerable<InventorySlotChange> changes)=>JsonSerializer.Serialize(changes.Select(x=>new{x.Before,x.After}).ToArray());
+        internal static void ApplyLockedPlan(ServerBD db,ResourceTransferPlan plan)
         {
-            result=null;
-            if(db==null||op==Guid.Empty||!baseline.Valid||!TryPlan(q,amount,snapshots,out var plan))return ResourceTransferStatus.Rejected;
-            int actor=q.Authority.Uuid,fid=q.Authority.FractionId;string owner="char_"+actor,token=op.ToString("N");
-            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
-            // Exact account, character, membership, rank/departments and
-            // fraction row locked before any inventory read or mutation.
-            if(!FuelBudgetStore.LockFactionAuthority(db,q.Authority))return ResourceTransferStatus.Rejected;
-            if(db.GetTable<FactionResourceTransferReceipt>().Any(r=>r.Operation==token)||HasPending(db,actor,fid)||FactionCargoStore.HasPendingForStock(db,fid)||
-                db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==actor||r.Second==actor)))return ResourceTransferStatus.Rejected;
-            if(FractionResourceStore.Read(db,fid)!=baseline)return ResourceTransferStatus.StockConflict;
-            var actual=ScopeLocked(db,owner);
-            if(!ValidScope(owner,actual)||!EqualScope(actual,snapshots))return ResourceTransferStatus.ReloadRequired;
-            // Recreate exact changed slots from the locked durable rows;
-            // all selected identities/counts are server-derived.
-            if(!TryPlan(q,amount,actual,out plan))return ResourceTransferStatus.Rejected;
             foreach(var change in plan.Changes)
             {
                 var before=change.Before;var after=change.After;
@@ -280,6 +272,25 @@ namespace NeptuneEvo.Database
                 }
                 else if(row.Set(x=>x.ItemCount,after.ItemCount).Update()!=1)throw new InvalidOperationException("Resource exact inventory count changed.");
             }
+        }
+        public static ResourceTransferStatus Settle(ServerBD db,ResourceTransferSnapshot q,Guid op,int amount,FractionResourceSnapshot baseline,IReadOnlyList<ItemsData> snapshots,DateTime now,out ResourceTransferResult result)
+        {
+            result=null;
+            if(db==null||op==Guid.Empty||!baseline.Valid||!TryPlan(q,amount,snapshots,out var plan))return ResourceTransferStatus.Rejected;
+            int actor=q.Authority.Uuid,fid=q.Authority.FractionId;string owner="char_"+actor,token=op.ToString("N");
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+            // Exact account, character, membership, rank/departments and
+            // fraction row locked before any inventory read or mutation.
+            if(!FuelBudgetStore.LockFactionAuthority(db,q.Authority))return ResourceTransferStatus.Rejected;
+            if(db.GetTable<FactionResourceTransferReceipt>().Any(r=>r.Operation==token)||HasPending(db,actor,fid)||FactionCargoStore.HasPendingForStock(db,fid)||
+                db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==actor||r.Second==actor)))return ResourceTransferStatus.Rejected;
+            if(FractionResourceStore.Read(db,fid)!=baseline)return ResourceTransferStatus.StockConflict;
+            var actual=ScopeLocked(db,owner);
+            if(!ValidScope(owner,actual)||!EqualScope(actual,snapshots))return ResourceTransferStatus.ReloadRequired;
+            // Recreate exact changed slots from the locked durable rows;
+            // all selected identities/counts are server-derived.
+            if(!TryPlan(q,amount,actual,out plan))return ResourceTransferStatus.Rejected;
+            ApplyLockedPlan(db,plan);
             if(!FractionResourceStore.Save(db,fid,baseline,plan.StockAfter))throw new InvalidOperationException("Resource counter CAS failed.");
             var expected=actual.Where(x=>!plan.Changes.Any(ch=>ch.Before?.AutoId==x.AutoId)).Concat(plan.Changes.Where(ch=>ch.After!=null).Select(ch=>ch.After)).ToArray();
             var confirmed=ScopeLocked(db,owner);

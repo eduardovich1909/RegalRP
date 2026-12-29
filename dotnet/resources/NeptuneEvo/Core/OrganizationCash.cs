@@ -47,7 +47,7 @@ namespace NeptuneEvo.Core
             }
         }
         private static void Error(ExtPlayer p)=>Notify.Send(p,NotifyType.Error,NotifyPosition.BottomCenter,"Операция со складом семьи не выполнена. Проверьте доступ, баланс и откройте меню заново.",4000);
-        private static OrganizationCashSnapshot Capture(ExtPlayer p,StockMoneyDirection direction,out OrganizationMemberData member,out OrganizationData org,out ExtColShape shape)
+        internal static OrganizationCashSnapshot CaptureContext(ExtPlayer p,out OrganizationMemberData member,out OrganizationData org,out ExtColShape shape)
         {
             member=null;org=null;shape=null;
             if(p==null||!p.Exists||Admin.IsServerStoping||p.Health<=0)return null;
@@ -56,9 +56,9 @@ namespace NeptuneEvo.Core
                 s.CreatorData.Inside||c.DemorganTime>0||!a.Chars.Contains(c.UUID)||a.PurchaseStateUncertain||c.PurchaseProgressUncertain||
                 !ReferenceEquals(Main.GetPlayerByUUID(c.UUID),p)||!Main.PlayerUUIDs.TryGetValue(p.Name,out int uuid)||uuid!=c.UUID||p.Name!=s.Name||
                 Players.Disconnect.Repository.SavingAccounts.IsActive(a.Login.ToLowerInvariant())||!s.IsOrgStockActive||s.ItemsTrade!=null||s.TradePropertyData!=null||
-                s.SellItemData?.Seller!=null||s.SellItemData?.Buyer!=null||s.Following!=null||s.Follower!=null||IsActorPending(c.UUID)||c.Money<0||c.Money>int.MaxValue)return null;
+                s.SellItemData?.Seller!=null||s.SellItemData?.Buyer!=null||s.Following!=null||s.Follower!=null||IsActorPending(c.UUID))return null;
             member=p.GetOrganizationMemberData();org=p.GetOrganizationData();
-            if(member==null||org==null||member.UUID!=c.UUID||member.Name!=p.Name||member.Id!=org.Id||!org.Status||!org.IsOpenStock||org.Treasury.Frozen||
+            if(member==null||org==null||member.UUID!=c.UUID||member.Name!=p.Name||member.Id!=org.Id||!org.Status||!org.IsOpenStock||
                 org.Id!=c.InsideOrganizationID||p.Dimension!=org.GetDimension()||!ReferenceEquals(Organizations.Manager.GetOrganizationMemberData(c.UUID,org.Id),member)||
                 Organizations.Manager.AllMembers.Values.SelectMany(x=>x).Count(x=>x.UUID==c.UUID||x.Name==p.Name)!=1)return null;
             lock(Gate)Shapes.TryGetValue(org.OfficeUpgrade,out shape);
@@ -66,29 +66,43 @@ namespace NeptuneEvo.Core
                 p.GetColShapesData()?.Any(x=>x.ColShapeId==ColShapeEnums.Organizations&&x.Index==2)!=true)return null;
             var q=new OrganizationCashSnapshot{Actor=c.UUID,Login=a.Login,Name=p.Name,OrgId=org.Id,OwnerUuid=org.OwnerUUID,Rank=member.Rank,DepartmentId=member.DepartmentId,
                 DepartmentRank=member.DepartmentRank,Access=JsonConvert.SerializeObject(member.Access),Lock=JsonConvert.SerializeObject(member.Lock),Ranks=JsonConvert.SerializeObject(org.Ranks),Departments=JsonConvert.SerializeObject(org.Departments),
-                Joined=member.Date,OfficeUpgrade=org.OfficeUpgrade,StockEpoch=org.StockEpoch,Open=true,Direction=direction,Cash=(int)c.Money,Money=org.Money,Earned=c.EarnedMoney};
+                Joined=member.Date,OfficeUpgrade=org.OfficeUpgrade,StockEpoch=org.StockEpoch,Open=true,Direction=StockMoneyDirection.Put};
+            return OrganizationCashStore.ValidContext(q)?q:null;
+        }
+        private static OrganizationCashSnapshot Capture(ExtPlayer p,StockMoneyDirection direction,out OrganizationMemberData member,out OrganizationData org,out ExtColShape shape)
+        {
+            var q=CaptureContext(p,out member,out org,out shape);var c=p?.GetCharacterData();
+            if(q==null||c==null||org.Treasury.Frozen||c.Money<0||c.Money>int.MaxValue)return null;
+            q.Direction=direction;q.Cash=(int)c.Money;q.Money=org.Money;q.Earned=c.EarnedMoney;
             return OrganizationCashStore.Valid(q)?q:null;
         }
         internal static void Invalidate(ExtPlayer p)
         {
             var a=p?.GetAccountData();var c=p?.GetCharacterData();var s=p?.GetSessionData();if(a==null||c==null||s==null)return;
-            Menus.Cancel(c.UUID,p,a,c,s);Drafts.Cancel(c.UUID,p,a,c,s);
+            Menus.Cancel(c.UUID,p,a,c,s);Drafts.Cancel(c.UUID,p,a,c,s);OrganizationStockResources.Cancel(p);
         }
         internal static string OpenMenu(ExtPlayer p)
         {
             try
             {
-                Invalidate(p);var q=Capture(p,StockMoneyDirection.Put,out var m,out var org,out var x);
+                Invalidate(p);var q=CaptureContext(p,out var m,out var org,out var x);
                 if(q==null)return "";
                 return Menus.Issue(q,p,p.GetAccountData(),p.GetCharacterData(),p.GetSessionData(),m,org,x,DateTime.UtcNow)?.Token.ToString("N")??"";
             }
-            catch(Exception e){Log.Write($"Family cash menu: {e.GetType().Name}");return "";}
+            catch(Exception e){Log.Write($"Family stock menu: {e.GetType().Name}");return "";}
         }
         [RemoteEvent("server.orgstock.cash.cancel")]
         public static void CancelMenu(ExtPlayer p,string raw)
         {
             var a=p.GetAccountData();var c=p.GetCharacterData();var s=p.GetSessionData();
             if(a!=null&&c!=null&&s!=null&&Guid.TryParseExact(raw,"N",out var token))Menus.Cancel(c.UUID,p,a,c,s,token);
+        }
+        internal static bool TakeMenu(ExtPlayer p,Guid token)
+        {
+            var a=p.GetAccountData();var c=p.GetCharacterData();var s=p.GetSessionData();
+            if(a==null||c==null||s==null)return false;
+            var menu=Menus.Take(c.UUID,token,p,a,c,s,DateTime.UtcNow);var current=CaptureContext(p,out var m,out var org,out var x);
+            return menu!=null&&current!=null&&menu.Matches(current,p,a,c,s,m,org,x,DateTime.UtcNow);
         }
         [RemoteEvent("server.orgstock.cash.draft")]
         public static void StartDraft(ExtPlayer p,string raw,int choice)
@@ -97,9 +111,9 @@ namespace NeptuneEvo.Core
             {
                 var a=p.GetAccountData();var c=p.GetCharacterData();var s=p.GetSessionData();
                 if(a==null||c==null||s==null||!Guid.TryParseExact(raw,"N",out var token)||(choice!=1&&choice!=2))return;
-                var menu=Menus.Take(c.UUID,token,p,a,c,s,DateTime.UtcNow);var q=Capture(p,StockMoneyDirection.Put,out var m,out var org,out var x);
-                if(menu==null||q==null||!menu.Matches(q,p,a,c,s,m,org,x,DateTime.UtcNow)){Error(p);return;}
-                q.Direction=(StockMoneyDirection)choice;
+                if(!TakeMenu(p,token)){Error(p);return;}
+                var q=Capture(p,(StockMoneyDirection)choice,out var m,out var org,out var x);
+                if(q==null){Error(p);return;}
                 var draft=Drafts.Issue(q,p,a,c,s,m,org,x,DateTime.UtcNow);
                 if(draft==null){Error(p);return;}
                 Trigger.ClientEvent(p,"openInput",choice==1?"Взять деньги":"Положить деньги","Введите кол-во денег",10,Prefix+draft.Token.ToString("N"));

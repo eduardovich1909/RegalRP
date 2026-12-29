@@ -12,7 +12,7 @@ assert part.index('FlushWalletSnapshot')<part.index('OrganizationCashStore.Settl
 assert 'FreezeActor' in part and 'treasury.Freeze()' in part
 assert 'organizationData.InitializeStock(isopen)' in manager and 'organizationData.InitializeStock(false)' in manager
 assert 'organizationData.Treasury.Initialize(money)' in manager and 'organizationData.Treasury.Initialize(0)' in manager
-assert 'OrganizationCash.OpenMenu(player)' in manager and 'SelectedStock=="money")return' in manager
+assert 'OrganizationCash.OpenMenu(player)' in manager and 'Obsolete bare common-input family cash/resource callbacks are inert' in manager
 assert '.Set(o => o.Money, this.Money)' not in org and '.Set(o => o.IsOpen, Convert.ToSByte(this.IsOpenStock))' not in org
 assert 'TryChangeStock' in read('Organizations/Table/Settings/Repository.cs') and read('Fractions/FractionCommands.cs').count('organizationData.TryChangeStock(')==2
 assert 'CreditFamilyZone(foreachOrganizationData,amount)' in main and '((foreachOrganizationData.Salary / 100f) * familyZoneSalary.Value * familyZonesPlayers[foreachOrganizationData.Id])' in main

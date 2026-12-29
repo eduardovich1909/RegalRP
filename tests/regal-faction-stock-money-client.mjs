@@ -30,7 +30,7 @@ events.openStock('{}','fraction',''); events.stockTake(3); assert.deepEqual(call
 events.openStock('{}','fraction',token); events.stockTake(4);
 assert.deepEqual(calls.splice(0),[['server.fracstock.money.cancel',token],['openWeaponStock']]);
 events.openStock('{}'); events.stockTake(1);
-assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['setStock','medkits'],['input','Взять аптечки']]);
+assert.deepEqual(calls.splice(0),[]); // no legacy untyped family resource
 events.openStock('{}'); events.stockTake(0);
 assert.deepEqual(calls.splice(0),[]); // no legacy untyped cash
 events.openStock('{}'); events.stockPut(0);
@@ -44,7 +44,15 @@ events.openStock('{}','organization',''); events.stockPut(0); assert.deepEqual(c
 events.openStock('{}','organization',token); events.stockExit();
 assert.deepEqual(calls.splice(0),[['server.orgstock.cash.cancel',token]]);
 events.openStock('{}','organization',token); events.stockTake(1);
-assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['server.orgstock.cash.cancel',token],['setStock','medkits'],['input','Взять аптечки']]);
+assert.deepEqual(calls.splice(0),[['server.orgstock.resource.draft',token,3,1]]);
+events.stockTake(1); assert.deepEqual(calls.splice(0),[]);
+events.openStock('{}','organization',token); events.stockPut(2);
+assert.deepEqual(calls.splice(0),[['server.orgstock.resource.draft',token,2,2]]);
+events.openStock('{}','organization',token); events.stockPut(3);
+assert.deepEqual(calls.splice(0),[['server.orgstock.resource.draft',token,1,2]]);
+events.openStock('{}','organization',''); events.stockTake(2); assert.deepEqual(calls.splice(0),[]);
+events.openStock('{}','organization',token); events.stockTake(4);
+assert.deepEqual(calls.splice(0),[['server.orgstock.cash.cancel',token],['openWeaponStock']]);
 events.openStock('{}','organization',token); events.openStock('{}','fraction',token);
 assert.deepEqual(calls.splice(0),[['server.orgstock.cash.cancel',token]]); events.stockTake(0);
 assert.deepEqual(calls.splice(0),[['server.fracstock.money.draft',token,1]]);

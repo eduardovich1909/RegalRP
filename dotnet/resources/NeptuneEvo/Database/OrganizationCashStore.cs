@@ -108,17 +108,17 @@ namespace NeptuneEvo.Database
         public static bool TryCredit(FractionTreasuryState.Lease lease,int amount)=>lease!=null&&amount>0&&lease.Adjust(amount);
         public static bool TryTransfer(StockMoneyDirection direction,int amount,int cash,int money,ulong earned,out int cashAfter,out int moneyAfter,out ulong earnedAfter)=>
             FactionStockMoneyStore.TryTransfer(direction,amount,cash,money,earned,out cashAfter,out moneyAfter,out earnedAfter);
-        public static bool Valid(OrganizationCashSnapshot q)=>q!=null&&q.Actor>0&&q.OrgId>0&&q.OwnerUuid>0&&q.Rank>=0&&q.DepartmentId>=0&&q.DepartmentRank>=0&&
-            q.OfficeUpgrade>=0&&q.OfficeUpgrade<=2&&q.StockEpoch>=0&&q.Open&&q.Cash>=0&&q.Joined!=DateTime.MinValue&&
+        public static bool ValidContext(OrganizationCashSnapshot q)=>q!=null&&q.Actor>0&&q.OrgId>0&&q.OwnerUuid>0&&q.Rank>=0&&q.DepartmentId>=0&&q.DepartmentRank>=0&&
+            q.OfficeUpgrade>=0&&q.OfficeUpgrade<=2&&q.StockEpoch>=0&&q.Open&&q.Joined!=DateTime.MinValue&&
             !string.IsNullOrWhiteSpace(q.Name)&&!string.IsNullOrWhiteSpace(q.Login)&&q.Name.Length<=100&&q.Login.Length<=50&&
             OrgVehicleGovSaleStore.JsonEqual(q.Access,q.Access)&&OrgVehicleGovSaleStore.JsonEqual(q.Lock,q.Lock)&&
-            OrgVehicleGovSaleStore.JsonEqual(q.Ranks,q.Ranks)&&OrgVehicleGovSaleStore.JsonEqual(q.Departments,q.Departments)&&
-            (q.Direction==StockMoneyDirection.Put||q.Direction==StockMoneyDirection.Take);
-        public static bool Same(OrganizationCashSnapshot a,OrganizationCashSnapshot b)=>Valid(a)&&Valid(b)&&a.Actor==b.Actor&&a.OrgId==b.OrgId&&a.OwnerUuid==b.OwnerUuid&&
+            OrgVehicleGovSaleStore.JsonEqual(q.Ranks,q.Ranks)&&OrgVehicleGovSaleStore.JsonEqual(q.Departments,q.Departments);
+        public static bool Valid(OrganizationCashSnapshot q)=>ValidContext(q)&&q.Cash>=0&&(q.Direction==StockMoneyDirection.Put||q.Direction==StockMoneyDirection.Take);
+        public static bool SameContext(OrganizationCashSnapshot a,OrganizationCashSnapshot b)=>ValidContext(a)&&ValidContext(b)&&a.Actor==b.Actor&&a.OrgId==b.OrgId&&a.OwnerUuid==b.OwnerUuid&&
             a.Login==b.Login&&a.Name==b.Name&&a.Rank==b.Rank&&a.DepartmentId==b.DepartmentId&&a.DepartmentRank==b.DepartmentRank&&Second(a.Joined)==Second(b.Joined)&&
             OrgVehicleGovSaleStore.JsonEqual(a.Access,b.Access)&&OrgVehicleGovSaleStore.JsonEqual(a.Lock,b.Lock)&&OrgVehicleGovSaleStore.JsonEqual(a.Ranks,b.Ranks)&&
-            OrgVehicleGovSaleStore.JsonEqual(a.Departments,b.Departments)&&a.OfficeUpgrade==b.OfficeUpgrade&&a.StockEpoch==b.StockEpoch&&a.Direction==b.Direction&&
-            a.Cash==b.Cash&&a.Money==b.Money&&a.Earned==b.Earned;
+            OrgVehicleGovSaleStore.JsonEqual(a.Departments,b.Departments)&&a.OfficeUpgrade==b.OfficeUpgrade&&a.StockEpoch==b.StockEpoch;
+        public static bool Same(OrganizationCashSnapshot a,OrganizationCashSnapshot b)=>Valid(a)&&Valid(b)&&SameContext(a,b)&&a.Direction==b.Direction&&a.Cash==b.Cash&&a.Money==b.Money&&a.Earned==b.Earned;
         public static bool HasPending(ServerBD db,int orgId,int actor)=>db==null||db.GetTable<OrganizationCashReceipt>().Any(r=>!r.Published&&(r.OrgId==orgId||r.Actor==actor));
         public static bool Save(ServerBD db,int orgId,int baseline,int next)=>
             db!=null&&orgId>0&&db.Organizations.Where(o=>o.Organization==orgId&&o.Money==baseline&&
@@ -132,6 +132,31 @@ namespace NeptuneEvo.Database
             var a=db.Accounts.SingleOrDefault(x=>x.Login==login);var c=db.Characters.SingleOrDefault(x=>x.Uuid==q.Actor&&!x.IsDelete);
             return a!=null&&CompensationStore.Owns(a,q.Actor)&&c!=null&&c.Firstname+"_"+c.Lastname==q.Name&&(c.Demorgan??0)<=0;
         }
+        // Exact common family authority within a caller-owned transaction. No resource
+        // or cash mutation occurs here, and no faction rank-specific take right is imposed.
+        internal static bool LockAuthority(ServerBD db,OrganizationCashSnapshot q,out string login,out Characters character,out global::Database.Organizations org)
+        {
+            login=null;character=null;org=null;
+            if(db==null||!ValidContext(q))return false;
+            var exactLogin=PurchaseStore.ExactAccount(db,q.Login);if(exactLogin==null)return false;
+            login=exactLogin;var accounts=db.Accounts.Where(a=>a.Login==exactLogin);
+            if(accounts.Set(a=>a.Viplvl,a=>a.Viplvl).Update()!=1||!CompensationStore.Owns(accounts.Single(),q.Actor))return false;
+            var chars=db.Characters.Where(c=>c.Uuid==q.Actor&&!c.IsDelete);
+            if(chars.Set(c=>c.Uuid,c=>c.Uuid).Update()!=1)return false;
+            character=chars.Single();
+            if(character.Firstname+"_"+character.Lastname!=q.Name||(character.Demorgan??0)>0||db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==q.Actor||r.Second==q.Actor)))return false;
+            var orgs=db.Organizations.Where(o=>o.Organization==q.OrgId);
+            if(orgs.Set(o=>o.OwnerUUID,o=>o.OwnerUUID).Update()!=1)return false;
+            org=orgs.Single();
+            if(org.OwnerUUID!=q.OwnerUuid||org.Status!=1||org.IsOpen!=1||org.OfficeUP!=q.OfficeUpgrade||!OrgVehicleGovSaleStore.RankSnapshotMatches(org.Ranks,q.Ranks)||
+                !OrgVehicleGovSaleStore.JsonEqual(org.Departments,q.Departments))return false;
+            var members=db.Orgranks.Where(m=>m.Uuid==q.Actor);
+            if(members.Set(m=>m.Rank,m=>m.Rank).Update()!=1)return false;
+            var m=members.Single();
+            if(m.Id!=q.OrgId||m.Name!=q.Name||m.Rank!=q.Rank||m.DepartmentId!=q.DepartmentId||m.DepartmentRank!=q.DepartmentRank||
+                !m.Date.HasValue||Second(m.Date.Value)!=Second(q.Joined)||!OrgVehicleGovSaleStore.JsonEqual(m.Access,q.Access)||!OrgVehicleGovSaleStore.JsonEqual(m.@lock,q.Lock))return false;
+            return true;
+        }
         // Existing family rules allow every current member of an open family stock to take/put cash.
         // No faction rank permission is imported. Persisted authority must exactly match server capture.
         public static StockMoneyStatus Settle(ServerBD db,OrganizationCashSnapshot q,Guid operation,int amount,int baseline,DateTime now,out OrganizationCashReceipt receipt)
@@ -139,23 +164,8 @@ namespace NeptuneEvo.Database
             receipt=null;
             if(db==null||!Valid(q)||operation==Guid.Empty||!TryTransfer(q.Direction,amount,q.Cash,q.Money,q.Earned,out int cashAfter,out int moneyAfter,out ulong earnedAfter))return StockMoneyStatus.Rejected;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
-            var login=PurchaseStore.ExactAccount(db,q.Login);if(login==null)return StockMoneyStatus.Rejected;
-            var accounts=db.Accounts.Where(a=>a.Login==login);
-            if(accounts.Set(a=>a.Viplvl,a=>a.Viplvl).Update()!=1||!CompensationStore.Owns(accounts.Single(),q.Actor))return StockMoneyStatus.Rejected;
+            if(!LockAuthority(db,q,out var login,out var character,out var org))return StockMoneyStatus.Rejected;
             var chars=db.Characters.Where(c=>c.Uuid==q.Actor&&!c.IsDelete);
-            if(chars.Set(c=>c.Uuid,c=>c.Uuid).Update()!=1)return StockMoneyStatus.Rejected;
-            var character=chars.Single();
-            if(character.Firstname+"_"+character.Lastname!=q.Name||(character.Demorgan??0)>0||db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==q.Actor||r.Second==q.Actor)))return StockMoneyStatus.Rejected;
-            var orgs=db.Organizations.Where(o=>o.Organization==q.OrgId);
-            if(orgs.Set(o=>o.OwnerUUID,o=>o.OwnerUUID).Update()!=1)return StockMoneyStatus.Rejected;
-            var org=orgs.Single();
-            if(org.OwnerUUID!=q.OwnerUuid||org.Status!=1||org.IsOpen!=1||org.OfficeUP!=q.OfficeUpgrade||!OrgVehicleGovSaleStore.RankSnapshotMatches(org.Ranks,q.Ranks)||
-                !OrgVehicleGovSaleStore.JsonEqual(org.Departments,q.Departments))return StockMoneyStatus.Rejected;
-            var members=db.Orgranks.Where(m=>m.Uuid==q.Actor);
-            if(members.Set(m=>m.Rank,m=>m.Rank).Update()!=1)return StockMoneyStatus.Rejected;
-            var m=members.Single();
-            if(m.Id!=q.OrgId||m.Name!=q.Name||m.Rank!=q.Rank||m.DepartmentId!=q.DepartmentId||m.DepartmentRank!=q.DepartmentRank||
-                !m.Date.HasValue||Second(m.Date.Value)!=Second(q.Joined)||!OrgVehicleGovSaleStore.JsonEqual(m.Access,q.Access)||!OrgVehicleGovSaleStore.JsonEqual(m.@lock,q.Lock))return StockMoneyStatus.Rejected;
             string token=operation.ToString("N");
             if(db.GetTable<OrganizationCashReceipt>().Any(r=>r.Operation==token)||HasPending(db,q.OrgId,q.Actor)||
                 db.GetTable<FactionStockMoneyReceipt>().Any(r=>!r.Published&&r.Actor==q.Actor)||db.GetTable<GovernmentStationFuelReceipt>().Any(r=>!r.Published&&r.Buyer==q.Actor))return StockMoneyStatus.Rejected;

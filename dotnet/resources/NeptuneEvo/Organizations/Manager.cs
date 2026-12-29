@@ -350,9 +350,6 @@ namespace NeptuneEvo.Organizations
                             {"AssaultRifle", assaultriflescheme},
                             {"Armor", armorscheme},
                         },
-                        Materials = mats,
-                        Drugs = drugs,
-                        MedKits = medkits,
                         Status = status,
                         BlipId = blipid,
                         BlipColor = blipc,
@@ -361,6 +358,8 @@ namespace NeptuneEvo.Organizations
 
                     if(!organizationData.Treasury.Initialize(money))throw new InvalidOperationException("Family treasury initialization failed.");
                     organizationData.InitializeStock(isopen);
+                    if(!organizationData.Resources.Initialize(new NeptuneEvo.Database.FractionResourceSnapshot(mats,drugs,medkits)))
+                        Log.Write($"Family {orgId} resource counters require reconciliation.",nLog.Type.Error);
                     organizationData.Departments = JsonConvert.DeserializeObject<Dictionary<int, DepartmentData>>(Row["departments"].ToString());
                     organizationData.Discord = Row["discord"].ToString();
                     organizationData.Salary = Convert.ToByte(Row["salary"]);
@@ -1161,7 +1160,7 @@ namespace NeptuneEvo.Organizations
             }
             return false;
         }
-        public static bool TreasuriesQuiet()=>Organizations.Values.All(o=>o!=null&&o.Treasury.IsQuiet&&o.PendingCashCredits.IsQuiet);
+        public static bool TreasuriesQuiet()=>Organizations.Values.All(o=>o!=null&&o.Treasury.IsQuiet&&o.PendingCashCredits.IsQuiet&&o.Resources.IsQuiet);
         public static void CreditFamilyZone(OrganizationData org,int amount)
         {
             if(org==null||!ReferenceEquals(GetOrganizationData(org.Id),org)||!org.PendingCashCredits.Enqueue(amount))return;
@@ -1188,6 +1187,8 @@ namespace NeptuneEvo.Organizations
                 DrainFamilyCredits(o);
                 if(!o.Treasury.Frozen&&!o.Treasury.IsQuiet)
                     o.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,o.Id,b,c));
+                if(!o.Resources.Frozen&&!o.Resources.IsQuiet)
+                    o.Resources.TrySave((b,c)=>NeptuneEvo.Database.OrganizationResourceStore.Save(db,o.Id,b,c));
             }
         }
         public static async Task SaveOrganizations(ServerBD db)
@@ -1201,6 +1202,8 @@ namespace NeptuneEvo.Organizations
                         DrainFamilyCredits(organizationData);
                         if(!organizationData.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,organizationData.Id,b,c))&&organizationData.Treasury.Frozen)
                             Log.Write($"Family {organizationData.Id} treasury requires reconciliation.",nLog.Type.Error);
+                        if(!organizationData.Resources.TrySave((b,c)=>NeptuneEvo.Database.OrganizationResourceStore.Save(db,organizationData.Id,b,c))&&organizationData.Resources.Frozen)
+                            Log.Write($"Family {organizationData.Id} resources require reconciliation.",nLog.Type.Error);
                         if (!organizationData.Status) continue;
                         await SaveOrgsVehicles(db, organizationData.Id);
                         await organizationData.Save(db);
@@ -1507,6 +1510,7 @@ namespace NeptuneEvo.Organizations
                                 };
                                 if(!organizationData.Treasury.Initialize(0))throw new InvalidOperationException("Family treasury creation failed.");
                                 organizationData.InitializeStock(false);
+                                if(!organizationData.Resources.Initialize(new NeptuneEvo.Database.FractionResourceSnapshot(0,0,0)))throw new InvalidOperationException("Family resources creation failed.");
                                 organizationData.CrimeOptions = isCrime;
                                 if (organizationData.CrimeOptions)
                                 {
@@ -1696,183 +1700,10 @@ namespace NeptuneEvo.Organizations
 
         public static void inputStocks(ExtPlayer player, string action, int amount)
         {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                var organizationData = player.GetOrganizationData();
-                if (organizationData == null) 
-                    return;
-                if (!organizationData.Status) return;
-                if (!organizationData.IsOpenStock)
-                {
-                    Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, "Склад семьи закрыт.", 3000);
-                    return;
-                }
-                if (organizationData.Id != characterData.InsideOrganizationID) return;
-                if(sessionData.SelectData.SelectedStock=="money")return; // typed family cash only
-                switch (action)
-                {
-                    case "put_stock":
-                        string item = sessionData.SelectData.SelectedStock;
-                        int stockContains = 0;
-                        int playerHave = 0;
-                        if (item == "mats")
-                        {
-                            stockContains = organizationData.Materials;
-                            if (stockContains + amount > MaxMats)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.WarehouseTooMuch), 3000);
-                                return;
-                            }
-                            playerHave = Chars.Repository.getCountToLacationItem($"char_{characterData.UUID}", "inventory", ItemId.Material);
-                        }
-                        else if (item == "drugs")
-                        {
-                            stockContains = organizationData.Drugs;
-                            if (stockContains + amount > 10000)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NarkoWarehouseTooMuch), 3000);
-                                return;
-                            }
-                            playerHave = Chars.Repository.getCountToLacationItem($"char_{characterData.UUID}", "inventory", ItemId.Drugs);
-                        }
-                        else if (item == "medkits")
-                        {
-                            stockContains = organizationData.MedKits;
-                            playerHave = Chars.Repository.getCountToLacationItem($"char_{characterData.UUID}", "inventory", ItemId.HealthKit);
-                        }
-
-                        if (playerHave < amount)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoCoins), 3000);
-                            return;
-                        }
-
-                        if (item == "mats")
-                        {
-                            var lastMulti = organizationData.MaterialsMultiplier();
-                            organizationData.Materials += amount;
-                            var newMulti = organizationData.MaterialsMultiplier();
-                            if (lastMulti != newMulti) 
-                                UpdateForMembers(organizationData.Id, OrganizationOfficeTypeUpdate.Materials, newMulti);
-                            
-                            Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", ItemId.Material, amount);
-                            Table.Logs.Repository.AddLogs(player, OrganizationLogsType.TakeMats, $"Положил на склад материалы (x{amount})");
-                        }
-                        else if (item == "drugs")
-                        {
-                            var lastMulti = organizationData.DrugsMultiplier();
-                            organizationData.Drugs += amount;
-                            var newMulti = organizationData.DrugsMultiplier();
-                            if (lastMulti != newMulti) 
-                                UpdateForMembers(organizationData.Id, OrganizationOfficeTypeUpdate.Drugs, newMulti);
-                            
-                            Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", ItemId.Drugs, amount);
-                            Table.Logs.Repository.AddLogs(player, OrganizationLogsType.TakeDrugs, $"Положил на склад наркотики (x{amount})");
-                        }
-                        else if (item == "medkits")
-                        {
-                            var lastMulti = organizationData.MedKitsMultiplier();
-                            organizationData.MedKits += amount;
-                            var newMulti = organizationData.MedKitsMultiplier();
-                            if (lastMulti != newMulti) 
-                                UpdateForMembers(organizationData.Id, OrganizationOfficeTypeUpdate.MedKits, newMulti);
-                            
-                            Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", ItemId.HealthKit, amount);
-                            Table.Logs.Repository.AddLogs(player, OrganizationLogsType.TakeMedkits, $"Положил на склад аптечки (x{amount})");
-                        }
-                        //GameLog.Stock(cdata.FractionID, cdata.UUID, player.Name, item, amount, "in");
-                        Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"На складе осталось {stockContains + amount}, у Вас {playerHave - amount}", 3000);
-                        break;
-                    case "take_stock":
-                        item = sessionData.SelectData.SelectedStock;
-                        stockContains = 0;
-                        playerHave = 0;
-                        if (item == "mats")
-                        {
-                            stockContains = organizationData.Materials;
-                            playerHave = Chars.Repository.getCountItem($"char_{characterData.UUID}", ItemId.Material, bagsToggled: false);
-                            if (playerHave + amount > Chars.Repository.ItemsInfo[ItemId.Material].Stack)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.InventoryFilled), 3000);
-                                return;
-                            }
-                        }
-                        else if (item == "drugs")
-                        {
-                            stockContains = organizationData.Drugs;
-                            playerHave = Chars.Repository.getCountItem($"char_{characterData.UUID}", ItemId.Drugs, bagsToggled: false);
-                            if (playerHave + amount > 50)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.InventoryFilled), 3000);
-                                return;
-                            }
-                        }
-                        else if (item == "medkits")
-                        {
-                            stockContains = organizationData.MedKits;
-                            playerHave = Chars.Repository.getCountItem($"char_{characterData.UUID}", ItemId.HealthKit, bagsToggled: false);
-                        }
-
-                        if (stockContains < amount)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.WarehouseEmptyNet), 3000);
-                            return;
-                        }
-
-                        if (item == "mats")
-                        {
-                            if (Chars.Repository.isFreeSlots(player, ItemId.Material, amount) != 0) return;
-                            var lastMulti = organizationData.MaterialsMultiplier();
-                            organizationData.Materials -= amount;
-                            var newMulti = organizationData.MaterialsMultiplier();
-                            if (lastMulti != newMulti) 
-                                UpdateForMembers(organizationData.Id, OrganizationOfficeTypeUpdate.Materials, newMulti);
-                            
-                            Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Material, amount);
-                            Table.Logs.Repository.AddLogs(player, OrganizationLogsType.TakeMats, $"Взял со склада материалы (x{amount})");
-                        }
-                        else if (item == "drugs")
-                        {
-                            if (Chars.Repository.isFreeSlots(player, ItemId.Drugs, amount) != 0) return;
-                            var lastMulti = organizationData.DrugsMultiplier();
-                            organizationData.Drugs -= amount;
-                            var newMulti = organizationData.DrugsMultiplier();
-                            if (lastMulti != newMulti) 
-                                UpdateForMembers(organizationData.Id, OrganizationOfficeTypeUpdate.Drugs, newMulti);
-                            
-                            Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Drugs, amount);
-                            Table.Logs.Repository.AddLogs(player, OrganizationLogsType.TakeDrugs, $"Взял со склада наркотики (x{amount})");
-                        }
-                        else if (item == "medkits")
-                        {
-                            if (Chars.Repository.isFreeSlots(player, ItemId.HealthKit, amount) != 0) return;
-                            var lastMulti = organizationData.MedKitsMultiplier();
-                            organizationData.MedKits -= amount;
-                            var newMulti = organizationData.MedKitsMultiplier();
-                            if (lastMulti != newMulti) 
-                                UpdateForMembers(organizationData.Id, OrganizationOfficeTypeUpdate.MedKits, newMulti);
-                            
-                            Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.HealthKit, amount);
-                            Table.Logs.Repository.AddLogs(player, OrganizationLogsType.TakeMedkits, $"Взял со склада аптечки (x{amount})");
-                        }
-                        //GameLog.Stock(cdata.FractionID, cdata.UUID, player.Name, item, amount, "out");
-                        Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"На складе осталось {stockContains - amount}, у Вас {playerHave + amount}", 3000);
-                        break;
-                    default:
-                        // Not supposed to end up here. 
-                        break;
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"inputStocks Exception: {e.ToString()}");
-            }
+            // Obsolete bare common-input family cash/resource callbacks are inert.
+            // Actual menu routes use one-use typed stock intents. Weapon stock is separate.
         }
-        
+
         public static void Perform(ExtPlayer player)
         {
             if (player.IsInVehicle) return;
