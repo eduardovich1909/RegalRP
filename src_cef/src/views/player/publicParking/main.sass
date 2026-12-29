@@ -1,0 +1,299 @@
+#regal-public-parking
+    position: absolute
+    inset: 0
+    display: grid
+    place-items: center
+    padding: clamp(16px, 3vw, 48px)
+    background: rgba(5,6,8,.35)
+    color: #F7F7F8
+    font: 400 14px 'Regal Inter', Inter, Arial, sans-serif
+    *
+        box-sizing: border-box
+    button, input
+        font: inherit
+        color: inherit
+    button
+        cursor: pointer
+        &:disabled
+            opacity: .46
+            cursor: not-allowed
+        &:focus-visible
+            outline: 2px solid #D6293E
+            outline-offset: -2px
+    .parking-panel
+        width: min(1120px,100%)
+        max-height: 100%
+        display: flex
+        flex-direction: column
+        gap: 18px
+        padding: 26px
+        border: 1px solid #383B40
+        border-radius: 12px
+        background: #101113
+        box-shadow: 0 15px 50px #0008
+    .parking-header
+        display: flex
+        justify-content: space-between
+        align-items: flex-start
+        gap: 16px
+        h1
+            margin: 4px 0
+            font-size: clamp(24px, 2vw, 32px)
+            font-weight: 700
+        p
+            color: #A7A9B0
+            margin: 3px 0 0
+    .parking-brand
+        font-size: 11px
+        letter-spacing: 1.6px
+        color: #D6293E
+        font-weight: 700
+    .parking-close
+        background: #212327
+        padding: 10px 12px
+        border: 1px solid #35373D
+        border-radius: 6px
+        white-space: nowrap
+        kbd
+            margin-left: 6px
+            font: 600 10px 'Regal Inter',Inter,sans-serif
+            color: #A7A9B0
+    .parking-overview
+        display: flex
+        align-items: stretch
+        gap: 12px
+        .parking-slot
+            display: flex
+            flex-direction: column
+            gap: 6px
+            background: #181A1D
+            border: 1px solid #2A2D31
+            border-radius: 8px
+            padding: 10px 16px
+            color: #A7A9B0
+            min-width: 180px
+            strong
+                color: #F7F7F8
+                font-size: 24px
+            small
+                font-size: 14px
+                color: #A7A9B0
+        .parking-zone
+            margin-left: auto
+            display: flex
+            align-items: center
+            gap: 8px
+            color: #9ADBBA
+            padding: 8px 0
+        .parking-dot
+            width: 7px
+            height: 7px
+            border-radius: 50%
+            background: #73D49F
+    .parking-content
+        display: grid
+        grid-template-columns: minmax(0, 1fr) minmax(240px, 306px)
+        gap: 16px
+        min-height: 0
+    .parking-catalogue
+        min-height: 0
+        display: flex
+        flex-direction: column
+        gap: 12px
+    .parking-tools
+        display: flex
+        justify-content: space-between
+        gap: 8px
+        flex-wrap: wrap
+        nav
+            display: flex
+            gap: 6px
+            button
+                border: 0
+                border-radius: 6px
+                padding: 9px 13px
+                background: #202226
+                color: #B5B7BE
+                &.active
+                    background: #D6293E
+                    color: #fff
+    .parking-search
+        display: flex
+        align-items: center
+        gap: 8px
+        background: #202226
+        border-radius: 6px
+        padding: 0 10px
+        color: #A7A9B0
+        flex: 1 1 190px
+        input
+            background: transparent
+            border: 0
+            outline: 0
+            padding: 8px 0
+            min-width: 0
+            width: 100%
+    .parking-grid
+        display: grid
+        grid-template-columns: repeat(3,minmax(0,1fr))
+        align-content: start
+        overflow-y: auto
+        max-height: min(54vh,500px)
+        gap: 10px
+        min-height: 0
+        scrollbar-width: thin
+        &::-webkit-scrollbar
+            width: 4px
+        &::-webkit-scrollbar-thumb
+            background: #50535C
+            border-radius: 3px
+    .parking-card
+        position: relative
+        min-width: 0
+        background: #181A1D
+        border: 1px solid #2A2D31
+        border-radius: 8px
+        &.selected-card
+            border-color: #D6293E
+            background: #231A1E
+        .parking-card-select
+            border: 0
+            background: transparent
+            text-align: left
+            display: flex
+            flex-direction: column
+            gap: 7px
+            width: 100%
+            padding: 12px
+            min-height: 180px
+        .parking-card-top
+            display: flex
+            align-items: flex-start
+            justify-content: space-between
+            gap: 4px
+            padding-right: 20px
+            h2
+                font-size: 14px
+                line-height: 1.25
+                margin: 0 0 4px
+                font-weight: 700
+                overflow-wrap: anywhere
+        .parking-logo
+            width: 26px
+            height: 22px
+            object-fit: contain
+    .parking-plate
+        margin: 0
+        color: #B8BBC1
+        font-size: 12px
+        letter-spacing: .3px
+        overflow-wrap: anywhere
+    .parking-photo, .parking-detail-photo
+        display: grid
+        place-items: center
+        height: 86px
+        width: 100%
+        font-size: 11px
+        color: #A7A9B0
+        img
+            width: 100%
+            height: 100%
+            min-height: 0
+            object-fit: contain
+    .parking-status
+        font-size: 11px
+        line-height: 1.4
+        color: #C4A0A3
+        &.ready
+            color: #9ADBBA
+    .parking-favorite
+        position: absolute
+        right: 6px
+        top: 6px
+        border: none
+        padding: 3px
+        background: transparent
+        color: #777A80
+        font-size: 19px
+        &.saved
+            color: #D6293E
+    .parking-detail
+        display: flex
+        flex-direction: column
+        gap: 10px
+        min-height: 0
+        background: #181A1D
+        border: 1px solid #2A2D31
+        border-radius: 9px
+        padding: 18px
+        overflow: auto
+        h2
+            margin: 0
+            font-size: 22px
+            overflow-wrap: anywhere
+        .parking-detail-photo
+            height: 130px
+            background: #111215
+            border-radius: 8px
+        .parking-line
+            display: flex
+            align-items: center
+            justify-content: space-between
+            gap: 8px
+            border-bottom: 1px solid #2A2D31
+            padding-bottom: 8px
+            color: #A7A9B0
+            strong
+                text-align: right
+                color: #F7F7F8
+                font-size: 12px
+        .parking-deliver
+            border: 0
+            padding: 12px
+            border-radius: 6px
+            background: #D6293E
+            color: #fff
+            font-weight: 700
+        .parking-note
+            color: #A7A9B0
+            font-size: 12px
+            line-height: 1.5
+            margin: 0
+    .parking-empty
+        display: flex
+        flex-direction: column
+        justify-content: center
+        gap: 6px
+        padding: 22px
+        grid-column: 1 / -1
+        text-align: center
+        color: #A7A9B0
+        strong
+            color: #F7F7F8
+    .parking-empty-detail
+        height: 100%
+        padding: 10px
+        line-height: 1.5
+    .parking-footer
+        flex-shrink: 0
+        margin-top: 1px
+        font-size: 12px
+        color: #A7A9B0
+    @media (max-width: 1000px)
+        .parking-grid
+            grid-template-columns: repeat(2,minmax(0,1fr))
+        .parking-panel
+            gap: 12px
+            padding: 18px
+    @media (max-width: 660px)
+        .parking-content
+            grid-template-columns: minmax(0,1fr)
+            overflow: auto
+        .parking-grid
+            max-height: 34vh
+        .parking-overview
+            flex-wrap: wrap
+            .parking-slot
+                min-width: 0
+        .parking-panel
+            overflow: auto

@@ -39,6 +39,10 @@ python3 tests/check_house_resident_contract.py
 python3 tests/check_impound_contract.py
 python3 tests/check_carwash_contract.py
 python3 tests/check_clothes_purchase_contract.py
+python3 tests/check_appearance_purchase_contract.py
+node tests/regal-appearance-purchase-client.mjs
+node tests/regal-pet-purchase-client.mjs
+node tests/regal-virtual-catalog-client.mjs
 node tests/regal-clothes-purchase-client.mjs
 node tests/regal-vehicle-dirt-client.mjs
 node tests/regal-impound-client.mjs
@@ -70,6 +74,11 @@ python3 tests/check_government_fuel_contract.py
 python3 tests/check_gascan_contract.py
 python3 tests/check_vehicle_repair_contract.py
 python3 tests/check_vehicle_evac_contract.py
+python3 tests/check_auto_plus_contract.py
+node tests/regal-auto-plus-client.mjs
+python3 tests/check_public_parking_contract.py
+node tests/regal-public-parking-client.mjs
+node tests/regal-car-hud-telemetry.mjs
 python3 tests/check_mayor_treasury_contract.py
 node scripts/generate-safe-zones.mjs
 node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs

@@ -21,7 +21,7 @@ gm.events.add('client.weaponshop.components', (weaponHash) => {
             componentsData.push({
                 Name: global.escapeHtml (mp.game.ui.getLabelText(cData.Name)),
                 Desc: global.escapeHtml (mp.game.ui.getLabelText(cData.Desc)),
-                Mats: Math.round(cData.Price / 100 * global.weaponComponentPrice),
+                Mats: (() => { const n = Math.fround(Math.fround(cData.Price / 100) * global.weaponComponentPrice); const floor = Math.floor(n); return n - floor === 0.5 ? floor + (floor % 2) : Math.round(n); })(),
                 type: cData.Type,
                 hash: key
             });        
@@ -40,7 +40,8 @@ gm.events.add('client.weaponshop.buyComponent', (category, activeItemID, compone
     {
         if(new Date().getTime() - global.lastCheck < 50) return;
         global.lastCheck = new Date().getTime();
-        mp.events.callRemote('server.weaponshop.buyComponent', Number (category), Number (activeItemID), componentId.toString());
+        const token = global.takeVirtualCatalogOffer ? global.takeVirtualCatalogOffer() : null;
+        if (token) mp.events.callRemote("server.virtualcatalog.component", token, Number(category), Number(activeItemID), componentId.toString());
     }
     catch (e) 
     {

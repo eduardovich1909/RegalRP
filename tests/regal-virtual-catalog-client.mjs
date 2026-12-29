@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+const events={},calls=[],noop=()=>{},g={lastCheck:0,menuCheck:()=>false,menuOpen:noop,menuClose:noop,wait:async()=>{},binderFunctions:{}};
+const ctx=vm.createContext({global:g,gm:{events:{add:(n,f)=>events[n]=f}},mp:{events:{callRemote:(...x)=>calls.push(x)},gui:{emmit:noop}},require:noop});
+vm.runInContext(fs.readFileSync('src_client/player/weaponshop.js','utf8'),ctx);
+vm.runInContext(fs.readFileSync('src_client/shop/weapon/weaponComponents.js','utf8'),ctx);
+const t='0123456789abcdef0123456789abcdef',u='0123456789abcdef0123456789abcdee',v='0123456789abcdef0123456789abcded';
+events['client.weaponshop.buyAmmo'](0,2);assert.deepEqual(calls.splice(0),[]);
+await events['client.gunshop.open']('[]','[]',100,t);g.lastCheck=0;events['client.weaponshop.buyAmmo'](1,3);g.lastCheck=0;events['client.weaponshop.buyAmmo'](1,3);
+assert.deepEqual(calls.splice(0),[['server.virtualcatalog.stack',t,1,3]]);
+events['client.virtualcatalog.offer'](u);g.lastCheck=0;events['client.weaponshop.buyComponent'](2,1,'123');g.lastCheck=0;events['client.weaponshop.buyComponent'](2,1,'123');
+assert.deepEqual(calls.splice(0),[['server.virtualcatalog.component',u,2,1,'123']]);
+events['client.virtualcatalog.offer'](v);g.lastCheck=0;events['client.weaponshop.buy'](2,1);g.lastCheck=0;events['client.weaponshop.buy'](2,1);assert.deepEqual(calls.splice(0),[['server.virtualcatalog.serialized',v,2,1]]);
+events['client.virtualcatalog.offer'](v);events['client.weaponshop.close']();assert.deepEqual(calls.splice(0),[['server.virtualcatalog.close',v]]);
+events['client.virtualcatalog.offer'](t);g.lastCheck=0;events['client.weaponshop.buyAmmo'](0,1);assert.deepEqual(calls,[]);
+console.log('Actual virtual catalog UI: single-use typed stack/component/serialized and close, stale or absent offers inert.');

@@ -197,6 +197,7 @@ namespace NeptuneEvo.Functions
         WarGangZone,
         
         QuestBonus,
+        PublicParkingService,
     }
     class CustomColShape : Script
     {

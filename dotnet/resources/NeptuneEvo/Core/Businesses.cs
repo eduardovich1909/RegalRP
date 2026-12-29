@@ -1245,7 +1245,7 @@ public static void Init()
                         if (custom == null) return;
                         sessionData.TempBizID = biz.ID;
                         uint dim = Dimensions.RequestPrivateDimension(player.Value);
-                        Trigger.Dimension(player, dim);
+
                         
                         var realClothes = new List<string>();
                         var tattooPriceList = ClothesComponents.TattooComponentPriceData;
@@ -1272,7 +1272,9 @@ public static void Init()
                         }
                         
                         TryUpdateArmor(player);
-                        Trigger.ClientEvent(player, "client.shop.open", "tattoo", characterData.Gender, JsonConvert.SerializeObject(realClothes), JsonConvert.SerializeObject(dataJson), 0, JsonConvert.SerializeObject(custom.Tattoos));
+                        var tattooOffer=Core.AppearancePurchase.IssueMenu(player,biz,9,realClothes,dataJson);if(string.IsNullOrEmpty(tattooOffer))return;
+                        Trigger.Dimension(player,dim);
+                        Trigger.ClientEvent(player, "client.shop.open", "tattoo", characterData.Gender, JsonConvert.SerializeObject(realClothes), JsonConvert.SerializeObject(dataJson), 0, JsonConvert.SerializeObject(custom.Tattoos),tattooOffer);
                         return;
                     case 10:
                         if ((sessionData.WorkData.OnDuty && Fractions.Manager.FractionTypes[player.GetFractionId()] == FractionsType.Gov) || sessionData.WorkData.OnWork)
@@ -1282,7 +1284,7 @@ public static void Init()
                         }
                         sessionData.TempBizID = biz.ID;
                         dim = Dimensions.RequestPrivateDimension(player.Value);
-                        Trigger.Dimension(player, dim);
+
                         
                         realClothes = new List<string>();
                         var barberPriceList = ClothesComponents.BarberComponentPriceData[characterData.Gender];
@@ -1307,7 +1309,9 @@ public static void Init()
                         }
                         
                         TryUpdateArmor(player);
-                        Trigger.ClientEvent(player, "client.shop.open", "barber", characterData.Gender, JsonConvert.SerializeObject(realClothes), JsonConvert.SerializeObject(dataJson), 0);
+                        var barberOffer=Core.AppearancePurchase.IssueMenu(player,biz,10,realClothes,dataJson);if(string.IsNullOrEmpty(barberOffer))return;
+                        Trigger.Dimension(player,dim);
+                        Trigger.ClientEvent(player, "client.shop.open", "barber", characterData.Gender, JsonConvert.SerializeObject(realClothes), JsonConvert.SerializeObject(dataJson), 0,null,barberOffer);
                         return;
                     case 12: // ERORR 21
                         StartTuning(player);
@@ -1340,105 +1344,15 @@ public static void Init()
             }
         }
 
-        public static void enterPetShop(ExtPlayer player, string prodname) {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.TempBizID == -1 || !BizList.ContainsKey(sessionData.TempBizID)) return;
-                characterData.ExteriorPos = player.Position;
-                uint mydim = (uint)(player.Value + 500);
-                Trigger.Dimension(player, mydim);
-                NAPI.Entity.SetEntityPosition(player, new Vector3(-758.3929, 319.5044, 175.302));
-                Trigger.PlayAnimation(player, "amb@world_human_sunbathe@male@back@base", "base", 39);
-                // Trigger.ClientEventInRange(player.Position, 250f, "PlayAnimToKey", player, false, "enterpet");
-                List<int> _Prices = new List<int>();
-                Business biz = BizList[sessionData.TempBizID];
-                for (byte i = 0; i != 9; i++) _Prices.Add(biz.Products[0].Price);
-                Trigger.ClientEvent(player, "openPetshop", JsonConvert.SerializeObject(PetNames), JsonConvert.SerializeObject(PetHashes), JsonConvert.SerializeObject(_Prices), mydim);
-                BattlePass.Repository.UpdateReward(player, 152);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"enterPetShop Exception: {e.ToString()}");
-            }
+        public static void enterPetShop(ExtPlayer player,string prodname)
+        {
+            var sessionData=player.GetSessionData();
+            if(sessionData!=null&&BizList.TryGetValue(sessionData.TempBizID,out var biz))Core.PetPurchase.Open(player,biz);
         }
-
         [RemoteEvent("petshopBuy")]
-        public static void RemoteEvent_petshopBuy(ExtPlayer player, string petName)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.TempBizID == -1 || !BizList.ContainsKey(sessionData.TempBizID)) return;
-                Trigger.StopAnimation(player);
-                Business biz = BusinessManager.BizList[sessionData.TempBizID];
-                NAPI.Entity.SetEntityPosition(player, new Vector3(biz.EnterPoint.X, biz.EnterPoint.Y, biz.EnterPoint.Z + 1.5));
-                Trigger.Dimension(player, 0);
-                characterData.ExteriorPos = new Vector3();
-
-                var house = Houses.HouseManager.GetHouse(player, true);
-                if (house == null || house.Type == 7)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoHome), 3000);
-                    return;
-                }
-                if (Houses.HouseManager.HouseTypeList[house.Type].PetPosition == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.HomeNotForPets), 3000);
-                    return;
-                }
-                int price = biz.Products[0].Price;
-                if (characterData.Money < price)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                    return;
-                }
-                if (!takeProd(biz.ID, 1, "Корм для животных", price))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoPets), 3000);
-                    return;
-                }
-                Wallet.Change(player, -price);
-                biz.BuyItemBusiness(characterData.UUID, "Корм для животных", price);
-                GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", price, $"buyPet({petName})");
-                house.PetName = petName;
-                characterData.PetName = petName;
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NewPet, petName), 3000);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoteEvent_petshopBuy Exception: {e.ToString()}");
-            }
-        }
-
+        public static void RemoteEvent_petshopBuy(ExtPlayer player,string petName) { } // Old unbound purchase is inert.
         [RemoteEvent("petshopCancel")]
-        public static void RemoteEvent_petshopCancel(ExtPlayer player)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.TempBizID == -1 || !BizList.ContainsKey(sessionData.TempBizID)) return;
-                Trigger.StopAnimation(player);
-                Vector3 enterPoint = BusinessManager.BizList[sessionData.TempBizID].EnterPoint;
-                Trigger.Dimension(player, 0);
-                NAPI.Entity.SetEntityPosition(player, new Vector3(enterPoint.X, enterPoint.Y, enterPoint.Z + 1.5));
-                characterData.ExteriorPos = new Vector3();
-                sessionData.TempBizID = -1;
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoteEvent_petshopCancel Exception: {e.ToString()}");
-            }
-        }
+        public static void RemoteEvent_petshopCancel(ExtPlayer player) { } // Old unbound teleport is inert.
 
         public static void Carwash_Pay(ExtPlayer player) { } // Obsolete unbound business callback.
 
@@ -1939,7 +1853,7 @@ public static void Init()
         [RemoteEvent("server.shop.close")]
         public static void RemoteEvent_cancelClothes(ExtPlayer player)
         {
-            Core.ClothesPurchase.Invalidate(player);
+            Core.ClothesPurchase.Invalidate(player);Core.AppearancePurchase.Invalidate(player);
             try
             {
                 var sessionData = player.GetSessionData();
@@ -1955,250 +1869,10 @@ public static void Init()
             }
         }
 
-        private static Dictionary<ClothesComponents.BarberComponent, int> BarberComponentToSlot = new Dictionary<ClothesComponents.BarberComponent, int>()
-        {
-            { ClothesComponents.BarberComponent.Beard, 1 },//
-            { ClothesComponents.BarberComponent.Body, 10 },//
-            { ClothesComponents.BarberComponent.Eyebrows, 2 },//
-            { ClothesComponents.BarberComponent.Lips, 8 },//
-            { ClothesComponents.BarberComponent.Makeup, 4 },//
-            { ClothesComponents.BarberComponent.Palette, 5 },//
-        };
-
         [RemoteEvent("server.barber.buy")]
-        public static void BarberBuy(ExtPlayer player, string name, int id, int color, int colorHighlight, float opacity, bool isDonate = false)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) 
-                    return;
-
-                var characterData = player.GetCharacterData();
-                if (characterData == null) 
-                    return;
-
-                var accountData = player.GetAccountData();
-                if (accountData == null)
-                    return;
-
-                if (sessionData.TempBizID == -1 || !BizList.ContainsKey(sessionData.TempBizID)) return;
-
-                Business biz = BizList[sessionData.TempBizID];
-
-                bool gender = characterData.Gender;
-
-                var dictionary = (ClothesComponents.BarberComponent)Enum.Parse(typeof(ClothesComponents.BarberComponent), name);
-
-                if (!ClothesComponents.BarberComponentData[gender].ContainsKey(dictionary))
-                    return;
-                if (!ClothesComponents.BarberComponentData[gender][dictionary].ContainsKey(id))
-                    return;
-
-                var barberData = ClothesComponents.BarberComponentData[gender][dictionary][id];
-
-                Product prod = biz.Products[1];
-                var custom = player.GetCustomization();
-                if (prod == null || custom == null) return;
-
-                int tempPrice = !isDonate ? barberData.Price : barberData.Donate;
-                int price = !isDonate ? Convert.ToInt32((tempPrice / 100f) * prod.Price) : tempPrice;
-                if (!isDonate && UpdateData.CanIChange(player, price, true) != 255) return;
-                else if (isDonate && accountData.RedBucks < price)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-                    return;
-                }
-                if (!isDonate)
-                {
-                    if (!takeProd(biz.ID, 1, "Расходники", price))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                        return;
-                    }
-
-                    GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", price, $"buyBarber({name})");
-                    Wallet.Change(player, -price);
-                    biz.BuyItemBusiness(characterData.UUID, "Расходники", price);
-                }
-                else
-                {
-                    UpdateData.RedBucks(player, -price, msg: LangFunc.GetText(LangType.Ru, DataName.PremiumClothesBuy));
-                }
-
-                switch (dictionary)
-                {
-                    case ClothesComponents.BarberComponent.Hair:
-                        custom.Hair = new HairData(id, color, colorHighlight);
-                        ClothesComponents.SetSpecialClothes(player, 2, custom.Hair.Hair, 0);
-                        ClothesComponents.UpdateClothes(player);
-                        break;
-                    case ClothesComponents.BarberComponent.Eyes:
-                        custom.EyeColor = id;
-                        NAPI.Player.SetPlayerEyeColor(player, (byte)custom.EyeColor);
-                        break;
-                    default:
-                        int slotId = BarberComponentToSlot[dictionary];
-                        custom.Appearance[slotId].Value = id;
-                        custom.Appearance[slotId].Color = color;
-                        custom.Appearance[slotId].Opacity = opacity;
-
-                        HeadOverlay headOverlay = new HeadOverlay();
-                        headOverlay.Index = (byte)custom.Appearance[slotId].Value;
-                        headOverlay.Opacity = custom.Appearance[slotId].Opacity;
-                        headOverlay.Color = (byte)custom.Appearance[slotId].Color;
-                        headOverlay.SecondaryColor = 100;
-                        NAPI.Player.SetPlayerHeadOverlay(player, slotId, headOverlay);
-
-                        break;
-                }
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BarberBuy, price), 5000);
-                BattlePass.Repository.UpdateReward(player, 53);
-                qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int) zdobich_quests.Stage20, 0, 1,
-                    isUpdateHud: true);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoteEvent_buyBarber Exception: {e.ToString()}");
-            }
-        }
-
-
-        private static Dictionary<ClothesComponents.TattooComponent, int> TattooComponentToSlot = new Dictionary<ClothesComponents.TattooComponent, int>()
-        {
-            { ClothesComponents.TattooComponent.Torso, 0 },//
-            { ClothesComponents.TattooComponent.Head, 1 },//
-            { ClothesComponents.TattooComponent.LeftArm, 2 },//
-            { ClothesComponents.TattooComponent.RightArm, 3 },//
-            { ClothesComponents.TattooComponent.LeftLeg, 4 },//
-            { ClothesComponents.TattooComponent.RightLeg, 5 },//
-        };
-
-        [RemoteEvent("server.tattoo.buy")]//"tattoo"
-        public static void TattooBuy(ExtPlayer player, string name, int id, bool isDonate = false)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) 
-                    return;
-
-                var characterData = player.GetCharacterData();
-                if (characterData == null) 
-                    return;
-
-                var accountData = player.GetAccountData();
-                if (accountData == null)
-                    return;
-
-                var custom = player.GetCustomization();
-                if (custom == null)
-                    return;
-                
-                if (sessionData.TempBizID == -1 || !BizList.ContainsKey(sessionData.TempBizID)) return;
-
-
-                var dictionary = (ClothesComponents.TattooComponent)Enum.Parse(typeof(ClothesComponents.TattooComponent), name);
-
-                if (!ClothesComponents.TattooComponentData.ContainsKey(dictionary))
-                    return;
-                if (!ClothesComponents.TattooComponentData[dictionary].ContainsKey(id)) 
-                    return;
-
-                var tattooData = ClothesComponents.TattooComponentData[dictionary][id];
-                
-                var tattooHash = (characterData.Gender) ? tattooData.MaleHash : tattooData.FemaleHash;
-
-                var customTattoos = custom.Tattoos;
-
-                var newTattoo = new Tattoo(tattooData.Dictionary, tattooHash, tattooData.Slots);
-
-                var countTattoo = 0;
-
-                foreach (var t in customTattoos.Values)
-                {
-                    countTattoo += t.Count();
-
-                    if (t.Any(c => c.Dictionary == newTattoo.Dictionary && c.Hash == newTattoo.Hash))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ThisTattooIs), 3000);
-                        return;
-                    }
-                }
-
-                if (countTattoo >= 60)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MaxTattoo), 3000);
-                    return;
-                }
-
-                var biz = BizList[sessionData.TempBizID];
-                var prod = biz.Products[1];
-                if (prod == null) return;
-
-                
-                int tempPrice = !isDonate ? tattooData.Price : tattooData.Donate;
-                int price = !isDonate ? Convert.ToInt32((tempPrice / 100f) * prod.Price) : tempPrice;
-                
-                if (!isDonate && UpdateData.CanIChange(player, price, true) != 255) return;
-                else if (isDonate && accountData.RedBucks < price)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-                    return;
-                }
-                if (!isDonate)
-                {
-                    int amount = Convert.ToInt32(price * 0.75 / 100);
-                    if (amount <= 0) amount = 1;
-                    if (!takeProd(biz.ID, amount, "Расходники", price))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                        return;
-                    }
-
-                    GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", price, $"buyBarber({name})");
-                    Wallet.Change(player, -price);
-                    biz.BuyItemBusiness(characterData.UUID, "Расходники", price);
-                }
-                else
-                {
-                    UpdateData.RedBucks(player, -price, msg:LangFunc.GetText(LangType.Ru, DataName.PremiumClothesBuy));
-                }
-
-                customTattoos[TattooComponentToSlot[dictionary]].Add(newTattoo);
-
-                Trigger.ClientEvent(player, "client.shop.tattoos", JsonConvert.SerializeObject(customTattoos));
-
-                Decoration decoration = new Decoration();
-                decoration.Collection = NAPI.Util.GetHashKey(newTattoo.Dictionary);
-                decoration.Overlay = NAPI.Util.GetHashKey(newTattoo.Hash);
-                player.SetDecoration(decoration);
-
-                player.Eval($"mp.game.audio.playSoundFrontend(-1, \"Tattooing_Oneshot\", \"TATTOOIST_SOUNDS\", true);");
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TattooBuy, tattooData.Name, price), 8000);
-                BattlePass.Repository.UpdateReward(player, 18);
-                qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int) zdobich_quests.Stage20, 1, 2,
-                    isUpdateHud: true);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoteEvent_buyTattoo Exception: {e.ToString()}");
-            }
-        }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+        public static void BarberBuy(ExtPlayer player,string name,int id,int color,int colorHighlight,float opacity,bool isDonate=false) { } // Obsolete bare appearance action.
+        [RemoteEvent("server.tattoo.buy")]
+        public static void TattooBuy(ExtPlayer player,string name,int id,bool isDonate=false) { } // Obsolete bare appearance action.
 
         /*public static void OpenClothes(Player player, Business biz, bool isDonate = false, bool isGloves = false, List<int> DellClothes = null, List<int> AddClothes = null)
         {
@@ -3028,10 +2702,12 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                 if (!player.IsCharacterData()) return;
                 if (sessionData.TempBizID == -1 || !BizList.ContainsKey(sessionData.TempBizID)) return;
                 List<List<Fractions.Manager.CraftData>> _WeaponsData = new List<List<Fractions.Manager.CraftData>>();
+                var offeredNames=new List<List<string>>();
                 Business biz = BizList[sessionData.TempBizID];
                 for (int i = 0; i < gunsCat.Count; i++)
                 {
                     List<Fractions.Manager.CraftData> _CraftsData = new List<Fractions.Manager.CraftData>();
+                    var offered=new List<string>();
 
                     foreach (Product g in biz.Products)
                     {
@@ -3041,16 +2717,18 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                             if (Chars.Repository.ItemsInfo.ContainsKey(wType))
                             {
                                 _CraftsData.Add(new Fractions.Manager.CraftData(Chars.Repository.ItemsInfo[wType].Name, Chars.Repository.ItemsInfo[wType].Icon, g.Price));
+                                offered.Add(g.Name);
                             }
                         }
                     }
-                    _WeaponsData.Add(_CraftsData);
+                    _WeaponsData.Add(_CraftsData);offeredNames.Add(offered);
                 }
                 int ammoPrice = biz.Products.FirstOrDefault(p => p.Name == "Патроны").Price;
                 List<int> _AmmoData = new List<int>();
                 foreach (int ammo in AmmoPrices) _AmmoData.Add(Convert.ToInt32(ammo / 100f * ammoPrice));
 
-                Trigger.ClientEvent(player, "client.gunshop.open", JsonConvert.SerializeObject(_WeaponsData), JsonConvert.SerializeObject(_AmmoData), biz.Products.FirstOrDefault(p => p.Name == "Модификации").Price);
+                var offer=Core.VirtualCatalogPurchase.IssueMenu(player,biz,offeredNames);if(string.IsNullOrEmpty(offer))return;
+                Trigger.ClientEvent(player, "client.gunshop.open", JsonConvert.SerializeObject(_WeaponsData), JsonConvert.SerializeObject(_AmmoData), biz.Products.FirstOrDefault(p => p.Name == "Модификации").Price,offer);
                 BattlePass.Repository.UpdateReward(player, 129);
             }
             catch (Exception e)
@@ -3060,107 +2738,9 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
         }
 
         [RemoteEvent("server.weaponshop.buyComponent")]
-        public static void Event_WShopComponent(ExtPlayer player, int cat, int index, string componentId)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.TempBizID == -1 || !BizList.ContainsKey(sessionData.TempBizID)) return;
-                int bizid = sessionData.TempBizID;
-                if (!characterData.Licenses[6])
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас нет лицензии на оружие. Получить её можно в полицейском департаменте.", 10000);
-                    return;
-                }
-                Business biz = BizList[bizid];
-                Product prod = biz.Products.FirstOrDefault(p => p.Name == "Модификации");
-                string prodName = gunsCat[cat][index];
-                if (!WeaponComponents.WeaponsComponents.ContainsKey((uint)(Hash) WeaponRepository.GetHash(prodName))) return;
-                int totalPrice = 0;
-                uint componentHash = 0;
-                ItemId wType = ItemId.Debug;
-                foreach (KeyValuePair<uint, wComponentData> w in WeaponComponents.WeaponsComponents[(uint)(Hash) WeaponRepository.GetHash(prodName)].Components)
-                {
-                    if (w.Key.ToString() == componentId)
-                    {
-                        totalPrice = Convert.ToInt32(w.Value.Price / 100f * prod.Price);
-                        componentHash = w.Key;
-                        wType = (ItemId)Enum.Parse(typeof(ItemId), "c" + w.Value.Type.ToString("F"));
-                    }
-                }
-
-                if (wType == ItemId.Debug || Chars.Repository.isFreeSlots(player, wType) != 0) return;
-                if (componentHash == 0) return;
-                if (UpdateData.CanIChange(player, totalPrice, true) != 255) return;
-                int amount = Convert.ToInt32(totalPrice * 0.75 / 100);
-                if (amount <= 0) amount = 1;
-                if (!takeProd(bizid, amount, prod.Name, totalPrice))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                    return;
-                }
-                biz.BuyItemBusiness(characterData.UUID, prod.Name, totalPrice);
-                Wallet.Change(player, -totalPrice);
-                GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", totalPrice, $"buyWShop(component({1}))");
-                Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", wType, 1, $"{(uint)(Hash) WeaponRepository.GetHash(prodName)}_{componentHash}");
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили {Chars.Repository.ItemsInfo[wType].Name} за {totalPrice}$", 3000);
-                BattlePass.Repository.UpdateReward(player, 1);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"Event_WShopComponent Exception: {e.ToString()}");
-            }
-        }
-
+        public static void Event_WShopComponent(ExtPlayer player,int cat,int index,string componentId) { }
         [RemoteEvent("server.weaponshop.buyAmmo")]
-        public static void Event_WShopAmmo(ExtPlayer player, int category, int ammo)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.TempBizID == -1 || !BizList.ContainsKey(sessionData.TempBizID)) return;
-                int bizid = sessionData.TempBizID;
-                if (!characterData.Licenses[6])
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас нет лицензии на оружие. Получить её можно в полицейском департаменте.", 10000);
-                    return;
-                }
-                Business biz = BizList[bizid];
-                Product prod = biz.Products.FirstOrDefault(p => p.Name == "Патроны");
-                if (category < 0 || category > 4) return;
-                if (ammo <= 0)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoInputAmmos), 3000);
-                    return;
-                }
-                if (Chars.Repository.isFreeSlots(player, AmmoTypes[category], ammo) != 0) return;
-                int totalPrice = ammo * Convert.ToInt32(AmmoPrices[category] / 100f * prod.Price);
-                if (UpdateData.CanIChange(player, totalPrice, true) != 255) return;
-                int prodamount = Convert.ToInt32(AmmoPrices[category] * ammo / 10);
-                if (prodamount <= 1) prodamount = 1;
-                
-                if (!takeProd(bizid, prodamount, prod.Name, totalPrice))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                    return;
-                }
-                biz.BuyItemBusiness(characterData.UUID, prod.Name, totalPrice);
-                Wallet.Change(player, -totalPrice);
-                GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", totalPrice, $"buyWShop(ammo({ammo}))");
-                Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", AmmoTypes[category], ammo);
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили {Chars.Repository.ItemsInfo[AmmoTypes[category]].Name} x{ammo} за {totalPrice}$", 3000);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"Event_WShopAmmo Exception: {e.ToString()}");
-            }
-        }
+        public static void Event_WShopAmmo(ExtPlayer player,int category,int ammo) { }
         public static List<int> AmmoPrices = new List<int>()
         {
             4, // pistol
@@ -3169,7 +2749,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             15, // rifles
             110, // sniperrifles
         };
-        private static List<ItemId> AmmoTypes = new List<ItemId>()
+        internal static List<ItemId> AmmoTypes = new List<ItemId>()
         {
             ItemId.PistolAmmo, // pistol
             ItemId.ShotgunsAmmo, // shotguns
@@ -3178,49 +2758,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             ItemId.SniperAmmo, // sniperrifles
         };
         [RemoteEvent("server.weaponshop.buy")]
-        public static void Event_WShop(ExtPlayer player, int cat, int index)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.TempBizID == -1 || !BizList.ContainsKey(sessionData.TempBizID)) return;
-                int bizid = sessionData.TempBizID;
-                if (!characterData.Licenses[6])
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас нет лицензии на оружие. Получить её можно в полицейском департаменте.", 10000);
-                    return;
-                }
-                Business biz = BizList[bizid];
-                lock(biz)
-                {
-                if(biz.IsDeleted||biz.IsAuction||!BizList.TryGetValue(bizid,out var current)||!ReferenceEquals(biz,current))return;
-
-                string prodName = gunsCat[cat][index];
-                Product prod = biz.Products.FirstOrDefault(p => p.Name == prodName);
-                if (UpdateData.CanIChange(player, prod.Price, true) != 255) return;
-                ItemId wType = (ItemId)Enum.Parse(typeof(ItemId), prod.Name);
-                if (Chars.Repository.isFreeSlots(player, wType) != 0) return;
-                if (!takeProd(bizid, 1, prod.Name, prod.Price))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                    return;
-                }
-                Wallet.Change(player, -prod.Price);
-                biz.BuyItemBusiness(characterData.UUID, prod.Name, prod.Price);
-                GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", prod.Price, $"buyWShop({prod.Name})");
-                WeaponRepository.GiveWeapon(player, wType, WeaponRepository.GetSerial(false, biz.ID));
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили {prod.Name} за {prod.Price}$", 3000);
-                BattlePass.Repository.UpdateReward(player, 130);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"Event_WShop Exception: {e.ToString()}");
-            }
-        }
+        public static void Event_WShop(ExtPlayer player,int cat,int index) { } // Retired unbound virtual serialized purchase.
         private static List<List<string>> gunsCat = new List<List<string>>()
         {
             new List<string>()
@@ -3564,6 +3102,22 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+sale.Price);
         }
 
+        internal bool ContainsVirtualCatalogPoint(Vector3 point)=>Type==6&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
+        internal void PublishVirtualCatalogSettlement(Product product,VirtualCatalogQuote q,int profitBankId,VirtualCatalogResult sale)
+        {
+            if(sale==null||product==null||!Products.Contains(product)||product.Name!=q.Product||product.Lefts!=q.Stock||product.Price!=q.Markup||Owner!=q.Owner||sale.Stock!=q.Stock-q.Quantity||sale.Price!=q.Price)throw new InvalidOperationException("Committed virtual catalog cache changed.");
+            product.Lefts=sale.Stock;LastSavedProducts=sale.Products;if(profitBankId>0)Bank.PublishShopProfit(profitBankId,q.Owner,sale.Bank);Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+q.Price);
+        }
+        internal bool ContainsPetPoint(Vector3 point)=>Type==14&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
+        internal bool ContainsAppearancePoint(Vector3 point)=>(Type==9||Type==10)&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
+        internal void PublishAppearanceSettlement(Product stockProduct,Product markupProduct,int stock,int markup,int quantity,int price,string owner,int bank,NeptuneEvo.Database.AppearancePurchaseResult sale)
+        {
+            if(sale==null||stockProduct==null||markupProduct==null||!Products.Contains(stockProduct)||!Products.Contains(markupProduct)||stockProduct.Name!=NeptuneEvo.Database.AppearancePurchaseStore.Product||markupProduct.Price!=markup||stockProduct.Lefts!=stock||Owner!=owner||sale.Price!=price||quantity<=0||sale.Stock!=stock-quantity)
+                throw new InvalidOperationException("Appearance settlement cache mismatch.");
+            stockProduct.Lefts=sale.Stock;LastSavedProducts=sale.Products;
+            if(bank>0)Bank.PublishShopProfit(bank,owner,sale.Bank);
+            Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+price);
+        }
         internal bool ContainsClothesPoint(Vector3 point)=>(Type==7||Type==11)&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
         internal void PublishClothesSettlement(Product product,int stock,int markup,int quantity,int price,string owner,int bank,NeptuneEvo.Database.ClothesPurchaseResult sale)
         {

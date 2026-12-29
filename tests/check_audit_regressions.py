@@ -597,7 +597,19 @@ class Regression(unittest.TestCase):
   self.assertNotIn('Split(',release)
   self.assertIn('if(IsDeleted||Players.Phone.Auction.Repository.IsAssetBlocked',repo)
   self.assertIn('lock(BusinessCatalogGate)',catalog)
-  self.assertIn('!ReferenceEquals(current,shop)||shop.IsDeleted',catalog)
+  # Stage86B retires the old async business-serial creator entirely.
+  # The same deletion/stale-reference guarantee is now enforced by the
+  # exact virtual catalog purchase and its locked durable serial boundary.
+  purchase=read('dotnet/resources/NeptuneEvo/Core/VirtualCatalogPurchase.cs')
+  store=read('dotnet/resources/NeptuneEvo/Database/VirtualCatalogStore.cs')
+  delete=read('dotnet/resources/NeptuneEvo/Database/BusinessDeleteStore.cs')
+  self.assertIn('!biz.IsDeleted&&!biz.IsAuction',purchase)
+  self.assertIn('ReferenceEquals(actual,biz)',purchase)
+  self.assertIn('!Monitor.TryEnter(WeaponRepository.BusinessCatalogGate)',purchase)
+  self.assertIn('ReadSerialPlan(db,q.BizId,true)',store)
+  self.assertIn('virtual_catalog_receipts WHERE published=0 AND biz_id=@biz',delete)
+  self.assertIn('if(!isFraction)throw new InvalidOperationException',catalog)
+  self.assertNotIn('UPDATE `weapons` SET `lastserial`',catalog)
   self.assertIn('int newBizId=System.Threading.Interlocked.Increment(ref lastBizID)',repo)
  def test_bulk_clear_uses_exact_offline_core_and_fails_closed(self):
   command=read('dotnet/resources/NeptuneEvo/Core/Commands.cs').split('public static void aclear(',1)[1].split('[Command(',1)[0]

@@ -1,5 +1,15 @@
 // WEAPON SHOP //
 let weaponShopOpened = false;
+let virtualCatalogOffer = null;
+global.takeVirtualCatalogOffer = () => {
+    if (!weaponShopOpened || !virtualCatalogOffer) return null;
+    const token = virtualCatalogOffer;
+    virtualCatalogOffer = null;
+    return token;
+};
+gm.events.add('client.virtualcatalog.offer', token => {
+    if (weaponShopOpened) virtualCatalogOffer = typeof token === 'string' && /^[0-9a-f]{32}$/.test(token) ? token : null;
+});
 
 gm.events.add('wshop', async (act, value, sub) => {
     try
@@ -17,10 +27,11 @@ gm.events.add('wshop', async (act, value, sub) => {
                 mp.gui.emmit(`window.weaponshop.setData(${value},'${JSON.stringify(wshop.data[value])}')`);
                 break;
             case "buy":
-                mp.events.callRemote('wshop', wshop.tab, value);
+                { const token = global.takeVirtualCatalogOffer(); if (token) mp.events.callRemote('server.virtualcatalog.serialized', token, Number(wshop.tab), Number(value)); }
                 break;
             case "rangebuy":
-                mp.events.callRemote('wshopammo', value, sub);
+                const token = global.takeVirtualCatalogOffer();
+                if (token) mp.events.callRemote('server.virtualcatalog.stack', token, Number(value), Number(sub));
                 break;
         }
     }
@@ -35,7 +46,8 @@ gm.events.add('client.weaponshop.buy', (category, activeItemID) => {
     {
         if(new Date().getTime() - global.lastCheck < 50) return;
         global.lastCheck = new Date().getTime();  
-        mp.events.callRemote('server.weaponshop.buy', category, activeItemID);
+        const token = global.takeVirtualCatalogOffer();
+        if (token) mp.events.callRemote('server.virtualcatalog.serialized', token, Number(category), Number(activeItemID));
     }
     catch (e) 
     {
@@ -48,7 +60,8 @@ gm.events.add('client.weaponshop.buyAmmo', (category, value) => {
     {
         if(new Date().getTime() - global.lastCheck < 50) return;
         global.lastCheck = new Date().getTime();    
-        mp.events.callRemote('server.weaponshop.buyAmmo', category, value);
+        const token = global.takeVirtualCatalogOffer();
+        if (token) mp.events.callRemote('server.virtualcatalog.stack', token, Number(category), Number(value));
     }
     catch (e) 
     {
@@ -57,10 +70,12 @@ gm.events.add('client.weaponshop.buyAmmo', (category, value) => {
 });
 
 global.weaponComponentPrice = 0;
-gm.events.add('client.gunshop.open', async (weaponJson, ammoJson, price) => {
+gm.events.add('client.gunshop.open', async (weaponJson, ammoJson, price, token) => {
     if (global.menuCheck()) return;
     global.menuOpen();
 
+    virtualCatalogOffer = typeof token === "string" && /^[0-9a-f]{32}$/.test(token) ? token : null;
+    if (!virtualCatalogOffer) { global.menuClose(); return; }
     global.weaponComponentPrice = price;
     weaponShopOpened = true;
     mp.gui.emmit(`window.router.setView("BusinessWeaponShop")`);
@@ -74,6 +89,8 @@ gm.events.add('client.weaponshop.close', () => {
 
 global.binderFunctions.c_weaponshop = () => {
     if(weaponShopOpened) {
+        const token = global.takeVirtualCatalogOffer();
+        if (token) mp.events.callRemote("server.virtualcatalog.close", token);
         global.menuClose();
         mp.gui.emmit(`window.router.setHud()`);
         weaponShopOpened = false;

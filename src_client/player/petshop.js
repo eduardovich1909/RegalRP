@@ -3,6 +3,7 @@
 let petshopcam = null;
 let petModels = null;
 let petHashes = null;
+let petOffer = null;
 
 let pet = {
     model: null,
@@ -10,10 +11,11 @@ let pet = {
 	dimension: 0,
 }
 
-gm.events.add('openPetshop', async (models, hashes, prices, dim) => {
+gm.events.add('openPetshop', async (models, hashes, prices, dim, token) => {
     try
     {
-        if (global.menuCheck()) return;
+        if (global.menuCheck() || typeof token !== "string" || !/^[0-9a-f]{32}$/.test(token)) return;
+        petOffer = token;
         
         petModels = JSON.parse(models);
         petHashes = JSON.parse(hashes);
@@ -45,7 +47,10 @@ gm.events.add('closePetshop', () => {
         if(new Date().getTime() - global.lastCheck < 50) return; 
         global.lastCheck = new Date().getTime();
 
-        mp.events.callRemote('petshopCancel');
+        if (!petOffer) return;
+        const token = petOffer;
+        petOffer = null;
+        mp.events.callRemote('server.petshop.cancel', token);
 
         destroyPetShop ();
     }
@@ -84,7 +89,10 @@ gm.events.add('buyPet', () => {
         if(new Date().getTime() - global.lastCheck < 50) return; 
         global.lastCheck = new Date().getTime();
 
-        mp.events.callRemote('petshopBuy', pet.model);
+        if (!petOffer) return;
+        const token = petOffer;
+        petOffer = null;
+        mp.events.callRemote('server.petshop.purchase', token, pet.model);
 
         destroyPetShop ();
     }

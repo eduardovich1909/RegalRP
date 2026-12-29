@@ -82,9 +82,17 @@ REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=reg
 REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-impound-migration.sh
 REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-carwash-migration.sh
 REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-clothes-purchase-migration.sh
+REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-appearance-purchase-migration.sh
+REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-pet-purchase-migration.sh
+REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-virtual-catalog-migration.sh
+REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-virtual-serial-migration.sh
 ```
 
 Эти шаги добавляют только квитанции изменения типа и виртуальных игровых флагов (`20261229_organization_option.sql`) и передачи лидерства (`20261229_organization_leader.sql`). Сервер проверяет обе схемы до готовности к игре и не создаёт её автоматически. Не импортируйте `main.sql` поверх действующей базы.
+
+## Автосервис парковки
+
+Новый публичный сервис по умолчанию выключен до проверки координат будки и мест доставки. Для установки примените отдельную idempotent-миграцию квитанций и выполните [чек-лист подключения](docs/public-parking-activation.md). Старые частные гаражи и эвакуация не изменены.
 
 ## Ресурсы интерфейса
 

@@ -340,7 +340,7 @@ namespace NeptuneEvo.Core
                     Log.Write("Table 'weapons' returns null result", nLog.Type.Warn);
                     return;
                 }
-                foreach (DataRow Row in result.Rows) BusinessesLastSerial.Add(Convert.ToInt32(Row["id"]), Convert.ToInt32(Row["lastserial"]));
+                lock(BusinessCatalogGate)foreach (DataRow Row in result.Rows) BusinessesLastSerial[Convert.ToInt32(Row["id"])]=Convert.ToInt32(Row["lastserial"]);
             }
             catch (Exception e)
             {
@@ -348,38 +348,9 @@ namespace NeptuneEvo.Core
             }
         }
 
-        private static void CreateBusinessesLastSerial(int id,Business shop)
-        {
-            if (!BusinessesLastSerial.ContainsKey(id))
-            {
-                BusinessesLastSerial.Add(id, 1);
-                Trigger.SetTask(() =>
-                {
-                    try
-                    {
-                        lock(BusinessCatalogGate)
-                        {
-                        if(!BusinessManager.BizList.TryGetValue(id,out var current)||!ReferenceEquals(current,shop)||shop.IsDeleted||
-                            Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,id))return;
-                        using var db = new ServerBD("MainDB"); //В отдельном потоке
-
-                        db.Insert(new Weapons
-                        {
-                            Id = id,
-                            Lastserial = 1,
-                        });
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
-                });
-            }
-        }
-        
         public static string GetSerial(bool isFraction, int id, bool organization = false)
         {
+            if(!isFraction)throw new InvalidOperationException("Business virtual serials require an atomic catalog receipt.");
             try
             {
                 if (isFraction)
@@ -399,20 +370,7 @@ namespace NeptuneEvo.Core
                         }
                     }
                 }
-                else
-                {
-                    if(!BusinessManager.BizList.TryGetValue(id,out var shop)||shop.Type!=6)return "000000000";
-                    lock(shop)
-                    lock(BusinessCatalogGate)
-                    {
-                    if(shop.IsDeleted||shop.IsAuction||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,id))return "000000000";
-                    CreateBusinessesLastSerial(id,shop);
-                    int serial = 200000000 + id * 100000 + BusinessesLastSerial[id];
-                    BusinessesLastSerial[id]++;
-                    if (BusinessesLastSerial[id] >= 99999) BusinessesLastSerial[id] = 0;
-                    return serial.ToString();
-                    }
-                }
+                throw new InvalidOperationException("Invalid faction virtual serial context.");
             }
             catch (Exception e)
             {
@@ -488,33 +446,10 @@ namespace NeptuneEvo.Core
 
         public static void SaveWeaponsDB()
         {
-            lock(BusinessCatalogGate)
-            try
-            {
-                foreach (KeyValuePair<int, int> dict in BusinessesLastSerial)
-                {
-                    if(!BusinessManager.BizList.TryGetValue(dict.Key,out var shop)||shop.IsDeleted||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Biz,dict.Key))continue;
-                    try
-                    {
-                        using MySqlCommand cmd = new MySqlCommand
-                        {
-                            CommandText = "UPDATE `weapons` SET `lastserial`=@val0 WHERE `id`=@val1"
-                        };
-                        cmd.Parameters.AddWithValue("@val0", dict.Value);
-                        cmd.Parameters.AddWithValue("@val1", dict.Key);
-                        MySQL.Query(cmd);
-                    }
-                    catch (Exception e)
-                    {
-                        Log.Write($"SaveWeaponsDB Foreach Exception: {e.ToString()}");
-                    }
-                }
-                Log.Write("Weapons has been saved to DB", nLog.Type.Success);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"SaveWeaponsDB Exception: {e.ToString()}");
-            }
+            // All business virtual serial counters are now advanced only in
+            // the same committed SQL transaction as the item and purchase.
+            // This legacy shutdown hook must not overwrite that durable state.
+            Log.Write("Business virtual serial counters already persisted.");
         }
 
         [RemoteEvent("server.weapon.remove")]

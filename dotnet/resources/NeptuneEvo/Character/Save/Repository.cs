@@ -88,7 +88,7 @@ namespace NeptuneEvo.Character.Save
                     .Set(v => v.Demorgan, characterData.DemorganTime)
                     .Set(v => v.Contacts, JsonConvert.SerializeObject(characterData.Contacts))
                     .Set(v => v.Achiev, JsonConvert.SerializeObject(characterData.Achievements))
-                    .Set(v => v.PetName, characterData.PetName)
+                    // PetName is exclusively updated by the durable pet-shop transaction.
                     .Set(v => v.Demorganinfo, JsonConvert.SerializeObject(characterData.DemorganInfo))
                     .Set(v => v.Warninfo, JsonConvert.SerializeObject(characterData.WarnInfo))
                     .Set(v => v.Time, JsonConvert.SerializeObject(characterData.Time))

@@ -873,6 +873,9 @@ namespace NeptuneEvo
                     passiveSchema.GetTable<ImpoundReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<CarwashReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<ClothesPurchaseReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<AppearancePurchaseReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<PetPurchaseReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<VirtualCatalogReceipt>().Take(1).ToList();
                     var pendingStationFuelReceipts=passiveSchema.GetTable<StationFuelReceipt>().Where(r=>!r.Published).ToList();
                     Core.StationFuel.RestorePending(pendingStationFuelReceipts);
                     var pendingGovernmentFuel=passiveSchema.GetTable<GovernmentStationFuelReceipt>().Where(r=>!r.Published).ToList();
@@ -897,6 +900,9 @@ namespace NeptuneEvo
                     Core.Impound.RestorePending(passiveSchema);
                     Core.Carwash.RestorePending(passiveSchema);
                     Core.ClothesPurchase.RestorePending(passiveSchema);
+                    Core.AppearancePurchase.RestorePending(passiveSchema);
+                    Core.PetPurchase.RestorePending(passiveSchema);
+                    Core.VirtualCatalogPurchase.RestorePending(passiveSchema);
                     Core.PersonalShowroom.RestorePending(passiveSchema);
                     Core.StateBusinessPurchase.RestorePending(passiveSchema);
                     Core.OrganizationCash.RestorePending(passiveSchema);
@@ -919,6 +925,8 @@ namespace NeptuneEvo
                     int pendingMechanicReceipts=pendingMechanic.Count;
                     if(pendingMechanicReceipts>0)Log.Write($"Mechanic service receipts need reconciliation: {pendingMechanicReceipts}.",nLog.Type.Error);
                 }
+
+                Core.PublicParking.Initialize();
 
                 Timers.Start("savedb", 1000 * (60 * 60), () => Admin.SaveServer(), true);
                 Timers.Start("ClearCollect", 1000 * (60 * 30), () => GarbageCollector(), true);

@@ -86,6 +86,52 @@ try
     var air=Move(Guid.NewGuid(),600);
     Check(air!=null&&Cash()==400&&Car().Health==1000&&Car().Fuel==20&&Car().Position==air.Receipt.DestinationPosition,"owner air evacuation preserves repair and fuel");
     Check(VehicleEvacStore.MarkPublished(db,air.Receipt),"air ack once");
+    // Public parking is not a private garage or aircraft alias. The caller
+    // must supply the trusted immutable, explicitly enabled site configuration.
+    const string parkingJson = """{"enabled":true,"useEvacuationFee":true,"sites":[{"id":7,"name":"Test Lot","x":400,"y":400,"z":30,"heading":90,"pads":[{"id":1,"x":410,"y":410,"z":30,"heading":0},{"id":2,"x":420,"y":410,"z":30,"heading":90}]}]}""";
+    Check(VehicleEvacStore.PublicSchemaReady(db),"public receipt schema exact migrated checks");
+    var layout=PublicParkingLayout.Parse(parkingJson);
+    var disabledLayout=PublicParkingLayout.Parse("""{"enabled":false,"useEvacuationFee":false,"sites":[]}""");
+    Check(layout.Enabled&&!disabledLayout.Enabled,"public parking emits enabled layout only with explicit configuration");
+    bool invalidLayout=false;
+    try{PublicParkingLayout.Parse(parkingJson.Replace("\"x\":420","\"x\":410"));}catch(ArgumentException){invalidLayout=true;}
+    Check(invalidLayout,"overlapping public pads rejected");
+    q.Air=false;q.NativeHealth=1000;q.CacheHealth=1000;q.HouseId=null;q.HouseOwner=null;q.Roommates=null;q.GarageSlots=null;q.GarageId=0;q.GarageBaseType=0;q.GarageUpgrade=0;
+    ev.Destination=VehicleEvacDestination.PublicParking;ev.Dimension=0;ev.Slot=-1;ev.PublicSite=7;ev.PublicPad=1;ev.X=410;ev.Y=410;ev.Z=30;ev.Heading=0;ev.SourceX=100;ev.SourceY=200;ev.SourceZ=30;
+    var publicOp=Guid.NewGuid();
+    VehicleEvacResult PublicMove(Guid? operation=null,int cash=400,PublicParkingLayout configured=null,int fee=200)=>
+      VehicleEvacStore.Settle(db,ev,operation??publicOp,cash,now,configured??layout,fee);
+    bool PublicUnchanged()=>Cash()==400&&Car().Position==air.Receipt.DestinationPosition&&!db.GetTable<VehicleEvacReceipt>().Any(r=>r.Operation==publicOp.ToString("N"));
+    Check(VehicleEvacStore.Settle(db,ev,publicOp,400,now)==null&&PublicUnchanged(),"public delivery requires trusted configuration");
+    Check(PublicMove(configured:disabledLayout)==null&&PublicUnchanged(),"disabled public service rejects before cash");
+    q.Vehicle.Owner=owner;Check(PublicMove()==null&&PublicUnchanged(),"foreign public vehicle denied");q.Vehicle.Owner=name;
+    q.HouseId=house.ToString();Check(PublicMove()==null&&PublicUnchanged(),"public delivery rejects house privilege alias");q.HouseId=null;
+    ev.PublicPad=2;Check(PublicMove()==null&&PublicUnchanged(),"mismatched configured pad cannot debit");ev.PublicPad=1;
+    ev.X=411;Check(PublicMove()==null&&PublicUnchanged(),"unconfigured destination denied");ev.X=410;
+    ev.SourceDimension=1;Check(PublicMove()==null&&PublicUnchanged(),"private source dimension rejected");ev.SourceDimension=0;
+    Check(PublicMove(cash:399)==null&&PublicMove(fee:201)==null&&PublicUnchanged(),"stale wallet or quote rejected");
+    q.CacheHealth=0;Check(PublicMove()==null&&PublicUnchanged(),"destroyed vehicle needs separate recovery");q.CacheHealth=1000;
+    string publicToken=publicOp.ToString("N");
+    db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON vehicle_evac_receipts FOR EACH ROW BEGIN IF NEW.operation='{publicToken}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced public receipt failure'; END IF; END");
+    try{bool failed=false;try{PublicMove();}catch(Exception){failed=true;}Check(failed&&PublicUnchanged(),"public receipt failure rolls back cash and position");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+    var publicRace=await Task.WhenAll(Enumerable.Range(0,2).Select(i=>Task.Run(()=>{using var conn=new ServerBD("MainDB");try{return VehicleEvacStore.Settle(conn,ev,publicOp,400,now,layout,200);}catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}})));
+    var publicPaid=publicRace.Single(r=>r!=null);
+    Check(publicPaid!=null&&Cash()==200&&Car().Position==publicPaid.Receipt.DestinationPosition&&Car().Rotation==publicPaid.Receipt.DestinationRotation&&publicPaid.Receipt.GarageId==0&&publicPaid.Receipt.Destination==(int)VehicleEvacDestination.PublicParking,"exact owner public delivery settles once in existing receipt");
+    Check(PublicMove(Guid.NewGuid(),200)==null&&Cash()==200,"pending delivery blocks another charge");
+    Check(VehicleEvacStore.MarkPublished(db,publicPaid.Receipt)&&!VehicleEvacStore.MarkPublished(db,publicPaid.Receipt)&&PublicMove(publicOp,200)==null&&Cash()==200,"public acknowledgement exact and replay blocked");
+    // Check constraints themselves must reject mode 5 and malformed mode 4.
+    bool BadReceipt(Action<VehicleEvacReceipt> mutate)
+    {
+        var receipt=publicPaid.Receipt;
+        var clone=System.Text.Json.JsonSerializer.Deserialize<VehicleEvacReceipt>(System.Text.Json.JsonSerializer.Serialize(receipt));
+        clone.Operation=Guid.NewGuid().ToString("N");mutate(clone);
+        try{db.Insert(clone);return false;}catch(MySql.Data.MySqlClient.MySqlException){return true;}catch(MySqlConnector.MySqlException){return true;}
+    }
+    Check(BadReceipt(r=>r.Destination=5),"unknown receipt mode 5 DB constraint");
+    Check(BadReceipt(r=>r.GarageId=garage),"public mode cannot alias garage DB constraint");
+    Check(BadReceipt(r=>r.Dimension=1)&&BadReceipt(r=>r.Slot=0)&&BadReceipt(r=>r.PositionAfter=""),"public mode dimension/slot/position DB constraints");
+
+
 }
 finally
 {

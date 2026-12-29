@@ -136,7 +136,7 @@ namespace NeptuneEvo.Database
                 var currentChars=db.Query<Characters>("SELECT * FROM characters WHERE uuid=@actor FOR UPDATE",new DataParameter("actor",q.Actor)).ToArray();
                 if(currentChars.Length!=1||currentChars[0].IsDelete||currentChars[0].Money!=cash)return false;var c=currentChars[0];
                 chars=db.Characters.Where(x=>x.Uuid==q.Actor&&!x.IsDelete&&x.Money==cash);
-                if(c.Firstname+"_"+c.Lastname!=q.Name||(c.Demorgan??0)>0||(c.Gender??0)!=(q.Gender?1:0)||db.GetTable<InventoryTradeRow>().Any(x=>x.State==0&&(x.First==q.Actor||x.Second==q.Actor))||HasPending(db,q.Actor,login,q.BizId)||db.GetTable<ClothesPurchaseReceipt>().Any(x=>x.Operation==operation.ToString("N")))return false;
+                if(c.Firstname+"_"+c.Lastname!=q.Name||(c.Demorgan??0)>0||(c.Gender??0)!=(q.Gender?1:0)||db.GetTable<InventoryTradeRow>().Any(x=>x.State==0&&(x.First==q.Actor||x.Second==q.Actor))||HasPending(db,q.Actor,login,q.BizId)||db.Execute<int>("SELECT COUNT(*) FROM appearance_purchase_receipts WHERE published=0 AND actor=@actor",new DataParameter("actor",q.Actor))!=0||db.Execute<int>("SELECT COUNT(*) FROM pet_purchase_receipts WHERE published=0 AND actor=@actor",new DataParameter("actor",q.Actor))!=0||db.Execute<int>("SELECT COUNT(*) FROM virtual_catalog_receipts WHERE published=0 AND actor=@actor",new DataParameter("actor",q.Actor))!=0||db.GetTable<ClothesPurchaseReceipt>().Any(x=>x.Operation==operation.ToString("N")))return false;
                 if(!q.Donate)
                 {
                     var currentBiz=db.Query<global::Database.Businesses>("SELECT * FROM businesses WHERE id=@id FOR UPDATE",new DataParameter("id",q.BizId)).ToArray();

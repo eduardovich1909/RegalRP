@@ -82,11 +82,19 @@ jobs:
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-impound-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-carwash-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-clothes-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-appearance-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-pet-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-virtual-catalog-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-virtual-serial-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-furniture-craft-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-org-evac-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-impound-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-carwash-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-clothes-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-appearance-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-pet-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-virtual-catalog-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-virtual-serial-migration.sh
       - run: dotnet run --project tests/Regal.Database.Tests/Regal.Database.Tests.csproj
   driving-exam-database:
     runs-on: ubuntu-latest
@@ -142,11 +150,19 @@ jobs:
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-impound-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-carwash-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-clothes-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-appearance-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-pet-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-virtual-catalog-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-virtual-serial-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-furniture-craft-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-org-evac-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-impound-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-carwash-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-clothes-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-appearance-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-pet-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-virtual-catalog-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-virtual-serial-migration.sh
       - run: dotnet run --project tests/Regal.DrivingExam.Database.Tests/Regal.DrivingExam.Database.Tests.csproj
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_passive_xp_clock.sql
       - run: dotnet run --project tests/Regal.PassiveProgress.Database.Tests/Regal.PassiveProgress.Database.Tests.csproj
@@ -172,6 +188,8 @@ jobs:
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_vehicle_repair_receipts.sql
       - run: dotnet run --project tests/Regal.VehicleRepair.Database.Tests/Regal.VehicleRepair.Database.Tests.csproj
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_vehicle_evac_receipts.sql
+      - run: REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-public-parking-migration.sh
+      - run: REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-public-parking-migration.sh
       - run: dotnet run --project tests/Regal.VehicleEvac.Database.Tests/Regal.VehicleEvac.Database.Tests.csproj
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_mayor_treasury_receipts.sql
       - run: dotnet run --project tests/Regal.MayorTreasury.Database.Tests/Regal.MayorTreasury.Database.Tests.csproj
@@ -234,3 +252,7 @@ jobs:
       - run: dotnet run --project tests/Regal.Impound.Database.Tests/Regal.Impound.Database.Tests.csproj
       - run: dotnet run --project tests/Regal.Carwash.Database.Tests/Regal.Carwash.Database.Tests.csproj
       - run: dotnet run --project tests/Regal.ClothesPurchase.Database.Tests/Regal.ClothesPurchase.Database.Tests.csproj
+      - run: dotnet run --project tests/Regal.AppearancePurchase.Database.Tests/Regal.AppearancePurchase.Database.Tests.csproj
+      - run: dotnet run --project tests/Regal.PetPurchase.Database.Tests/Regal.PetPurchase.Database.Tests.csproj
+      - run: dotnet run --project tests/Regal.VirtualCatalog.Database.Tests/Regal.VirtualCatalog.Database.Tests.csproj
+      - run: dotnet run --project tests/Regal.VirtualSerial.Database.Tests/Regal.VirtualSerial.Database.Tests.csproj

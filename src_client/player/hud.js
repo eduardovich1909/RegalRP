@@ -1,3 +1,15 @@
+const {VehicleHudTelemetry}=require('../vehicle/hudTelemetry.js');
+const vehicleHudTelemetry=new VehicleHudTelemetry();
+let lastVehicleHudSnapshot=null,lastVehicleHudPublish=0,lastDriverTelemetry=null;
+const publishVehicleHud=(snapshot,force=false)=>{
+    const payload=JSON.stringify(snapshot),now=Date.now();
+    // Refresh a stopped vehicle after a CEF reload/remount as well as on
+    // actual changes. Never send text interpolated from an external actor.
+    if(force||payload!==lastVehicleHudSnapshot||now-lastVehicleHudPublish>=1000){
+        lastVehicleHudSnapshot=payload;lastVehicleHudPublish=now;
+        mp.gui.emmit(`window.vehicleState.telemetry(${payload})`);
+    }
+};
 global.showhud = false;
 global.Petrol = 0;
 global.dimension = 0;
@@ -375,7 +387,7 @@ gm.events.add('setCruiseSpeed', function (speed)
 	{
 		if (!speed || speed.length < 1) return;
 		speed = parseInt(speed);
-		if (speed === NaN || speed < 1) return;
+		if (!Number.isFinite(speed) || speed < 1) return;
 		if (!global.localplayer.isInAnyVehicle(false) || global.localplayer.vehicle.getPedInSeat(-1) != global.localplayer.handle) return;
 		let vclass = global.localplayer.vehicle.getClass();
 		if(vclass == 14 || vclass == 15 || vclass == 16) return;
@@ -497,55 +509,37 @@ gm.events.add(global.renderName ["1s"], () => {
 });
 
 gm.events.add(global.renderName ["125ms"], () => {
-	try {
-		if (!global.loggedin) return;
+    try {
+        if (!global.loggedin) {
+            if(global.hudstatus.invehicle)CloseVehicleSpeed(false);
+            return;
+        }
+        const vehiclestatus=global.localplayer.isInAnyVehicle(false);
+        const vehicle=global.localplayer.vehicle;
+        const driver=vehiclestatus&&vehicle&&mp.vehicles.exists(vehicle)&&vehicle.handle!==0&&vehicle.getPedInSeat(-1)===global.localplayer.handle;
 
-		const vehiclestatus = global.localplayer.isInAnyVehicle(false);
-		const vehicle = global.localplayer.vehicle;
+        // A passenger, stream loss, different native handle or same-model
+        // replacement must not inherit the previous driver's HUD or cruise.
+        if(global.hudstatus.invehicle&&(!driver||!vehicleHudTelemetry.matches(vehicle)))
+            CloseVehicleSpeed(!vehiclestatus);
+        if(!driver)return;
+        if(!global.hudstatus.invehicle)ShowSpeed(vehicle);
+        if(!global.hudstatus.invehicle)return;
 
-		// Обновление худа транспорта
-		if(vehiclestatus && global.hudstatus.invehicle) {
-			// Обновляем скорость
-			if(vehicle != null) 
-			{
-				//AttachTrailerToVehicle (vehicle);
-				//if (Natives.IS_VEHICLE_ATTACHED_TO_TRAILER (vehicle.handle) || Natives.IS_ENTITY_ATTACHED_TO_ANY_VEHICLE (vehicle.handle)) {
-				//	AttachTrailer (vehicle);
-				//} else {
-				//	DeattachTrailer (vehicle);
-				//}
-				if (global.hudstatus.speed !== (vehicle.getSpeed() * 3.6).toFixed()) {
-					global.hudstatus.speed = (vehicle.getSpeed() * 3.6).toFixed();
-					mp.gui.emmit(`window.vehicleState.speed(${global.hudstatus.speed})`);
-				}
-
-				if (global.Petrol === 'undefined' || typeof global.Petrol !== "number" || isNaN(global.Petrol)) {
-					global.Petrol = Number(vehicle.getVariable('PETROL'));
-					mp.gui.emmit(`window.vehicleState.fuel(${global.Petrol}, ${vehicle.getClass()})`);
-				}
-				// Фиксим скорость круиз контроля
-				let vehmodel = vehicle.model;
-				if (cruiseSpeed != -1) {
-					if(vehmodel == 1747439474 || vehmodel == 2034235290) {
-						cruiseSpeed = -1;
-						mp.gui.emmit(`window.vehicleState.cruiseControl (false)`);
-					}
-					else vehicle.setMaxSpeed(cruiseSpeed);
-				} else {
-					if(vehmodel == 1747439474) vehicle.setMaxSpeed(30);	
-					else if(vehmodel == 2034235290) vehicle.setMaxSpeed(40);
-				}
-			}
-		} else if (vehiclestatus && !global.hudstatus.invehicle) {
-			ShowSpeed (vehicle);
-		} else if (!vehiclestatus && global.hudstatus.invehicle) {
-			CloseVehicleSpeed ();
-		}
-	}
-	catch (e) 
-	{
-		mp.events.callRemote("client_trycatch", "player/hud", global.renderName ["125ms"], e.toString());
-	}
+        // Existing cruise logic still uses the original game speed control,
+        // but the scope is reset on vehicle or driver changes.
+        const vehmodel=vehicle.model;
+        if(cruiseSpeed!==-1){
+            if(vehmodel===1747439474||vehmodel===2034235290)cruiseSpeed=-1;
+            else vehicle.setMaxSpeed(cruiseSpeed);
+        }else{
+            if(vehmodel===1747439474)vehicle.setMaxSpeed(30);
+            else if(vehmodel===2034235290)vehicle.setMaxSpeed(40);
+        }
+        UpdateVehicleHud(vehicle);
+    } catch(e) {
+        mp.events.callRemote("client_trycatch","player/hud",global.renderName ["125ms"],e.toString());
+    }
 });
 
 gm.events.add(global.renderName ["5s"], () => {
@@ -710,39 +704,63 @@ const onEnterVehicle = (vehicle) => new Promise(async (resolve, reject) => {
     }
 });
 
+const UpdateVehicleHud=(vehicle,force=false)=>{
+    let belt=null,maxSpeed=null;
+    try{if(typeof global.getVehicleHudBelt==="function")belt=global.getVehicleHudBelt(vehicle);}catch{}
+    try{maxSpeed=mp.game.vehicle.getVehicleModelMaxSpeed(vehicle.model)*3.6;}catch{}
+    const snapshot=vehicleHudTelemetry.observe(vehicle,Date.now(),{
+        driver:true,belt,cruise:cruiseSpeed!==-1,maxSpeed
+    });
+    // Notifications only follow a real observed transition of this same
+    // driver's vehicle, never an initial snapshot or a switch.
+    if(lastDriverTelemetry?.active&&snapshot.active&&lastDriverTelemetry.epoch===snapshot.epoch){
+        if(typeof snapshot.engine==="boolean"&&typeof lastDriverTelemetry.engine==="boolean"&&snapshot.engine!==lastDriverTelemetry.engine)
+            mp.events.call('notify',2,9,snapshot.engine?"Двигатель включён":"Двигатель выключен",1500);
+        if(typeof snapshot.belt==="boolean"&&typeof lastDriverTelemetry.belt==="boolean"&&snapshot.belt!==lastDriverTelemetry.belt)
+            mp.events.call('notify',2,9,snapshot.belt?"Ремень безопасности пристёгнут":"Ремень безопасности отстёгнут",1500);
+    }
+    lastDriverTelemetry=snapshot;
+    global.hudstatus.speed=snapshot.speed??0;
+    // Keep the existing autopilot fuel contract; the displayed fuel is
+    // independently validated by the read-only snapshot.
+    try{global.Petrol=Number(vehicle.getVariable('PETROL'));}catch{global.Petrol=undefined;}
+    publishVehicleHud(snapshot,force);
+};
 const ShowSpeed = (vehicle) => {
-	if (vehicle && mp.vehicles.exists(vehicle) && global.localplayer.isInAnyVehicle(false) && vehicle.getPedInSeat(-1) == global.localplayer.handle && !global.hudstatus.invehicle) {
-		global.getVehicleIndicatorsInfo (vehicle);
-		FixTrailer = null;
-		isAttach = -1;
+    if(vehicle&&mp.vehicles.exists(vehicle)&&global.localplayer.isInAnyVehicle(false)&&vehicle.getPedInSeat(-1)===global.localplayer.handle&&!global.hudstatus.invehicle){
+        FixTrailer=null;isAttach=-1;
+        if(vehicle.model===1747439474)vehicle.setMaxSpeed(30);
+        else if(vehicle.model===2034235290)vehicle.setMaxSpeed(40);
+        // Complete initial state before making the HUD visible.
+        UpdateVehicleHud(vehicle,true);
+        global.hudstatus.invehicle=true;
+        mp.gui.emmit(`window.hudStore.inVehicle (true)`);
+    }
+};
 
-		if (vehicle.model == 1747439474) vehicle.setMaxSpeed(30);
-		else if (vehicle.model == 2034235290) vehicle.setMaxSpeed(40);
+gm.events.add("playerLeaveVehicle",()=>CloseVehicleSpeed(true));
 
-		mp.gui.emmit(`window.hudStore.inVehicle (true)`);	
-
-		mp.gui.emmit(`window.vehicleState.maxSpeed(${(mp.game.vehicle.getVehicleModelMaxSpeed(vehicle.model) * 3.6).toFixed()})`);
-
-		global.hudstatus.invehicle = true;
-		
-		global.Petrol = Number(vehicle.getVariable('PETROL'));
-		mp.gui.emmit(`window.vehicleState.fuel(${global.Petrol}, ${vehicle.getClass()})`);
-	}
-}
-
-gm.events.add("playerLeaveVehicle", (entity) => {
-	CloseVehicleSpeed ();
-});
-
-const CloseVehicleSpeed = () => {
-	if (global.hudstatus.invehicle) {
-		mp.gui.emmit(`window.hudStore.inVehicle (false)`);
-		global.localplayer.setConfigFlag (32, true);
-		global.Petrol = 0;
-
-		global.hudstatus.invehicle = false;
-	}
-}
+const CloseVehicleSpeed = (exited=true) => {
+    if(!global.hudstatus.invehicle)return;
+    const previous=vehicleHudTelemetry.vehicle;
+    if(cruiseSpeed!==-1&&previous&&vehicleHudTelemetry.matches(previous)&&mp.vehicles.exists(previous)){
+        // Restore only the old local vehicle when no other driver occupies
+        // it; never apply an old cruise limit to another driver's car.
+        try{
+            const seat=previous.getPedInSeat(-1);
+            if(seat===0||seat===global.localplayer.handle){
+                if(previous.model===1747439474)previous.setMaxSpeed(30);
+                else if(previous.model===2034235290)previous.setMaxSpeed(40);
+                else previous.setMaxSpeed(mp.game.vehicle.getVehicleModelMaxSpeed(previous.model));
+            }
+        }catch{}
+    }
+    cruiseSpeed=-1;lastDriverTelemetry=null;global.hudstatus.speed=0;global.Petrol=0;
+    global.hudstatus.invehicle=false;
+    mp.gui.emmit(`window.hudStore.inVehicle (false)`);
+    publishVehicleHud(vehicleHudTelemetry.reset(),true);
+    if(exited)global.localplayer.setConfigFlag(32,true);
+};
 
 let safeZone = null;
 let aspectRatio = null;
@@ -760,6 +778,7 @@ const getSafeZona = () => {
 }
 
 gm.events.add("client:OnBrowserInit", () => {
+    lastVehicleHudSnapshot=null;
 	getMinimapAnchor ();
 	getSafeZona ();
 });

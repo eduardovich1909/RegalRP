@@ -40,6 +40,7 @@ const Open = async (type, gender, menuList, priceList, priceType, tattoos,clothe
         shopData.isDonate = priceType === 1;
         shopData.isOpen = true;
         shopData.clothesOffer=type==="clothes"&&typeof clothesOffer==="string"&&/^[a-f0-9]{32}$/i.test(clothesOffer)?clothesOffer:"";
+        shopData.appearanceOffer=(type==="barber"||type==="tattoo")&&typeof clothesOffer==="string"&&/^[a-f0-9]{32}$/i.test(clothesOffer)?clothesOffer:"";
 
         //global.localplayer.dimension = 15000 + global.localplayer.remoteId;
 
@@ -434,7 +435,7 @@ gm.events.add('client.shop.clothes.offer',token=>{if(shopData.isOpen&&shopData.t
 /////////////
 
 const OnBarberBuy = (dictionary, id, color, colorHighlight, opacity) => {
-    mp.events.callRemote('server.barber.buy', dictionary, id, color, colorHighlight, opacity, shopData.isDonate);
+    const token=shopData.appearanceOffer;shopData.appearanceOffer="";if(shopData.isOpen&&shopData.type==="barber"&&token)mp.events.callRemote("server.appearance.barber",token,dictionary,id,color,colorHighlight,opacity);
 }
 
 gm.events.add('client.barber.buy', OnBarberBuy);
@@ -442,7 +443,8 @@ gm.events.add('client.barber.buy', OnBarberBuy);
 /////////////
 
 const OnTattooBuy = (dictionary, id) => {
-    mp.events.callRemote('server.tattoo.buy', dictionary, id, shopData.isDonate);
+    const token=shopData.appearanceOffer;shopData.appearanceOffer="";if(shopData.isOpen&&shopData.type==="tattoo"&&token)mp.events.callRemote("server.appearance.tattoo",token,dictionary,id);
 }
 
 gm.events.add('client.tattoo.buy', OnTattooBuy);
+ gm.events.add("client.shop.appearance.offer",token=>{if(shopData.isOpen&&(shopData.type==="barber"||shopData.type==="tattoo"))shopData.appearanceOffer=typeof token==="string"&&/^[a-f0-9]{32}$/i.test(token)?token:"";});

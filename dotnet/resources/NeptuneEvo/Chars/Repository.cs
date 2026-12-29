@@ -7448,6 +7448,23 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             catch(Exception e){if(started)Freeze();Log.Write($"Public safe exact loot failed: {e.GetType().Name}",nLog.Type.Error);return false;}
         }
 
+        internal static bool VirtualCatalogCacheProof(VirtualCatalogReceipt r)
+        {
+            if(r==null||!ItemsData.TryGetValue("char_"+r.Actor,out var locations))return false;
+            var rows=locations.SelectMany(l=>l.Value.Where(x=>x.Value!=null&&x.Value.ItemId!=ItemId.Debug).Select(x=>InventoryRow("char_"+r.Actor,l.Key,x.Key,x.Value))).ToArray();
+            return FactionResourceTransferStore.ValidScopeFor(r.Actor,rows)&&FactionResourceTransferStore.ScopeHash(rows)==r.ScopeAfter;
+        }
+        internal static bool PublishVirtualCatalog(ExtPlayer p,IReadOnlyList<ItemsData> before,VirtualCatalogResult sale)
+        {
+            if(p==null||sale?.Receipt==null||sale.Changes==null||p.GetUUID()!=sale.Receipt.Actor||!Monitor.IsEntered(InventoryDragGate)||!FactionResourceTransferStore.EqualScope(before,CaptureOwnedInventoryScope(p))||sale.Receipt.ScopeBefore!=FactionResourceTransferStore.ScopeHash(before))return false;
+            foreach(var change in sale.Changes)
+            {
+                if(change.After==null||change.After.Location!="inventory"||change.After.AutoId<=0||change.After.ItemId!=sale.Receipt.ItemId)return false;
+                PublishBatchSlot(p,change,0,true);
+                if(change.Before==null)OnAddItem((ItemId)change.After.ItemId.Value,change.After.ItemData);
+            }
+            return FactionResourceTransferStore.EqualScope(CaptureOwnedInventoryScope(p),sale.After)&&VirtualCatalogCacheProof(sale.Receipt);
+        }
         internal static IReadOnlyList<ItemsData> CaptureClothingPurchaseScope(ExtPlayer p)=>CaptureOwnedInventoryScope(p);
         internal static bool ClothingPurchaseCacheProof(ClothesPurchaseReceipt r)
         {

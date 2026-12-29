@@ -929,10 +929,20 @@ gm.events.add("render", () => {
 });
 
 let isBelt = false;
+let beltVehicle = null;
+// HUD reads the same state changed by the existing binder/circle; no new
+// seatbelt command or gameplay path is introduced.
+global.getVehicleHudBelt = vehicle => {
+    if(!vehicle||vehicle!==beltVehicle||vehicle!==global.localplayer.vehicle)return null;
+    const cls=vehicle.getClass();
+    if(cls===8||cls===13||cls===14||global.localplayer.isInAnyPlane())return null;
+    return isBelt;
+};
 gm.events.add("playerEnterVehicle", (entity, seat) => {
 	try
 	{
 		isBelt = false;
+        beltVehicle=entity;
 		mp.gui.emmit(`window.vehicleState.belt (false)`);
 	}
 	catch (e) 
@@ -944,6 +954,7 @@ gm.events.add("playerLeaveVehicle", () => {
 	try
 	{
 		isBelt = false;
+        beltVehicle=null;
 		mp.gui.emmit(`window.vehicleState.belt (false)`);
 		global.localplayer.setConfigFlag (32, true);
 	}

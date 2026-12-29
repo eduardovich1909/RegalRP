@@ -976,7 +976,7 @@ namespace NeptuneEvo.Core
                 lock(character)
                 {
                     var custom=player.GetCustomization();
-                    if(character.UUID!=uuid||custom==null||character.CreatorStateUncertain||session.CreatorData.Inside)return Task.CompletedTask;
+                    if(character.UUID!=uuid||custom==null||character.CreatorStateUncertain||Core.AppearancePurchase.IsActorPending(uuid)||session.CreatorData.Inside)return Task.CompletedTask;
                     var row=CreatorAppearanceRow(uuid,custom);
                     db.Customization.Where(c=>c.Uuid==uuid&&c.Iscreated==1).Set(c=>c.Gender,row.Gender).Set(c=>c.Parents,row.Parents)
                         .Set(c=>c.Features,row.Features).Set(c=>c.Appearance,row.Appearance).Set(c=>c.Hair,row.Hair)

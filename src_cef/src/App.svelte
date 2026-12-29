@@ -33,6 +33,7 @@
 	//Игрока'
 	import PlayerBattlePass from '@/views/player/battlepass/index.svelte';
 	import PlayerRentCar from '@/views/player/rentcar/index.svelte';
+	import PlayerPublicParking from '@/views/player/publicParking/index.svelte';
 	import PlayerAuthentication from '@/views/player/newauthentication/index.svelte';
 	import PlayerCustomization from '@/views/player/customization/index.svelte';
 	import PlayerAtm from '@/views/player/atm/index.svelte';
@@ -143,6 +144,7 @@
 		PlayerGasStation,//Заправка
 		PlayerBreakingLock,//Взлом сейфа
 		PlayerRentCar,//Аренда авто
+		PlayerPublicParking,
 		//PlayerNewYearStats,
 		PlayerAnimations,
 		PlayerOresSale,//Продажа руд

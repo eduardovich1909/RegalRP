@@ -52,7 +52,7 @@ namespace NeptuneEvo.Database
                 if(owner.Firstname+"_"+owner.Lastname!=s.Owner||owner.Biz!=s.OwnerBusinesses)return null;
             }
             var asset=db.Businesses.Where(b=>b.Id==s.Id&&b.Owner==s.Owner&&b.Type==s.Type&&b.Sellprice==s.Price&&b.Money==s.BankId);
-            if(asset.Set(b=>b.Owner,b=>b.Owner).Update()!=1)return null;
+            if(asset.Set(b=>b.Owner,b=>b.Owner).Update()!=1||db.Execute<int>("SELECT COUNT(*) FROM virtual_catalog_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",s.Id))!=0)return null;
             var business=asset.Single();
             if(business.Owner!=s.Owner||business.Products!=s.Products||business.Orders!=s.Orders||
                 db.Auctions.Any(a=>a.Type==1&&a.ElementId==s.Id&&!a.IsEnd))return null;

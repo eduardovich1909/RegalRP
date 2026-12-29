@@ -57,7 +57,7 @@ namespace NeptuneEvo.Database
             var row=character.Single();
             if(row.Firstname+"_"+row.Lastname!=owner||row.Biz!=expectedList)return null;
             var asset=db.Businesses.Where(b=>b.Id==id&&b.Type==type&&b.Sellprice==price&&b.Money==bankId&&b.Owner==owner);
-            if(asset.Set(b=>b.Owner,b=>b.Owner).Update()!=1||db.Execute<int>("SELECT COUNT(*) FROM carwash_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",id))!=0||db.Execute<int>("SELECT COUNT(*) FROM clothes_purchase_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",id))!=0)return null;
+            if(asset.Set(b=>b.Owner,b=>b.Owner).Update()!=1||db.Execute<int>("SELECT COUNT(*) FROM carwash_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",id))!=0||db.Execute<int>("SELECT COUNT(*) FROM clothes_purchase_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",id))!=0||db.Execute<int>("SELECT COUNT(*) FROM appearance_purchase_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",id))!=0||db.Execute<int>("SELECT COUNT(*) FROM pet_purchase_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",id))!=0||db.Execute<int>("SELECT COUNT(*) FROM virtual_catalog_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",id))!=0)return null;
             var business=asset.Single();
             if(business.Owner!=owner||sale&&(business.Products!=expectedProducts||business.Orders!=expectedOrders)||db.Auctions.Any(a=>a.Type==1&&a.ElementId==id&&!a.IsEnd))return null;
             if(tax.HasValue)

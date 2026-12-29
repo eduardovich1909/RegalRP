@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+const events={},calls=[],noop=()=>{},global={};
+vm.runInNewContext(fs.readFileSync('src_client/shop/newshop/index.js','utf8')+'\nglobal.testShopType=t=>{shopData.type=t;shopData.isOpen=true;};', {global,gm:{events:{add:(n,f)=>events[n]=f}},mp:{events:{callRemote:(...x)=>calls.push(x)},gui:{emmit:noop}},require:()=>({barberPlacesData:[]}),rpc:{register:noop}});
+const token='0123456789abcdef0123456789abcdef',next='0123456789abcdef0123456789abcdee';
+const barber=()=>events['client.barber.buy']('Hair',2,1,2,.5),tattoo=()=>events['client.tattoo.buy']('Head',3);
+global.testShopType('barber');barber();assert.deepEqual(calls.splice(0),[]);
+events['client.shop.appearance.offer'](token);barber();barber();assert.deepEqual(calls.splice(0),[['server.appearance.barber',token,'Hair',2,1,2,.5]]);
+global.testShopType('tattoo');events['client.shop.appearance.offer'](next);tattoo();tattoo();assert.deepEqual(calls.splice(0),[['server.appearance.tattoo',next,'Head',3]]);
+events['client.shop.appearance.offer']('bad');tattoo();assert.deepEqual(calls,[]);
+console.log('Actual barber/tattoo client: distinct single-use menu token, no client premium selector.');
