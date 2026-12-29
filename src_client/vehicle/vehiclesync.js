@@ -22,7 +22,8 @@ gm.events.add("playerEnterVehicle", (vehicle, seat) => {
 			EnterVehicle = vehicle;
 			setVehicleEngine (vehicle, null);
 			//global.localplayer.setConfigFlag (429, true);
-			lastdirt = vehicle.getDirtLevel();
+			const savedDirt=vehicle.getVariable("vDirt");
+            lastdirt=typeof savedDirt==="number"&&isFinite(savedDirt)?savedDirt:vehicle.getDirtLevel();
 			if (dirtt != null) clearInterval(dirtt);
 			dirtt = setInterval(function () {
 				dirtlevel(vehicle);
@@ -79,15 +80,15 @@ function dirtlevel(entity) {
 
 gm.events.add("VehStream_GetVehicleDirtLevel", (entity) => {
     try {
-        if (entity && mp.vehicles.exists(entity) && entity.getPedInSeat(-1) == global.localplayer.handle) {
+        if (entity && mp.vehicles.exists(entity) && global.localplayer.vehicle===entity && entity.getPedInSeat(-1) == global.localplayer.handle) {
             let curdirt = parseFloat(entity.getDirtLevel());
 			let raznica = parseFloat((curdirt - lastdirt));
 			if (raznica >= 0.01) {
 				raznica = raznica/3;
 				let newdirt = parseFloat((lastdirt + raznica));
 				if (newdirt > 15) newdirt = 15;
-				lastdirt = newdirt;
-				mp.events.callRemote("VehStream_SetVehicleDirt", entity, newdirt);
+				const previous=lastdirt;lastdirt=newdirt;
+                mp.events.callRemote("server.vehicle.dirt.report",entity,previous,newdirt);
             }
         }
     } catch (e) 
@@ -192,6 +193,8 @@ const setVehicleNeon = (entity, data) => {
 	}
 }
 
+gm.events.add("client.vehicle.dirt.resync",(entity,value)=>{if(entity&&mp.vehicles.exists(entity)&&global.localplayer.vehicle===entity&&entity.getPedInSeat(-1)===global.localplayer.handle&&typeof value==="number"&&isFinite(value)&&value>=0&&value<=15)setVehicleDirt(entity,value);});
+
 mp.events.addDataHandler("vDirt", (entity, value, oldValue) => {
     setVehicleDirt (entity, value);
 });
@@ -199,7 +202,7 @@ mp.events.addDataHandler("vDirt", (entity, value, oldValue) => {
 const setVehicleDirt = (entity, data) => {
 	try {
 		if (entity && mp.vehicles.exists(entity) && entity.type === 'vehicle' && entity.handle !== 0) {
-			if (!data)
+			if (data===undefined||data===null)
 				data = entity.getVariable("vDirt");
 		
 			if (data != undefined && typeof data === "number") {

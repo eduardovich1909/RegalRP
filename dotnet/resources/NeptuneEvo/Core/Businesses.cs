@@ -1318,7 +1318,7 @@ public static void Init()
                             Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustInCar), 3000);
                             return;
                         }
-                        Trigger.ClientEvent(player, "openDialog", "CARWASH_PAY", LangFunc.GetText(LangType.Ru, DataName.CarWashWant, biz.Products[0].Price));
+                        Core.Carwash.OfferWash(player);
                         return;
                     case 14:
                         if (sessionData.Follower != null)
@@ -1440,58 +1440,7 @@ public static void Init()
             }
         }
 
-        public static void Carwash_Pay(ExtPlayer player)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.BizID == -1 || !BizList.ContainsKey(sessionData.BizID)) return;
-                Business biz = BizList[sessionData.BizID];
-                if (player.IsInVehicle)
-                {
-                    if (player.VehicleSeat == (int)VehicleSeat.Driver)
-                    {
-                        var vehicle = (ExtVehicle) player.Vehicle;
-                        var vehicleLocalData = vehicle.GetVehicleLocalData();
-                        if (vehicleLocalData == null)
-                            return;
-                        if (VehicleStreaming.GetVehicleDirt(vehicle) >= 0.01f)
-                        {
-                            int price = biz.Products[0].Price;
-                            if (characterData.Money < price)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                                return;
-                            }
-
-                            if (!takeProd(biz.ID, 1, "Средство для мытья", price))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                                return;
-                            }
-                            GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", price, "carwash");
-                            MoneySystem.Wallet.Change(player, -price);
-                            biz.BuyItemBusiness(characterData.UUID, "Средство для мытья", price);
-                            VehicleStreaming.SetVehicleDirt(vehicle, 0.0f);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.WashedCar), 5000);
-                            if (vehicleLocalData.Access == VehicleAccess.Fraction) 
-                                player.AddTableScore(TableTaskId.Item2);
-                            BattlePass.Repository.UpdateReward(player, 27);
-                        }
-                        else Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NotDirtyCar), 5000);
-                    }
-                    else Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.OnlyDriverWashCar), 5000);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"Carwash_Pay Exception: {e.ToString()}");
-            }
-        }
-
+        public static void Carwash_Pay(ExtPlayer player) { } // Obsolete unbound business callback.
 
         //[RemoteEvent("server.ls_customs.start")]
         public static void StartTuning(ExtPlayer player)
@@ -3719,6 +3668,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+sale.Price);
         }
 
+        internal bool ContainsCarwashPoint(Vector3 point)=>Type==13&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
         internal bool ContainsTuningPoint(Vector3 point)=>Type==12&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
         internal void PublishTuningSettlement(Product product,int stock,int markup,string owner,int bank,VehicleTuningResult result)
         {

@@ -119,7 +119,7 @@ namespace NeptuneEvo.Database
                 var cars=db.Orgvehicles.Where(x=>x.Organization==org&&x.Number==a.Number);if(cars.Set(x=>x.Model,x=>x.Model).Update()!=1)return null;var car=cars.Single();
                 if(car.Number!=a.Number||car.Model!=a.Model||car.Rank!=a.VehicleRank||car.Position!=a.Slot||db.Orgvehicles.Count(x=>x.Organization==org&&x.Position==a.Slot)!=1)return null;
             }
-            if(HasPending(db,q.Actor,id,org,plate)||PendingAsset(db,q,plate,id,org)||db.GetTable<ImpoundReceipt>().Any(x=>x.TicketId==t.AutoId||x.Operation==operation.ToString("N")))return null;
+            if(HasPending(db,q.Actor,id,org,plate)||db.Execute<int>("SELECT COUNT(*) FROM carwash_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||PendingAsset(db,q,plate,id,org)||db.GetTable<ImpoundReceipt>().Any(x=>x.TicketId==t.AutoId||x.Operation==operation.ToString("N")))return null;
             var tickets=db.Vehicleticket.Where(x=>x.AutoId==t.AutoId&&!x.Toggled);if(tickets.Set(x=>x.AutoId,x=>x.AutoId).Update()!=1||!SameTicket(tickets.Single(),t))return null;
             var remaining=db.Vehicleticket.Where(x=>x.AutoId!=t.AutoId&&!x.Toggled&&x.IsEvac&&x.Type==t.Type&&(id>0?x.VehAutoId==id:x.HolderAutoId==org&&x.VehNumber.ToUpper().Trim()==plate)).Count();
             if(WillRelease(t.IsEvac,remaining)!=(q.Destination!=0))return null;

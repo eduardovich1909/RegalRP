@@ -81,7 +81,7 @@ namespace NeptuneEvo.Core
         internal static bool BuyerPending(int buyer){lock(IntentGate)return PendingBuyers.Contains(buyer);}
         internal static bool AssetPending(string plate,int vehicleId=0)
         {
-            lock(IntentGate)return plate!=null&&PendingPlates.Contains(plate.Trim())||vehicleId>0&&PendingPersonal.Contains(vehicleId)||Impound.IsPlatePending(plate)||Impound.IsAssetPending(vehicleId);
+            lock(IntentGate)return plate!=null&&PendingPlates.Contains(plate.Trim())||vehicleId>0&&PendingPersonal.Contains(vehicleId)||Impound.IsPlatePending(plate)||Impound.IsAssetPending(vehicleId)||Carwash.IsAssetPending(plate,vehicleId);
         }
         private sealed class AssetScope
         {

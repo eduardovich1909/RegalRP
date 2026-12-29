@@ -381,18 +381,7 @@ namespace NeptuneEvo.Core
         }
 
         [RemoteEvent("VehStream_SetVehicleDirt")]
-        public void SetVehicleDirtLevel(ExtPlayer player, ExtVehicle vehicle, float dirt)
-        {
-            try
-            {
-                if (!player.IsCharacterData()) return;
-                if (vehicle != null) SetVehicleDirt(vehicle, dirt);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"SetVehicleDirtLevel Exception: {e.ToString()}");
-            }
-        }
+        public void SetVehicleDirtLevel(ExtPlayer player, ExtVehicle vehicle,float dirt) { } // Obsolete unbound client setter.
 
         [RemoteEvent("VehStream_SetIndicatorLightsData")]
         public void VehStreamSetIndicatorLightsData(ExtPlayer player, ExtVehicle veh, bool isLeft, bool isRight)
@@ -461,6 +450,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                if(!NeptuneEvo.Database.DirtRules.Valid(dirt))return;
                 var vehicleStateData = veh.GetVehicleLocalStateData();
                 if (vehicleStateData != null)
                 {

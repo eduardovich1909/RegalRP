@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';import vm from 'node:vm';
+const handlers={},data={},calls=[];
+let level=2,owned=true;
+const v={handle:21,type:'vehicle',getPedInSeat:()=>owned?7:9,getDirtLevel:()=>level,setDirtLevel:x=>level=x,getVariable:()=>level};
+vm.runInNewContext(fs.readFileSync('src_client/vehicle/vehiclesync.js','utf8'),{gm:{events:{add:(n,f)=>handlers[n]=f}},mp:{game:{vehicle:{}},vehicles:{exists:x=>x===v},events:{addDataHandler:(n,f)=>data[n]=f,callRemote:(...a)=>calls.push(a)}},global:{localplayer:{handle:7,vehicle:v}}});
+data.vDirt(v,2,0);level=5;handlers.VehStream_GetVehicleDirtLevel(v);
+assert.deepEqual(calls.splice(0),[['server.vehicle.dirt.report',v,2,3]]);
+data.vDirt(v,0,3);level=0;handlers.VehStream_GetVehicleDirtLevel(v);assert.deepEqual(calls,[]);
+handlers['client.vehicle.dirt.resync'](v,0);level=3;handlers.VehStream_GetVehicleDirtLevel(v);
+assert.deepEqual(calls.splice(0),[['server.vehicle.dirt.report',v,0,1]]);
+owned=false;level=12;handlers.VehStream_GetVehicleDirtLevel(v);assert.deepEqual(calls,[]);
+console.log('Actual vehicle dirt client: expected previous baseline, monotone report, post-wash/resync reset and non-driver denied.');

@@ -9,6 +9,8 @@ namespace NeptuneEvo.VehicleData.LocalData.Models
         public bool LeftIL { get; set; } = false;
         public bool RightIL { get; set; } = false;
         public float Dirt { get; set; } = 0.0f;
+        internal readonly string DirtInstance=System.Guid.NewGuid().ToString("N");
+        internal long LastDirtReportMs=-1;
         //Doors 0-7 (0 = closed, 1 = open, 2 = broken) (This uses enums so don't worry about it)
         public List<int> Door { get; set; } = new List<int>(6) { 0, 0, 0, 0, 0, 0 };
         //public bool[] TyreState { get; set; } = new bool[4] { false, false, false, false };

@@ -24,7 +24,7 @@ namespace NeptuneEvo.Core
         private static readonly object PendingGate=new object();
         private static readonly HashSet<int> PendingActors=new HashSet<int>(),PendingAssets=new HashSet<int>();
         internal static bool IsPending(int actor,int asset)
-        {lock(PendingGate)return PendingActors.Contains(actor)||PendingAssets.Contains(asset)||PersonalShowroom.IsActorPending(actor)||PersonalShowroom.IsAssetPending(asset)||Impound.IsActorPending(actor)||Impound.IsAssetPending(asset);}
+        {lock(PendingGate)return PendingActors.Contains(actor)||PendingAssets.Contains(asset)||PersonalShowroom.IsActorPending(actor)||PersonalShowroom.IsAssetPending(asset)||Impound.IsActorPending(actor)||Impound.IsAssetPending(asset)||Carwash.IsActorPending(actor)||Carwash.IsAssetPending(null,asset);}
         private static void Remember(int actor,int asset){lock(PendingGate){PendingActors.Add(actor);PendingAssets.Add(asset);}}
         internal static void RestorePending(IEnumerable<VehicleRepairReceipt> receipts)
         {

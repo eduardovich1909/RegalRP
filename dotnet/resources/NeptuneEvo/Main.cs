@@ -871,6 +871,7 @@ namespace NeptuneEvo
                     passiveSchema.GetTable<FurnitureCraftReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<OrgEvacReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<ImpoundReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<CarwashReceipt>().Take(1).ToList();
                     var pendingStationFuelReceipts=passiveSchema.GetTable<StationFuelReceipt>().Where(r=>!r.Published).ToList();
                     Core.StationFuel.RestorePending(pendingStationFuelReceipts);
                     var pendingGovernmentFuel=passiveSchema.GetTable<GovernmentStationFuelReceipt>().Where(r=>!r.Published).ToList();
@@ -893,6 +894,7 @@ namespace NeptuneEvo
                     Core.FurnitureTrade.RestorePending(passiveSchema);
                     Core.OrgEvacuation.RestorePending(passiveSchema);
                     Core.Impound.RestorePending(passiveSchema);
+                    Core.Carwash.RestorePending(passiveSchema);
                     Core.PersonalShowroom.RestorePending(passiveSchema);
                     Core.StateBusinessPurchase.RestorePending(passiveSchema);
                     Core.OrganizationCash.RestorePending(passiveSchema);
@@ -2163,6 +2165,12 @@ namespace NeptuneEvo
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
 
+                if(callback!=null&&callback.StartsWith("Carwash:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=40||!Guid.TryParseExact(callback.Substring(8),"N",out var washToken))return;
+                    Core.Carwash.Confirm(player,washToken,yes&&!IHaveDemorgan(player,true));return;
+                }
+                if(callback=="CARWASH_PAY")return;
                 if(callback!=null&&callback.StartsWith("HouseSale:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=42||!Guid.TryParseExact(callback.Substring(10),"N",out var houseDealToken))return;
