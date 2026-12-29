@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 using global::Database;
 using LinqToDB;
+using LinqToDB.Data;
 using LinqToDB.Mapping;
 
 namespace NeptuneEvo.Database
@@ -153,7 +154,7 @@ namespace NeptuneEvo.Database
             if(chars.Set(c=>c.Uuid,c=>c.Uuid).Update()!=1)return null;var actor=chars.Single();
             if(actor.Firstname+"_"+actor.Lastname!=q.Name||actor.Money!=s.Cash||(actor.Demorgan??0)>0||q.Price==0&&(actor.Adminlvl??0)!=q.AdminLevel||
                 actor.Hotel!=s.DbHotel||actor.Hotelleft!=s.DbHotelLeft||db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==q.Actor||r.Second==q.Actor)))return null;
-            if(db.GetTable<StateHousePurchaseReceipt>().Any(r=>r.Operation==token)||HasPending(db,q.Actor,q.HouseId,priorId)||
+            if(db.GetTable<StateHousePurchaseReceipt>().Any(r=>r.Operation==token)||HasPending(db,q.Actor,q.HouseId,priorId)||db.Execute<int>("SELECT COUNT(*) FROM house_upgrade_receipts WHERE published=0 AND (actor=@actor OR house_id=@house OR house_id=@prior)",new LinqToDB.Data.DataParameter("actor",q.Actor),new LinqToDB.Data.DataParameter("house",q.HouseId),new LinqToDB.Data.DataParameter("prior",priorId))!=0||
                 db.GetTable<StationFuelReceipt>().Any(r=>!r.Published&&r.Buyer==q.Actor)||db.GetTable<GasCanReceipt>().Any(r=>!r.Published&&r.Actor==q.Actor)||
                 db.GetTable<MechanicServiceReceipt>().Any(r=>!r.Published&&(r.Buyer==q.Actor||r.Seller==q.Actor))||db.GetTable<VehicleRepairReceipt>().Any(r=>!r.Published&&r.Actor==q.Actor)||
                 db.GetTable<VehicleEvacReceipt>().Any(r=>!r.Published&&r.Actor==q.Actor)||db.Houses.Any(h=>h.Owner==q.Name)||IsHouseAuctionBlocked(db,q.Actor,q.HouseId)||

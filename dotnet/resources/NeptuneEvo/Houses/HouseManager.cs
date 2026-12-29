@@ -197,6 +197,15 @@ namespace NeptuneEvo.Houses
             
             return null;
         }
+        internal bool HasExactInterior(ExtPlayer player)
+        {
+            var c=player?.GetCharacterData();var s=player?.GetSessionData();
+            return c!=null&&s!=null&&player.Exists&&c.InsideHouseID==ID&&player.Dimension==(uint)Dimension&&s.Dimension==(uint)Dimension&&PlayersInside.Contains(player);
+        }
+        internal bool HasExactHealkit()=>Healkit&&Type>0&&Type!=7&&Type<=HouseManager.HouseHealkitPos.Length&&Healkitshape!=null&&Healkitshape.Exists&&Healkitmarker!=null&&Healkitmarker.Exists&&Healkitlabel!=null&&Healkitlabel.Exists&&
+            Healkitshape.Dimension==(uint)Dimension&&Healkitmarker.Dimension==(uint)Dimension&&Healkitlabel.Dimension==(uint)Dimension&&CustomColShape.IsPointWithinColshape(Healkitshape,HouseManager.HouseHealkitPos[Type-1]);
+        internal bool CanUseHealkit(ExtPlayer player)=>HasExactInterior(player)&&HasExactHealkit()&&!Core.HouseUpgrade.IsHousePending(ID)&&!Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,ID)&&CustomColShape.IsPointWithinColshape(Healkitshape,player.Position);
+
         public void UpdateColShapeHealkit()
         {
             try
@@ -1318,7 +1327,7 @@ namespace NeptuneEvo.Houses
             int houseID = characterData.InsideHouseID;
             if (houseID == -1) return;
             var house = Houses.FirstOrDefault(h => h.ID == houseID);
-            if (house == null) return;
+            if (house == null || !house.CanUseHealkit(player)) return;
             else if (!house.Owner.Equals(player.Name) && !house.Roommates.ContainsKey(player.Name))
             {
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouHasNoHouse), 3000);
@@ -1326,7 +1335,7 @@ namespace NeptuneEvo.Houses
             }
             else if (house.HealkitTime > DateTime.Now)
             {
-                string left = Convert.ToDateTime((house.HealkitTime - DateTime.Now).ToString()).ToString("mm:ss");
+                string left = (house.HealkitTime-DateTime.Now).ToString(@"mm\:ss");
                 Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.HealthkitUseCan, left), 1500);
                 return;
             }
@@ -1923,55 +1932,7 @@ namespace NeptuneEvo.Houses
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
 
-                if(name == "Домашняя аптечка" || name == "Сигнализация")
-                {
-                    if (characterData.InsideHouseID == -1)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы должны находиться дома для этого действия", 3000);
-                        return;
-                    }
-                    var house = GetHouse(player, true);
-                    if (house == null)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас нет дома", 3000);
-                        return;
-                    }
-                    if (house.ID != characterData.InsideHouseID)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы должны находиться у себя дома для этого действия", 3000);
-                        return;
-                    }
-                    if (name == "Домашняя аптечка")
-                    {
-                        if (house.Type == 0 || house.Type == 7) return;
-                        if (house.Healkit)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас уже куплено данное улучшение.", 3000);
-                            return;
-                        }
-                        if (UpdateData.CanIChange(player, 2500, true) != 255) return;
-                        house.Healkit = true;
-                        house.UpdateColShapeHealkit();
-                        MoneySystem.Wallet.Change(player, -2500);
-                        GameLog.Money($"player({characterData.UUID})", "server", 2500, $"buyFurn({house.ID} | Домашняя аптечка)");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "Поздравляем с успешной покупкой домашней аптечки!", 3000);
-                    }
-                    else if (name == "Сигнализация")
-                    {
-                        if (house.Type == 0 || house.Type == 7) return;
-                        if (house.Alarm)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас уже куплено данное улучшение.", 3000);
-                            return;
-                        }
-                        if (UpdateData.CanIChange(player, 3000, true) != 255) return;
-                        house.Alarm = true;
-                        MoneySystem.Wallet.Change(player, -3000);
-                        GameLog.Money($"player({characterData.UUID})", "server", 3000, $"buyFurn({house.ID} | Сигнализация)");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "Поздравляем с успешной покупкой сигнализации!", 3000);
-                    }
-                    return;
-                }
+                if(name=="Домашняя аптечка"||name=="Сигнализация")return; // Obsolete bare paid flags; exact phone upgrade token required.
 
                 OnFurnitureBuy(player, name);
             }

@@ -166,7 +166,7 @@ namespace NeptuneEvo.Players.Phone.Property.House
                 JsonConvert.SerializeObject(houseData), 
                 JsonConvert.SerializeObject(housePos),
                 JsonConvert.SerializeObject(garagesData),
-                JsonConvert.SerializeObject(houseFurnitures));
+                JsonConvert.SerializeObject(houseFurnitures),NeptuneEvo.Core.HouseUpgrade.Offers(player));
         }
     }
 }

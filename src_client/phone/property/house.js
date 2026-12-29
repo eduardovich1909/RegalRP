@@ -12,15 +12,19 @@ let residentsData = {};
 let houseData = {};
 let garagesData = {};
 let houseFurnitures = [];
+let paidFlagTokens=Object.create(null);
 
 let isCloseRemote = false;
 
-gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _houseData, housePos, _garagesData, _houseFurnitures) => {
+gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _houseData, housePos, _garagesData, _houseFurnitures, upgradeOffers) => {
     menuAccess = JSON.parse(_menuAccess)
     residentsData = JSON.parse(_residentsData);
     houseData = JSON.parse(_houseData);
     garagesData = JSON.parse(_garagesData);
     houseFurnitures = JSON.parse(_houseFurnitures);
+    paidFlagTokens=Object.create(null);
+    try{const offers=JSON.parse(upgradeOffers||"{}");for(const action of ["1","2"])if(typeof offers[action]==="string"&&/^[a-f0-9]{32}$/i.test(offers[action]))paidFlagTokens[action]=offers[action];}catch{}
+
 
 
     houseData = JSON.parse (_houseData);
@@ -94,7 +98,9 @@ gm.events.add(clientName + "openPark", () => {//+
 
 gm.events.add(clientName + "fBuy", (name) => {//+
     mp.events.call('client.phone.close');
-    mp.events.callRemote('server.house.furniture.buy', name);
+    const action=name==="Домашняя аптечка"?1:name==="Сигнализация"?2:0;
+    if(action){const token=paidFlagTokens[action];paidFlagTokens=Object.create(null);if(token)mp.events.callRemote('server.house.upgrade.confirm',action,token);}
+    else mp.events.callRemote('server.house.furniture.buy', name);
     gm.discord(translateText("Покупает мебель в дом"));
 });
 
