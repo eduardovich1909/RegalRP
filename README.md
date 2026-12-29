@@ -62,6 +62,12 @@ REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=reg
 REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-house-upgrade-migration.sh
 ```
 
+Для Stage 79B после неё примените схему платных уровней гаража:
+
+```bash
+REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-garage-upgrade-migration.sh
+```
+
 Эти шаги добавляют только квитанции изменения типа и виртуальных игровых флагов (`20261229_organization_option.sql`) и передачи лидерства (`20261229_organization_leader.sql`). Сервер проверяет обе схемы до готовности к игре и не создаёт её автоматически. Не импортируйте `main.sql` поверх действующей базы.
 
 ## Ресурсы интерфейса

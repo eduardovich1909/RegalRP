@@ -634,6 +634,19 @@ namespace NeptuneEvo.Houses
                 GarageManager.Log.Write($"SendVehiclesInsteadNearest Exception: {e.ToString()}");
             }
         }
+        internal bool TryRebuildUpgradeInterior(int next)
+        {
+            var oldShape=IntShape;var oldMarker=IntMarker;
+            Destroy(false);
+            if(IntShape!=null||IntMarker!=null||oldShape!=null&&oldShape.Exists||oldMarker!=null&&oldMarker.Exists)return false;
+            Type=next;Upgraded=true;CreateInterior();return HasExactUpgradeInterior();
+        }
+        internal bool HasExactUpgradeInterior()
+        {
+            if(Type<0||Type==6||!GarageManager.GarageTypes.TryGetValue(Type,out var kind)||IntShape==null||!IntShape.Exists||IntShape.Dimension!=(uint)Dimension||
+                !CustomColShape.IsPointWithinColshape(IntShape,kind.Position-new Vector3(0,0,1.12)))return false;
+            return Type==7?(IntMarker==null||!IntMarker.Exists):IntMarker!=null&&IntMarker.Exists&&IntMarker.Dimension==(uint)Dimension&&IntMarker.Position.DistanceTo(kind.Position-new Vector3(0,0,.7))<.2f;
+        }
         public void CreateInterior()
         {
             try

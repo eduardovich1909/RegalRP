@@ -238,6 +238,8 @@ namespace NeptuneEvo.Houses
             }
         }
 
+        internal bool HasExactGarageLabel(int capacity)=>label!=null&&label.Exists&&label.Text.Contains($"~w~Гараж: ~o~{capacity} т.с.");
+
         public void UpdateLabel()
         {
             Trigger.SetMainTask(() =>
@@ -1807,92 +1809,7 @@ namespace NeptuneEvo.Houses
         }
 
         [RemoteEvent("server.garage.update")]
-        private void GarageUpdateLvl(ExtPlayer player)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                var house = GetHouse(player, true);
-                if (house == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас нет дома", 3000);
-                    return;
-                }
-                var garage = house.GetGarageData();
-                if (garage != null && garage.Type != 6)
-                {
-                    if (garage.Type == 9)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Ваш дом имеет наибольшее количество гаражных мест.", 3000);
-                        return;
-                    }
-                    
-                    var type = (garage.Type + 1 == 6) ? garage.Type + 2 : garage.Type + 1;
-                    
-                    if (!GarageManager.GarageTypes.ContainsKey(type)) 
-                        return;
-
-                    var garageType = GarageManager.GarageTypes[type];
-                    
-                    if (!garageType.IsDonate)
-                    {
-                        if (UpdateData.CanIChange(player, garageType.Price, true) != 255) return;
-                        MoneySystem.Wallet.Change(player, -garageType.Price);
-                        GameLog.Money($"player({characterData.UUID})", "server", garageType.Price, $"garageUpgrade({garage.Id})");
-                    } 
-                    else
-                    {
-                        if(accountData.RedBucks < garageType.Price)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас недостаточно RedBucks.", 3000);
-                            return;
-                        }
-                        UpdateData.RedBucks(player, -garageType.Price, msg: "Улучшение гаража");
-                    }
-
-                    garage.Lock(true);
-                    foreach (ExtPlayer foreachPlayer in Character.Repository.GetPlayers())
-                    {
-                        var foreachCharacterData = foreachPlayer.GetCharacterData();
-                        if (foreachCharacterData == null) continue;
-                        if (foreachCharacterData.InsideGarageID == garage.Id) 
-                            garage.RemovePlayer(foreachPlayer);
-                    }
-                    
-                    var vehiclesNumber = house.GetVehiclesCarNumber();
-                    
-                    garage.DestroyCars(vehiclesNumber);
-
-                    garage.Destroy(false);
-                    garage.Type = type;
-                    
-                    if (garage.Type != -1 && garage.Type != 6) 
-                        garage.CreateInterior();
-
-                    garage.SpawnCars(vehiclesNumber, house);
-
-                    garage.Lock(false);
-
-                    garage.Upgraded = true;
-                    garage.IsSave = true;
-
-                    house.UpdateLabel();
-
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы успешно улучшили свой гараж до {garageType.MaxCars} мест.", 5000);
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"При продаже дома все улучшения гаража будут сброшены, помните об этом!", 5000);
-                }
-                
-            }
-            catch (Exception e)
-            {
-                Log.Write($"GarageUpdateLvl Exception: {e.ToString()}");
-            }
-        }
+        private void GarageUpdateLvl(ExtPlayer player) { } // Obsolete unbound paid upgrade.
 
         public static void OpenFurniture(ExtPlayer player)
         {

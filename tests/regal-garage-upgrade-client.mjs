@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+const events={},calls=[],noop=()=>{};
+const c={gm:{events:{add:(n,f)=>events[n]=f},discord:noop},rpc:{register:noop},mp:{gui:{emmit:noop},events:{callRemote:(...x)=>calls.push(x),call:(n,...x)=>events[n]?.(...x)}},global:{getAreaName:()=>''},translateText:x=>x};
+vm.createContext(c);
+vm.runInContext(fs.readFileSync('src_client/house/index.js','utf8'),c);
+vm.runInContext(fs.readFileSync('src_client/phone/property/house.js','utf8'),c);
+const first='0123456789abcdef0123456789abcdef',next='0123456789abcdef0123456789abcdee';
+const init=token=>events['client.phone.house.init']('[]','[]','{}','{}','{}','{}','[]','{}',token);
+init(first);events['client.garage.update']();events['client.garage.update']();assert.deepEqual(calls.splice(0),[['server.garage.upgrade.confirm',first]]);
+init(first);init(next);events['client.garage.update']();assert.deepEqual(calls.splice(0),[['server.garage.upgrade.confirm',next]]);
+init(first);init(null);events['client.garage.update']();init('bad');events['client.garage.update']();assert.deepEqual(calls.splice(0),[]);
+events['client.garage.parking']('TEST',1);assert.deepEqual(calls.splice(0),[['server.garage.parking','TEST',1]]);
+console.log('Actual phone/parking bridge: single-use owner garage token, stale/invalid clearing, normal parking unchanged.');

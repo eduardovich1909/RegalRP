@@ -114,7 +114,7 @@ namespace NeptuneEvo.Database
             if(db.GetTable<PropertySaleReceipt>().Any(r=>r.Token==token)||db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==s.Seller||r.Second==s.Seller||r.First==s.Buyer||r.Second==s.Buyer))||
                 db.Houses.Any(h=>h.Owner==s.BuyerName)||db.Auctions.Any(a=>a.Type==0&&!a.IsEnd&&(a.ElementId==s.Id||a.CreateUUID==s.Buyer||a.LastBetUUID==s.Buyer)))return null;
             var house=db.Houses.Where(h=>h.Id==id&&h.Owner==s.SellerName&&h.Type==s.Type&&h.Price==s.MarketPrice&&h.Bank==s.BankId&&h.Garage==s.Garage.Id);
-            if(house.Set(h=>h.Owner,h=>h.Owner).Update()!=1||db.Execute<int>("SELECT COUNT(*) FROM house_upgrade_receipts WHERE published=0 AND house_id=@house",new DataParameter("house",s.Id))!=0)return null;
+            if(house.Set(h=>h.Owner,h=>h.Owner).Update()!=1||db.Execute<int>("SELECT (SELECT COUNT(*) FROM house_upgrade_receipts WHERE published=0 AND house_id=@house)+(SELECT COUNT(*) FROM garage_upgrade_receipts WHERE published=0 AND house_id=@house)",new DataParameter("house",s.Id))!=0)return null;
             var persisted=house.Single();if(persisted.Owner!=s.SellerName||persisted.Roommates!=s.Roommates||persisted.Locked!=s.Locked||persisted.Healkit!=s.Healkit||persisted.Alarm!=s.Alarm||
                 db.Houses.Any(h=>h.Id!=id&&(h.Garage==s.Garage.Id||h.Bank==s.BankId))||db.Businesses.Any(b=>b.Money==s.BankId)||db.Characters.Any(c=>c.Bank==s.BankId))return null;
             if(!ExactCars(ReadBuyerCars(db,s.BuyerName),s.BuyerCars)||!ExactCars(ReadSlotCars(db,s.Garage.Slots),s.OldSlotCars))return null;

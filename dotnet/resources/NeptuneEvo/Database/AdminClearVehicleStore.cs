@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using global::Database;
 using LinqToDB;
+using LinqToDB.Data;
 
 namespace NeptuneEvo.Database
 {
@@ -40,6 +41,16 @@ namespace NeptuneEvo.Database
             catch(JsonException){return null;}
         }
 
+        internal static bool PendingGarageSlot(ServerBD db,int vehicleId)
+        {
+            if(db==null||vehicleId<=0)return true;
+            foreach(string raw in db.Query<string>("SELECT slots_after FROM garage_upgrade_receipts WHERE published=0"))
+            {
+                var slots=ParseSlots(raw);if(slots==null||slots.ContainsValue(vehicleId))return true;
+            }
+            return false;
+        }
+
         public static AdminClearGarageSnapshot[] ReadExternalGarages(ServerBD db,AdminClearVehicleSnapshot[] vehicles,AdminClearHouseSnapshot[] homes)
         {
             if(vehicles.Length==0)return Array.Empty<AdminClearGarageSnapshot>();
@@ -65,7 +76,7 @@ namespace NeptuneEvo.Database
             foreach(var vehicle in s.Vehicles.OrderBy(v=>v.Id))
             {
                 var q=db.Vehicles.Where(v=>v.AutoId==vehicle.Id);
-                if(q.Set(v=>v.Holder,v=>v.Holder).Update()!=1||!Same(q.Single(),vehicle)||
+                if(q.Set(v=>v.Holder,v=>v.Holder).Update()!=1||!Same(q.Single(),vehicle)||PendingGarageSlot(db,vehicle.Id)||
                     db.Auctions.Any(a=>!a.IsEnd&&a.Type==2&&a.ElementId==vehicle.Id))return false;
             }
             var actual=ReadExternalGarages(db,s.Vehicles,s.Houses);

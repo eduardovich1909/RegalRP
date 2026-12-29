@@ -48,7 +48,7 @@ namespace NeptuneEvo.Database
             foreach(string key in new[]{oldKey,newKey}.OrderBy(x=>x,StringComparer.Ordinal))
                 if(!PurchaseStore.AcquirePlateMutex(db,key))return null;
             var cars=db.Vehicles.Where(v=>v.AutoId==vehicleId&&v.Holder==holder&&v.Number==expected);
-            if(cars.Set(v=>v.Health,v=>v.Health).Update()!=1||
+            if(cars.Set(v=>v.Health,v=>v.Health).Update()!=1||AdminClearVehicleStore.PendingGarageSlot(db,vehicleId)||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND vehicle_id=@id",new DataParameter("id",vehicleId))!=0||
                 db.Auctions.Any(a=>a.Type==2&&a.ElementId==vehicleId&&!a.IsEnd))return null;
             var rows=db.ItemsData.Where(i=>i.AutoId==source.AutoId&&i.DataId==source.DataId&&i.Location==source.Location&&
                 i.SlotId==source.SlotId&&i.ItemId==272&&i.ItemCount==1&&i.ItemData==source.ItemData);
@@ -88,7 +88,7 @@ namespace NeptuneEvo.Database
             var second=db.Vehicles.Where(v=>v.AutoId==secondId&&v.Holder==holder&&v.Number==secondNumber);
             foreach(var row in firstId<secondId?new[]{first,second}:new[]{second,first})
                 if(row.Set(v=>v.Health,v=>v.Health).Update()!=1)return false;
-            if(db.Auctions.Any(a=>a.Type==2&&(a.ElementId==firstId||a.ElementId==secondId)&&!a.IsEnd)||
+            if(AdminClearVehicleStore.PendingGarageSlot(db,firstId)||AdminClearVehicleStore.PendingGarageSlot(db,secondId)||db.Auctions.Any(a=>a.Type==2&&(a.ElementId==firstId||a.ElementId==secondId)&&!a.IsEnd)||
                 PurchaseStore.CountPlateVehicles(db,firstKey)!=1||PurchaseStore.CountPlateVehicles(db,secondKey)!=1||
                 PurchaseStore.CountPlateItems(db,firstKey)!=0||PurchaseStore.CountPlateItems(db,secondKey)!=0)return false;
             // Keep legitimate legacy spellings; canonical occupancy is unchanged.
@@ -109,7 +109,7 @@ namespace NeptuneEvo.Database
             foreach(string key in new[]{oldKey,number}.OrderBy(x=>x,StringComparer.Ordinal))
                 if(!PurchaseStore.AcquirePlateMutex(db,key)||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",key))!=0)return false;
             var car=db.Vehicles.Where(v=>v.AutoId==vehicleId&&v.Holder==holder&&v.Number==expected);
-            if(car.Set(v=>v.Health,v=>v.Health).Update()!=1||
+            if(car.Set(v=>v.Health,v=>v.Health).Update()!=1||AdminClearVehicleStore.PendingGarageSlot(db,vehicleId)||
                 db.Auctions.Any(a=>a.Type==2&&a.ElementId==vehicleId&&!a.IsEnd)||
                 PurchaseStore.CountPlateVehicles(db,oldKey)!=1||PurchaseStore.CountPlateItems(db,oldKey)!=0||
                 PurchaseStore.CountPlateVehicles(db,number)!=0||PurchaseStore.PlateUsedByFleet(db,number)||PurchaseStore.CountPlateItems(db,number)!=0)return false;

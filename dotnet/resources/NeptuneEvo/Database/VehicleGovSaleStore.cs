@@ -121,7 +121,7 @@ namespace NeptuneEvo.Database
                 db.Auctions.Any(r=>!r.IsEnd&&r.Type==2&&r.ElementId==s.Vehicle.Id)||
                 db.Vehicleticket.Any(t=>t.Type==0&&t.VehAutoId==s.Vehicle.Id&&!t.Toggled))return null;
             string plate=PurchaseStore.CanonicalPlate(s.Vehicle.Number);
-            if(!PurchaseStore.AcquirePlateMutex(db,plate)||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||PurchaseStore.CountPlateVehicles(db,plate)!=1||
+            if(!PurchaseStore.AcquirePlateMutex(db,plate)||AdminClearVehicleStore.PendingGarageSlot(db,s.Vehicle.Id)||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||PurchaseStore.CountPlateVehicles(db,plate)!=1||
                 PurchaseStore.CountPlateItems(db,plate)!=0||db.GetTable<PayoutRow>().Any(r=>r.Source==source))return null;
 
             // Exact referenced garage set, then rows in a deterministic order.

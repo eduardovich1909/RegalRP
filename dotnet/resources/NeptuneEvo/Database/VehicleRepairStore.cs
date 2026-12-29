@@ -106,7 +106,7 @@ namespace NeptuneEvo.Database
             }
             if(!PurchaseStore.AcquirePlateMutex(db,plate)||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||PurchaseStore.CountPlateVehicles(db,plate)!=1||
                 db.Execute<int>("SELECT COUNT(*) FROM orgvehicles WHERE UPPER(TRIM(number))=@plate",new DataParameter("plate",plate))!=0||
-                HasPending(db,q.Actor,q.Vehicle.Id,plate)||VehicleEvacStore.HasPending(db,q.Actor,q.Vehicle.Id,plate)||
+                HasPending(db,q.Actor,q.Vehicle.Id,plate)||db.Execute<int>("SELECT COUNT(*) FROM garage_upgrade_receipts WHERE published=0 AND (actor=@actor OR garage_id=@garage)",new DataParameter("actor",q.Actor),new DataParameter("garage",q.GarageId))!=0||VehicleEvacStore.HasPending(db,q.Actor,q.Vehicle.Id,plate)||
                 StationFuelStore.HasPending(db,q.Actor,MechanicTargetKind.Personal,q.Vehicle.Id,0,plate)||GovernmentStationFuelStore.HasPending(db,q.Actor,plate)||
                 GasCanStore.HasPending(db,q.Actor,MechanicTargetKind.Personal,q.Vehicle.Id,0,plate)||
                 db.GetTable<MechanicServiceReceipt>().Any(r=>!r.Published&&(r.Buyer==q.Actor||r.Seller==q.Actor||r.VehicleId==q.Vehicle.Id||r.Plate.ToUpper().Trim()==plate)))return false;

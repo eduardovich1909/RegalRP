@@ -211,7 +211,7 @@ namespace NeptuneEvo.Database
             var chars=db.Characters.Where(x=>x.Uuid==q.Actor&&!x.IsDelete);if(chars.Set(x=>x.Money,x=>x.Money).Update()!=1)return null;var c=chars.Single();
             if(c.Firstname+"_"+c.Lastname!=q.Name||c.Money!=q.Cash||(c.Demorgan??0)>0||db.GetTable<InventoryTradeRow>().Any(x=>x.State==0&&(x.First==q.Actor||x.Second==q.Actor)))return null;
             string token=op.ToString("N");
-            if(db.GetTable<PersonalShowroomReceipt>().Any(x=>x.Operation==token)||db.GetTable<PersonalDealerReceipt>().Any(x=>x.Operation==token)||HasPending(db,q.Actor,login)||OrganizationFleetPurchaseStore.HasPending(db,q.Actor)||db.GetTable<OrganizationFleetReceipt>().Any(x=>!x.Published&&x.Login==login))return null;
+            if(db.GetTable<PersonalShowroomReceipt>().Any(x=>x.Operation==token)||db.GetTable<PersonalDealerReceipt>().Any(x=>x.Operation==token)||HasPending(db,q.Actor,login)||db.Execute<int>("SELECT COUNT(*) FROM garage_upgrade_receipts WHERE published=0 AND (actor=@actor OR login=@login OR garage_id=@garage)",new DataParameter("actor",q.Actor),new DataParameter("login",login),new DataParameter("garage",q.GarageId))!=0||OrganizationFleetPurchaseStore.HasPending(db,q.Actor)||db.GetTable<OrganizationFleetReceipt>().Any(x=>!x.Published&&x.Login==login))return null;
             var owned=db.Vehicles.Where(x=>x.Holder==q.Name);if(owned.Set(x=>x.Holder,x=>x.Holder).Update()!=q.Fleet.Length||!SameFleet(q.Fleet,ReadFleet(db,q.Name)))return null;
             Dictionary<int,int> slots=null;int assigned=-1;string slotsAfter=null;
             if(!q.Air||q.Route==1)

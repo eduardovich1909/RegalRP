@@ -16,12 +16,13 @@ let paidFlagTokens=Object.create(null);
 
 let isCloseRemote = false;
 
-gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _houseData, housePos, _garagesData, _houseFurnitures, upgradeOffers) => {
+gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _houseData, housePos, _garagesData, _houseFurnitures, upgradeOffers, garageOffer) => {
     menuAccess = JSON.parse(_menuAccess)
     residentsData = JSON.parse(_residentsData);
     houseData = JSON.parse(_houseData);
     garagesData = JSON.parse(_garagesData);
     houseFurnitures = JSON.parse(_houseFurnitures);
+    mp.events.call("client.garage.upgrade.offer",garageOffer);
     paidFlagTokens=Object.create(null);
     try{const offers=JSON.parse(upgradeOffers||"{}");for(const action of ["1","2"])if(typeof offers[action]==="string"&&/^[a-f0-9]{32}$/i.test(offers[action]))paidFlagTokens[action]=offers[action];}catch{}
 

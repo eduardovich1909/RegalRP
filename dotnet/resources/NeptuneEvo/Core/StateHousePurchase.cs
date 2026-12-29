@@ -31,8 +31,8 @@ namespace NeptuneEvo.Core
         private static readonly StateHouseIntentStore Offers=new StateHouseIntentStore();
         private static readonly object PendingGate=new object();
         private static readonly HashSet<int> PendingActors=new HashSet<int>(),PendingHouses=new HashSet<int>(),PendingGarages=new HashSet<int>();
-        internal static bool IsHousePending(int id){lock(PendingGate)return PendingHouses.Contains(id)||PersonalShowroom.IsHousePending(id)||HouseUpgrade.IsHousePending(id);}
-        internal static bool IsGaragePending(int id){lock(PendingGate)return PendingGarages.Contains(id)||PersonalShowroom.IsGaragePending(id);}
+        internal static bool IsHousePending(int id){lock(PendingGate)return PendingHouses.Contains(id)||PersonalShowroom.IsHousePending(id)||HouseUpgrade.IsHousePending(id)||GarageUpgrade.IsHousePending(id);}
+        internal static bool IsGaragePending(int id){lock(PendingGate)return PendingGarages.Contains(id)||PersonalShowroom.IsGaragePending(id)||GarageUpgrade.IsGaragePending(id);}
         private static void RememberAssets(int house,int prior,IEnumerable<int> garages)
         {lock(PendingGate){PendingHouses.Add(house);if(prior>=0)PendingHouses.Add(prior);foreach(int id in garages)if(id>0)PendingGarages.Add(id);}}
         internal static void RememberActor(int actor){lock(PendingGate)PendingActors.Add(actor);}
@@ -133,7 +133,7 @@ namespace NeptuneEvo.Core
             if(h.Exists)h.Delete();
             return !h.Exists&&(!registry.TryGetValue(number,out var current)||!ReferenceEquals(current,h));
         }
-        private static bool SpawnExact(HouseSaleCar car,Garage garage,bool normalize)
+        internal static bool SpawnExact(HouseSaleCar car,Garage garage,bool normalize)
         {
             if(DirectVehicle(VehicleAccess.Personal,car.Number)!=null||DirectVehicle(VehicleAccess.Garage,car.Number)!=null||Fractions.Ticket.IsVehicleTickets(car.Id))return false;
             bool outside=garage.Type==-1||garage.Type==6;bool saved=!normalize&&!string.IsNullOrEmpty(car.Position);

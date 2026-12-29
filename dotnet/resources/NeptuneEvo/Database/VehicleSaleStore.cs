@@ -114,7 +114,7 @@ namespace NeptuneEvo.Database
                 db.Auctions.Any(a=>a.Type==2&&a.ElementId==s.Vehicle.Id&&!a.IsEnd)||
                 db.Vehicleticket.Any(t=>t.Type==0&&t.VehAutoId==s.Vehicle.Id&&t.IsEvac))return null;
             string plate=PurchaseStore.CanonicalPlate(s.Vehicle.Number);
-            if(!PurchaseStore.AcquirePlateMutex(db,plate)||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||PurchaseStore.CountPlateVehicles(db,plate)!=1||PurchaseStore.CountPlateItems(db,plate)!=0)return null;
+            if(!PurchaseStore.AcquirePlateMutex(db,plate)||AdminClearVehicleStore.PendingGarageSlot(db,s.Vehicle.Id)||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||PurchaseStore.CountPlateVehicles(db,plate)!=1||PurchaseStore.CountPlateItems(db,plate)!=0)return null;
             var homes=db.Houses.Where(h=>h.Owner==s.BuyerName).ToList();
             if(!homes.Select(h=>h.Id).OrderBy(x=>x,StringComparer.Ordinal).SequenceEqual(s.BuyerHouses.OrderBy(x=>x,StringComparer.Ordinal)))return null;
             foreach(string homeId in s.BuyerHouses.OrderBy(x=>x,StringComparer.Ordinal))
