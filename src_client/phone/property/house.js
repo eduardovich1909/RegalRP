@@ -14,17 +14,20 @@ let garagesData = {};
 let houseFurnitures = [];
 let paidFlagTokens=Object.create(null);
 let furnitureTokens=Object.create(null);
+let residentTokens=Object.create(null);
+const readResidentOffers=raw=>{residentTokens=Object.create(null);try{for(const [name,actions] of Object.entries(JSON.parse(raw||"{}"))){const valid=Object.create(null);for(const action of ["isPark","isFurniture","dell"])if(typeof actions[action]==="string"&&/^[a-f0-9]{32}$/i.test(actions[action]))valid[action]=actions[action];residentTokens[name]=valid;}}catch{}};
+const residentAction=(name,action)=>{const token=residentTokens[name]?.[action];if(token){residentTokens=Object.create(null);mp.events.callRemote("server.house.resident.confirm",token,name,action);}};
 
 let isCloseRemote = false;
 
-gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _houseData, housePos, _garagesData, _houseFurnitures, upgradeOffers, garageOffer, furnitureOffers) => {
+gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _houseData, housePos, _garagesData, _houseFurnitures, upgradeOffers, garageOffer, furnitureOffers, residentOffers) => {
     menuAccess = JSON.parse(_menuAccess)
     residentsData = JSON.parse(_residentsData);
     houseData = JSON.parse(_houseData);
     garagesData = JSON.parse(_garagesData);
     houseFurnitures = JSON.parse(_houseFurnitures);
     mp.events.call("client.garage.upgrade.offer",garageOffer);
-    paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);
+    paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);readResidentOffers(residentOffers);
     try{const offers=JSON.parse(furnitureOffers||"{}");for(const [key,value] of Object.entries(offers))if((key==="shop"||/^(0|[1-9][0-9]*)$/.test(key))&&typeof value==="string"&&/^[a-f0-9]{32}$/i.test(value))furnitureTokens[key]=value;}catch{}
     try{const offers=JSON.parse(upgradeOffers||"{}");for(const action of ["1","2"])if(typeof offers[action]==="string"&&/^[a-f0-9]{32}$/i.test(offers[action]))paidFlagTokens[action]=offers[action];}catch{}
 
@@ -109,10 +112,12 @@ gm.events.add(clientName + "fBuy", (name) => {//+
 });
 
 gm.events.add(clientName + "rAccess", (name, action) => {//+
-    mp.events.callRemote('server.house.resident.access', name, action);
+    residentAction(name,action);
 });
 
 gm.events.add(clientName + "rDell", (name) => {//+
     mp.events.call('client.phone.close');
-    mp.events.callRemote('server.house.resident.dell', name);
+    residentAction(name,'dell');
 });
+
+gm.events.add(clientName+"residents.update",(raw,offers)=>{residentsData=JSON.parse(raw);readResidentOffers(offers);mp.gui.emmit(`window.listernEvent ('phoneHouseInit');`);});

@@ -31,7 +31,7 @@ namespace NeptuneEvo.Core
         private static readonly StateHouseIntentStore Offers=new StateHouseIntentStore();
         private static readonly object PendingGate=new object();
         private static readonly HashSet<int> PendingActors=new HashSet<int>(),PendingHouses=new HashSet<int>(),PendingGarages=new HashSet<int>();
-        internal static bool IsHousePending(int id){lock(PendingGate)return PendingHouses.Contains(id)||PersonalShowroom.IsHousePending(id)||HouseUpgrade.IsHousePending(id)||GarageUpgrade.IsHousePending(id)||FurnitureTrade.IsHousePending(id);}
+        internal static bool IsHousePending(int id){lock(PendingGate)return PendingHouses.Contains(id)||PersonalShowroom.IsHousePending(id)||HouseUpgrade.IsHousePending(id)||GarageUpgrade.IsHousePending(id)||FurnitureTrade.IsHousePending(id)||HouseResident.IsHousePending(id);}
         internal static bool IsGaragePending(int id){lock(PendingGate)return PendingGarages.Contains(id)||PersonalShowroom.IsGaragePending(id)||GarageUpgrade.IsGaragePending(id);}
         private static void RememberAssets(int house,int prior,IEnumerable<int> garages)
         {lock(PendingGate){PendingHouses.Add(house);if(prior>=0)PendingHouses.Add(prior);foreach(int id in garages)if(id>0)PendingGarages.Add(id);}}

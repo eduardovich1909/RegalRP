@@ -218,3 +218,4 @@ jobs:
       - run: dotnet run --project tests/Regal.FurnitureTrade.Database.Tests/Regal.FurnitureTrade.Database.Tests.csproj
       - run: dotnet run --project tests/Regal.FurnitureCraft.Database.Tests/Regal.FurnitureCraft.Database.Tests.csproj
       - run: dotnet run --project tests/Regal.OrgEvac.Database.Tests/Regal.OrgEvac.Database.Tests.csproj
+      - run: dotnet run --project tests/Regal.HouseResident.Database.Tests/Regal.HouseResident.Database.Tests.csproj

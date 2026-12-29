@@ -45,7 +45,7 @@ namespace NeptuneEvo.Players.Phone.Cars
                 
                 inPark = garage != null && (garage.Type == -1 || garage.Type == 6);
                 
-                inGarage = garage != null && garage.InGarage(player);
+                inGarage = garage != null && house.CanPark(sessionData.Name) && garage.InGarage(player);
             }
             else
             {

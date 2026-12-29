@@ -170,6 +170,7 @@ namespace NeptuneEvo.Houses
                 blip = (ExtBlip) NAPI.Blip.CreateBlip(374, position, 0.45f, 82, "Дом", shortRange: true);
         }
 
+        internal bool CanPark(string name)=>!string.IsNullOrWhiteSpace(name)&&(Owner==name||Roommates.TryGetValue(name,out var resident)&&resident!=null&&resident.isPark);
         public List<string> GetVehiclesCarNumber()
         {
             var names = Roommates
@@ -431,7 +432,7 @@ namespace NeptuneEvo.Houses
             lock(this)
             try
             {
-                if(Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,ID))return Task.CompletedTask;
+                if(NeptuneEvo.Core.HouseResident.IsHousePending(ID)||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,ID))return Task.CompletedTask;
                 IsSave = false;
                 
                 MoneySystem.Bank.SetSave(BankID);
@@ -1084,7 +1085,19 @@ namespace NeptuneEvo.Houses
                         var isSave = false;
                         try
                         {
-                            roommates = JsonConvert.DeserializeObject<Dictionary<string, ResidentData>>(Row["roommates"].ToString());
+                            string rawRoommates=Row["roommates"].ToString();
+                            roommates = JsonConvert.DeserializeObject<Dictionary<string, ResidentData>>(rawRoommates);
+                            // Older valid object rows can lack explicit flags or a date.
+                            // Normalize once through the existing house save; never flatten
+                            // malformed or case-aliased keys to authorize a resident.
+                            var parsed=NeptuneEvo.Database.StateHousePurchaseStore.ParseRoommates(rawRoommates);
+                            if(parsed!=null&&roommates!=null&&parsed.Values.All(value=>
+                            {
+                                var fields=value.EnumerateObject().ToArray();
+                                return fields.Select(x=>x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count()==fields.Length&&
+                                    fields.All(x=>x.Name=="Date"&&x.Value.ValueKind==System.Text.Json.JsonValueKind.String||
+                                        (x.Name=="isPark"||x.Name=="isFurniture")&&(x.Value.ValueKind==System.Text.Json.JsonValueKind.True||x.Value.ValueKind==System.Text.Json.JsonValueKind.False));
+                            })&&parsed.Values.Any(value=>value.EnumerateObject().Count()<3))isSave=true;
                         }
                         catch
                         {
@@ -1249,10 +1262,10 @@ namespace NeptuneEvo.Houses
             {
                 if (!player.IsCharacterData()) return;
                 var house = GetHouse(player);
-                if (house == null) return;
+                if (house == null||NeptuneEvo.Core.StateHousePurchase.IsHousePending(house.ID)) return;
                 if (house.Roommates.ContainsKey(player.Name))
                 {
-                    house.Roommates.Remove(player.Name);                    
+                    house.Roommates.Remove(player.Name);house.IsSave=true;
                     var garage = house.GetGarageData();
                     garage?.DeleteCarToName(player.Name);
                 }
@@ -1733,8 +1746,7 @@ namespace NeptuneEvo.Houses
                 {
                     case "leavehouse":
                         {
-                            if (house.Roommates.ContainsKey(player.Name))
-                                house.Roommates.Remove(player.Name);
+                            if (house.Roommates.ContainsKey(player.Name)){house.Roommates.Remove(player.Name);house.IsSave=true;}
                             
                             Trigger.ClientEvent(player, "deleteCheckpoint", 333);
                             Trigger.ClientEvent(player, "deleteGarageBlip");
@@ -1921,65 +1933,9 @@ namespace NeptuneEvo.Houses
         }
 
         [RemoteEvent("server.house.resident.access")]
-        private void OnResidentAccess(ExtPlayer player, string name, string action)
-        {
-            try
-            {
-                if (!player.IsCharacterData()) return;
-
-                var house = GetHouse(player);
-                if (house == null)
-                    return;
-                
-                if (house.Roommates.ContainsKey(name))
-                {
-                    var resident = house.Roommates[name];
-                    switch (action)
-                    {
-                        case "isFurniture":
-                            resident.isFurniture = !resident.isFurniture;
-                            break;
-                        case "isPark":
-                            resident.isPark = !resident.isPark;
-                            if (!resident.isPark)
-                            {
-                                var garage = house.GetGarageData();
-                                garage?.DeleteCarToName(name);
-                            }
-                            break;
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"OnResidentAccess Exception: {e.ToString()}");
-            }
-        }
+        private void OnResidentAccess(ExtPlayer player, string name, string action) { } // Obsolete unbound resident action.
         [RemoteEvent("server.house.resident.dell")]
-        private void OnResidentDell(ExtPlayer player, string name)
-        {
-            try
-            {
-                if (!player.IsCharacterData()) return;
-
-                var house = GetHouse(player);
-                if (house == null)
-                    return;
-                
-                if (house.Roommates.ContainsKey(name))
-                {
-                    house.Roommates.Remove(name);
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы выселили {name} из своего дома", 3000);
-
-                    var garage = house.GetGarageData();
-                    garage?.DeleteCarToName(name);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"OnResidentDell Exception: {e.ToString()}");
-            }
-        }
+        private void OnResidentDell(ExtPlayer player, string name) { } // Obsolete unbound resident action.
 
         [RemoteEvent("server.vehicle.tuning")]
         public void VehicleTuning(ExtPlayer player, ExtVehicle vehicle) { } // Legacy unbound callback; actual aircraft NPC action owns the menu.
@@ -2364,7 +2320,8 @@ namespace NeptuneEvo.Houses
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы уже подселены в этот дом.", 3000);
                     return;
                 }
-                house.Roommates.Add(player.Name, new ResidentData());
+                if(NeptuneEvo.Core.StateHousePurchase.IsHousePending(house.ID))return;
+                house.Roommates.Add(player.Name, new ResidentData());house.IsSave=true;
                 Trigger.ClientEvent(player, "createCheckpoint", 333, 1, GarageManager.Garages[house.GarageID].Position - new Vector3(0, 0, 1.12), 1.5f, 0, 220, 220, 0);
                 Trigger.ClientEvent(player, "createGarageBlip", GarageManager.Garages[house.GarageID].Position);
 

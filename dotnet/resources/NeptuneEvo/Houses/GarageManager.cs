@@ -1276,9 +1276,10 @@ namespace NeptuneEvo.Houses
             lock(house)
             lock(garage)
             {
-            if(house.IsAuction||garage.ReleaseBlocked||
-                (house.Owner!=player.Name&&!house.Roommates.ContainsKey(player.Name)))return;
-            if (!GarageTypes.ContainsKey(garage.Type)) return; 
+            if(house.IsAuction||garage.ReleaseBlocked||Core.StateHousePurchase.IsHousePending(house.ID)||!house.CanPark(player.Name))return;
+            var selected=VehicleManager.GetVehicleToAutoId(autoId);
+            if(selected==null||!house.CanPark(selected.Holder)||selected.Holder!=player.Name&&!garage.CarSlots.Values.Contains(autoId)||Core.VehicleRecovery.IsPending(0,autoId)||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,autoId))return;
+            if (!GarageTypes.TryGetValue(garage.Type,out var grade)||index<0||index>=grade.MaxCars) return;
 
             var carSlotIndex = garage.CarSlots
                 .Where(cs => cs.Value == autoId)
@@ -1301,7 +1302,7 @@ namespace NeptuneEvo.Houses
                 }
 
                 var vehicleData2 = VehicleManager.GetVehicleToAutoId(garage.CarSlots[index]);
-                if (vehicleData2 == null)
+                if (vehicleData2 == null||!house.CanPark(vehicleData2.Holder)||Core.VehicleRecovery.IsPending(0,vehicleData2.SqlId)||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData2.SqlId))
                 {
                     Trigger.ClientEvent(player, "client.phone.cars.error");
                     return;

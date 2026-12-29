@@ -35,6 +35,8 @@ python3 tests/check_furniture_trade_contract.py
 node tests/regal-furniture-trade-client.mjs
 python3 tests/check_furniture_craft_contract.py
 python3 tests/check_org_evac_contract.py
+python3 tests/check_house_resident_contract.py
+node tests/regal-resident-client.mjs
 node tests/regal-org-evac-client.mjs
 node tests/regal-org-upgrade-client.mjs
 node tests/regal-org-fleet-client.mjs

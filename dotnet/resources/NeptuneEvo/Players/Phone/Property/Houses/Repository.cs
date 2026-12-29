@@ -166,7 +166,7 @@ namespace NeptuneEvo.Players.Phone.Property.House
                 JsonConvert.SerializeObject(houseData), 
                 JsonConvert.SerializeObject(housePos),
                 JsonConvert.SerializeObject(garagesData),
-                JsonConvert.SerializeObject(houseFurnitures),NeptuneEvo.Core.HouseUpgrade.Offers(player),NeptuneEvo.Core.GarageUpgrade.Issue(player,isOwner&&menuAccess.Contains("inPark")),NeptuneEvo.Core.FurnitureTrade.PhoneOffers(player));
+                JsonConvert.SerializeObject(houseFurnitures),NeptuneEvo.Core.HouseUpgrade.Offers(player),NeptuneEvo.Core.GarageUpgrade.Issue(player,isOwner&&menuAccess.Contains("inPark")),NeptuneEvo.Core.FurnitureTrade.PhoneOffers(player),NeptuneEvo.Core.HouseResident.Issue(player));
         }
     }
 }

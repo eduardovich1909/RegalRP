@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';import vm from 'node:vm';
+const events={},calls=[],noop=()=>{};
+vm.runInNewContext(fs.readFileSync('src_client/phone/property/house.js','utf8'),{gm:{events:{add:(n,f)=>events[n]=f},discord:noop},rpc:{register:noop},mp:{gui:{emmit:noop},events:{callRemote:(...x)=>calls.push(x),call:noop}},global:{getAreaName:()=>''},translateText:x=>x});
+const token='0123456789abcdef0123456789abcdef',next='0123456789abcdef0123456789abcdee';
+const init=map=>events['client.phone.house.init']('[]','[]','{}','{}','{}','{}','[]','{}',null,'{}',JSON.stringify(map));
+const access=(name,action)=>events['client.phone.house.rAccess'](name,action),del=name=>events['client.phone.house.rDell'](name);
+init({});access('Other_User','isPark');del('Other_User');assert.deepEqual(calls.splice(0),[]);
+init({Other_User:{isPark:token,isFurniture:next,dell:next}});access('Other_User','unknown');access('Other_User','isPark');access('Other_User','isPark');assert.deepEqual(calls.splice(0),[['server.house.resident.confirm',token,'Other_User','isPark']]);
+init({Other_User:{dell:token}});init({Other_User:{dell:next}});del('Other_User');del('Other_User');assert.deepEqual(calls.splice(0),[['server.house.resident.confirm',next,'Other_User','dell']]);
+init({Other_User:{isFurniture:'bad'}});access('Other_User','isFurniture');assert.deepEqual(calls,[]);
+console.log('House resident phone bridge: target/action typed single-use capabilities passed.');
