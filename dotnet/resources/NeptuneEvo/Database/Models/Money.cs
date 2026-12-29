@@ -1391,6 +1391,46 @@ namespace NeptuneEvo.Database.Models
             finally{WriteGate.Release();}
         }
 
+        // A transfer between the player's own wallet and bank is not income.
+        // Match the existing account -> character -> bank -> writer lock order.
+        internal static AtmCashResult CommitAtmCash(ExtPlayer player,bool deposit,int requested)
+        {
+            var account=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||c==null||session==null||requested<=0)return null;
+            int bankId=c.Bank,actor=c.UUID;string holder=player.Name;
+            bool Current()=>!Core.Admin.IsServerStoping&&ReferenceEquals(player.GetAccountData(),account)&&ReferenceEquals(player.GetCharacterData(),c)&&
+                ReferenceEquals(player.GetSessionData(),session)&&session.IsConnect&&session.BalanceWritesOpen&&!c.PurchaseProgressUncertain&&
+                c.UUID==actor&&c.Bank==bankId&&player.Name==holder&&account.Chars.Contains(actor)&&session.ATMData.Type==(deposit?0:1);
+            AtmCashResult result;MoneySystem.Bank.Data bank;
+            lock(account)
+            lock(c)
+            lock(MoneySystem.Bank.BalanceLock)
+            {
+                if(!Current()||!MoneySystem.Bank.RenameBanksAvailable(new[]{bankId})||!MoneySystem.Bank.Accounts.TryGetValue(bankId,out bank)||
+                    bank.Type!=1||bank.Holder!=holder||!AtmCashStore.TryPlan(deposit,requested,c.Money,bank.Balance,out var plan)||!WriteGate.Wait(2000))return null;
+                bool started=false;
+                void Freeze(){session.BalanceWritesOpen=false;c.PurchaseProgressUncertain=true;MoneySystem.Bank.FreezeRenameBanks(new[]{bankId});}
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!Current()||!AtmCashStore.CheckOwner(db,actor,bankId,holder))return null;
+                    if(!FlushWalletSnapshot(db,actor,c.Money))return null;
+                    if(!Current())return null;
+                    started=true;
+                    result=AtmCashStore.Settle(db,actor,bankId,holder,deposit,requested,(int)c.Money,(int)bank.Balance,bank.IsSave);
+                    if(result==null)return null;
+                    if(result.Amount!=plan.Amount||result.CashAfter!=plan.CashAfter||result.BankAfter!=plan.BankAfter||!Current())
+                        throw new InvalidOperationException("ATM settlement publication changed.");
+                    c.Money=result.CashAfter;bank.Balance=result.BankAfter;bank.IsSave=false;bank.IsSaveHolder=false;
+                }
+                catch(Exception e){if(started)Freeze();Log.Write($"ATM settlement failed: {e.GetType().Name}",nLog.Type.Error);return null;}
+                finally{WriteGate.Release();}
+            }
+            try{Trigger.ClientEvent(player,"client.charStore.Money",c.Money);MoneySystem.Bank.NotifyMayorBalance(bank,holder,deposit?result.Amount:-result.Amount);}
+            catch(Exception e){Log.Write($"ATM settlement notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
         private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
         {
             if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;

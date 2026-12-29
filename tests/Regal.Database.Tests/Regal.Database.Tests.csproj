@@ -32,6 +32,7 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/InventoryMoveStore.cs" Link="InventoryMoveStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/InventoryBatchStore.cs" Link="InventoryBatchStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/TaxiFareStore.cs" Link="TaxiFareStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/AtmCashStore.cs" Link="AtmCashStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/TradeStore.cs" Link="TradeStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/RewardStore.cs" Link="RewardStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/PurchaseStore.cs" Link="PurchaseStore.cs" /></ItemGroup>

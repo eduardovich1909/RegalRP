@@ -624,35 +624,20 @@ namespace NeptuneEvo.MoneySystem
                 switch (type)
                 {
                     case 0:
-                        Trigger.ClientEvent(player, "atmClose");
-                        myamount = Math.Abs(amount);
-                        if (myamount <= 0) return;
-                        if (myamount > characterData.Money) myamount = (int)characterData.Money;
-                        if (myamount > 0)
-                        {
-                            if (Wallet.Change(player, -myamount))
-                            {
-                                Bank.Change(characterData.Bank, +myamount);
-                                player.Eval($"mp.game.audio.playSoundFrontend(-1, \"Bus_Schedule_Pickup\", \"DLC_PRISON_BREAK_HEIST_SOUNDS\", true);");
-                                if (characterData.AdminLVL <= 7) GameLog.Money($"player({characterData.UUID})", $"bank({characterData.Bank})", myamount, $"atmIn");
-                            }
-                        }
-                        break;
                     case 1:
-                        myamount = Math.Abs(amount);
-                        if (myamount <= 0) return;
-                        if (myamount > Bank.GetBalance(characterData.Bank)) 
-                            myamount = (int)Bank.GetBalance(characterData.Bank);
-                        if (myamount > 0)
+                    {
+                        bool deposit=type==0;
+                        var result=NeptuneEvo.Database.Models.Money.CommitAtmCash(player,deposit,amount);
+                        if(result==null){Bank.BankNotify(player,Bank.BankNotifyType.PayError,"");return;}
+                        if(deposit)Trigger.ClientEvent(player,"closeatm");
+                        player.Eval($"mp.game.audio.playSoundFrontend(-1, \"Bus_Schedule_Pickup\", \"DLC_PRISON_BREAK_HEIST_SOUNDS\", true);");
+                        if(characterData.AdminLVL<=7)
                         {
-                            if (Bank.Change(characterData.Bank, -myamount))
-                            {
-                                player.Eval($"mp.game.audio.playSoundFrontend(-1, \"Bus_Schedule_Pickup\", \"DLC_PRISON_BREAK_HEIST_SOUNDS\", true);");
-                                Wallet.Change(player, +myamount);
-                                if (characterData.AdminLVL <= 7) GameLog.Money($"bank({characterData.Bank})", $"player({characterData.UUID})", myamount, $"atmOut");
-                            }
+                            string wallet=$"player({characterData.UUID})", bankLog=$"bank({characterData.Bank})";
+                            GameLog.Money(deposit?wallet:bankLog,deposit?bankLog:wallet,result.Amount,deposit?"atmIn":"atmOut");
                         }
                         break;
+                    }
                     case 2:
                         var house = Houses.HouseManager.GetHouse(player, true);
                         if (house == null) return;

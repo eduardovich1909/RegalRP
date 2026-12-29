@@ -724,6 +724,42 @@ try {
     }
     {
         using var db=new ServerBD("MainDB");
+        string name=tag+"atm",holder=name+"_Owner";
+        int bank=db.InsertWithInt32Identity(new Moneys{Type=1,Holder=holder,Balance=200});int actor=0,other=0;
+        int NewAtmActor(string first,int bankId){db.Execute("INSERT INTO characters (firstname,lastname,money,bank,lvl,SelectedQuest,biz) VALUES (@name,'Owner',100,@bank,3,'','[]')",new LinqToDB.Data.DataParameter("name",first),new LinqToDB.Data.DataParameter("bank",bankId));return db.Execute<int>("SELECT LAST_INSERT_ID()");}
+        try
+        {
+            actor=NewAtmActor(name,bank);
+            bool Exact(int cash,int balance)=>db.Characters.Single(c=>c.Uuid==actor).Money==cash&&db.Money.Single(x=>x.Id==bank).Balance==balance;
+            Check(AtmCashStore.TryPlan(true,999,100,200,out var all)&&all.Amount==100&&all.CashAfter==0&&all.BankAfter==300,"ATM deposit clamps to available source and conserves");
+            Check(AtmCashStore.TryPlan(false,999,100,200,out all)&&all.Amount==200&&all.CashAfter==300&&all.BankAfter==0,"ATM withdrawal clamps to bank and conserves");
+            Check(!AtmCashStore.TryPlan(true,int.MinValue,100,200,out _)&&!AtmCashStore.TryPlan(true,0,100,200,out _)&&!AtmCashStore.TryPlan(false,1,int.MaxValue,200,out _)&&!AtmCashStore.TryPlan(true,1,100,int.MaxValue,out _),"ATM invalid amount and destination overflow rejected");
+            Check(AtmCashStore.CheckOwner(db,actor,bank,holder),"ATM verifies actual personal bank ownership");
+            var deposit=AtmCashStore.Settle(db,actor,bank,holder,true,30,100,200,false);
+            Check(deposit?.Amount==30&&Exact(70,230),"ATM deposit commits both balances together");
+            var withdrawal=AtmCashStore.Settle(db,actor,bank,holder,false,20,70,230,false);
+            Check(withdrawal?.Amount==20&&Exact(90,210),"ATM withdrawal commits both balances together");
+            Check(AtmCashStore.Settle(db,actor,bank,holder,false,30,70,230,false)==null&&Exact(90,210),"ATM stale wallet/bank snapshot rejected");
+            Check(AtmCashStore.Settle(db,actor,bank,holder,false,30,90,200,false)==null&&Exact(90,210),"ATM stale bank snapshot rolls back wallet");
+            Check(AtmCashStore.Settle(db,actor,bank,holder+"X",false,30,90,210,false)==null&&Exact(90,210),"ATM wrong holder rejected");
+            other=NewAtmActor(name+"x",bank);
+            Check(!AtmCashStore.CheckOwner(db,actor,bank,holder)&&AtmCashStore.Settle(db,actor,bank,holder,false,30,90,210,false)==null&&Exact(90,210),"ATM ambiguous shared account denied");
+            db.Characters.Where(c=>c.Uuid==other).Delete();other=0;
+            string fault=tag+"_atm_fail";
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON money FOR EACH ROW BEGIN IF OLD.id={bank} AND NEW.balance<>OLD.balance THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced ATM failure'; END IF; END");
+            try{bool atmFailed=false;try{AtmCashStore.Settle(db,actor,bank,holder,true,30,90,210,false);}catch(Exception){atmFailed=true;}Check(atmFailed&&Exact(90,210),"ATM late bank write failure rolls wallet back");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");return AtmCashStore.Settle(conn,actor,bank,holder,true,30,90,210,false);})));
+            Check(race.Count(x=>x!=null)==1&&Exact(60,240),"ATM concurrent identical snapshot settles only once");
+            Check(AtmCashStore.Settle(db,actor,bank,holder,false,10,60,250,false)==null&&Exact(60,240),"ATM unmarked mismatch cannot overwrite persisted amount");
+            Check(AtmCashStore.Settle(db,actor,bank,holder,false,30,60,250,true)?.Amount==30&&Exact(90,220),"ATM explicitly dirty prior bank credit and withdrawal committed atomically");
+        }
+        finally
+        {
+            if(actor>0)db.Characters.Where(c=>c.Uuid==actor).Delete();if(other>0)db.Characters.Where(c=>c.Uuid==other).Delete();db.Money.Where(m=>m.Id==bank).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
         int NewTradeChar(string name)
         {
             db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,SelectedQuest,biz) VALUES (@name,'Trade',100,3,'','[]')",new LinqToDB.Data.DataParameter("name",name));
