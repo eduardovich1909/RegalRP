@@ -12,8 +12,10 @@ const buy=id=>{global.lastCheck=0;events.buyAuto(id);};
 for(const route of ['carroomBuy','AutoroomGosBuy','AutoroomGosDonateBuy']){
  await open(route,token);buy(2);assert.deepEqual(calls.splice(0),[['server.carroom.organization.buy',token,'adder','Черный']]);
  buy(2);global.lastCheck=0;events.closeAuto();assert.deepEqual(calls.splice(0),[]);
- await open(route,other,token);buy(1);assert.deepEqual(calls.splice(0),route==='carroomBuy'?[[route,'adder','Черный',1]]:[['server.carroom.personal.buy',token,'adder','Черный']]);
+ await open(route,other,token);buy(1);assert.deepEqual(calls.splice(0),[['server.carroom.personal.buy',token,'adder','Черный']]);
+ buy(1);global.lastCheck=0;events.closeAuto();assert.deepEqual(calls.splice(0),[]);
+ await open(route,token,'bad');buy(1);assert.deepEqual(calls.splice(0),[['carroomCancel']]);
 }
 await open('carroomBuy','invalid');buy(2);assert.deepEqual(calls.splice(0),[['carroomCancel']]);
 await open('carroomBuy',token);await open('AutoroomGosBuy',other);buy(2);assert.deepEqual(calls.splice(0),[['server.carroom.organization.buy',other,'adder','Черный']]);
-console.log('Actual three showroom bridges: typed one-use family offer, invalid/replaced token, dealer personal callback and separate state/premium token passed.');
+console.log('Actual three showroom bridges: typed one-use family offer, invalid/replaced token, all personal routes use separate exact one-use token passed.');

@@ -128,13 +128,13 @@ gm.events.add('buyAuto', (id) => {
             const token = familyPurchaseToken; familyPurchaseToken = null; personalPurchaseToken = null;
             if (token) mp.events.callRemote("server.carroom.organization.buy", token, auto.model, auto.color);
             else mp.events.callRemote("carroomCancel");
-        } else if (buyMetodName === "AutoroomGosBuy" || buyMetodName === "AutoroomGosDonateBuy") {
+        } else if (buyMetodName === "carroomBuy" || buyMetodName === "AutoroomGosBuy" || buyMetodName === "AutoroomGosDonateBuy") {
             const token = personalPurchaseToken; personalPurchaseToken = null; familyPurchaseToken = null;
             if (Number(id) === 1 && token) mp.events.callRemote("server.carroom.personal.buy", token, auto.model, auto.color);
             else mp.events.callRemote("carroomCancel");
         } else {
             personalPurchaseToken = null; familyPurchaseToken = null;
-            mp.events.callRemote(buyMetodName, auto.model, auto.color, id);
+            mp.events.callRemote("carroomCancel");
         }
 		destroyAutoShop ();
 	}

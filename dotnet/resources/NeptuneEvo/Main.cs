@@ -859,6 +859,7 @@ namespace NeptuneEvo
                     passiveSchema.GetTable<StationFuelReceipt>().Take(1).ToList();
                     // Stage75B1 deploys this schema as an explicit additive migration.
                     passiveSchema.GetTable<PersonalShowroomReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<PersonalDealerReceipt>().Take(1).ToList();
                     var pendingStationFuelReceipts=passiveSchema.GetTable<StationFuelReceipt>().Where(r=>!r.Published).ToList();
                     Core.StationFuel.RestorePending(pendingStationFuelReceipts);
                     var pendingGovernmentFuel=passiveSchema.GetTable<GovernmentStationFuelReceipt>().Where(r=>!r.Published).ToList();

@@ -122,7 +122,7 @@ namespace NeptuneEvo.Core
                     names.Add(p.Name);
                     bagageSlots.Add(VehicleModel.vMain.GetMaxSlots(NAPI.Util.GetHashKey(p.Name)));
                 }
-                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), "carroomBuy", false, OrganizationFleetPurchase.Issue(player,1,biz,names));
+                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), "carroomBuy", false, OrganizationFleetPurchase.Issue(player,1,biz,names),PersonalShowroom.Issue(player,1,names,false,biz));
             }
             catch (Exception e)
             {
@@ -180,92 +180,10 @@ namespace NeptuneEvo.Core
         }
 
         [RemoteEvent("carroomBuy")]
-        public static void RemoteEvent_carroomBuy(ExtPlayer player, string vName, string color, int id)
+        public static void RemoteEvent_carroomBuy(ExtPlayer player,string vName,string color,int id)
         {
-            OrganizationFleetPurchase.Cancel(player);
-            PersonalShowroom.Cancel(player);
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.TempBizID == -1 || !BusinessManager.BizList.ContainsKey(sessionData.TempBizID)) return;
-                Business biz = BusinessManager.BizList[sessionData.TempBizID];
-                if (id == 1) // Для себя
-                {
-                    var vehiclesCount = VehicleManager.GetVehiclesCarCountToPlayer(player.Name);
-                    if (vehiclesCount >= Houses.GarageManager.MaxGarageCars)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас максимальное кол-во машин", 3000);
-                        RemoteEvent_carroomCancel(player);
-                        return;
-                    }
-                    Product prod = biz.Products.FirstOrDefault(p => p.Name == vName);
-                    if (prod == null)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Произошла ошибка, транспорта такой модели нет на складе.", 3000);
-                        RemoteEvent_carroomCancel(player);
-                        return;
-                    }
-                    if (UpdateData.CanIChange(player, prod.Price, true) != 255)
-                    {
-                        RemoteEvent_carroomCancel(player);
-                        return;
-                    }
-                    var house = Houses.HouseManager.GetHouse(player, true);
-                    if (house != null)
-                    {
-                        if (vehiclesCount >= Houses.GarageManager.GarageTypes[Houses.GarageManager.Garages[house.GarageID].Type].MaxCars)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас максимальное кол-во машин, которое поддерживает Ваше место жительства.", 3000);
-                            RemoteEvent_carroomCancel(player);
-                            return;
-                        }
-                    }
-                    if (biz.IsOwner())
-                    {
-                        if (biz.Type == 15)
-                        {
-                            if (prod.Lefts != 0)
-                            {
-                                if (!BusinessManager.takeProd(biz.ID, 1, vName, prod.Price))
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Машин этой модели больше нет на складе", 3000);
-                                    RemoteEvent_carroomCancel(player);
-                                    return;
-                                }
-                                biz.BuyItemBusiness(characterData.UUID, vName, prod.Price);
-                            }
-                        }
-                        else
-                        {
-                            if (!BusinessManager.takeProd(biz.ID, 1, vName, prod.Price))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Машин этой модели больше нет на складе", 3000);
-                                RemoteEvent_carroomCancel(player);
-                                return;
-                            }
-                            biz.BuyItemBusiness(characterData.UUID, vName, prod.Price);
-                        }
-                    }
-                    MoneySystem.Wallet.Change(player, -prod.Price);
-                    
-                    VehicleManager.Create(player, vName, carColors[color], carColors[color], Logs: $"buyCar({vName}");
-                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.YouBuyCarV2, vName, prod.Price), DateTime.Now);
-                }
-                else if (id == 2) // Obsolete bare family purchase callback
-                {
-                    RemoteEvent_carroomCancel(player);
-                    return;
-                }
-
-                RemoteEvent_carroomCancel(player);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoteEvent_carroomBuy Exception: {e.ToString()}");
-            }
+            // Obsolete bare dealer/family purchase callback; no debit or vehicle creation.
+            RemoteEvent_carroomCancel(player);
         }
 
         [RemoteEvent("AutoroomGosBuy")]

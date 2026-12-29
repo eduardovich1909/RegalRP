@@ -1,7 +1,7 @@
 from pathlib import Path
 root=Path(__file__).resolve().parents[1];g=root/'dotnet/resources/NeptuneEvo';read=lambda p:(g/p).read_text(encoding='utf-8-sig')
 r=read('Core/OrganizationFleetPurchase.cs');c=read('Core/Carroom.cs');s=read('Database/OrganizationFleetPurchaseStore.cs');money=read('Database/Models/Money.cs');manager=read('Organizations/Manager.cs')
-for x in ('OrganizationFleetPurchase.Issue(player,1,biz,names)','OrganizationFleetPurchase.Issue(player,isDonate?3:2,null,names)','OrganizationFleetPurchase.Cancel(player)','Obsolete bare family purchase callback'):assert x in c,x
+for x in ('OrganizationFleetPurchase.Issue(player,1,biz,names)','OrganizationFleetPurchase.Issue(player,isDonate?3:2,null,names)','OrganizationFleetPurchase.Cancel(player)','Obsolete bare dealer/family purchase callback'):assert x in c,x
 assert 'Organizations.Manager.CreateVehicle' not in c
 for x in ('CurrentPrice','Offers.Remove','o.Token!=token','ReferenceEquals(o.Session','o.Prices.TryGetValue','IsOrganizationAccess(RankToAccess.OrgBuyCars','CharacterRequests.TryEnter','MembershipGate','PlateCacheGate','FirstSlot','SameFleet','SameAuth','CommitOrganizationFleetPurchase','SpawnOrganizationCar','NativeProof','RestorePending'):assert x in r,x
 assert 'Wallet.Change' not in r and 'UpdateData.RedBucks' not in r
