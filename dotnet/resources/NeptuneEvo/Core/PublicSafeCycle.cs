@@ -14,6 +14,7 @@ using NeptuneEvo.Functions;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Players;
 using Redage.SDK;
+using Localization;
 
 namespace NeptuneEvo.Core
 {
@@ -54,12 +55,28 @@ namespace NeptuneEvo.Core
                     Log.Write($"Public safe receipt needs reconciliation: {e.GetType().Name}",nLog.Type.Error);
                 }
             }
+            // Claims must reconcile the exact bag and remaining revision
+            // BEFORE the normal world-round close clears unclaimed contents.
+            foreach(var r in db.GetTable<SafeLootReceipt>().Where(x=>!x.Published).ToArray())
+            {
+                try
+                {
+                    if(!PublicSafeLootStore.Reconcile(db,r)||!PublicSafeLootStore.MarkPublished(db,r))
+                        throw new InvalidOperationException("Public safe loot receipt mismatch.");
+                }
+                catch(Exception e)
+                {
+                    FreezeSafe(r.SafeId);
+                    FreezeActor(r.Actor,db.ItemsData.Where(x=>x.DataId=="char_"+r.Actor).Select(x=>x.AutoId).ToArray().Concat(new[]{r.BagSqlId,r.MovedSqlId}));
+                    Log.Write($"Public safe loot receipt needs reconciliation: {e.GetType().Name}",nLog.Type.Error);
+                }
+            }
             // Existing process restart policy discards unclaimed world loot;
             // a restart never reopens a safe or issues another item.
             foreach(var r in db.GetTable<SafeAttemptReceipt>().Where(x=>x.Opened&&x.Published&&!x.Closed).ToArray())
             {
                 if(IsFrozen(r.SafeId))continue;
-                try{if(!PublicSafeStore.CloseRound(db,r.SafeId,r.Operation,DateTime.UtcNow,true))throw new InvalidOperationException("Public safe cleanup changed.");}
+                try{if(!PublicSafeStore.CloseRound(db,r,DateTime.UtcNow,true))throw new InvalidOperationException("Public safe cleanup changed.");}
                 catch(Exception e){FreezeSafe(r.SafeId);Log.Write($"Public safe restart cleanup: {e.GetType().Name}",nLog.Type.Error);}
             }
         }
@@ -225,6 +242,61 @@ namespace NeptuneEvo.Core
             }
             catch(Exception e){Release(p,safe,attempt,true);Log.Write($"Public safe attempt: {e.GetType().Name}",nLog.Type.Error);Error(p);}
         }
+        private static PublicSafeLootSnapshot CaptureLoot(ExtPlayer p,Safe safe)
+        {
+            if(!Near(p,safe))return null;
+            var round=safe.CaptureLootRound();if(round==null||safe.OpenConfig==null)return null;
+            var c=p.GetCharacterData();
+            var q=new PublicSafeLootSnapshot{Config=safe.OpenConfig.Copy(),Round=round,Actor=c.UUID,Login=p.GetAccountData().Login,Name=p.Name,
+                Equipped=Chars.Repository.CapturePublicSafeEquipped(p)};
+            return PublicSafeLootStore.Valid(q)?q:null;
+        }
+        internal static void Claim(ExtPlayer p,Safe safe)
+        {
+            var a=p?.GetAccountData();var c=p?.GetCharacterData();var s=p?.GetSessionData();
+            if(a==null||c==null||s==null||safe==null)return;
+            SafeLootReceipt receipt=null;
+            try
+            {
+                lock(Chars.Repository.InventoryDragGate)
+                {
+                    if(!Near(p,safe)||!safe.IsOpen||!safe.RoundPublished)return;
+                    if(safe.SafeLoot<=0)
+                    {Notify.Send(p,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.SafeNoMoney),3000);return;}
+                    if(!Character.Load.Events.CharacterRequests.TryEnter(c.UUID)){Error(p);return;}
+                    try
+                    {
+                        lock(a)lock(c)lock(Chars.WarehouseCache.Gate("char_"+c.UUID))
+                        {
+                            var shape=safe.Shape;
+                            bool NativeCurrent()=>ReferenceEquals(p.GetAccountData(),a)&&ReferenceEquals(p.GetCharacterData(),c)&&ReferenceEquals(p.GetSessionData(),s)&&
+                                ReferenceEquals(safe.Shape,shape)&&Near(p,safe)&&safe.IsOpen&&safe.RoundPublished;
+                            var q=CaptureLoot(p,safe);
+                            if(q==null){Error(p);return;}
+                            bool Current()=>NativeCurrent()&&PublicSafeLootStore.Same(q,CaptureLoot(p,safe));
+                            var scope=Chars.Repository.CaptureVirtualBagScope(p);
+                            if(!Current()||!PublicSafeLootStore.TryPlan(q,scope,out _))
+                            {
+                                var equipped=q.Equipped;
+                                var message=equipped?.ItemId==PublicSafeLootStore.DrillBag?DataName.YouHaveSumka:
+                                    equipped?.ItemId==VirtualBagStore.MoneyBagItem?DataName.SumkaFullMoney:DataName.EstSumkaIliDrill;
+                                Notify.Send(p,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,message),3000);return;
+                            }
+                            if(!Chars.Repository.CommitPublicSafeLoot(p,q,Guid.NewGuid(),scope,Current,NativeCurrent,safe.ApplyLootReceipt,out receipt))
+                            {Error(p);return;}
+                        }
+                    }
+                    finally{Character.Load.Events.CharacterRequests.Exit(c.UUID);}
+                }
+                if(receipt==null)return;
+                GameLog.Items($"publicSafe({receipt.SafeId})",$"char_{receipt.Actor}",VirtualBagStore.MoneyBagItem,1,receipt.BagAfter.ToString());
+                if(!ReferenceEquals(p.GetAccountData(),a)||!ReferenceEquals(p.GetCharacterData(),c)||!ReferenceEquals(p.GetSessionData(),s))return;
+                Chars.Repository.FinishVirtualBagRedemption(p);
+                Notify.Send(p,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,
+                    receipt.BagBefore>0?DataName.InSumkeLefts:DataName.YouGetSumka,receipt.BagBefore>0?receipt.BagAfter:receipt.Amount),3000);
+            }
+            catch(Exception e){Log.Write($"Public safe loot: {e.GetType().Name}",nLog.Type.Error);Error(p);}
+        }
         internal static void Close(Safe safe)
         {
             lock(Chars.Repository.InventoryDragGate)
@@ -233,7 +305,7 @@ namespace NeptuneEvo.Core
                 try
                 {
                     using var db=new global::Database.ServerBD("MainDB");
-                    if(!PublicSafeStore.CloseRound(db,safe.ID,safe.OpenRound.Operation,DateTime.UtcNow)||!safe.CloseNative())
+                    if(!PublicSafeStore.CloseRound(db,safe.OpenRound,DateTime.UtcNow)||!safe.CloseNative())
                         throw new InvalidOperationException("Public safe close changed.");
                 }
                 catch(Exception e){FreezeSafe(safe.ID);Log.Write($"Public safe close: {e.GetType().Name}",nLog.Type.Error);}

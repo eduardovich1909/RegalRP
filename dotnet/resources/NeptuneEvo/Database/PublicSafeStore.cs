@@ -90,6 +90,8 @@ namespace NeptuneEvo.Database
         [Column("source_data")] public string SourceData{get;set;}
         [Column("opened")] public bool Opened{get;set;}
         [Column("loot")] public int Loot{get;set;}
+        [Column("remaining")] public int Remaining{get;set;}
+        [Column("revision")] public ulong Revision{get;set;}
         [Column("open_until")] public DateTime OpenUntil{get;set;}
         [Column("closed")] public bool Closed{get;set;}
         [Column("scope_before"),NotNull] public string ScopeBefore{get;set;}
@@ -123,7 +125,7 @@ namespace NeptuneEvo.Database
         }
         public static bool SameConfig(PublicSafeConfig a,PublicSafeConfig b)=>ValidConfig(a)&&ValidConfig(b)&&a.Id==b.Id&&a.Min==b.Min&&a.Max==b.Max&&
             a.Pos==b.Pos&&a.Rotation==b.Rotation&&a.Address==b.Address&&a.Multiplier==b.Multiplier;
-        private static bool MatchesRow(PublicSafeConfig q,Safes row)=>ValidConfig(q)&&row!=null&&row.Id==q.Id&&row.Minamount==q.Min&&row.Maxamount==q.Max&&
+        internal static bool MatchesRow(PublicSafeConfig q,Safes row)=>ValidConfig(q)&&row!=null&&row.Id==q.Id&&row.Minamount==q.Min&&row.Maxamount==q.Max&&
             row.Pos==q.Pos&&row.Rotation==q.Rotation&&row.Address==q.Address;
         public static string ConfigHash(PublicSafeConfig q)
         {
@@ -138,7 +140,7 @@ namespace NeptuneEvo.Database
             FuelBudgetStore.SameFactionAuthority(a.Authority,b.Authority)&&FactionResourceTransferStore.Equal(a.Source,b.Source);
         public static bool ValidScope(SafeAttemptSnapshot q,IReadOnlyList<ItemsData> scope)=>Valid(q)&&FactionResourceTransferStore.ValidScopeFor(q.Authority.Uuid,scope)&&
             scope.Any(x=>FactionResourceTransferStore.Equal(x,q.Source));
-        private static ItemsData[] ReadScope(ServerBD db,int actor,bool locked)
+        internal static ItemsData[] ReadScope(ServerBD db,int actor,bool locked)
         {
             var variants=Enumerable.Range(0,16).Select(mask=>
             {
@@ -147,8 +149,10 @@ namespace NeptuneEvo.Database
             }).ToArray();
             return db.Query<ItemsData>("SELECT * FROM items_data WHERE data_id IN ("+string.Join(",",variants.Select(x=>"@"+x.Name))+")"+(locked?" FOR UPDATE":""),variants).ToArray();
         }
-        private static Safes LockConfig(ServerBD db,int id)=>db.Query<Safes>("SELECT * FROM safes WHERE id=@id FOR UPDATE",new DataParameter("id",id)).SingleOrDefault();
-        public static bool HasPending(ServerBD db,int actor,int safeId)=>db==null||db.GetTable<SafeAttemptReceipt>().Any(x=>!x.Published&&(actor>0&&x.Actor==actor||safeId>0&&x.SafeId==safeId));
+        internal static Safes LockConfig(ServerBD db,int id)=>db.Query<Safes>("SELECT * FROM safes WHERE id=@id FOR UPDATE",new DataParameter("id",id)).SingleOrDefault();
+        public static bool HasPending(ServerBD db,int actor,int safeId)=>db==null||
+            db.GetTable<SafeAttemptReceipt>().Any(x=>!x.Published&&(actor>0&&x.Actor==actor||safeId>0&&x.SafeId==safeId))||
+            PublicSafeLootStore.HasPending(db,actor,safeId);
         public static bool CreateConfig(ServerBD db,PublicSafeConfig q)
         {
             if(db==null||!ValidConfig(q))return false;
@@ -164,7 +168,8 @@ namespace NeptuneEvo.Database
             if(db==null||!ValidConfig(q))return false;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
             if(!MatchesRow(q,LockConfig(db,q.Id))||HasPending(db,0,q.Id))return false;
-            db.GetTable<SafeAttemptReceipt>().Where(x=>x.SafeId==q.Id&&x.Opened&&!x.Closed&&x.Published).Set(x=>x.Closed,true).Update();
+            var active=LockActiveRound(db,q.Id);
+            if(active.Length>1||active.Length==1&&!CloseLocked(db,active[0]))return false;
             if(db.Safes.Where(x=>x.Id==q.Id).Delete()!=1)return false;
             tx.Commit();return true;
         }
@@ -191,7 +196,7 @@ namespace NeptuneEvo.Database
             if(left>0){var remaining=FactionResourceTransferStore.Copy(q.Source);remaining.ItemCount=left;after.Add(remaining);}
             var r=new SafeAttemptReceipt{Operation=token,SafeId=id,Actor=actor,Login=q.Authority.Login,Name=q.Authority.Name,FractionId=q.Authority.FractionId,
                 ConfigHash=ConfigHash(q.Config),SourceSqlId=q.Source.AutoId,SourceBefore=old,SourceAfter=left,SourceData=q.Source.ItemData,
-                Opened=opened,Loot=loot,OpenUntil=Stamp(opened?now.AddSeconds(DurationSeconds):now),Closed=!opened,
+                Opened=opened,Loot=loot,Remaining=loot,Revision=0,OpenUntil=Stamp(opened?now.AddSeconds(DurationSeconds):now),Closed=!opened,
                 ScopeBefore=FactionResourceTransferStore.ScopeHash(scope),ScopeAfter=FactionResourceTransferStore.ScopeHash(after),Published=false,Created=Stamp(now)};
             if(db.Insert(r)!=1)throw new InvalidOperationException("Public safe receipt failed.");
             tx.Commit();return r;
@@ -199,16 +204,27 @@ namespace NeptuneEvo.Database
         public static bool MarkPublished(ServerBD db,SafeAttemptReceipt r)=>db!=null&&r!=null&&!r.Published&&db.GetTable<SafeAttemptReceipt>()
             .Where(x=>x.Operation==r.Operation&&x.SafeId==r.SafeId&&x.Actor==r.Actor&&x.Login==r.Login&&x.Name==r.Name&&x.FractionId==r.FractionId&&
                 x.ConfigHash==r.ConfigHash&&x.SourceSqlId==r.SourceSqlId&&x.SourceBefore==r.SourceBefore&&x.SourceAfter==r.SourceAfter&&x.SourceData==r.SourceData&&
-                x.Opened==r.Opened&&x.Loot==r.Loot&&x.OpenUntil==r.OpenUntil&&x.Closed==r.Closed&&x.ScopeBefore==r.ScopeBefore&&x.ScopeAfter==r.ScopeAfter&&
+                x.Opened==r.Opened&&x.Loot==r.Loot&&x.Remaining==r.Remaining&&x.Revision==r.Revision&&x.OpenUntil==r.OpenUntil&&x.Closed==r.Closed&&x.ScopeBefore==r.ScopeBefore&&x.ScopeAfter==r.ScopeAfter&&
                 x.Created==r.Created&&!x.Published).Set(x=>x.Published,true).Update()==1;
-        public static bool CloseRound(ServerBD db,int id,string operation,DateTime now,bool restart=false)
+        internal static SafeAttemptReceipt[] LockActiveRound(ServerBD db,int id)
+            =>db.Query<SafeAttemptReceipt>("SELECT * FROM public_safe_attempts WHERE safe_id=@id AND opened=1 AND closed=0 FOR UPDATE",new DataParameter("id",id)).ToArray();
+        internal static bool SameActiveRound(SafeAttemptReceipt a,SafeAttemptReceipt b)=>a!=null&&b!=null&&a.Opened&&b.Opened&&!a.Closed&&!b.Closed&&
+            a.SafeId==b.SafeId&&a.Operation==b.Operation&&a.ConfigHash==b.ConfigHash&&a.Loot==b.Loot&&a.OpenUntil==b.OpenUntil&&a.Created==b.Created&&
+            a.Remaining==b.Remaining&&a.Revision==b.Revision;
+        private static bool CloseLocked(ServerBD db,SafeAttemptReceipt expected)
         {
-            if(db==null||id<=0||!Guid.TryParseExact(operation,"N",out _))return false;
-            using var tx=db.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
-            if(LockConfig(db,id)==null||HasPending(db,0,id))return false;
-            var changed=db.GetTable<SafeAttemptReceipt>().Where(x=>x.SafeId==id&&x.Operation==operation&&x.Opened&&x.Published&&!x.Closed&&
-                (restart||x.OpenUntil<=now)).Set(x=>x.Closed,true).Update();
-            if(changed!=1)return false;
+            if(expected==null||!expected.Published||!expected.Opened||expected.Closed||expected.Remaining<0||expected.Remaining>expected.Loot||expected.Revision==ulong.MaxValue||expected.Revision>(ulong)(expected.Loot-expected.Remaining))return false;
+            return db.GetTable<SafeAttemptReceipt>().Where(x=>x.SafeId==expected.SafeId&&x.Operation==expected.Operation&&x.Opened&&x.Published&&!x.Closed&&
+                    x.ConfigHash==expected.ConfigHash&&x.Loot==expected.Loot&&x.OpenUntil==expected.OpenUntil&&x.Remaining==expected.Remaining&&x.Revision==expected.Revision)
+                .Set(x=>x.Closed,true).Set(x=>x.Remaining,0).Set(x=>x.Revision,expected.Revision+1).Update()==1;
+        }
+        public static bool CloseRound(ServerBD db,SafeAttemptReceipt expected,DateTime now,bool restart=false)
+        {
+            if(db==null||expected==null||expected.SafeId<=0||!Guid.TryParseExact(expected.Operation,"N",out _)||!restart&&expected.OpenUntil>now)return false;
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+            if(LockConfig(db,expected.SafeId)==null||HasPending(db,0,expected.SafeId))return false;
+            var active=LockActiveRound(db,expected.SafeId);
+            if(active.Length!=1||!SameActiveRound(expected,active[0])||!CloseLocked(db,active[0]))return false;
             tx.Commit();return true;
         }
         public static bool Reconcile(ServerBD db,SafeAttemptReceipt r)

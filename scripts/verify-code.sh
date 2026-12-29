@@ -18,6 +18,7 @@ python3 tests/check_virtual_bag_contract.py
 node tests/regal-virtual-bag-client.mjs
 python3 tests/check_public_safe_contract.py
 node tests/regal-public-safe-client.mjs
+python3 tests/check_public_safe_loot_contract.py
 node tests/regal-faction-cargo-client.mjs
 node tests/regal-faction-stock-money-client.mjs
 python3 tests/check_paid_license_contract.py

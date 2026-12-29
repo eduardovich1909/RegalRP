@@ -70,7 +70,7 @@ try
     catch(MySql.Data.MySqlClient.MySqlException e) when(e.Number==1213||e.Number==1205){return null;}
  }
  var tasks=new[]{Task.Run(Attempt),Task.Run(Attempt)};Task.WaitAll(tasks);var opened=tasks.Select(t=>t.Result).Where(r=>r!=null).ToArray();
- Check(opened.Length==1&&Scope().Single().ItemCount==3&&opened[0].Loot==10000&&opened[0].OpenUntil>now.AddHours(2),"concurrent completion opens one finite round and consumes one pick");
+ Check(opened.Length==1&&Scope().Single().ItemCount==3&&opened[0].Loot==10000&&opened[0].Remaining==10000&&opened[0].Revision==0&&opened[0].OpenUntil>now.AddHours(2),"concurrent completion opens one finite round and consumes one pick");
  var r=opened[0];
  Check(PublicSafeStore.Reconcile(db,r)&&!PublicSafeStore.RemoveConfig(db,cfg),"pending exact receipt reconciles and blocks destructive admin action");
  db.ItemsData.Where(x=>x.AutoId==q.Source.AutoId).Set(x=>x.ItemCount,2).Update();
@@ -78,7 +78,9 @@ try
  int oldLoot=r.Loot;r.Loot++;Check(!PublicSafeStore.MarkPublished(db,r),"forged receipt loot rejects ACK");r.Loot=oldLoot;
  Check(PublicSafeStore.MarkPublished(db,r)&&!PublicSafeStore.MarkPublished(db,r),"exact publication once");
  q.Source=Scope().Single();Check(Settle(Guid.NewGuid())==null&&Scope().Single().ItemCount==3,"open safe cannot refill even with a new operation");
- Check(!PublicSafeStore.CloseRound(db,cfg.Id,r.Operation,now)&&PublicSafeStore.CloseRound(db,cfg.Id,r.Operation,r.OpenUntil),"original duration, exact close");
+ Check(!PublicSafeStore.CloseRound(db,r,now)&&PublicSafeStore.CloseRound(db,r,r.OpenUntil),"original duration, exact close");
+    var closedRound=db.GetTable<SafeAttemptReceipt>().Single(x=>x.Operation==r.Operation);
+    Check(closedRound.Closed&&closedRound.Loot==10000&&closedRound.Remaining==0&&closedRound.Revision==1,"close discards remaining without rewriting immutable initial loot");
  Check(Settle(Guid.ParseExact(r.Operation,"N"))==null,"old completed operation cannot reopen after close");
  var fail=Settle(Guid.NewGuid(),false,0);Check(fail!=null&&!fail.Opened&&fail.Closed&&Scope().Single().ItemCount==2&&PublicSafeStore.MarkPublished(db,fail),"failed stage consumes one exact lockpick, no loot");
  q.Source=Scope().Single();
@@ -101,7 +103,7 @@ try
  Check(winners.Length==1&&db.ItemsData.Where(x=>(x.DataId==owner||x.DataId=="char_"+actor2)&&x.ItemId==11).Sum(x=>x.ItemCount)==3&&Scope().Length==35,
     "two distinct actors cannot open same epoch; full inventory does not lose unrelated slots");
  var next=winners.Single();
- Check(PublicSafeStore.MarkPublished(db,next)&&PublicSafeStore.CloseRound(db,cfg.Id,next.Operation,now,true),"normal restart exact cleanup does not recreate loot");
+ Check(PublicSafeStore.MarkPublished(db,next)&&PublicSafeStore.CloseRound(db,next,now,true),"normal restart exact cleanup does not recreate loot");
  Check(PublicSafeStore.RemoveConfig(db,cfg)&&!db.Safes.Any(x=>x.Id==cfg.Id),"admin removes exact persisted safe only");
 }
 finally

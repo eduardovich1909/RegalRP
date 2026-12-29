@@ -107,7 +107,8 @@ namespace NeptuneEvo.Database
         }
         private static bool OperationAvailable(ServerBD db,string operation,int actor,string id)
             =>!db.Query<GroundDropReceipt>("SELECT * FROM ground_drop_receipts WHERE operation=@op OR (published=0 AND (drop_id=@id OR actor=@actor)) FOR UPDATE",
-                new DataParameter("op",operation),new DataParameter("id",id),new DataParameter("actor",actor)).Any();
+                new DataParameter("op",operation),new DataParameter("id",id),new DataParameter("actor",actor)).Any()&&
+                !VirtualBagStore.HasPending(db,actor)&&!PublicSafeStore.HasPending(db,actor,0);
         private static ItemsData[] ActorAfter(string owner,IReadOnlyList<ItemsData> scope,IReadOnlyList<InventorySlotChange> changes)
         {
             var ids=changes.Where(c=>c.Before?.DataId==owner).Select(c=>c.Before.AutoId).ToHashSet();

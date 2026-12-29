@@ -948,6 +948,7 @@ namespace NeptuneEvo.Core
         [JsonIgnore] internal ExtColShape Shape=>colShape;
         [JsonIgnore] internal SafeDialAttempt Attempt;
         [JsonIgnore] internal SafeAttemptReceipt OpenRound;
+        [JsonIgnore] internal PublicSafeConfig OpenConfig{get;private set;}
         [JsonIgnore] internal bool RoundPublished{get;private set;}
         public Vector3 Position { get; private set; }
         public float Rotation { get; private set; }
@@ -1018,67 +1019,23 @@ namespace NeptuneEvo.Core
         }
         public void Loot(ExtPlayer player)
         {
-            lock(Chars.Repository.InventoryDragGate)
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null||!IsOpen||!RoundPublished||OpenRound==null||!PublicSafeCycle.Near(player,this)) return;
-
-                InventoryItemData Bags = Chars.Repository.GetItemData(player, "accessories", 8);
-                if (Bags.ItemId == ItemId.BagWithDrill)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouHaveSumka), 3000);
-                    return;
-                }
-
-                if (SafeLoot <= 0)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SafeNoMoney), 3000);
-                    return;
-                }
-
-                int existing=0;
-                if(Bags.ItemId==ItemId.BagWithMoney&&(Bags.SqlId<=0||Bags.Count!=1||!VirtualBagStore.TryValue(Bags.Data,out existing,out _)))return;
-                if(!PublicSafeStore.TryLootAmount(SafeLoot,existing,out int money,out int lefts))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SumkaFullMoney), 3000);
-                    return;
-                }
-                if (Bags.ItemId == ItemId.BagWithMoney)
-                {
-                    Bags.Data = $"{lefts}";
-                    Chars.Repository.SetItemData(player, "accessories", 8, Bags, true);
-                    var confirmed=Chars.Repository.GetItemData(player,"accessories",8);
-                    if(confirmed.SqlId!=Bags.SqlId||confirmed.ItemId!=ItemId.BagWithMoney||confirmed.Count!=1||confirmed.Data!=Bags.Data)
-                    {PublicSafeCycle.FreezeSafe(ID);return;}
-                    SafeLoot -= money;
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.InSumkeLefts, lefts), 3000);
-                }
-                else
-                {
-                    if (Chars.Repository.isFreeSlots(player, ItemId.BagWithMoney) != 0)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.EstSumkaIliDrill), 3000);
-                        return;
-                    }
-                    if(!Chars.Repository.ChangeAccessoriesItem(player, 8, $"{money}", true, ItemId.BagWithMoney))
-                    {
-                        if(InventoryAccess.IsBlocked("char_"+characterData.UUID))PublicSafeCycle.FreezeSafe(ID);
-                        return;
-                    }
-                    var confirmed=Chars.Repository.GetItemData(player,"accessories",8);
-                    if(confirmed.SqlId<=0||confirmed.ItemId!=ItemId.BagWithMoney||confirmed.Count!=1||confirmed.Data!=$"{money}")
-                    {PublicSafeCycle.FreezeSafe(ID);return;}
-                    SafeLoot -= money;
-                    Chars.Repository.AccessoriesUse(player, 8);
-                    ClothesComponents.UpdateClothes(player);
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetSumka, money), 3000);
-                }
-            }
-            catch (Exception e)
-            {
-                SafeMain.Log.Write($"Loot Exception: {e.ToString()}");
-            }
+            PublicSafeCycle.Claim(player,this);
+        }
+        internal PublicSafeRoundQuote CaptureLootRound()
+        {
+            if(!IsOpen||!RoundPublished||OpenRound==null||OpenConfig==null||PublicSafeCycle.IsFrozen(ID)||
+                OpenRound.Operation==null||OpenRound.SafeId!=ID||OpenRound.Remaining!=SafeLoot||DateTime.UtcNow>=OpenRound.OpenUntil)return null;
+            return PublicSafeRoundQuote.From(OpenRound);
+        }
+        internal bool ApplyLootReceipt(SafeLootReceipt r)
+        {
+            if(r==null||OpenRound==null||OpenConfig==null||!IsOpen||!RoundPublished||PublicSafeCycle.IsFrozen(ID)||r.SafeId!=ID||
+                r.Opening!=OpenRound.Operation||r.ConfigHash!=OpenRound.ConfigHash||r.InitialLoot!=OpenRound.Loot||
+                r.RemainingBefore!=SafeLoot||r.RemainingBefore!=OpenRound.Remaining||r.RevisionBefore!=OpenRound.Revision||
+                r.RevisionBefore==ulong.MaxValue||r.RevisionAfter!=r.RevisionBefore+1||r.Amount<=0||r.RemainingAfter<0||
+                r.RemainingAfter!=r.RemainingBefore-r.Amount||string.IsNullOrEmpty(Timer)||!DoorAt(Rotation+105f))return false;
+            OpenRound.Remaining=r.RemainingAfter;OpenRound.Revision=r.RevisionAfter;SafeLoot=r.RemainingAfter;
+            return SafeLoot==OpenRound.Remaining&&OpenRound.Revision==r.RevisionAfter;
         }
 
         public void Countdown()
@@ -1102,22 +1059,22 @@ namespace NeptuneEvo.Core
         internal bool PublishOpen(SafeAttemptReceipt receipt)
         {
             if(receipt==null||!receipt.Opened||receipt.Closed||receipt.SafeId!=ID||receipt.Loot<=0||
-                receipt.ConfigHash!=PublicSafeStore.ConfigHash(Config)||IsOpen||OpenRound!=null||Timer!=null||DoorObject==null||!DoorObject.Exists)return false;
-            OpenRound=receipt;SafeLoot=receipt.Loot;IsOpen=true;RoundPublished=false;
+                receipt.ConfigHash!=PublicSafeStore.ConfigHash(Config)||receipt.Remaining!=receipt.Loot||receipt.Revision!=0||IsOpen||OpenRound!=null||OpenConfig!=null||Timer!=null||DoorObject==null||!DoorObject.Exists)return false;
+            OpenConfig=Config;OpenRound=receipt;SafeLoot=receipt.Remaining;IsOpen=true;RoundPublished=false;
             DoorObject.Rotation=new Vector3(0,0,Rotation+105f);
             RemainingSeconds=PublicSafeStore.DurationSeconds;
             Timer=Timers.Start(1000,()=>Countdown(),true);
-            return DoorAt(Rotation+105f)&&!string.IsNullOrEmpty(Timer)&&IsOpen&&SafeLoot==receipt.Loot;
+            return DoorAt(Rotation+105f)&&!string.IsNullOrEmpty(Timer)&&IsOpen&&SafeLoot==receipt.Remaining;
         }
         internal bool ConfirmOpen(SafeAttemptReceipt receipt)
         {
             if(receipt==null||OpenRound?.Operation!=receipt.Operation||!IsOpen||RoundPublished||PublicSafeCycle.IsFrozen(ID)||
-                SafeLoot!=receipt.Loot||string.IsNullOrEmpty(Timer)||!DoorAt(Rotation+105f))return false;
-            RoundPublished=true;return true;
+                SafeLoot!=receipt.Remaining||receipt.Remaining!=receipt.Loot||receipt.Revision!=0||string.IsNullOrEmpty(Timer)||!DoorAt(Rotation+105f))return false;
+            OpenRound.Published=true;RoundPublished=true;return true;
         }
         internal bool CloseNative()
         {
-            SafeLoot=0;IsOpen=false;OpenRound=null;RoundPublished=false;
+            SafeLoot=0;IsOpen=false;OpenRound=null;OpenConfig=null;RoundPublished=false;
             if(Timer!=null){Timers.Stop(Timer);Timer=null;}
             if(DoorObject==null||!DoorObject.Exists)return false;
             DoorObject.Rotation=new Vector3(0,0,Rotation);
@@ -1135,7 +1092,7 @@ namespace NeptuneEvo.Core
         }
         internal bool Retire()
         {
-            SafeLoot=0;IsOpen=false;OpenRound=null;RoundPublished=false;
+            SafeLoot=0;IsOpen=false;OpenRound=null;OpenConfig=null;RoundPublished=false;
             if(Timer!=null){Timers.Stop(Timer);Timer=null;}
             foreach(var player in NeptuneEvo.Character.Repository.GetPlayers())
             {

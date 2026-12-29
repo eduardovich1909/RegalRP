@@ -21,7 +21,7 @@ for marker in ['CustomColShape.IsPointWithinColshape(shape,p.Position)','p.Dimen
     assert marker in core,marker
 assert 'Convert.ToInt32(Row["id"])' in rob and 'new Safe(config,safePos)' in rob and 'new Safe(i,' not in rob
 assert 'PublicSafeStore.CreateConfig' in rob and 'PublicSafeStore.RemoveConfig' in rob
-assert 'public int SafeLoot { get; private set; }' in rob and 'SafeLoot=receipt.Loot' in rob
+assert 'public int SafeLoot { get; private set; }' in rob and 'SafeLoot=receipt.Remaining' in rob
 assert 'DoorAt(Rotation+105f)' in rob and 'RoundPublished=true' in rob
 commit=chars[chars.index('internal static bool CommitPublicSafeAttempt'):chars.index('internal static IReadOnlyList<ItemsData> CaptureVirtualBagScope')]
 for marker in ['CommitScopedBatch','PublicSafeStore.Settle','PublishBatchSlot','publish(committed)','PublicSafeStore.MarkPublished','Freeze()']:
@@ -32,10 +32,6 @@ assert 'Core.PublicSafeCycle.CancelOnDisconnect(player)' in (game/'Players/Disco
 cef=(root/'src_cef/src/views/player/breakingLock/index.svelte').read_text()
 assert '''executeClient ("dial", 'call', true, rot)''' in cef and '''executeClient ("dial", 'call', false, rot)''' in cef
 print('Public safe actual registered shape, exact identity, actor/stage, lockpick receipt and native open acknowledgement contract passed')
-assert 'PublicSafeStore.TryLootAmount' in loot and 'VirtualBagStore.TryValue' in loot, 'legacy claim amount must be positive and bounded by remaining and canonical bag capacity'
-assert 'if(!Chars.Repository.ChangeAccessoriesItem' in loot, 'failed new bag creation must not decrement finite in-memory source'
-assert loot.index('SetItemData(player, "accessories", 8, Bags, true)') < loot.index('SafeLoot -= money;') < loot.index('DataName.InSumkeLefts'), 'legacy source decrement must not be skipped by notification after successful metadata publication'
-assert loot.count('SafeLoot -= money;')==2, 'each confirmed legacy branch accounts once before cosmetic side effects'
-assert 'lock(Chars.Repository.InventoryDragGate)' in loot, 'legacy finite claim and opening share server inventory serialization gate until durable A2'
+assert 'PublicSafeCycle.Claim(player,this)' in loot and 'SafeLoot -=' not in loot, 'A2 replaces interim legacy claim with durable store'
 close=core[core.index('internal static void Close(Safe safe)'):]
-assert 'lock(Chars.Repository.InventoryDragGate)' in close, 'legacy loot and round close must not race'
+assert 'lock(Chars.Repository.InventoryDragGate)' in close, 'loot and round close must not race'

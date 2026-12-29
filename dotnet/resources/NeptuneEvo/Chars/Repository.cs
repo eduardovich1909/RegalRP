@@ -7239,6 +7239,113 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             catch(Exception e){if(started)Freeze();Log.Write($"Public safe exact attempt failed: {e.GetType().Name}",nLog.Type.Error);return false;}
         }
 
+        internal static ItemsData CapturePublicSafeEquipped(ExtPlayer p)
+        {
+            if(!Monitor.IsEntered(InventoryDragGate)||p?.GetCharacterData()==null||!InventoryAccess.CanRead(p,"accessories",VirtualBagStore.AccessorySlot))return null;
+            var item=GetItemData(p,"accessories",VirtualBagStore.AccessorySlot);
+            return item.Price==0?InventoryRow("char_"+p.GetUUID(),"accessories",VirtualBagStore.AccessorySlot,item):null;
+        }
+        private static bool PublishPublicSafeLootInventory(ExtPlayer p,PublicSafeLootSnapshot q,PublicSafeLootResult result,IReadOnlyList<ItemsData> scope)
+        {
+            if(!Monitor.IsEntered(InventoryDragGate)||q==null||result?.Plan==null||result.Receipt==null||
+                !FactionResourceTransferStore.EqualScope(scope,CaptureOwnedInventoryScope(p))||
+                !PublicSafeLootStore.EqualEquipped(q.Equipped,CapturePublicSafeEquipped(p)))return false;
+            var c=p.GetCharacterData();string owner="char_"+c.UUID;var bag=result.Plan.Bag.After;
+            if(bag==null||bag.AutoId<=0||bag.ItemId!=VirtualBagStore.MoneyBagItem||bag.ItemCount!=1||bag.DataId!=owner||
+                bag.Location!="accessories"||bag.SlotId!=VirtualBagStore.AccessorySlot||bag.AutoId!=result.Receipt.BagSqlId)return false;
+            if(result.Plan.Moved!=null)
+            {
+                var moved=result.Plan.Moved.After;
+                if(q.Equipped==null||moved==null||moved.AutoId!=q.Equipped.AutoId||moved.Location!="inventory"||
+                    GetItemData(p,"inventory",moved.SlotId.Value).ItemId!=ItemId.Debug)return false;
+            }
+            AddInventoryArray(owner,"accessories");
+            var equipment=ItemsData[owner]["accessories"];
+            if(q.Equipped!=null)
+            {
+                if(!equipment.TryRemove(VirtualBagStore.AccessorySlot,out var old)||old.SqlId!=q.Equipped.AutoId)return false;
+            }
+            else if(equipment.TryGetValue(VirtualBagStore.AccessorySlot,out var old)&&old.ItemId!=ItemId.Debug)return false;
+            else equipment.TryRemove(VirtualBagStore.AccessorySlot,out _);
+            if(result.Plan.Moved!=null)PublishBatchSlot(p,result.Plan.Moved,0,false);
+            var item=new InventoryItemData(bag.AutoId,ItemId.BagWithMoney,1,bag.ItemData,VirtualBagStore.AccessorySlot);
+            if(!equipment.TryAdd(VirtualBagStore.AccessorySlot,item))return false;
+            UpdatePlayerItemData(p,owner,"accessories",VirtualBagStore.AccessorySlot,item,true);
+            ItemsOtherUpdate(p,owner,"accessories",VirtualBagStore.AccessorySlot,item);
+            // Same exact visual component publication as the verified B1
+            // redemption; wider clothes/quest effects are deferred to ACK.
+            c.Clothes.Remove(5);
+            AccessoriesUse(p,VirtualBagStore.AccessorySlot);
+            if(!c.Clothes.TryGetValue(5,out var desired))return false;
+            var confirmedClothes=new ComponentVariation(desired.Drawable,desired.Texture);
+            NAPI.Player.SetPlayerClothes(p,new Dictionary<int,ComponentVariation>{{5,confirmedClothes}});
+            c.UsedClothes[5]=confirmedClothes;
+            var actual=CaptureOwnedInventoryScope(p);
+            return FactionResourceTransferStore.EqualScope(actual,result.ActorAfter)&&FactionResourceTransferStore.ScopeHash(actual)==result.Receipt.ScopeAfter&&
+                FactionResourceTransferStore.Equal(bag,CapturePublicSafeEquipped(p))&&c.UsedClothes.TryGetValue(5,out var used)&&
+                used.Drawable==desired.Drawable&&used.Texture==desired.Texture&&NAPI.Player.GetPlayerClothesDrawable(p,5)==desired.Drawable&&
+                NAPI.Player.GetPlayerClothesTexture(p,5)==desired.Texture;
+        }
+        internal static bool CommitPublicSafeLoot(ExtPlayer p,PublicSafeLootSnapshot q,Guid operation,IReadOnlyList<ItemsData> scope,Func<bool> current,
+            Func<bool> nativeCurrent,Func<SafeLootReceipt,bool> publishCounter,out SafeLootReceipt receipt)
+        {
+            receipt=null;
+            var a=p?.GetAccountData();var c=p?.GetCharacterData();var s=p?.GetSessionData();
+            bool Exact()=>a!=null&&c!=null&&s!=null&&ReferenceEquals(p.GetAccountData(),a)&&ReferenceEquals(p.GetCharacterData(),c)&&
+                ReferenceEquals(p.GetSessionData(),s)&&s.IsConnect&&s.BalanceWritesOpen;
+            bool Current()=>Exact()&&current!=null&&current()&&!Admin.IsServerStoping;
+            if(q==null||!Current()||!Monitor.IsEntered(InventoryDragGate)||!Monitor.IsEntered(a)||!Monitor.IsEntered(c)||
+                c.UUID!=q.Actor||!Monitor.IsEntered(WarehouseCache.Gate("char_"+c.UUID))||!PublicSafeLootStore.TryPlan(q,scope,out var planned))return false;
+            string owner="char_"+c.UUID;PublicSafeLootResult committed=null;bool started=false;
+            void Freeze()
+            {
+                Core.PublicSafeCycle.FreezeSafe(q.Round.SafeId);
+                var ids=scope.Select(x=>x.AutoId).Concat(new[]{committed?.Receipt?.BagSqlId??0,committed?.Receipt?.MovedSqlId??0});
+                Core.PublicSafeCycle.FreezeActor(c.UUID,ids);
+                if(ReferenceEquals(p.GetSessionData(),s))s.BalanceWritesOpen=false;
+            }
+            try
+            {
+                using var db=new ServerBD("MainDB");
+                if(PublicSafeStore.HasPending(db,c.UUID,q.Round.SafeId))
+                {
+                    if(PublicSafeStore.HasPending(db,c.UUID,0))
+                    {
+                        Core.PublicSafeCycle.FreezeActor(c.UUID,scope.Select(x=>x.AutoId));
+                        s.BalanceWritesOpen=false;
+                    }
+                    if(PublicSafeStore.HasPending(db,0,q.Round.SafeId))Core.PublicSafeCycle.FreezeSafe(q.Round.SafeId);
+                    return false;
+                }
+                bool applied=Database.Models.Items.CommitScopedBatch(db,scope,owner,()=>
+                {
+                    if(!Current()||!FactionResourceTransferStore.EqualScope(scope,CaptureOwnedInventoryScope(p)))return false;
+                    started=true;
+                    try
+                    {
+                        committed=PublicSafeLootStore.Claim(db,q,operation,scope,DateTime.UtcNow);
+                        if(committed==null){started=false;return false;}
+                        var r=committed.Receipt;var plan=committed.Plan;
+                        if(r==null||plan==null||r.Operation!=operation.ToString("N")||r.Opening!=q.Round.Operation||r.SafeId!=q.Round.SafeId||r.Actor!=c.UUID||
+                            r.Login!=q.Login||r.Name!=q.Name||r.ConfigHash!=q.Round.ConfigHash||r.InitialLoot!=q.Round.Initial||r.RemainingBefore!=q.Round.Remaining||
+                            r.RemainingAfter!=planned.RemainingAfter||r.RevisionBefore!=q.Round.Revision||r.RevisionAfter!=planned.RevisionAfter||r.Amount!=planned.Amount||
+                            r.BagBefore!=planned.BagBefore||r.BagAfter!=planned.BagAfter||r.BagSqlId!=plan.Bag.After.AutoId||r.MovedSqlId!=(planned.Moved?.After.AutoId??0)||
+                            r.MovedSlot!=(planned.Moved?.After.SlotId??-1)||r.ScopeBefore!=FactionResourceTransferStore.ScopeHash(scope)||
+                            r.ScopeAfter!=FactionResourceTransferStore.ScopeHash(committed.ActorAfter)||!Current())
+                            throw new InvalidOperationException("Public safe loot receipt changed.");
+                        if(!PublishPublicSafeLootInventory(p,q,committed,scope)||!Exact()||nativeCurrent==null||!nativeCurrent()||
+                            publishCounter==null||!publishCounter(r)||!nativeCurrent()||!PublicSafeLootStore.MarkPublished(db,r))
+                            throw new InvalidOperationException("Public safe loot publication failed.");
+                        return true;
+                    }
+                    catch{Freeze();throw;}
+                });
+                if(!applied)return false;
+                receipt=committed.Receipt;return true;
+            }
+            catch(Exception e){if(started)Freeze();Log.Write($"Public safe exact loot failed: {e.GetType().Name}",nLog.Type.Error);return false;}
+        }
+
         internal static IReadOnlyList<ItemsData> CaptureVirtualBagScope(ExtPlayer p)=>CaptureOwnedInventoryScope(p);
         private static IReadOnlyList<ItemsData> CaptureOwnedInventoryScope(ExtPlayer p)
         {
