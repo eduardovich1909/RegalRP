@@ -3431,6 +3431,29 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             ItemsOtherUpdate(player,slot.DataId,slot.Location,slot.SlotId.Value,item);
         }
 
+        internal static ItemsData[] CaptureShowroomInventory(ExtPlayer p)
+        {
+            if(p==null||p.GetCharacterData()==null||!Monitor.IsEntered(InventoryDragGate)||GetMaxSlots(p,"inventory")!=PersonalShowroomStore.InventoryCapacity)return null;
+            string owner="char_"+p.GetUUID();if(!Monitor.IsEntered(WarehouseCache.Gate(owner))||InventoryAccess.IsBlocked(owner))return null;
+            AddInventoryArray(owner,"inventory");
+            var rows=ItemsData[owner]["inventory"].Select(x=>InventoryRow(owner,"inventory",x.Key,x.Value)).Where(x=>x!=null).ToArray();
+            return rows.Any(x=>x.AutoId<=0||x.SlotId<0||x.SlotId>=MaxSlotsInventory||x.ItemCount<=0)?null:rows;
+        }
+        internal static bool ShowroomKeyProof(PersonalShowroomReceipt r)
+        {
+            if(r==null||!ItemsData.TryGetValue(r.KeyOwner,out var locations)||!locations.TryGetValue(r.KeyLocation,out var slots)||!slots.TryGetValue(r.KeySlot,out var item))return false;
+            return item.SqlId==r.KeyId&&item.ItemId==ItemId.CarKey&&item.Count==1&&item.Data==r.KeyData&&item.Index==r.KeySlot;
+        }
+        internal static bool PublishShowroomKey(ExtPlayer p,PersonalShowroomReceipt r)
+        {
+            if(p==null||r==null||p.GetUUID()!=r.Actor||!Monitor.IsEntered(InventoryDragGate)||!Monitor.IsEntered(WarehouseCache.Gate("char_"+r.Actor))||!Monitor.IsEntered(WarehouseCache.Gate(r.Actor))||InventoryAccess.IsBlocked(r.KeyOwner))return false;
+            var key=PersonalShowroomStore.Key(r);
+            if(r.KeyLocation=="warehouse")return WarehouseCache.Publish(r.Actor,key)&&ShowroomKeyProof(r);
+            if(r.KeyLocation!="inventory"||r.KeySlot<0||r.KeySlot>=MaxSlotsInventory||ReadCommittedCacheSlot(r.KeyOwner,r.KeyLocation,r.KeySlot).ItemId!=ItemId.Debug)return false;
+            PublishBatchSlot(p,new InventorySlotChange{After=key},0,true);OnAddItem(ItemId.CarKey,r.KeyData);GameLog.Items($"newItem({r.KeyId})",r.KeyOwner,(int)ItemId.CarKey,1,r.KeyData);
+            return ShowroomKeyProof(r);
+        }
+
         internal static IReadOnlyList<ItemsData> CaptureFactionCargoInventory(string plate,int slots)
         {
             if(!Monitor.IsEntered(InventoryDragGate)||!FactionCargoStore.ValidPlate(plate)||FactionCargo.IsBlocked(plate)||slots<=0)return null;

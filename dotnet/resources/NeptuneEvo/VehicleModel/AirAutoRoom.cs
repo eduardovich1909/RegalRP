@@ -67,6 +67,8 @@ namespace NeptuneEvo.VehicleModel
             PedSystem.Repository.CreateQuest("s_m_y_airworker", NpcSpawnPosition, NpcSpawnRotation, title: "~y~NPC~w~ Работник Аэропорта", colShapeEnums: ColShapeEnums.AirSpawn);
         }
         
+        internal static string[] SnapshotModels()=>AirCarList.ToArray();
+
         public static bool isAirCar(string model)
         {
             model = model.ToLower();
@@ -148,7 +150,7 @@ namespace NeptuneEvo.VehicleModel
                 //NAPI.Entity.SetEntityPosition(player, new Vector3(CarRoom.CamPosition.X, CarRoom.CamPosition.Y - 2, CarRoom.CamPosition.Z));
                 Trigger.UniqueDimension(player);
 
-                CarRoom.OpenCarromMenuGos(player, Airs, false);
+                CarRoom.OpenCarromMenuGos(player, Airs, false, airShowroom:true);
             }
             catch (Exception e)
             {

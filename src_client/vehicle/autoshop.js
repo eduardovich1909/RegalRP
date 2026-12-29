@@ -4,6 +4,7 @@ let autoModels = null;
 
 let buyMetodName = "";
 let familyPurchaseToken = null;
+let personalPurchaseToken = null;
 let showroomActionSent = false;
 
 let colors = {};
@@ -124,11 +125,15 @@ gm.events.add('buyAuto', (id) => {
 		global.lastCheck = new Date().getTime();
         showroomActionSent = true;
 		if (Number(id) === 2) {
-            const token = familyPurchaseToken; familyPurchaseToken = null;
+            const token = familyPurchaseToken; familyPurchaseToken = null; personalPurchaseToken = null;
             if (token) mp.events.callRemote("server.carroom.organization.buy", token, auto.model, auto.color);
             else mp.events.callRemote("carroomCancel");
+        } else if (buyMetodName === "AutoroomGosBuy" || buyMetodName === "AutoroomGosDonateBuy") {
+            const token = personalPurchaseToken; personalPurchaseToken = null; familyPurchaseToken = null;
+            if (Number(id) === 1 && token) mp.events.callRemote("server.carroom.personal.buy", token, auto.model, auto.color);
+            else mp.events.callRemote("carroomCancel");
         } else {
-            familyPurchaseToken = null;
+            personalPurchaseToken = null; familyPurchaseToken = null;
             mp.events.callRemote(buyMetodName, auto.model, auto.color, id);
         }
 		destroyAutoShop ();
@@ -146,6 +151,7 @@ gm.events.add('closeAuto', () => {
 		if(new Date().getTime() - global.lastCheck < 50) return; 
 		global.lastCheck = new Date().getTime();
         showroomActionSent = true;
+        personalPurchaseToken = null;
 		familyPurchaseToken = null;
 		mp.events.callRemote('carroomCancel');
 		destroyAutoShop ();
@@ -221,7 +227,8 @@ const destroyAutoShop = () => {
 
 let spectateInfo = false;
 
-gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMetodName, isDonate = false, token = null) => {
+gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMetodName, isDonate = false, token = null, personalToken = null) => {
+    personalPurchaseToken = typeof personalToken === "string" && /^[a-f0-9]{32}$/i.test(personalToken) ? personalToken : null;
     showroomActionSent = false;
     familyPurchaseToken = typeof token === "string" && /^[a-f0-9]{32}$/i.test(token) ? token : null;
 	try

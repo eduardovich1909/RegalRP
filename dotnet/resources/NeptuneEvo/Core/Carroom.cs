@@ -93,6 +93,7 @@ namespace NeptuneEvo.Core
         }
         private static void OpenCarromMenuMain(ExtPlayer player, Business biz)
         {
+            PersonalShowroom.Cancel(player);
             try
             {
                 var sessionData = player.GetSessionData();
@@ -128,17 +129,17 @@ namespace NeptuneEvo.Core
                 Log.Write($"OpenCarromMenu Exception: {e.ToString()}");
             }
         }
-        public static void OpenCarromMenuGos(ExtPlayer player, List<string> Cars, bool isDonate = false)
+        public static void OpenCarromMenuGos(ExtPlayer player, List<string> Cars, bool isDonate = false,bool airShowroom=false)
         {
             if(System.Threading.Thread.CurrentThread.Name!="Main")
             {
                 var caller=player.GetSessionData();var character=player.GetCharacterData();
-                Trigger.SetMainTask(()=>{if(caller!=null&&ReferenceEquals(player.GetSessionData(),caller)&&ReferenceEquals(player.GetCharacterData(),character))OpenCarromMenuGosMain(player,Cars,isDonate);});
+                Trigger.SetMainTask(()=>{if(caller!=null&&ReferenceEquals(player.GetSessionData(),caller)&&ReferenceEquals(player.GetCharacterData(),character))OpenCarromMenuGosMain(player,Cars,isDonate,airShowroom);});
                 return;
             }
-            OpenCarromMenuGosMain(player,Cars,isDonate);
+            OpenCarromMenuGosMain(player,Cars,isDonate,airShowroom);
         }
-        private static void OpenCarromMenuGosMain(ExtPlayer player, List<string> Cars, bool isDonate)
+        private static void OpenCarromMenuGosMain(ExtPlayer player, List<string> Cars, bool isDonate,bool airShowroom)
         {
             try
             {
@@ -170,7 +171,7 @@ namespace NeptuneEvo.Core
                     bagageSlots.Add(VehicleModel.vMain.GetMaxSlots(NAPI.Util.GetHashKey(name)));
                 }
                 
-                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), isDonate ? "AutoroomGosDonateBuy" : "AutoroomGosBuy", isDonate, OrganizationFleetPurchase.Issue(player,isDonate?3:2,null,names));
+                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), isDonate ? "AutoroomGosDonateBuy" : "AutoroomGosBuy", isDonate, OrganizationFleetPurchase.Issue(player,isDonate?3:2,null,names), PersonalShowroom.Issue(player,isDonate?3:2,names,airShowroom));
             }
             catch (Exception e)
             {
@@ -182,6 +183,7 @@ namespace NeptuneEvo.Core
         public static void RemoteEvent_carroomBuy(ExtPlayer player, string vName, string color, int id)
         {
             OrganizationFleetPurchase.Cancel(player);
+            PersonalShowroom.Cancel(player);
             try
             {
                 var sessionData = player.GetSessionData();
@@ -285,97 +287,17 @@ namespace NeptuneEvo.Core
             OnAutoroomBuy(player, vName, color, id, isDonate: true);
         }
 
-        private static void OnAutoroomBuy(ExtPlayer player, string vName, string color, int id, bool isDonate)
+        private static void OnAutoroomBuy(ExtPlayer player,string vName,string color,int id,bool isDonate)
         {
-            OrganizationFleetPurchase.Cancel(player);
-            if(id!=1&&id!=2)return;
-            try
-            {
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-
-
-                
-                var busProductData = BusinessManager.GetBusProductData(vName);
-                if (busProductData == null) return;
-                
-                int vehiclePrice = !isDonate ? busProductData.Price : busProductData.OtherPrice;
-
-                if (!isDonate && id == 1)
-                    vehiclePrice = vehiclePrice + (vehiclePrice * busProductData.Percent / 100);
-                
-                if (!isDonate && UpdateData.CanIChange(player, vehiclePrice, true) != 255)
-                {
-                    RemoteEvent_carroomCancel(player);
-                    return;
-                }
-                
-                if (isDonate && accountData.RedBucks < vehiclePrice)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-                    return;
-                }
-                
-                if (id == 1) // Для себя
-                {
-                    if (!VehicleModel.AirAutoRoom.isAirCar(vName))
-                    {
-                        var vehiclesCount = VehicleManager.GetVehiclesCarCountToPlayer(player.Name);
-                        if (vehiclesCount >= Houses.GarageManager.MaxGarageCars)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter,
-                                $"У Вас максимальное кол-во машин", 3000);
-                            RemoteEvent_carroomCancel(player);
-                            return;
-                        }
-
-                        var house = Houses.HouseManager.GetHouse(player, true);
-                        if (house != null)
-                        {
-                            if (vehiclesCount >= Houses.GarageManager
-                                .GarageTypes[Houses.GarageManager.Garages[house.GarageID].Type].MaxCars)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter,
-                                    $"У Вас максимальное кол-во машин, которое поддерживает Ваше место жительства.",
-                                    3000);
-                                RemoteEvent_carroomCancel(player);
-                                return;
-                            }
-                        }
-                    }
-
-                    VehicleManager.Create(player, vName, carColors[color], carColors[color], Logs: $"buyCar_donate({vName}");
-                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.YouBuyCarV3, vName), DateTime.Now);
-                }
-                else if (id == 2) // Obsolete bare family purchase callback
-                {
-                    RemoteEvent_carroomCancel(player);
-                    return;
-                }
-
-
-                NAPI.Entity.SetEntityPosition(player, characterData.ExteriorPos);
-                characterData.ExteriorPos = new Vector3();
-                Trigger.Dimension(player, 0);
-
-                if (!isDonate)
-                    MoneySystem.Wallet.Change(player, -vehiclePrice);
-                else
-                    UpdateData.RedBucks(player, -vehiclePrice, msg:LangFunc.GetText(LangType.Ru, DataName.PremCarBuy, vName, vehiclePrice));
-                //Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RegalRP, LangFunc.GetText(LangType.Ru, DataName.PremCarBuy, vName), DateTime.Now.AddSeconds(10));
-            }
-            catch (Exception e)
-            {
-                Log.Write($"OnAutoroomBuy Exception: {e.ToString()}");
-            }
+            // Obsolete untyped state/premium personal and family purchase callbacks.
+            RemoteEvent_carroomCancel(player);
         }
 
         [RemoteEvent("carroomCancel")]
         public static void RemoteEvent_carroomCancel(ExtPlayer player)
         {
             OrganizationFleetPurchase.Cancel(player);
+            PersonalShowroom.Cancel(player);
             try
             {
                 var sessionData = player.GetSessionData();
@@ -401,6 +323,7 @@ namespace NeptuneEvo.Core
         public static void RemoteEvent_testDrive(ExtPlayer player, string vName, string color, byte type)
         {
             OrganizationFleetPurchase.Cancel(player);
+            PersonalShowroom.Cancel(player);
             try
             {
                 var sessionData = player.GetSessionData();

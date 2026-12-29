@@ -86,7 +86,7 @@ namespace NeptuneEvo.Database
                 db.GetTable<InventoryTradeRow>().Any(x=>x.State==0&&(x.First==a.Uuid||x.Second==a.Uuid)))return null;
             var orgs=db.Organizations.Where(x=>x.Organization==a.OrgId);if(orgs.Set(x=>x.OwnerUUID,x=>x.OwnerUUID).Update()!=1||!Role(db,q,orgs.Single()))return null;
             string operation=op.ToString("N");
-            if(db.GetTable<OrganizationFleetReceipt>().Any(x=>x.Operation==operation)||HasPending(db,a.Uuid,a.OrgId)||db.GetTable<OrganizationFleetReceipt>().Any(x=>!x.Published&&x.Login==login)||OrganizationDissolutionStore.HasPending(db,a.Uuid,a.OrgId)||OrganizationCreationStore.HasPending(db,a.Uuid,a.OrgId))return null;
+            if(db.GetTable<OrganizationFleetReceipt>().Any(x=>x.Operation==operation)||HasPending(db,a.Uuid,a.OrgId)||db.GetTable<OrganizationFleetReceipt>().Any(x=>!x.Published&&x.Login==login)||db.Execute<int>("SELECT COUNT(*) FROM personal_showroom_receipts WHERE published=0 AND (actor=@actor OR login=@login)",new DataParameter("actor",a.Uuid),new DataParameter("login",login))!=0||OrganizationDissolutionStore.HasPending(db,a.Uuid,a.OrgId)||OrganizationCreationStore.HasPending(db,a.Uuid,a.OrgId))return null;
             var fleet=db.Orgvehicles.Where(x=>x.Organization==a.OrgId);
             if(fleet.Set(x=>x.Model,x=>x.Model).Update()!=q.Fleet.Length||!SameFleet(q.Fleet,ReadFleet(db,a.OrgId)))return null;
             if(!PurchaseStore.AcquirePlateMutex(db,q.Number)||PurchaseStore.CountPlateVehicles(db,q.Number)!=0||PurchaseStore.CountPlateItems(db,q.Number)!=0||

@@ -57,6 +57,8 @@ jobs:
           dotnet-version: '8.0.x'
       - run: sudo apt-get update && sudo apt-get install -y mariadb-client
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/main.sql
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-personal-showroom-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-personal-showroom-migration.sh
       - run: dotnet run --project tests/Regal.Database.Tests/Regal.Database.Tests.csproj
   driving-exam-database:
     runs-on: ubuntu-latest
@@ -87,6 +89,8 @@ jobs:
           dotnet-version: '8.0.x'
       - run: sudo apt-get update && sudo apt-get install -y mariadb-client
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/main.sql
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-personal-showroom-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-personal-showroom-migration.sh
       - run: dotnet run --project tests/Regal.DrivingExam.Database.Tests/Regal.DrivingExam.Database.Tests.csproj
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_passive_xp_clock.sql
       - run: dotnet run --project tests/Regal.PassiveProgress.Database.Tests/Regal.PassiveProgress.Database.Tests.csproj
@@ -158,3 +162,4 @@ jobs:
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_organization_fleet.sql
       - run: dotnet run --project tests/Regal.OrganizationDissolution.Database.Tests/Regal.OrganizationDissolution.Database.Tests.csproj
       - run: dotnet run --project tests/Regal.OrganizationFleet.Database.Tests/Regal.OrganizationFleet.Database.Tests.csproj
+      - run: dotnet run --project tests/Regal.PersonalShowroom.Database.Tests/Regal.PersonalShowroom.Database.Tests.csproj

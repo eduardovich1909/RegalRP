@@ -1427,6 +1427,41 @@ namespace NeptuneEvo.Database.Models
             }
         }
 
+        internal static bool CommitPersonalShowroom(ExtPlayer player,PersonalShowroomQuote q,Guid operation,Func<bool> current,
+            Func<PersonalShowroomReceipt,bool> publish,Action<PersonalShowroomReceipt> freeze,out PersonalShowroomReceipt receipt)
+        {
+            receipt=null;var a=player.GetAccountData();var c=player.GetCharacterData();var s=player.GetSessionData();
+            bool Exact()=>a!=null&&c!=null&&s!=null&&ReferenceEquals(player.GetAccountData(),a)&&ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),s)&&s.IsConnect&&s.BalanceWritesOpen&&!a.PurchaseStateUncertain&&!c.PurchaseProgressUncertain;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(!PersonalShowroomStore.Valid(q)||!Current()||q.Actor!=c.UUID||q.Cash!=c.Money||q.Rb!=a.RedBucks||
+                !Monitor.IsEntered(a)||!Monitor.IsEntered(c)||!Monitor.IsEntered(Chars.Repository.InventoryDragGate)||!Monitor.IsEntered(Chars.WarehouseCache.Gate("char_"+c.UUID))||
+                !Monitor.IsEntered(Chars.WarehouseCache.Gate(c.UUID))||!Monitor.IsEntered(Core.VehicleManager.PlateCacheGate)||!Monitor.IsEntered(Core.BusinessManager.MarketPriceGate)||
+                !OrganizationFleetPurchaseStore.TryDebit(q.Cash,q.Rb,q.Route,q.Price,out int cash,out int rb)||publish==null||freeze==null||!WriteGate.Wait(2000))return false;
+            bool started=false;PersonalShowroomReceipt committed=null;
+            void Freeze(){a.PurchaseStateUncertain=true;c.PurchaseProgressUncertain=true;if(ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),s))s.BalanceWritesOpen=false;try{freeze(committed);}catch(Exception){}}
+            try
+            {
+                if(!Current())return false;using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,c.UUID,c.Money)||!FlushPurchaseRb(db,a.Login.ToLowerInvariant(),a.RedBucks)){Freeze();return false;}
+                string owner="char_"+c.UUID,warehouse=WarehouseStore.LocationName(c.UUID);
+                var scope=db.ItemsData.Where(x=>x.DataId==owner||x.DataId==warehouse).ToArray();
+                bool applied=Items.CommitClear(scope,new[]{owner,warehouse},()=>
+                {
+                    if(!Current())return false;started=true;committed=PersonalShowroomStore.Buy(db,q,operation,DateTime.UtcNow);if(committed==null)return false;
+                    var r=committed;if(r.Operation!=operation.ToString("N")||r.Actor!=q.Actor||r.Name!=q.Name||!string.Equals(r.Login,a.Login,StringComparison.OrdinalIgnoreCase)||
+                        r.Route!=q.Route||r.Price!=q.Price||r.Number!=q.Number||r.Model!=q.Model||r.Components!=q.Components||r.Air!=q.Air||r.VehicleId<=0||r.KeyId<=0||
+                        r.CashBefore!=q.Cash||r.CashAfter!=cash||r.RbBefore!=q.Rb||r.RbAfter!=rb||r.HouseId!=q.HouseId||r.GarageId!=q.GarageId||!Current())
+                        throw new InvalidOperationException("Committed personal showroom identity changed.");
+                    c.Money=cash;a.RedBucks=rb;
+                    if(!publish(r)||!Exact()||c.Money!=cash||a.RedBucks!=rb||!PersonalShowroomStore.MarkPublished(db,r))throw new InvalidOperationException("Personal showroom acknowledgement failed.");
+                    return true;
+                });
+                receipt=committed;return applied;
+            }
+            catch(Exception e){receipt=committed;if(started)Freeze();Log.Write($"Personal showroom failed: {e.GetType().Name}",nLog.Type.Error);return false;}
+            finally{WriteGate.Release();}
+        }
+
         internal static bool CommitOrganizationFleetPurchase(ExtPlayer player,OrganizationFleetQuote q,Guid operation,Func<bool> current,
             Func<OrganizationFleetReceipt,bool> publish,Action freeze,out OrganizationFleetReceipt receipt)
         {
