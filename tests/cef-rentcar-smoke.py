@@ -1,5 +1,8 @@
 """Rental CEF smoke: actual Svelte route with mocked client bridge."""
 import os
+import json
+import re
+from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
@@ -83,5 +86,50 @@ with sync_playwright() as p:
             page.mouse.wheel(0,1200);page.wait_for_timeout(120)
             assert grid.evaluate("e=>e.scrollTop>0")
         print(f"PASS rental responsive {w}×{h}")
+    # The complete actual Svelte catalog must render each pinned exact model
+    # URL and the correct GTA manufacturer, not just six demo fixtures.
+    page.set_viewport_size({"width":1920,"height":1080})
+    manifest=json.loads((Path(__file__).parent/"rental-vehicle-art-manifest.json").read_text())
+    catalog=manifest["models"]
+    all_items=[{"Id":1000+i,"Model":r["model"],"Price":1+i,"IsJob":False} for i,r in enumerate(catalog)]
+    page.evaluate("items=>window.router.setView('PlayerRentCar',JSON.stringify(items))",all_items)
+    page.wait_for_function("document.querySelectorAll('.rent-card').length===102")
+    page.wait_for_function("""()=>{
+      const photos=[...document.querySelectorAll('.rent-card .rent-photo')];
+      const logos=[...document.querySelectorAll('.rent-card .rent-brand-logo')];
+      return photos.length===100&&logos.length===78&&[...photos,...logos].every(i=>i.complete&&i.naturalWidth>0);
+    }""",timeout=30000)
+    results=page.locator(".rent-card").evaluate_all("""cards=>cards.map(c=>{
+       const photo=c.querySelector('img.rent-photo'),logo=c.querySelector('img.rent-brand-logo');
+       return {name:c.querySelector('h2').textContent,photo:photo?.getAttribute('src')??null,
+       logo:logo?.getAttribute('src')??null,photoDimensions:photo?[photo.naturalWidth,photo.naturalHeight]:null,
+       logoDimensions:logo?[logo.naturalWidth,logo.naturalHeight]:null};
+    })""")
+    assert len(results)==102
+    for expected,actual in zip(catalog,results):
+        key=expected["model"]; has_photo=expected["status"]=="available"; brand=expected["brandKey"]
+        assert actual["name"]==expected["name"],(key,actual)
+        assert actual["photo"]==(f"cloud/inventoryItems/vehicle/{key}.png" if has_photo else None),(key,actual)
+        assert actual["logo"]==(f"cloud/vehicleBrands/{brand}.png" if brand else None),(key,actual)
+        assert actual["photoDimensions"]==([expected["width"],expected["height"]] if has_photo else None),(key,actual)
+        assert actual["logoDimensions"]==([384,384] if brand else None),(key,actual)
+    assert root.locator(".rent-empty-photo").count()==2
+    assert len({r["photo"] for r in results if r["photo"]})==100
+    assert len({r["logo"] for r in results if r["logo"]})==32
+    print("PASS all 102 live CEF rental cards: 100 exact decoded photo paths, 78 manufacturer instances over 32 unique emblems, only 2 honest custom photo gaps")
+    # Verify the same civilian motorcycle catalog as the user's screenshot.
+    source=(Path(__file__).parent.parent/"dotnet/resources/NeptuneEvo/Core/Rentcar.cs").read_text()
+    civilian=[{"Id":int(i),"Model":m,"Price":int(v),"IsJob":False} for i,m,v in re.findall(r'new RentCarData\((\d+), "([^"]+)", (\d+), new List<RentCarId>\(\) \{ RentCarId.Civilian \}',source)]
+    assert len(civilian)==12,civilian
+    page.evaluate("items=>{window.charStore.charLVL(1);window.accountStore.accountVip(0);window.router.setView('PlayerRentCar',JSON.stringify(items));}",civilian)
+    page.wait_for_function("""()=>document.querySelectorAll('.rent-card').length===12&&document.querySelectorAll('.rent-card .rent-photo').length===12&&[...document.querySelectorAll('.rent-photo,.rent-brand-logo')].every(img=>img.complete&&img.naturalWidth>0)""")
+    assert root.locator(".rent-empty-photo").count()==0
+    print("PASS all 12 civilian motorcycle cards have exact photos and matching logos")
+    screenshot=os.environ.get("REGAL_RENTAL_ART_SCREENSHOT")
+    if screenshot:
+        root.locator(".rent-grid").evaluate("e=>e.scrollTop=e.scrollHeight")
+        page.mouse.move(1,1)
+        page.wait_for_timeout(120)
+        page.screenshot(path=screenshot,animations="disabled")
     assert not errors,errors
     browser.close()

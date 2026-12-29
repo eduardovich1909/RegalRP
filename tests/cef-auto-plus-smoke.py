@@ -37,6 +37,13 @@ with sync_playwright() as p:
  open_phone()
  root=page.locator('#regal-auto-plus');root.wait_for(timeout=10000)
  cards=root.locator('.ap-card');cards.first.wait_for();assert cards.count()==4
+ tabs=root.locator('.ap-filters button')
+ assert tabs.count()==6
+ assert tabs.locator('svg[viewBox="0 0 24 24"]').count()==6, 'each category must have a semantic vector icon'
+ assert tabs.locator('svg[aria-hidden="true"]').count()==6
+ assert [tabs.nth(i).get_attribute('aria-label') for i in range(6)]==['Все','Избранное','Личные','Аренда','Домовладельца','Подселённого']
+ assert len(set(tabs.locator('svg').evaluate_all("(nodes)=>nodes.map(n=>n.innerHTML)")))==6
+ assert tabs.nth(0).get_attribute('aria-pressed')=='true'
  assert '2 из 6' in root.locator('.ap-capacity').inner_text()
  assert cards.nth(0).get_by_text('Bati 801RR',exact=True).count()==1
  assert cards.nth(0).get_by_text('Транспорт занят',exact=True).count()==1

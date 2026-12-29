@@ -18,7 +18,7 @@
     const beginInput=()=>{inputFocused=true;onInputFocus();};
     const endInput=()=>{if(inputFocused){inputFocused=false;onInputBlur();}};
     onDestroy(endInput);
-    const icons={all:'▦',favorites:'★',personal:'◆',rent:'◷',homeowner:'⌂',resident:'▤'};
+    const icons={"all":["M4 4h6v6H4z","M14 4h6v6h-6z","M4 14h6v6H4z","M14 14h6v6h-6z"],"favorites":["M20.8 8.5c0 4.2-8.8 9.6-8.8 9.6S3.2 12.7 3.2 8.5a4.6 4.6 0 0 1 8.8-1.8 4.6 4.6 0 0 1 8.8 1.8Z"],"personal":["M3 12l2.5-5.5h13L21 12v6H3z","M3 12h18M6.5 15h2M15.5 15h2M5 18v2M19 18v2"],"rent":["M3 12l2.5-5.5h8M3 12h11M3 12v6h11M5 18v2M6.5 15h2","M21 13a4.5 4.5 0 1 0 0 .01Z","M17 10v3h2"],"homeowner":["M3 10l9-7 9 7M5 9v12h14V9M8 21v-8h8v8M8 16h8"],"resident":["M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z","M4 21v-2a8 8 0 0 1 16 0v2Z"]};
     const categories=['personal','rent','homeowner','resident'];
     $: availableTabs=[{key:'all',name:'Все'},{key:'favorites',name:'Избранное'},...categories.filter(key=>cars.some(car=>car.category===key)).map(key=>({key,name:categoryLabels[key]}))];
     $: if(!availableTabs.some(tab=>tab.key===category))category='all';
@@ -31,7 +31,9 @@
 <div class="ap-filters" aria-label="Категории транспорта">
     {#each availableTabs as tab (tab.key)}
         <button type="button" aria-label={tab.name} title={tab.name} class:ap-active={category===tab.key} aria-pressed={category===tab.key} onclick={()=>category=tab.key}>
-            <span aria-hidden="true">{icons[tab.key]}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                {#each icons[tab.key] as path}<path d={path}/>{/each}
+            </svg>
         </button>
     {/each}
 </div>

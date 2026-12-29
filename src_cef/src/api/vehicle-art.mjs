@@ -12,7 +12,7 @@ const models = Object.freeze({
     "bf400": ["BF400", "nagasaki", "Nagasaki"],
     "bifta": ["Bifta", "bf", "BF"],
     "blazer": ["Blazer", "nagasaki", "Nagasaki"],
-    "bmwm5": ["bmwm5", null, null],
+    "bmwm5": ["BMW M5 F90", null, "BMW"],
     "bmx": ["BMX", null, null],
     "btype3": ["Roosevelt Valor", "albany", "Albany"],
     "bus": ["Bus", null, null],

@@ -9,50 +9,78 @@ import {getVehicleArt,rentalArtModelKeys} from "../src_cef/src/api/vehicle-art.m
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const packRoot = root+"/client_packages/interface/cloud/";
 const configured = [...new Set([...fs.readFileSync(root+"/dotnet/resources/NeptuneEvo/Core/Rentcar.cs","utf8").matchAll(/new RentCarData\(\d+, "([^"]+)"/g)].map(x=>x[1].toLowerCase()))].sort();
+const audit=JSON.parse(fs.readFileSync(root+"/tests/rental-vehicle-art-manifest.json","utf8"));
 assert.deepEqual([...rentalArtModelKeys].sort(),configured);
-const parsed = {window:{}};
+assert.deepEqual(audit.models.map(x=>x.model).sort(),configured);
+assert.equal(audit.models.length,102);
+assert.equal(Object.keys(audit.logos).length,32);
+const parsed={window:{}};
 vm.runInNewContext(fs.readFileSync(packRoot+"manifest.js","utf8"),parsed);
-const files = new Set(parsed.window.regalCloudFiles);
-const assets = {has: x => files.has(x)};
-const metro = {
-  faggio: ["Faggio Sport","pegassi","Pegassi","4c45bea56ddce61ee4971411836a222747cecef6060ce574d9e90c56483336a2"],
-  sanchez:["Sanchez (livery)","maibatsu","Maibatsu","8951c14601d2e2ab71f507e6e47bed411bae43535524b2a397094eed2baa244b"],
-  hexer:["Hexer","lcc","LCC","c0cca486c5ea9684dd5a9c1f86acabea902806570d243dc9c6bc5e0d38ccad78"],
-  bati2:["Bati 801RR","pegassi","Pegassi","295e386b774180c529d211712c218d13e44948e022f99022210824909b51d7c6"],
-  daemon2:["Daemon Custom","western-motorcycle","Western Motorcycle Company","80d92191f6622c8fdd135189605185fba7a3076a96ca531ddab20812b6fc7e60"],
-  bagger:["Bagger","western-motorcycle","Western Motorcycle Company","63570da23dabaf08bbc99488368722946b07f6a6414958792c038ab55082b3b0"],
-};
-for (const [model,[name,brandKey,brandName,sha256]] of Object.entries(metro)){
-  const art=getVehicleArt(model.toUpperCase(),assets);
-  assert.deepEqual(art,{model,name,brandKey,brandName,photo:`cloud/inventoryItems/vehicle/${model}.png`,logo:`cloud/vehicleBrands/${brandKey}.png`});
-  const pic=fs.readFileSync(packRoot+art.photo.slice(6));
-  assert.equal(createHash("sha256").update(pic).digest("hex"),sha256);
-  assert.equal(pic.readUInt32BE(16),640);
-  assert.equal(pic.readUInt32BE(20),360);
-  assert.equal(pic[25],6);
-  const logo=fs.readFileSync(packRoot+art.logo.slice(6));
-  assert.equal(logo.readUInt32BE(16),384);
-  assert.equal(logo.readUInt32BE(20),384);
-  assert.equal(logo[25],6);
+const files=new Set(parsed.window.regalCloudFiles);
+const assets={has:x=>files.has(x)};
+const photoHashes=new Set(),logoHashes=new Set(),missing=[],knownBrandModels=[];
+let photoCount=0;
+function png(path,meta) {
+  assert(files.has(path),path+" is NOT in package manifest");
+  const pic=fs.readFileSync(packRoot+path);
+  assert.equal(pic.length,meta.bytes,path+" size");
+  const digest=createHash("sha256").update(pic).digest("hex");
+  assert.equal(digest,meta.sha256,path+" content changed");
+  if(meta.sourceGitSha) {
+    assert.equal(createHash("sha1").update(`blob ${pic.length}\0`).update(pic).digest("hex"),meta.sourceGitSha,path+" source Git hash");
+  }
+  assert.equal(pic.subarray(0,8).toString("hex"),"89504e470d0a1a0a",path+" PNG signature");
+  assert.equal(pic.readUInt32BE(16),meta.width,path+" PNG width");
+  assert.equal(pic.readUInt32BE(20),meta.height,path+" PNG height");
+  assert.equal(pic[25],6,path+" must be RGBA");
+  return digest;
 }
+for(const [key,meta] of Object.entries(audit.logos)){
+  const digest=png(`vehicleBrands/${key}.png`,meta);
+  assert(!logoHashes.has(digest),"duplicate logo image "+key);logoHashes.add(digest);
+}
+for(const row of audit.models){
+  const art=getVehicleArt(row.model.toUpperCase(),assets);
+  const expectedPhoto=row.status==="available"?`cloud/inventoryItems/vehicle/${row.model}.png`:null;
+  const expectedLogo=row.brandKey?`cloud/vehicleBrands/${row.brandKey}.png`:null;
+  assert.deepEqual(art,{model:row.model,name:row.name,brandKey:row.brandKey,brandName:row.brandName,photo:expectedPhoto,logo:expectedLogo},"model metadata "+row.model);
+  if(expectedPhoto){
+    const digest=png(expectedPhoto.slice(6),row);
+    assert(!photoHashes.has(digest),"duplicate model image "+row.model);photoHashes.add(digest);photoCount++;
+  } else {
+    missing.push(row.model);
+    assert.equal(fs.existsSync(packRoot+"inventoryItems/vehicle/"+row.model+".png"),false,"no imaginary custom photo "+row.model);
+  }
+  if(row.brandKey){knownBrandModels.push(row.model);assert(audit.logos[row.brandKey],"missing expected brand "+row.brandKey);}
+}
+assert.equal(photoCount,100);
+assert.deepEqual(missing.sort(),["bmwm5","vapidse"]);
+assert.equal(knownBrandModels.length,78);
+assert.equal(getVehicleArt("bmwm5",assets).name,"BMW M5 F90");
+assert.equal(getVehicleArt("bmwm5",assets).brandName,"BMW");
+assert.equal(getVehicleArt("bmwm5",assets).logo,null);
+assert.equal(getVehicleArt("vapidse",assets).photo,null);
 assert.equal(getVehicleArt("faggio2",assets).name,"Faggio");
-assert.equal(getVehicleArt("faggio2",assets).photo,null);
+assert.notEqual(getVehicleArt("faggio2",assets).photo,getVehicleArt("faggio",assets).photo);
 assert.equal(getVehicleArt("seabreeze",assets).brandKey,"western-company");
-assert.equal(getVehicleArt("seabreeze",assets).logo,null);
-assert.equal(getVehicleArt(" Asea ",assets).photo,"src/views/player/rentcar/assets/images/asea.png");
-assert.ok(fs.existsSync(root+"/client_packages/interface/"+getVehicleArt("asea",assets).photo));
-assert.equal(getVehicleArt("komoda",assets).photo,null);
+assert.notEqual(getVehicleArt("seabreeze",assets).logo,getVehicleArt("bagger",assets).logo);
+assert.equal(getVehicleArt(" Asea ",assets).photo,"cloud/inventoryItems/vehicle/asea.png");
+// Auto Plus and older installations use the same exact path resolver.
+const offline={has:()=>false};
+for (const model of ["asea","primo","retinue","sugoi","surge","washington"]){
+  const art=getVehicleArt(model,offline);
+  assert.equal(art.photo,`src/views/player/rentcar/assets/images/${model}.png`);
+  assert.ok(fs.existsSync(root+"/client_packages/interface/"+art.photo));
+}
+assert.equal(getVehicleArt("komoda",assets).photo,null); // duplicated legacy Sugoi is not exact
 assert.equal(getVehicleArt("custom_example",assets).logo,null);
 assert.equal(getVehicleArt("custom_example",assets).photo,null);
+assert.equal(getVehicleArt("custom_example",{has:p=>p==="inventoryItems/vehicle/custom_example.png"}).photo,"cloud/inventoryItems/vehicle/custom_example.png");
 assert.equal(getVehicleArt("custom_example",assets).brandName,null);
 assert.equal(getVehicleArt("constructor",assets).brandName,null);
 for (const bad of ["../faggio","https://example.invalid/file.png","faggio.png","faggio?1","a/b",null]) {
-  assert.equal(getVehicleArt(bad,assets).model,null);
-  assert.equal(getVehicleArt(bad,assets).photo,null);
+  assert.equal(getVehicleArt(bad,assets).model,null);assert.equal(getVehicleArt(bad,assets).photo,null);
 }
-for (const [model] of Object.entries(metro)){
-  const offline=getVehicleArt(model,{has:()=>false});
-  assert.equal(offline.logo,null);
-  assert.equal(offline.photo,null);
-}
-console.log(configured.length+" rental model mappings and 6 exact model and manufacturer image pairs, 4 brand assets, exact bytes, case normalization, unknown/invalid/legacy fallback cases passed");
+assert.equal(getVehicleArt("faggio",offline).photo,null);
+assert.equal(getVehicleArt("faggio",offline).logo,null);
+console.log("102 exact rental model mappings; 100 transparent PNG bytes and source Git hashes, 32 transparent brand logos, 78 manufacturer assignments, 2 unresolved customs, exact legacy/unknown bounds passed");
