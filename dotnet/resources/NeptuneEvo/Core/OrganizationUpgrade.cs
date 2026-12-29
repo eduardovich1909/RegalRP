@@ -43,7 +43,7 @@ namespace NeptuneEvo.Core
         if(a==null||c==null||s==null||!s.IsConnect||!s.BalanceWritesOpen||!c.IsSpawned||!c.IsAlive||s.DeathData.InDeath||s.DeathData.IsDying||s.CuffedData.Cuffed||s.CreatorData.Inside||
             c.DemorganTime>0||p.Dimension!=s.Dimension||!a.Chars.Contains(c.UUID)||a.PurchaseStateUncertain||c.PurchaseProgressUncertain||!ReferenceEquals(Main.GetPlayerByUUID(c.UUID),p)||
             !Main.PlayerUUIDs.TryGetValue(p.Name,out int uuid)||uuid!=c.UUID||s.Name!=p.Name||Players.Disconnect.Repository.SavingAccounts.IsActive(a.Login.ToLowerInvariant())||
-            s.ItemsTrade!=null||s.TradePropertyData!=null||s.SellItemData?.Seller!=null||s.SellItemData?.Buyer!=null||IsActorPending(c.UUID)||IsLoginPending(a.Login)||
+            s.ItemsTrade!=null||s.TradePropertyData!=null||s.SellItemData?.Seller!=null||s.SellItemData?.Buyer!=null||IsActorPending(c.UUID)||IsLoginPending(a.Login)||OrganizationOptions.IsActorPending(c.UUID)||OrganizationOptions.IsLoginPending(a.Login)||
             OrganizationDissolution.IsActorPending(c.UUID)||OrganizationCreation.IsActorPending(c.UUID)||OrganizationFleetPurchase.IsActorPending(c.UUID)||OrganizationFleetPurchase.IsLoginPending(a.Login)||
             PersonalShowroom.IsActorPending(c.UUID)||PersonalShowroom.IsLoginPending(a.Login)||StateHousePurchase.IsActorPending(c.UUID)||StateBusinessPurchase.IsActorPending(c.UUID)||
             VehicleSale.HasPending(c.UUID)||BusinessSale.Intents.HasPending(c.UUID,DateTime.UtcNow)||c.Money<0||c.Money>int.MaxValue||a.RedBucks<0)return null;

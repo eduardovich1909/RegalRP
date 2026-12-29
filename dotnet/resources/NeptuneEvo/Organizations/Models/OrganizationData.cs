@@ -188,25 +188,7 @@ namespace NeptuneEvo.Organizations.Models
             });
         }
 
-        public void SaveCrimeOptions()
-        {
-            Trigger.SetTask(async () =>
-            {
-                try
-                {
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    await db.Organizations
-                        .Where(o => o.Organization == this.Id)
-                        .Set(o => o.CrimeOptions, Convert.ToSByte(this.CrimeOptions))
-                        .UpdateAsync();
-                }
-                catch (Exception e)
-                {
-                    Debugs.Repository.Exception(e);
-                }
-            });
-        }
+        public void SaveCrimeOptions() { } // Obsolete delayed writer; OrganizationOptions owns exact paid/admin flag transitions.
         
         public bool IsLeader(int uuid) => uuid == this.OwnerUUID;
         //

@@ -99,15 +99,17 @@ gm.events.add(clientName + "deleteBoard", (id) => {
     mp.events.callRemote(serverName + "deleteBoard", id);
 });
 //Upgrate
-let stockUpgradeToken=null,officeUpgradeToken=null,officeUpgradeAction=0;
+let stockUpgradeToken=null,officeUpgradeToken=null,officeUpgradeAction=0,optionUpgradeTokens=Object.create(null);
 
 gm.events.add(clientName + "getUpgrate", () => {
     mp.events.callRemote(serverName + "getUpgrate");
 });
 
-gm.events.add(clientName + "setUpgrate", (_upgrate,stockToken,officeToken,action) => {
+gm.events.add(clientName + "setUpgrate", (_upgrate,stockToken,officeToken,action,optionTokens) => {
     const valid=x=>typeof x==="string"&&/^[a-f0-9]{32}$/i.test(x)?x:null;
     stockUpgradeToken=valid(stockToken);officeUpgradeToken=valid(officeToken);officeUpgradeAction=action===2||action===3?action:0;
+    optionUpgradeTokens=Object.create(null);
+    try { const parsed=JSON.parse(optionTokens||"{}"); if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))for(const [key,value] of Object.entries(parsed))if(valid(value))optionUpgradeTokens[key]=value; } catch {}
     mp.gui.emmit(`window.listernEvent ('table.upgrate', '${_upgrate}');`);
 });
 
@@ -118,11 +120,18 @@ gm.events.add(clientName + "buyUpgrate", (type) => {
     if(type==="upgrades"||type==="upgrade"){
         const action=type==="upgrades"?1:officeUpgradeAction;
         const token=type==="upgrades"?stockUpgradeToken:officeUpgradeToken;
-        stockUpgradeToken=null;officeUpgradeToken=null;officeUpgradeAction=0;
+        stockUpgradeToken=null;officeUpgradeToken=null;officeUpgradeAction=0;optionUpgradeTokens=Object.create(null);
         if(token&&action)mp.events.callRemote(serverName+"upgrade.confirm",action,token);
         return;
     }
-    mp.events.callRemote(serverName + "buyUpgrate", type);
+    const option=optionUpgradeTokens[type];
+    if(option){
+        optionUpgradeTokens=Object.create(null);stockUpgradeToken=null;officeUpgradeToken=null;officeUpgradeAction=0;
+        mp.events.callRemote(serverName+"option.confirm",type,option);
+        return;
+    }
+    // Leader follows its pre-existing dedicated route; no fallback for bare paid options.
+    if(type==="newleader")mp.events.callRemote(serverName + "buyUpgrate", type);
 });
 
 //updateStock

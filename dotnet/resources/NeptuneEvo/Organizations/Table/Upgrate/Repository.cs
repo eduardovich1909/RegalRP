@@ -65,7 +65,7 @@ namespace NeptuneEvo.Organizations.Table.Upgrate
                 var upgrate = Get(player, organizationData);
                 
                 var offers=NeptuneEvo.Core.OrganizationUpgrade.Offers(player);
-                Trigger.ClientEvent(player, "client.org.main.setUpgrate", JsonConvert.SerializeObject(upgrate),offers.Stock,offers.Office,offers.Action);
+                Trigger.ClientEvent(player, "client.org.main.setUpgrate", JsonConvert.SerializeObject(upgrate),offers.Stock,offers.Office,offers.Action,NeptuneEvo.Core.OrganizationOptions.Offers(player));
             }
             catch (Exception e)
             {
@@ -86,20 +86,8 @@ namespace NeptuneEvo.Organizations.Table.Upgrate
                         break;
                     case "upgrades": // Obsolete bare paid action.
                         break;
-                    case "updtype":
-                        if (Manager.UpdateCrimeOptions(player))
-                            GetData(player);
-                        break;
-                    default:
-                        foreach (var p in Organizations.Manager.WeaponsOrgPrice)
-                        {
-                            if (p.Key != type)
-                                continue;
-                            
-                            if (Manager.SchemeBuy(player, p.Key, p.Value))
-                                GetData(player);
-                            break;
-                        }
+                    case "updtype": // Obsolete bare paid option action.
+                    default: // Virtual paid flags require the typed option.confirm route.
                         break;
                 }
             }

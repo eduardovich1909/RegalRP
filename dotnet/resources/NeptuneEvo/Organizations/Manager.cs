@@ -66,7 +66,7 @@ namespace NeptuneEvo.Organizations
         public static Dictionary<int, List<OrganizationMemberData>> AllMembers = new Dictionary<int, List<OrganizationMemberData>>();
         internal static readonly object MembershipGate=new object();
 
-        public static OrganizationData GetOrganizationData(int organizationId)=>(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(organizationId))?null:GetOrganizationDataForRecovery(organizationId);
+        public static OrganizationData GetOrganizationData(int organizationId)=>(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(organizationId))?null:GetOrganizationDataForRecovery(organizationId);
         internal static OrganizationData GetOrganizationDataForRecovery(int organizationId)=>Organizations.TryGetValue(organizationId,out var value)?value:null;
         internal static bool HasActiveOwner(int uuid)=>Organizations.Values.Any(o=>o.Status&&o.OwnerUUID==uuid);
         internal static bool HasActiveName(string name)=>!string.IsNullOrWhiteSpace(name)&&Organizations.Values.Any(o=>o.Status&&string.Equals(o.Name?.Trim(),name.Trim(),StringComparison.OrdinalIgnoreCase));
@@ -501,72 +501,7 @@ namespace NeptuneEvo.Organizations
         public static string CreateVehicle(int orgId,string model,Color color)=>"";
 
         [Command(AdminCommands.setfamily)]
-        public static void CMD_setfamily(ExtPlayer player, int orgId, int status) {
-            try
-            {
-                if (!CommandsAccess.CanUseCmd(player, AdminCommands.setfamily)) return;
-                
-                var organizationData = GetOrganizationData(orgId);
-                if (organizationData == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Такой семьи не существует", 3000);
-                    return;
-                }
-                
-                if (!organizationData.Status)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Эта семья не активна", 3000);
-                    return;
-                }
-                
-                if (status == 1)
-                {
-                    if (organizationData.CrimeOptions)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У этой семьи уже активны нелегальные возможности.", 3000);
-                        return;
-                    }
-
-                    organizationData.CrimeOptions = true;
-                    organizationData.DefaultAccess.Add(RankToAccess.OrgCrime);
-                    organizationData.DefaultAccess.Add(RankToAccess.InCar);
-                    organizationData.DefaultAccess.Add(RankToAccess.Pull);
-                    organizationData.DefaultAccess.Add(RankToAccess.Cuff);
-                    organizationData.DefaultAccess.Add(RankToAccess.FamilyZone);
-                    organizationData.DefaultAccess.Add(RankToAccess.IsWar);
-                    
-                    organizationData.SaveCrimeOptions();
-                    
-                    Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы включили нелегальные возможности для семьи #{orgId}.", 3000);
-                }
-                else if (status == 0)
-                {
-                    if (!organizationData.CrimeOptions)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У этой семьи отключены нелегальные возможности.", 3000);
-                        return;
-                    }
-
-                    organizationData.CrimeOptions = false;
-                    organizationData.DefaultAccess.Remove(RankToAccess.OrgCrime);
-                    organizationData.DefaultAccess.Remove(RankToAccess.InCar);
-                    organizationData.DefaultAccess.Remove(RankToAccess.Pull);
-                    organizationData.DefaultAccess.Remove(RankToAccess.Cuff);
-                    organizationData.DefaultAccess.Remove(RankToAccess.FamilyZone);
-                    organizationData.DefaultAccess.Remove(RankToAccess.IsWar);
-
-                    organizationData.SaveCrimeOptions();
-                    
-                    Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы отключили нелегальные возможности для семьи #{orgId}.", 3000);
-                }
-                
-                GameLog.Admin($"{player.Name}", $"setfamily(FamilyID:{orgId},Status:{status})", $"null");
-            }
-            catch (Exception e)
-            {
-                Log.Write($"CMD_setfamily Exception: {e.ToString()}");
-            }
-        }
+        public static void CMD_setfamily(ExtPlayer player,int orgId,int status)=>OrganizationOptions.AdminRequest(player,orgId,status);
 
         [Command(AdminCommands.setbliporg)]
         public static void CMD_SetOrganizationBlip(ExtPlayer player, int orgId, int sprite, byte color)
@@ -931,130 +866,8 @@ namespace NeptuneEvo.Organizations
         }
 
         public static bool StockBuy(ExtPlayer player)=>false; // Obsolete untyped paid action; OrganizationUpgrade owns settlement.
-        public static bool UpdateCrimeOptions(ExtPlayer player) 
-        {
-            try
-            {
-                var accountData = player.GetAccountData();
-                if (accountData == null) 
-                    return false;
-                
-                var organizationData = player.GetOrganizationData();
-                if (organizationData == null) 
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не состоите в семье", 3000);
-                    return false;
-                }
-                if (!organizationData.IsLeader(player.GetUUID()))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Склад уже установлен для Вашей семьи.", 3000);
-                    return false;
-                }
-                if (accountData.RedBucks < Main.PricesSettings.UpdateTypeOrganization)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас не хватает RedBucks для улучшения семьи.", 3000);
-                    return false;
-                }
-                UpdateData.RedBucks(player, -Main.PricesSettings.UpdateTypeOrganization, msg:"Улучшение семьи");
-                GameLog.Money($"player({player.GetUUID()})", $"server", Main.PricesSettings.UpdateTypeOrganization, $"OrgUpgrade2({organizationData.Id})");
-
-                organizationData.CrimeOptions = !organizationData.CrimeOptions;
-
-                if (organizationData.CrimeOptions)
-                {
-                    organizationData.DefaultAccess.Add(RankToAccess.OrgCrime);
-                    organizationData.DefaultAccess.Add(RankToAccess.InCar);
-                    organizationData.DefaultAccess.Add(RankToAccess.Pull);
-                    organizationData.DefaultAccess.Add(RankToAccess.Cuff);
-                    organizationData.DefaultAccess.Add(RankToAccess.FamilyZone);
-                    organizationData.DefaultAccess.Add(RankToAccess.IsWar);
-                }
-                else
-                {
-                    organizationData.DefaultAccess.Remove(RankToAccess.OrgCrime);
-                    organizationData.DefaultAccess.Remove(RankToAccess.InCar);
-                    organizationData.DefaultAccess.Remove(RankToAccess.Pull);
-                    organizationData.DefaultAccess.Remove(RankToAccess.Cuff);
-                    organizationData.DefaultAccess.Remove(RankToAccess.FamilyZone);
-                    organizationData.DefaultAccess.Remove(RankToAccess.IsWar);
-                }
-                
-                organizationData.SaveCrimeOptions();
-                
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы сменили тип организации!", 3000);
-                return true;
-            }
-            catch (Exception e)
-            {
-                Log.Write($"CMD_setfamily Exception: {e.ToString()}");
-            }
-            return false;
-        }
-        public static bool SchemeBuy(ExtPlayer player, string scheme, int price = -1)
-        {
-            try
-            {
-                if (!player.IsOrganizationAccess(RankToAccess.OrgUpgrate)) return false;
-
-                var organizationData = player.GetOrganizationData();
-                if (organizationData == null) 
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не состоите в семье", 3000);
-                    return false;
-                }
-                var orgSchemes = organizationData.Schemes;
-                
-                if (!orgSchemes.ContainsKey(scheme) || orgSchemes[scheme])
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Эта схема уже куплена в Вашей семье.", 3000);
-                    return false;
-                }
-                else if (UpdateData.CanIChange(player, price, true) != 255) return false; 
-                MoneySystem.Wallet.Change(player, -price);
-
-                orgSchemes[scheme] = true;
-                
-                Trigger.SetTask(async () =>
-                {
-                    try
-                    {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        await db.Organizations
-                            .Where(o => o.Organization == organizationData.Id)
-                            .Set(o => o.PistolScheme, Convert.ToSByte(orgSchemes["Pistol"]))
-                            .Set(o => o.PistolMk2Scheme, Convert.ToSByte(orgSchemes["PistolMk2"]))
-                            .Set(o => o.Pistol50Scheme, Convert.ToSByte(orgSchemes["Pistol50"]))
-                            .Set(o => o.HeavyPistolScheme, Convert.ToSByte(orgSchemes["HeavyPistol"]))
-                            .Set(o => o.PumpShotgunScheme, Convert.ToSByte(orgSchemes["PumpShotgun"]))
-                            .Set(o => o.DoubleBarrelShotgunScheme, Convert.ToSByte(orgSchemes["DoubleBarrelShotgun"]))
-                            .Set(o => o.SawnOffShotgunScheme, Convert.ToSByte(orgSchemes["SawnOffShotgun"]))
-                            .Set(o => o.MiniSMGScheme, Convert.ToSByte(orgSchemes["MiniSMG"]))
-                            .Set(o => o.SMGMk2Scheme, Convert.ToSByte(orgSchemes["SMGMk2"]))
-                            .Set(o => o.MachinePistolScheme, Convert.ToSByte(orgSchemes["MachinePistol"]))
-                            .Set(o => o.MicroSMGScheme, Convert.ToSByte(orgSchemes["MicroSMG"]))
-                            .Set(o => o.CombatPDWScheme, Convert.ToSByte(orgSchemes["CombatPDW"]))
-                            .Set(o => o.CompactRifleScheme, Convert.ToSByte(orgSchemes["CompactRifle"]))
-                            .Set(o => o.AssaultRifleScheme, Convert.ToSByte(orgSchemes["AssaultRifle"]))
-                            .Set(o => o.ArmorScheme, Convert.ToSByte(orgSchemes["Armor"]))
-                            .UpdateAsync();
-                    }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
-                });
-                
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили чертёж для семьи!", 3000);
-                GameLog.Money($"player({player.GetUUID()})", $"server", Main.PricesSettings.StockPrice, $"OrgScheme{scheme}Buy({organizationData.Id})");
-                return true;
-            }
-            catch (Exception e)
-            {
-                Log.Write($"SchemeBuy Exception: {e.ToString()}");
-            }
-            return false;
-        }
+        public static bool UpdateCrimeOptions(ExtPlayer player)=>false; // Obsolete bare paid type action.
+        public static bool SchemeBuy(ExtPlayer player,string scheme,int price=-1)=>false; // Obsolete bare paid virtual flag action.
         public static bool TreasuriesQuiet()=>Organizations.Values.All(o=>o!=null&&o.Treasury.IsQuiet&&o.PendingCashCredits.IsQuiet&&o.Resources.IsQuiet);
         public static void CreditFamilyZone(OrganizationData org,int amount)
         {
@@ -1078,7 +891,7 @@ namespace NeptuneEvo.Organizations
         {
             foreach(var o in Organizations.Values.ToArray())
             {
-                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(o.Id))continue;
+                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(o.Id))continue;
                 DrainFamilyCredits(o);
                 if(!o.Treasury.Frozen&&!o.Treasury.IsQuiet)
                     o.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,o.Id,b,c));
@@ -1094,7 +907,7 @@ namespace NeptuneEvo.Organizations
                 {
                     try
                     {
-                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(organizationData.Id))continue;
+                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(organizationData.Id))continue;
                         DrainFamilyCredits(organizationData);
                         if(!organizationData.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,organizationData.Id,b,c))&&organizationData.Treasury.Frozen)
                             Log.Write($"Family {organizationData.Id} treasury requires reconciliation.",nLog.Type.Error);
