@@ -16,6 +16,8 @@ python3 tests/check_organization_cash_contract.py
 python3 tests/check_organization_resource_contract.py
 python3 tests/check_organization_creation_contract.py
 node tests/regal-org-create-client.mjs
+python3 tests/check_organization_dissolution_contract.py
+node tests/regal-org-dissolve-client.mjs
 python3 tests/check_fraction_resource_contract.py
 python3 tests/check_faction_resource_transfer_contract.py
 python3 tests/check_faction_cargo_contract.py

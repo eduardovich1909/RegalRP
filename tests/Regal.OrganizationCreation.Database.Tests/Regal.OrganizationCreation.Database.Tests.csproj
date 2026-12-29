@@ -79,4 +79,5 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/FactionCargoStore.cs" Link="FactionCargoStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/OrganizationCashStore.cs" Link="OrganizationCashStore.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Database/OrganizationResourceStore.cs" Link="OrganizationResourceStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/OrganizationCreationStore.cs" Link="OrganizationCreationStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/OrganizationDissolutionStore.cs" Link="OrganizationDissolutionStore.cs" /></ItemGroup>
 </Project>

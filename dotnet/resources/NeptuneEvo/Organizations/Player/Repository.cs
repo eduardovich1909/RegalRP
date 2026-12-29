@@ -53,67 +53,36 @@ namespace NeptuneEvo.Organizations.Player
             memberOrganizationData.IsSave = true;
         }
         
-        public static void AddOrganizationMemberData(this ExtPlayer player, int orgId, int rank = 0)
+        public static void AddOrganizationMemberData(this ExtPlayer player,int orgId,int rank=0)
         {
-            if(player==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(player.GetUUID()))return;
+            if(player==null)return;
+            lock(Manager.MembershipGate)
             try
             {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) 
-                    return;
-
-                var name = player.GetName();
-
-                var date = DateTime.Now;
-            
-                Trigger.SetTask(async () =>
+                var c=player.GetCharacterData();var org=Manager.GetOrganizationData(orgId);
+                if(c==null||org==null||!org.Status||NeptuneEvo.Core.OrganizationCreation.IsActorPending(c.UUID)||NeptuneEvo.Core.OrganizationDissolution.IsActorPending(c.UUID)||Manager.GetOrganizationMemberData(c.UUID)!=null)return;
+                var date=DateTime.Now;date=date.AddTicks(-(date.Ticks%TimeSpan.TicksPerSecond));
+                if(!Manager.AllMembers.ContainsKey(orgId))Manager.AllMembers.Add(orgId,new List<OrganizationMemberData>());
+                var member=new OrganizationMemberData{UUID=c.UUID,Name=player.GetName(),Id=orgId,Rank=(byte)rank,Date=date,LastLoginDate=date};
+                Manager.AllMembers[orgId].Add(member);
+                Init(player);
+                // Legacy invitation remains a separate writer, but a queued INSERT may
+                // not resurrect a removed/disbanded exact membership.
+                Trigger.SetTask(()=>
                 {
+                    lock(Manager.MembershipGate)
                     try
                     {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        await db.InsertAsync(new Orgranks
-                        {
-                            Uuid = characterData.UUID,
-                            Name = name,
-                            Id = orgId,
-                            Rank = (sbyte) rank,
-                            Avatar = "",
-                            Access = "[]",
-                            @lock = "[]",
-                            Date = date,
-                            LastLoginDate = date,
-                            Time = "{}",
-                            Tasks = "[]"
-                        });
+                        if(!ReferenceEquals(Manager.GetOrganizationData(orgId),org)||!org.Status||!ReferenceEquals(Manager.GetOrganizationMemberData(member.UUID,orgId),member))return;
+                        using var db=new ServerBD("MainDB");using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+                        var rows=db.Organizations.Where(o=>o.Organization==orgId&&o.Status==1);
+                        if(rows.Set(o=>o.OwnerUUID,o=>o.OwnerUUID).Update()!=1||db.Orgranks.Any(m=>m.Uuid==member.UUID))return;
+                        db.Insert(new Orgranks{Uuid=member.UUID,Name=member.Name,Id=orgId,Rank=(sbyte)rank,Avatar="",Access="[]",@lock="[]",Date=date,LastLoginDate=date,Time="{}",Tasks="[]"});tx.Commit();
                     }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
+                    catch(Exception e){Debugs.Repository.Exception(e);}
                 });
-                
-                if (!Manager.AllMembers.ContainsKey(orgId))
-                    Manager.AllMembers.Add(orgId, new List<OrganizationMemberData>());
-                
-                var memberOrganizationData = new OrganizationMemberData
-                {
-                    UUID = characterData.UUID,
-                    Name = name,
-                    Id = orgId,
-                    Rank = (byte) rank,
-                    Date = date,
-                    LastLoginDate = date
-                };
-                
-                Manager.AllMembers[orgId].Add(memberOrganizationData);
-            
-                Init(player);
             }
-            catch (Exception e)
-            {
-                Debugs.Repository.Exception(e);
-            }
+            catch(Exception e){Debugs.Repository.Exception(e);}
         }
         public static void RemoveOrganizationMemberData(this ExtPlayer player, bool isBdDell = true)
         {
@@ -123,58 +92,42 @@ namespace NeptuneEvo.Organizations.Player
 
             RemoveOrganizationMemberData(memberOrganizationData.Id, memberOrganizationData.UUID, isBdDell);
         }
-        public static void RemoveOrganizationMemberData(int orgId, int uuid, bool isBdDell = true)
+        public static void RemoveOrganizationMemberData(int orgId,int uuid,bool isBdDell=true)
         {
-            if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(uuid))return;
+            if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationDissolution.IsActorPending(uuid))return;
+            lock(Manager.MembershipGate)
             try
             {
-                var memberOrganizationData = Manager.GetOrganizationMemberData(uuid, orgId);
-                if (memberOrganizationData == null)
-                    return;
-
-                Manager.RemoveOrganizationMemberData(uuid, orgId);
-
-                var player = Main.GetPlayerByUUID(uuid);
-                if (player != null)
+                var member=Manager.GetOrganizationMemberData(uuid,orgId);if(member==null)return;
+                Manager.RemoveOrganizationMemberData(uuid,orgId);
+                var player=Main.GetPlayerByUUID(uuid);
+                // Never detach an unrelated replacement membership/session.
+                if(player!=null&&ReferenceEquals(player.GetOrganizationMemberData(),member))
                 {
-                
-                    player.SetSharedData("organization", 0);
-                    player.SetSharedData("leader", false);
-            
-                    player.SetOrganizationData();
-
-                    Trigger.ClientEvent(player, "LeaveRadio");
-                    Chars.Repository.isRadio(player);
-                
-                    Manager.RemovePlayer(player);
+                    player.SetSharedData("organization",0);player.SetSharedData("leader",false);player.SetOrganizationData();
+                    Trigger.ClientEvent(player,"LeaveRadio");Chars.Repository.isRadio(player);
+                    if(player.GetCharacterData()?.InsideOrganizationID==orgId)Manager.RemovePlayer(player);
                 }
-                
-                if (isBdDell)
+                if(isBdDell)
                 {
-                    Trigger.SetTask(async () =>
+                    var joined=member.Date.AddTicks(-(member.Date.Ticks%TimeSpan.TicksPerSecond));
+                    Trigger.SetTask(()=>
                     {
+                        lock(Manager.MembershipGate)
                         try
                         {
-                            await using var db = new ServerBD("MainDB"); //В отдельном потоке
-
-                            await db.Orgranks
-                                .Where(v => v.Uuid == memberOrganizationData.UUID && v.Id == memberOrganizationData.Id)
-                                .DeleteAsync();
+                            if(Manager.GetOrganizationMemberData(uuid,orgId)!=null)return; // replacement must not be removed
+                            using var db=new ServerBD("MainDB");using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+                            var rows=db.Orgranks.Where(v=>v.Uuid==member.UUID&&v.Id==member.Id&&v.Date==joined&&v.Name==member.Name);
+                            if(rows.Count()==1&&rows.Delete()==1)tx.Commit();
                         }
-                        catch (Exception e)
-                        {
-                            Debugs.Repository.Exception(e);
-                        }
+                        catch(Exception e){Debugs.Repository.Exception(e);}
                     });
                 }
-                
             }
-            catch (Exception e)
-            {
-                Debugs.Repository.Exception(e);
-            }
+            catch(Exception e){Debugs.Repository.Exception(e);}
         }
-        
+
         public static OrganizationMemberData GetOrganizationMemberData(this ExtPlayer player)
         {
             if (player != null)

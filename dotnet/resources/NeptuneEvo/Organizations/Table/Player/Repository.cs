@@ -141,7 +141,7 @@ namespace NeptuneEvo.Organizations.Table.Player
                 JsonConvert.SerializeObject(board), 
                 JsonConvert.SerializeObject(ranksName), 
                 JsonConvert.SerializeObject(defaultAccess), 
-                JsonConvert.SerializeObject(departmentsTag));
+                JsonConvert.SerializeObject(departmentsTag),NeptuneEvo.Core.OrganizationDissolution.Offer(player));
         }
 
         public static void GetMembers(ExtPlayer player)
@@ -317,94 +317,7 @@ namespace NeptuneEvo.Organizations.Table.Player
         }
         public static void Disolver(ExtPlayer player)
         {
-            try
-            {
-                var organizationData = player.GetOrganizationData();
-                if (organizationData == null) 
-                    return;
-                
-                if (!organizationData.IsLeader(player.GetUUID()))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не являетесь владельцем семьи.", 3000);
-                    return;
-                }
-                
-                if (organizationData.Vehicles.Count >= 1)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Чтобы распустить семью Вы должны продать все транспортные средства семьи", 3000);
-                    return;
-                }
-
-                var orgId = organizationData.Id;
-                
-                var price = Convert.ToInt32(Main.PricesSettings.CreateOrgPrice / 2);
-                if (organizationData.OfficeUpgrade == 1 || organizationData.OfficeUpgrade == 2) 
-                    price += Convert.ToInt32(Main.PricesSettings.FirstOrgPrice / 2);
-
-                if (organizationData.Stock) 
-                    price += Convert.ToInt32(Main.PricesSettings.StockPrice / 2);
-                
-                MoneySystem.Wallet.Change(player, price);
-
-                Trigger.SetTask(async () =>
-                {
-                    try
-                    {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        await db.Organizations
-                            .Where(o => o.Organization == orgId)
-                            .Set(o => o.BlipID, -1)
-                            .Set(o => o.Status, (sbyte) 0)
-                            .UpdateAsync();
-                    
-                        await db.Orgranks
-                            .Where(o => o.Id == orgId)
-                            .DeleteAsync();
-                    }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
-                });
-                
-                if (organizationData.StockLabel != null && organizationData.StockLabel.Exists) 
-                    organizationData.StockLabel.Delete();
-                organizationData.StockLabel = null;
-                
-                if(organizationData.Blip != null && organizationData.Blip.Exists) 
-                    organizationData.Blip.Delete();
-                organizationData.Blip = null;
-                
-                organizationData.BlipId = -1;
-                organizationData.Status = false;
-                
-                foreach (var foreachPlayer in Character.Repository.GetPlayers())
-                {
-                    var foreachMemberOrganizationData = foreachPlayer.GetOrganizationMemberData();
-                    if (foreachMemberOrganizationData == null) 
-                        continue;
-                    
-                    if (orgId != foreachMemberOrganizationData.Id)
-                        continue;
-                    
-                    NeptuneEvo.Organizations.Player.Repository.RemoveOrganizationMemberData(orgId, foreachPlayer.GetUUID());
-
-                    if (foreachPlayer != player) 
-                        Notify.Send(foreachPlayer, NotifyType.Warning, NotifyPosition.BottomCenter, $"Вас выгнали из семьи {organizationData.Name}", 3000);
-                }
-                
-                if (Manager.AllMembers.ContainsKey(orgId))
-                    Manager.AllMembers[orgId].Clear();
-                
-                //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы распустили семью, деньги были выданы на руки.", 3000);
-                EventSys.SendCoolMsg(player,"Семья", "Семья распущена!", $"Вы распустили семью, деньги были выданы на руки.", "", 10000);
-                //GameLog.Money($"server", $"player({characterData.UUID})", price, $"UnactiveOrg({organizationData.Id})");
-            }
-            catch (Exception e)
-            {
-                Debugs.Repository.Exception(e);
-            }
+            // Obsolete bare tablet refund callback. Exact server tablet intent only.
         }
     }
 }

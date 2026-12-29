@@ -51,7 +51,7 @@ namespace NeptuneEvo.Core
                 s.CreatorData.Inside||c.DemorganTime>0||s.Dimension!=0||c.InsideOrganizationID!=-1||s.Following!=null||s.Follower!=null||!a.Chars.Contains(c.UUID)||
                 a.PurchaseStateUncertain||c.PurchaseProgressUncertain||!ReferenceEquals(Main.GetPlayerByUUID(c.UUID),p)||!Main.PlayerUUIDs.TryGetValue(p.Name,out int uuid)||uuid!=c.UUID||s.Name!=p.Name||
                 Players.Disconnect.Repository.SavingAccounts.IsActive(a.Login.ToLowerInvariant())||s.ItemsTrade!=null||s.TradePropertyData!=null||s.SellItemData?.Seller!=null||s.SellItemData?.Buyer!=null||
-                IsActorPending(c.UUID)||StateHousePurchase.IsActorPending(c.UUID)||OrganizationCash.IsActorPending(c.UUID)||StationFuel.BuyerPending(c.UUID)||VehicleRecovery.IsPending(c.UUID,0)||
+                IsActorPending(c.UUID)||OrganizationDissolution.IsActorPending(c.UUID)||StateHousePurchase.IsActorPending(c.UUID)||OrganizationCash.IsActorPending(c.UUID)||StationFuel.BuyerPending(c.UUID)||VehicleRecovery.IsPending(c.UUID,0)||
                 VehicleSale.HasPending(c.UUID)||BusinessSale.Intents.HasPending(c.UUID,DateTime.UtcNow)||c.Money<0||c.Money>int.MaxValue||p.GetOrganizationMemberData()!=null||
                 Organizations.Manager.GetOrganizationMemberData(c.UUID)!=null||Organizations.Manager.HasActiveOwner(c.UUID))return null;
             var q=new OrganizationCreationQuote{Actor=c.UUID,Login=a.Login,Name=p.Name,Price=Main.PricesSettings.CreateOrgPrice,AdminLevel=c.AdminLVL,Warns=c.Warns,DimensionBase=Organizations.Manager.DefaultDimension};
@@ -124,6 +124,9 @@ namespace NeptuneEvo.Core
                 {
                     lock(a)lock(c)
                     {
+                        if(!System.Threading.Monitor.TryEnter(Organizations.Manager.MembershipGate)){Error(p);Retry(p,q);return;}
+                        try
+                        {
                         bool Current()
                         {
                             var current=Capture(p,out var n,out var x);
@@ -136,6 +139,8 @@ namespace NeptuneEvo.Core
                         {
                             Error(p);if(ReferenceEquals(p.GetCharacterData(),c)&&ReferenceEquals(p.GetSessionData(),s)&&!IsActorPending(c.UUID))Retry(p,q);else Trigger.ClientEvent(p,"client.org.create.close");return;
                         }
+                        }
+                        finally{System.Threading.Monitor.Exit(Organizations.Manager.MembershipGate);}
                     }
                 }
                 finally{Character.Load.Events.CharacterRequests.Exit(c.UUID);}

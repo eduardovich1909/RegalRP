@@ -64,8 +64,9 @@ namespace NeptuneEvo.Organizations
             new Dictionary<int, RankData>();
         private static Dictionary<int, OrganizationData> Organizations = new Dictionary<int, OrganizationData>();
         public static Dictionary<int, List<OrganizationMemberData>> AllMembers = new Dictionary<int, List<OrganizationMemberData>>();
+        internal static readonly object MembershipGate=new object();
 
-        public static OrganizationData GetOrganizationData(int organizationId)=>NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)?null:GetOrganizationDataForRecovery(organizationId);
+        public static OrganizationData GetOrganizationData(int organizationId)=>(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationId))?null:GetOrganizationDataForRecovery(organizationId);
         internal static OrganizationData GetOrganizationDataForRecovery(int organizationId)=>Organizations.TryGetValue(organizationId,out var value)?value:null;
         internal static bool HasActiveOwner(int uuid)=>Organizations.Values.Any(o=>o.Status&&o.OwnerUUID==uuid);
         internal static bool HasActiveName(string name)=>!string.IsNullOrWhiteSpace(name)&&Organizations.Values.Any(o=>o.Status&&string.Equals(o.Name?.Trim(),name.Trim(),StringComparison.OrdinalIgnoreCase));
@@ -363,7 +364,7 @@ namespace NeptuneEvo.Organizations
                     organizationData.Color = JsonConvert.DeserializeObject<Color>(Row["color"].ToString());
                     organizationData.Date = Convert.ToDateTime(Row["date"]);
                     
-                    organizationData.GarageExitShape=CustomColShape.CreateCylinderColShape(new Vector3(-1396.274, -480.7186, 57.100), 2f, 2f, organizationData.GetDimension(), ColShapeEnums.Organizations, 4);
+                    if(status)organizationData.GarageExitShape=CustomColShape.CreateCylinderColShape(new Vector3(-1396.274, -480.7186, 57.100), 2f, 2f, organizationData.GetDimension(), ColShapeEnums.Organizations, 4);
                     
                     try
                     {
@@ -1163,7 +1164,7 @@ namespace NeptuneEvo.Organizations
             if(org==null||!ReferenceEquals(GetOrganizationData(org.Id),org)||!org.PendingCashCredits.Enqueue(amount))return;
             DrainFamilyCredits(org);
         }
-        private static void DrainFamilyCredits(OrganizationData org)
+        internal static void DrainFamilyCredits(OrganizationData org)
         {
             if(org==null||org.PendingCashCredits.IsQuiet)return;
             var last=org.MoneyMultiplier();
@@ -1180,7 +1181,7 @@ namespace NeptuneEvo.Organizations
         {
             foreach(var o in Organizations.Values.ToArray())
             {
-                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id))continue;
+                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(o.Id))continue;
                 DrainFamilyCredits(o);
                 if(!o.Treasury.Frozen&&!o.Treasury.IsQuiet)
                     o.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,o.Id,b,c));
@@ -1196,7 +1197,7 @@ namespace NeptuneEvo.Organizations
                 {
                     try
                     {
-                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id))continue;
+                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationData.Id))continue;
                         DrainFamilyCredits(organizationData);
                         if(!organizationData.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,organizationData.Id,b,c))&&organizationData.Treasury.Frozen)
                             Log.Write($"Family {organizationData.Id} treasury requires reconciliation.",nLog.Type.Error);

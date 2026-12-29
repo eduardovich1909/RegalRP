@@ -93,7 +93,7 @@ namespace NeptuneEvo.Database
                 db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==q.Actor||r.Second==q.Actor)))return null;
             if(!LockCreationNames(db))return null;
             string token=operation.ToString("N");
-            if(db.GetTable<OrganizationCreationReceipt>().Any(r=>r.Operation==token)||HasPending(db,q.Actor)||db.Orgranks.Any(m=>m.Uuid==q.Actor||m.Name==q.Name)||
+            if(db.GetTable<OrganizationCreationReceipt>().Any(r=>r.Operation==token)||HasPending(db,q.Actor)||OrganizationDissolutionStore.HasPending(db,q.Actor)||db.Orgranks.Any(m=>m.Uuid==q.Actor||m.Name==q.Name)||
                 db.Organizations.Any(o=>o.OwnerUUID==q.Actor&&o.Status.HasValue&&o.Status.Value!=0)||ActiveNameExists(db,s.OrganizationName)||
                 db.GetTable<OrganizationCashReceipt>().Any(r=>!r.Published&&r.Actor==q.Actor)||db.GetTable<OrganizationResourceReceipt>().Any(r=>!r.Published&&r.Actor==q.Actor)||
                 db.GetTable<FactionStockMoneyReceipt>().Any(r=>!r.Published&&r.Actor==q.Actor))return null;

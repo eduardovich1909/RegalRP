@@ -1427,6 +1427,39 @@ namespace NeptuneEvo.Database.Models
             }
         }
 
+        internal static bool CommitOrganizationDissolution(ExtPlayer player,OrganizationDissolutionSnapshot scope,Guid operation,Func<bool> current,
+            Func<OrganizationDissolutionReceipt,bool> publish,Action freeze,out OrganizationDissolutionReceipt receipt)
+        {
+            receipt=null;var a=player.GetAccountData();var c=player.GetCharacterData();var s=player.GetSessionData();var q=scope?.Quote;
+            bool Exact()=>a!=null&&c!=null&&s!=null&&ReferenceEquals(player.GetAccountData(),a)&&ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),s)&&s.IsConnect&&s.BalanceWritesOpen&&!a.PurchaseStateUncertain&&!c.PurchaseProgressUncertain;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(!OrganizationDissolutionStore.Valid(q)||c==null||q.Actor!=c.UUID||scope.Cash!=c.Money||scope.Earned!=c.EarnedMoney||!Current()||!Monitor.IsEntered(a)||!Monitor.IsEntered(c)||!Monitor.IsEntered(Organizations.Manager.MembershipGate)||
+                !OrganizationDissolutionStore.TryBalance(scope.Cash,scope.Earned,q.Refund,out int next,out ulong nextEarned)||publish==null||freeze==null||!WriteGate.Wait(2000))return false;
+            bool started=false;
+            void FreezeActor(){Core.OrganizationDissolution.RememberActor(c.UUID);c.PurchaseProgressUncertain=true;if(ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),s))s.BalanceWritesOpen=false;}
+            try
+            {
+                if(!Current())return false;using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,c.UUID,c.Money)){FreezeActor();return false;}
+                if(!Current())return false;started=true;
+                receipt=OrganizationDissolutionStore.Dissolve(db,scope,operation,DateTime.UtcNow);
+                if(receipt==null)return false;var r=receipt;
+                if(r.Operation!=operation.ToString("N")||r.Actor!=q.Actor||r.Name!=q.Name||!string.Equals(r.Login,q.Login,StringComparison.OrdinalIgnoreCase)||r.OrgId!=q.OrgId||r.OrgName!=q.OrgName||
+                    r.Refund!=q.Refund||r.CashBefore!=scope.Cash||r.CashAfter!=next||r.EarnedBefore!=scope.Earned||r.EarnedAfter!=nextEarned||r.MoneyBaseline!=scope.MoneyBaseline||r.MoneyRetained!=scope.MoneyRetained||
+                    r.Retained!=scope.ResourceRetained||r.MaterialsBaseline!=scope.ResourceBaseline.Materials||r.DrugsBaseline!=scope.ResourceBaseline.Drugs||r.MedkitsBaseline!=scope.ResourceBaseline.Medkits||
+                    !OrganizationDissolutionStore.SameMembers(scope.Members,OrganizationDissolutionStore.ReceiptMembers(r))||!Current())throw new InvalidOperationException("Committed family dissolution identity changed.");
+                c.Money=next;c.EarnedMoney=nextEarned;
+                if(!publish(r)||!Exact()||c.Money!=next||c.EarnedMoney!=nextEarned||!OrganizationDissolutionStore.MarkPublished(db,r))throw new InvalidOperationException("Family dissolution cache/native acknowledgement failed.");
+                return true;
+            }
+            catch(Exception e)
+            {
+                if(started){FreezeActor();try{freeze();}catch(Exception){}}
+                Log.Write($"Family dissolution failed: {e.GetType().Name}",nLog.Type.Error);return false;
+            }
+            finally{WriteGate.Release();}
+        }
+
         internal static bool CommitOrganizationCreation(ExtPlayer player,OrganizationCreationSnapshot scope,Guid operation,Func<bool> current,
             Func<OrganizationCreationReceipt,bool> publish,Action<OrganizationCreationReceipt> freeze,out OrganizationCreationReceipt receipt)
         {

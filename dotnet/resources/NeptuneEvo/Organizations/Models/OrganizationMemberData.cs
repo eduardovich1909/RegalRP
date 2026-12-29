@@ -10,32 +10,26 @@ namespace NeptuneEvo.Organizations.Models
 {
     public class OrganizationMemberData : MemberData
     {
-        public async Task Save(ServerBD db)
+        public Task Save(ServerBD db)
         {
-            try
+            lock(Manager.MembershipGate)
             {
-                IsSave = false;
-                
-                int affected = await db.Orgranks
-                    .Where(f => f.Uuid == this.UUID)
-                    .Set(f => f.Rank, this.Rank)
-                    .Set(f => f.Avatar, this.Avatar)
-                    .Set(f => f.DepartmentId, this.DepartmentId)
-                    .Set(f => f.DepartmentRank, this.DepartmentRank)
-                    .Set(f => f.Access, JsonConvert.SerializeObject(this.Access))
-                    .Set(f => f.@lock, JsonConvert.SerializeObject(this.Lock))
-                    .Set(f => f.Score, this.Score)
-                    .Set(f => f.LastLoginDate, DateTime.Now)
-                    .Set(f => f.Time, JsonConvert.SerializeObject(this.Time))
-                    .Set(f => f.Tasks, JsonConvert.SerializeObject(this.TasksData))
-                    .UpdateAsync();
-                if (affected != 1) IsSave = true;
-                
-            }
-            catch (Exception e)
-            {
-                IsSave = true;
-                Debugs.Repository.Exception(e);
+                if(!IsSave||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(Id)||!ReferenceEquals(Manager.GetOrganizationMemberData(UUID,Id),this))return Task.CompletedTask;
+                try
+                {
+                    IsSave=false;
+                    var joined=Date.AddTicks(-(Date.Ticks%TimeSpan.TicksPerSecond));
+                    using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+                    var rows=db.Orgranks.Where(f=>f.Uuid==UUID&&f.Id==Id&&f.Date==joined&&f.Name==Name);
+                    if(rows.Count()!=1){IsSave=true;return Task.CompletedTask;}
+                    int affected=rows.Set(f=>f.Rank,Rank).Set(f=>f.Avatar,Avatar).Set(f=>f.DepartmentId,DepartmentId).Set(f=>f.DepartmentRank,DepartmentRank)
+                        .Set(f=>f.Access,JsonConvert.SerializeObject(Access)).Set(f=>f.@lock,JsonConvert.SerializeObject(Lock)).Set(f=>f.Score,Score)
+                        .Set(f=>f.LastLoginDate,DateTime.Now).Set(f=>f.Time,JsonConvert.SerializeObject(Time)).Set(f=>f.Tasks,JsonConvert.SerializeObject(TasksData)).Update();
+                    if(affected!=1){IsSave=true;return Task.CompletedTask;}
+                    tx.Commit();
+                }
+                catch(Exception e){IsSave=true;Debugs.Repository.Exception(e);}
+                return Task.CompletedTask;
             }
         }
     }

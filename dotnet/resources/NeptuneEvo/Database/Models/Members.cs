@@ -16,7 +16,7 @@ namespace NeptuneEvo.Database.Models
         {
             get
             {
-                lock(Fractions.Manager.MembershipGate)
+                lock(Fractions.Manager.MembershipGate)lock(Organizations.Manager.MembershipGate)
                     return IsFlushing||Fractions.Manager.AllMembers.Values.Any(m=>m.Any(x=>x.IsSave&&!Fractions.Manager.IsMembershipBlocked(x.UUID)))||
                         Organizations.Manager.AllMembers.Values.Any(m=>m.Any(x=>x.IsSave));
             }
@@ -43,16 +43,10 @@ namespace NeptuneEvo.Database.Models
                     foreach(var fractionData in members)
                         if(fractionData.IsSave)await fractionData.Save(db);
 
-                    foreach (var orgId in Organizations.Manager.AllMembers.Keys.ToList())
-                    {
-                        foreach (var organizationData in Organizations.Manager.AllMembers[orgId].ToList())
-                        {
-                            if (!organizationData.IsSave)
-                                continue;
-
-                            await organizationData.Save(db);
-                        }
-                    }
+                    Organizations.Models.OrganizationMemberData[] orgMembers;
+                    lock(Organizations.Manager.MembershipGate)orgMembers=Organizations.Manager.AllMembers.Values.SelectMany(m=>m).ToArray();
+                    foreach(var organizationData in orgMembers)
+                        if(organizationData.IsSave)await organizationData.Save(db);
 
                 }
                 catch (Exception e)

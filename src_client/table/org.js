@@ -13,8 +13,10 @@ let membersOnlineStats = {};
 let stats = {};
 let info = {};
 let board = {};
+let organizationDissolutionToken = null;
 
-gm.events.add(clientName + "mainInit", (_leaderData, _membersOnlineStats, _stats, _info, _board, _ranksName, _defaultAccess, _departmentsTag) => {
+gm.events.add(clientName + "mainInit", (_leaderData, _membersOnlineStats, _stats, _info, _board, _ranksName, _defaultAccess, _departmentsTag, token) => {
+    organizationDissolutionToken = typeof token === "string" && /^[a-f0-9]{32}$/i.test(token) ? token : null;
     table.setRanksName(_ranksName);
     table.setDefaultAccess(_defaultAccess);
     table.setDepartmentsTag(_departmentsTag);
@@ -462,8 +464,10 @@ gm.events.add(clientName + "leave", () => {
 });
 
 gm.events.add(clientName + "disolver", () => {
+    const token = organizationDissolutionToken;
+    organizationDissolutionToken = null;
     global.binderFunctions.GameMenuClose ();
-    mp.events.callRemote(serverName + "disolver");
+    if (token) mp.events.callRemote(serverName + "disolver.confirm", token);
 });
 
 
