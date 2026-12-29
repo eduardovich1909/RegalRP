@@ -54,7 +54,7 @@ namespace NeptuneEvo.Database
             if(rows.Set(i=>i.ItemCount,i=>i.ItemCount).Update()!=1||
                 db.ItemsData.Count(i=>i.DataId==source.DataId&&i.Location==source.Location&&i.SlotId==source.SlotId)!=1||
                 PurchaseStore.CountPlateVehicles(db,oldKey)!=1||PurchaseStore.CountPlateItems(db,oldKey)!=0||
-                PurchaseStore.CountPlateVehicles(db,newKey)!=0||PurchaseStore.CountPlateItems(db,newKey)!=1)return null;
+                PurchaseStore.CountPlateVehicles(db,newKey)!=0||PurchaseStore.PlateUsedByFleet(db,newKey)||PurchaseStore.CountPlateItems(db,newKey)!=1)return null;
             if(rows.Set(i=>i.ItemData,expected).Update()!=1||cars.Set(v=>v.Number,newKey).Update()!=1)
                 throw new InvalidOperationException("Vehicle plate swap changed.");
             tx.Commit();
@@ -111,7 +111,7 @@ namespace NeptuneEvo.Database
             if(car.Set(v=>v.Health,v=>v.Health).Update()!=1||
                 db.Auctions.Any(a=>a.Type==2&&a.ElementId==vehicleId&&!a.IsEnd)||
                 PurchaseStore.CountPlateVehicles(db,oldKey)!=1||PurchaseStore.CountPlateItems(db,oldKey)!=0||
-                PurchaseStore.CountPlateVehicles(db,number)!=0||PurchaseStore.CountPlateItems(db,number)!=0)return false;
+                PurchaseStore.CountPlateVehicles(db,number)!=0||PurchaseStore.PlateUsedByFleet(db,number)||PurchaseStore.CountPlateItems(db,number)!=0)return false;
             if(car.Set(v=>v.Number,number).Update()!=1)throw new InvalidOperationException("Admin plate assignment changed.");
             tx.Commit();return true;
         }

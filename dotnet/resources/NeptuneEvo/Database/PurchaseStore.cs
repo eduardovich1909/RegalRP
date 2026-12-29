@@ -75,6 +75,10 @@ namespace NeptuneEvo.Database
         }
         internal static int CountPlateVehicles(ServerBD db,string number)=>db.Execute<int>(
             "SELECT COUNT(*) FROM vehicles WHERE UPPER(TRIM(number))=@v",new DataParameter("v",CanonicalPlate(number)));
+        // The same canonical mutex binds a personal plate item/assignment and
+        // the family/faction/native fleet. Do not create an alias to any saved fleet.
+        internal static bool PlateUsedByFleet(ServerBD db,string number)=>db.Execute<int>(
+            "SELECT (SELECT COUNT(*) FROM orgvehicles WHERE UPPER(TRIM(number))=@v)+(SELECT COUNT(*) FROM fractionvehicles WHERE UPPER(TRIM(number))=@v)+(SELECT COUNT(*) FROM othervehicles WHERE UPPER(TRIM(number))=@v)",new DataParameter("v",CanonicalPlate(number)))!=0;
         internal static int CountPlateItems(ServerBD db,string number)=>db.Execute<int>(
             "SELECT COUNT(*) FROM items_data WHERE item_id=272 AND UPPER(TRIM(item_data))=@v",new DataParameter("v",CanonicalPlate(number)));
         internal static bool LockIdentifier(ServerBD db,int itemId,string data)
@@ -86,7 +90,7 @@ namespace NeptuneEvo.Database
                 if(!int.TryParse(data,out int sim)||data!=sim.ToString()||!AcquireSimMutex(db,sim))return false;
                 return !db.Characters.Any(c=>c.Sim==sim)&&CountSimItems(db,sim)==0&&!HasPendingSim(db,sim);
             }
-            return ValidPlate(data)&&AcquirePlateMutex(db,data)&&CountPlateVehicles(db,data)==0&&CountPlateItems(db,data)==0;
+            return ValidPlate(data)&&AcquirePlateMutex(db,data)&&CountPlateVehicles(db,data)==0&&!PlateUsedByFleet(db,data)&&CountPlateItems(db,data)==0;
         }
 
         public static PurchaseResult BuyItem(ServerBD db,string login,int uuid,int cash,int rb,string expectedUnique,string category,int index,

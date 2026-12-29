@@ -15389,3 +15389,28 @@ CREATE TABLE IF NOT EXISTS `organization_dissolution_receipts` (
   CHECK (`refund`=(`create_price` DIV 2)+IF(`office_upgrade` IN (1,2),`office_price` DIV 2,0)+IF(`stock`=1,`stock_price` DIV 2,0)),
   CHECK (`materials_baseline`>=0 AND `drugs_baseline`>=0 AND `medkits_baseline`>=0 AND `materials_retained`>=0 AND `drugs_retained`>=0 AND `medkits_retained`>=0 AND JSON_VALID(`members_json`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS `organization_fleet_receipts` (
+  `operation` char(32) NOT NULL,
+  `actor` int NOT NULL,
+  `login` varchar(50) NOT NULL,
+  `actor_name` varchar(50) NOT NULL,
+  `org_id` int NOT NULL,
+  `owner_uuid` int NOT NULL,
+  `route` tinyint NOT NULL,
+  `price` int NOT NULL,
+  `office` tinyint NOT NULL,
+  `number` varchar(8) NOT NULL,
+  `model` varchar(50) NOT NULL,
+  `slot` tinyint NOT NULL,
+  `components` varchar(2048) NOT NULL,
+  `cash_before` int NOT NULL,
+  `cash_after` int NOT NULL,
+  `rb_before` int NOT NULL,
+  `rb_after` int NOT NULL,
+  `created` datetime NOT NULL,
+  `published` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`operation`),
+  KEY `ix_org_fleet_actor` (`actor`,`published`),
+  KEY `ix_org_fleet_org` (`org_id`,`published`),
+  CHECK (`actor`>0 AND `org_id`>0 AND `owner_uuid`>0 AND `price`>0 AND `office` BETWEEN 0 AND 2 AND `slot`>=0 AND `slot`<5*(`office`+1) AND `cash_before`>=0 AND `cash_after`>=0 AND `rb_before`>=0 AND `rb_after`>=0 AND JSON_VALID(`components`) AND ((`route` IN (1,2) AND `cash_before`-`cash_after`=`price` AND `rb_before`=`rb_after`) OR (`route`=3 AND `rb_before`-`rb_after`=`price` AND `cash_before`=`cash_after`)))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -168,7 +168,7 @@ namespace NeptuneEvo.Character.Load
                         characterData.BizIDs = new List<int>();
                     }
 
-                    if (NeptuneEvo.Core.OrganizationDissolution.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(uuid)||NeptuneEvo.Core.StateHousePurchase.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationCash.IsActorPending(uuid)||NeptuneEvo.Core.FactionStockMoney.IsActorPending(uuid)||NeptuneEvo.Core.VirtualBagRedemption.IsActorPending(uuid)||NeptuneEvo.Core.PublicSafeCycle.IsActorPending(uuid))
+                    if (NeptuneEvo.Core.OrganizationFleetPurchase.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationFleetPurchase.IsLoginPending(player.GetAccountData()?.Login)||NeptuneEvo.Core.OrganizationDissolution.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(uuid)||NeptuneEvo.Core.StateHousePurchase.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationCash.IsActorPending(uuid)||NeptuneEvo.Core.FactionStockMoney.IsActorPending(uuid)||NeptuneEvo.Core.VirtualBagRedemption.IsActorPending(uuid)||NeptuneEvo.Core.PublicSafeCycle.IsActorPending(uuid))
                     {
                         characterData.PurchaseProgressUncertain=true;
                         sessionData.BalanceWritesOpen=false;

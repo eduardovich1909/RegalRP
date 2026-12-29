@@ -68,7 +68,6 @@ namespace NeptuneEvo.Database
 
     public static class OrgVehicleGovSaleStore
     {
-        private static readonly int Sell=(int)RankToAccess.OrgSellCar;
         private static readonly int[] OwnerDefaults=new[]{RankToAccess.Invite,RankToAccess.UnInvite,RankToAccess.SetRank,RankToAccess.SetVehicleRank,
             RankToAccess.OrgTuning,RankToAccess.OrgUpgrate,RankToAccess.OrgBuyCars,RankToAccess.TableWall,RankToAccess.EditAllTabletWall,
             RankToAccess.OrgSellCar,RankToAccess.Logs,RankToAccess.Reprimand,RankToAccess.CreateDepartment,RankToAccess.DeleteDepartment}.Select(x=>(int)x).ToArray();
@@ -131,8 +130,10 @@ namespace NeptuneEvo.Database
             int.TryParse(k,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out int id)&&id>=0&&
             k==id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         private static string Key(int id)=>id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        public static bool CanSell(OrgVehicleGovSaleSnapshot s)
+        public static bool CanSell(OrgVehicleGovSaleSnapshot s)=>CanAccess(s,RankToAccess.OrgSellCar);
+        public static bool CanAccess(OrgVehicleGovSaleSnapshot s,RankToAccess permission)
         {
+            int Sell=(int)permission;
             if(s==null||s.Uuid<=0||s.OwnerUuid<=0||s.MemberRank<0||s.DepartmentId<0||s.DepartmentRank<0||
                 s.Access==null||s.Lock==null||s.Ranks==null||s.Departments==null)return false;
             try

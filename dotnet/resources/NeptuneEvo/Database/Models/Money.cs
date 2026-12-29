@@ -1427,6 +1427,34 @@ namespace NeptuneEvo.Database.Models
             }
         }
 
+        internal static bool CommitOrganizationFleetPurchase(ExtPlayer player,OrganizationFleetQuote q,Guid operation,Func<bool> current,
+            Func<OrganizationFleetReceipt,bool> publish,Action freeze,out OrganizationFleetReceipt receipt)
+        {
+            receipt=null;var a=player.GetAccountData();var c=player.GetCharacterData();var s=player.GetSessionData();
+            bool Exact()=>a!=null&&c!=null&&s!=null&&ReferenceEquals(player.GetAccountData(),a)&&ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),s)&&s.IsConnect&&s.BalanceWritesOpen&&!a.PurchaseStateUncertain&&!c.PurchaseProgressUncertain;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(!OrganizationFleetPurchaseStore.Valid(q)||!Current()||q.Auth.Uuid!=c.UUID||q.Cash!=c.Money||q.Rb!=a.RedBucks||
+                !Monitor.IsEntered(a)||!Monitor.IsEntered(c)||!Monitor.IsEntered(Organizations.Manager.MembershipGate)||!Monitor.IsEntered(Core.VehicleManager.PlateCacheGate)||!Monitor.IsEntered(Core.BusinessManager.MarketPriceGate)||
+                !OrganizationFleetPurchaseStore.TryDebit(q.Cash,q.Rb,q.Route,q.Price,out int cash,out int rb)||publish==null||freeze==null||!WriteGate.Wait(2000))return false;
+            bool started=false;
+            void Freeze(){a.PurchaseStateUncertain=true;c.PurchaseProgressUncertain=true;if(ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),s))s.BalanceWritesOpen=false;try{freeze();}catch(Exception){}}
+            try
+            {
+                if(!Current())return false;using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,c.UUID,c.Money)||!FlushPurchaseRb(db,a.Login.ToLowerInvariant(),a.RedBucks)){Freeze();return false;}
+                if(!Current())return false;started=true;
+                receipt=OrganizationFleetPurchaseStore.Buy(db,q,operation,DateTime.UtcNow);if(receipt==null)return false;var r=receipt;
+                if(r.Operation!=operation.ToString("N")||r.Actor!=c.UUID||r.Name!=player.Name||!string.Equals(r.Login,a.Login,StringComparison.OrdinalIgnoreCase)||r.OrgId!=q.Auth.OrgId||
+                    r.Owner!=q.Auth.OwnerUuid||r.Route!=q.Route||r.Office!=q.Office||r.Number!=q.Number||r.Model!=q.Model||r.Slot!=q.Slot||r.Components!=q.Components||
+                    r.Price!=q.Price||r.CashBefore!=q.Cash||r.CashAfter!=cash||r.RbBefore!=q.Rb||r.RbAfter!=rb||!Current())throw new InvalidOperationException("Committed family fleet identity changed.");
+                c.Money=cash;a.RedBucks=rb;
+                if(!publish(r)||!Exact()||c.Money!=cash||a.RedBucks!=rb||!OrganizationFleetPurchaseStore.MarkPublished(db,r))throw new InvalidOperationException("Family fleet native acknowledgement failed.");
+                return true;
+            }
+            catch(Exception e){if(started)Freeze();Log.Write($"Family fleet purchase failed: {e.GetType().Name}",nLog.Type.Error);return false;}
+            finally{WriteGate.Release();}
+        }
+
         internal static bool CommitOrganizationDissolution(ExtPlayer player,OrganizationDissolutionSnapshot scope,Guid operation,Func<bool> current,
             Func<OrganizationDissolutionReceipt,bool> publish,Action freeze,out OrganizationDissolutionReceipt receipt)
         {

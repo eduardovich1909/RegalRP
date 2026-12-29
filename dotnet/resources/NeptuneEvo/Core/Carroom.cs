@@ -78,7 +78,20 @@ namespace NeptuneEvo.Core
             { "Фиолетовый", new Color(190, 60, 165) },
         };
 
+        internal static bool TryColor(string name,out Color color)
+        {color=default;return name!=null&&carColors.TryGetValue(name,out color);}
+
         public static void OpenCarromMenu(ExtPlayer player, Business biz)
+        {
+            if(System.Threading.Thread.CurrentThread.Name!="Main")
+            {
+                var caller=player.GetSessionData();var character=player.GetCharacterData();
+                Trigger.SetMainTask(()=>{if(caller!=null&&ReferenceEquals(player.GetSessionData(),caller)&&ReferenceEquals(player.GetCharacterData(),character))OpenCarromMenuMain(player,biz);});
+                return;
+            }
+            OpenCarromMenuMain(player,biz);
+        }
+        private static void OpenCarromMenuMain(ExtPlayer player, Business biz)
         {
             try
             {
@@ -108,7 +121,7 @@ namespace NeptuneEvo.Core
                     names.Add(p.Name);
                     bagageSlots.Add(VehicleModel.vMain.GetMaxSlots(NAPI.Util.GetHashKey(p.Name)));
                 }
-                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), "carroomBuy");
+                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), "carroomBuy", false, OrganizationFleetPurchase.Issue(player,1,biz,names));
             }
             catch (Exception e)
             {
@@ -116,6 +129,16 @@ namespace NeptuneEvo.Core
             }
         }
         public static void OpenCarromMenuGos(ExtPlayer player, List<string> Cars, bool isDonate = false)
+        {
+            if(System.Threading.Thread.CurrentThread.Name!="Main")
+            {
+                var caller=player.GetSessionData();var character=player.GetCharacterData();
+                Trigger.SetMainTask(()=>{if(caller!=null&&ReferenceEquals(player.GetSessionData(),caller)&&ReferenceEquals(player.GetCharacterData(),character))OpenCarromMenuGosMain(player,Cars,isDonate);});
+                return;
+            }
+            OpenCarromMenuGosMain(player,Cars,isDonate);
+        }
+        private static void OpenCarromMenuGosMain(ExtPlayer player, List<string> Cars, bool isDonate)
         {
             try
             {
@@ -147,7 +170,7 @@ namespace NeptuneEvo.Core
                     bagageSlots.Add(VehicleModel.vMain.GetMaxSlots(NAPI.Util.GetHashKey(name)));
                 }
                 
-                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), isDonate ? "AutoroomGosDonateBuy" : "AutoroomGosBuy", isDonate);
+                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), isDonate ? "AutoroomGosDonateBuy" : "AutoroomGosBuy", isDonate, OrganizationFleetPurchase.Issue(player,isDonate?3:2,null,names));
             }
             catch (Exception e)
             {
@@ -158,6 +181,7 @@ namespace NeptuneEvo.Core
         [RemoteEvent("carroomBuy")]
         public static void RemoteEvent_carroomBuy(ExtPlayer player, string vName, string color, int id)
         {
+            OrganizationFleetPurchase.Cancel(player);
             try
             {
                 var sessionData = player.GetSessionData();
@@ -228,52 +252,10 @@ namespace NeptuneEvo.Core
                     VehicleManager.Create(player, vName, carColors[color], carColors[color], Logs: $"buyCar({vName}");
                     Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.YouBuyCarV2, vName, prod.Price), DateTime.Now);
                 }
-                else if (id == 2) // В организацию
+                else if (id == 2) // Obsolete bare family purchase callback
                 {
-                    if (!player.IsOrganizationAccess(RankToAccess.OrgBuyCars))
-                    {
-                        RemoteEvent_carroomCancel(player);
-                        return;
-                    }
-                    var organizationData = player.GetOrganizationData();
-                    if (organizationData == null) 
-                        return;
-
-                    int maxcars;
-                    int upgraded = organizationData.OfficeUpgrade;
-                    switch (upgraded)
-                    {
-                        case 1:
-                            maxcars = 10;
-                            break;
-                        case 2:
-                            maxcars = 15;
-                            break;
-                        default:
-                            maxcars = 5;
-                            break;
-                    }
-                    if (organizationData.Vehicles.Count >= maxcars)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вашей семьи уже максимальное количество транспортных средств.", 6000);
-                        if (upgraded <= 1) Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы можете увеличить количество транспортных средств купив улучшение для семьи!", 6000);
-                        RemoteEvent_carroomCancel(player);
-                        return;
-                    }
-                    int price = BusinessManager.BusProductsData[vName].Price;
-
-                    if (UpdateData.CanIChange(player, price, true) != 255)
-                    {
-                        RemoteEvent_carroomCancel(player);
-                        return;
-                    }
-
-                    MoneySystem.Wallet.Change(player, -price);
-                    GameLog.Money($"player({characterData.UUID})", $"server", price, $"buyOrgCar({vName})");
-                    string vNumber = Organizations.Manager.CreateVehicle(organizationData.Id, vName, carColors[color]);
-                    //Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы купили {vName} с номером {vNumber} за {price}$.", 3000);
-                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.YouBuyCarV, vName, vNumber, price), DateTime.Now);
-                    Organizations.Table.Logs.Repository.AddLogs(player, OrganizationLogsType.BuyCar, $"Купил {vName} ({vNumber})");
+                    RemoteEvent_carroomCancel(player);
+                    return;
                 }
 
                 RemoteEvent_carroomCancel(player);
@@ -305,6 +287,8 @@ namespace NeptuneEvo.Core
 
         private static void OnAutoroomBuy(ExtPlayer player, string vName, string color, int id, bool isDonate)
         {
+            OrganizationFleetPurchase.Cancel(player);
+            if(id!=1&&id!=2)return;
             try
             {
                 var accountData = player.GetAccountData();
@@ -365,51 +349,10 @@ namespace NeptuneEvo.Core
                     VehicleManager.Create(player, vName, carColors[color], carColors[color], Logs: $"buyCar_donate({vName}");
                     Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.YouBuyCarV3, vName), DateTime.Now);
                 }
-                else if (id == 2) // В организацию
+                else if (id == 2) // Obsolete bare family purchase callback
                 {
-                    if (!player.IsOrganizationAccess(RankToAccess.OrgBuyCars))
-                    {
-                        RemoteEvent_carroomCancel(player);
-                        return;
-                    }
-                    
-                    if (VehicleModel.AirAutoRoom.isAirCar(vName))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Вы не можете купить в организацию данное т/с.", 3000);
-                        return;
-                    }
-     
-                    var organizationData = player.GetOrganizationData();
-                    if (organizationData == null) 
-                        return;
-
-                    int maxcars;
-                    int upgraded = organizationData.OfficeUpgrade;
-                    switch (upgraded)
-                    {
-                        case 1:
-                            maxcars = 10;
-                            break;
-                        case 2:
-                            maxcars = 15;
-                            break;
-                        default:
-                            maxcars = 5;
-                            break;
-                    }
-
-                    if (organizationData.Vehicles.Count >= maxcars)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"В Вашей семье уже максимальное количество транспортных средств.", 6000);
-                        if (upgraded <= 1) Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы можете увеличить количество транспортных средств купив улучшение для семьи!", 6000);
-                        RemoteEvent_carroomCancel(player);
-                        return;
-                    }
-
-                    string vNumber = Organizations.Manager.CreateVehicle(organizationData.Id, vName, carColors[color]);
-                    //Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы купили {vName} с номером {vNumber}", 3000);
-                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.YouBuyCarV, vName, vNumber, vehiclePrice), DateTime.Now);
-                    Organizations.Table.Logs.Repository.AddLogs(player, OrganizationLogsType.BuyCar, $"Купил {vName} ({vNumber})");
+                    RemoteEvent_carroomCancel(player);
+                    return;
                 }
 
 
@@ -432,13 +375,14 @@ namespace NeptuneEvo.Core
         [RemoteEvent("carroomCancel")]
         public static void RemoteEvent_carroomCancel(ExtPlayer player)
         {
+            OrganizationFleetPurchase.Cancel(player);
             try
             {
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) 
                     return;
                 var characterData = player.GetCharacterData();
-                if (characterData == null) 
+                if (characterData == null || player.Dimension!=(uint)(1500+player.Id) || sessionData.Dimension!=player.Dimension || characterData.ExteriorPos==null || characterData.ExteriorPos.DistanceTo(new Vector3())<0.01f)
                     return;
                 
                 sessionData.TempBizID = -1;
@@ -456,6 +400,7 @@ namespace NeptuneEvo.Core
         [RemoteEvent("testDrive")]
         public static void RemoteEvent_testDrive(ExtPlayer player, string vName, string color, byte type)
         {
+            OrganizationFleetPurchase.Cancel(player);
             try
             {
                 var sessionData = player.GetSessionData();

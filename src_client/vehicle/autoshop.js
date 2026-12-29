@@ -3,6 +3,8 @@ let autoColors = [translateText("Черный"), translateText("Белый"), tr
 let autoModels = null;
 
 let buyMetodName = "";
+let familyPurchaseToken = null;
+let showroomActionSent = false;
 
 let colors = {};
 colors[translateText("Черный")] = [0, 0, 0];
@@ -117,9 +119,18 @@ gm.events.add('auto', async (act, index) => {
 gm.events.add('buyAuto', (id) => {
 	try
 	{
+        if (showroomActionSent) return;
 		if(new Date().getTime() - global.lastCheck < 50) return; 
 		global.lastCheck = new Date().getTime();
-		mp.events.callRemote(buyMetodName, auto.model, auto.color, id);
+        showroomActionSent = true;
+		if (Number(id) === 2) {
+            const token = familyPurchaseToken; familyPurchaseToken = null;
+            if (token) mp.events.callRemote("server.carroom.organization.buy", token, auto.model, auto.color);
+            else mp.events.callRemote("carroomCancel");
+        } else {
+            familyPurchaseToken = null;
+            mp.events.callRemote(buyMetodName, auto.model, auto.color, id);
+        }
 		destroyAutoShop ();
 	}
 	catch (e) 
@@ -131,8 +142,11 @@ gm.events.add('buyAuto', (id) => {
 gm.events.add('closeAuto', () => {
 	try
 	{
+        if (showroomActionSent) return;
 		if(new Date().getTime() - global.lastCheck < 50) return; 
-		global.lastCheck = new Date().getTime();    
+		global.lastCheck = new Date().getTime();
+        showroomActionSent = true;
+		familyPurchaseToken = null;
 		mp.events.callRemote('carroomCancel');
 		destroyAutoShop ();
 	}
@@ -207,7 +221,9 @@ const destroyAutoShop = () => {
 
 let spectateInfo = false;
 
-gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMetodName, isDonate = false) => {
+gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMetodName, isDonate = false, token = null) => {
+    showroomActionSent = false;
+    familyPurchaseToken = typeof token === "string" && /^[a-f0-9]{32}$/i.test(token) ? token : null;
 	try
 	{
 		if (global.menuCheck()) return;

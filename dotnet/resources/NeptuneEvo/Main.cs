@@ -869,6 +869,7 @@ namespace NeptuneEvo
                     Core.MayorTreasury.RestorePending(pendingMayorTreasury);
                     Core.OrganizationCreation.RestorePending(passiveSchema);
                     Core.OrganizationDissolution.RestorePending(passiveSchema);
+                    Core.OrganizationFleetPurchase.RestorePending(passiveSchema);
                     Core.OrganizationCash.RestorePending(passiveSchema);
                     Core.OrganizationStockResources.RestorePending(passiveSchema);
                     Core.StateHousePurchase.RestorePending(passiveSchema);

@@ -66,7 +66,7 @@ namespace NeptuneEvo.Organizations
         public static Dictionary<int, List<OrganizationMemberData>> AllMembers = new Dictionary<int, List<OrganizationMemberData>>();
         internal static readonly object MembershipGate=new object();
 
-        public static OrganizationData GetOrganizationData(int organizationId)=>(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationId))?null:GetOrganizationDataForRecovery(organizationId);
+        public static OrganizationData GetOrganizationData(int organizationId)=>(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationId))?null:GetOrganizationDataForRecovery(organizationId);
         internal static OrganizationData GetOrganizationDataForRecovery(int organizationId)=>Organizations.TryGetValue(organizationId,out var value)?value:null;
         internal static bool HasActiveOwner(int uuid)=>Organizations.Values.Any(o=>o.Status&&o.OwnerUUID==uuid);
         internal static bool HasActiveName(string name)=>!string.IsNullOrWhiteSpace(name)&&Organizations.Values.Any(o=>o.Status&&string.Equals(o.Name?.Trim(),name.Trim(),StringComparison.OrdinalIgnoreCase));
@@ -497,59 +497,9 @@ namespace NeptuneEvo.Organizations
             if(!type)NeptuneEvo.Core.OrgVehicleGovSale.Offer(player,number);
             // Old bare confirmation no longer has authority to sell anything.
         }
-        public static string CreateVehicle(int orgId, string model, Color color)
-        {
-            try
-            {
-                var organizationData = GetOrganizationData(orgId);
-                if (organizationData == null) return "";
-                
-                var data = new VehicleCustomization
-                {
-                    PrimColor = color,
-                    SecColor = color,
-                };
-                var number = GenerateNumber(orgId);
-                byte position = 0;
-                while (organizationData.Used[position]) position++;
-                organizationData.Used[position] = true;
-                
-                Trigger.SetTask(async () =>
-                {
-                    try
-                    {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
+        // All purchases use OrganizationFleetPurchase and its receipt; no detached insert.
+        public static string CreateVehicle(int orgId,string model,Color color)=>"";
 
-                        await db.InsertAsync(new Orgvehicles
-                        {
-                            Organization = orgId,
-                            Number = number,
-                            Model = model,
-                            Position = (sbyte) position,
-                            Rank = 0,
-                            Components = JsonConvert.SerializeObject(data),
-                            Dirt = 0,
-                            Petrol = 100,
-                        });
-                    }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
-                });
-                
-                organizationData.Vehicles.Add(number, new OrganizationVehicleData(model, 0, position, 0f, 100, data));
-                var veh = VehicleStreaming.CreateVehicle(NAPI.Util.GetHashKey(model), GaragePositions[position], GarageRotations[position], 0, 0, number, dimension: organizationData.GetDimension(), locked: true, acc: VehicleAccess.OrganizationGarage, fr: orgId, minrank: 0, petrol: 100, dirt: 0.0f);
-                VehicleManager.OrgApplyCustomization(veh, data);
-                return number;
-            }
-            catch (Exception e)
-            {
-                Log.Write($"CreateVehicle Exception: {e.ToString()}");
-                return "ERROR";
-            }
-        }
-        
         [Command(AdminCommands.setfamily)]
         public static void CMD_setfamily(ExtPlayer player, int orgId, int status) {
             try
@@ -1181,7 +1131,7 @@ namespace NeptuneEvo.Organizations
         {
             foreach(var o in Organizations.Values.ToArray())
             {
-                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(o.Id))continue;
+                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(o.Id))continue;
                 DrainFamilyCredits(o);
                 if(!o.Treasury.Frozen&&!o.Treasury.IsQuiet)
                     o.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,o.Id,b,c));
@@ -1197,7 +1147,7 @@ namespace NeptuneEvo.Organizations
                 {
                     try
                     {
-                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationData.Id))continue;
+                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationData.Id))continue;
                         DrainFamilyCredits(organizationData);
                         if(!organizationData.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,organizationData.Id,b,c))&&organizationData.Treasury.Frozen)
                             Log.Write($"Family {organizationData.Id} treasury requires reconciliation.",nLog.Type.Error);
@@ -2122,12 +2072,11 @@ namespace NeptuneEvo.Organizations
                 if (!organizationData.Vehicles.TryGetValue(number,out var current)||!ReferenceEquals(current,vehicleOrgData)||NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(orgId,number)) return;
                 if (vehicleOrgData.garageId >= 15) return;
                 
+                // A ticketed vehicle still owns its persisted garage slot.
+                organizationData.Used[vehicleOrgData.garageId] = true;
                 if (Ticket.IsVehicleTickets(number, VehicleTicketType.Organization))
                     return;
-                
                 var organizationVehicle = organizationData.Vehicles[number];
-
-                organizationData.Used[vehicleOrgData.garageId] = true;
                         
                 var veh = VehicleStreaming.CreateVehicle(NAPI.Util.GetHashKey(vehicleOrgData.model), pos != null ? pos : GaragePositions[vehicleOrgData.garageId], pos != null ? rot : GarageRotations[vehicleOrgData.garageId], 0, 0, number, dimension: pos != null ? 0 : organizationData.GetDimension(), locked: true, acc: VehicleAccess.OrganizationGarage, fr: orgId, minrank: vehicleOrgData.rank, petrol: vehicleOrgData.petrol, dirt: vehicleOrgData.dirt);
                 VehicleManager.OrgApplyCustomization(veh, organizationVehicle.customization);
