@@ -1,59 +1,71 @@
 <script>
-    import { translateText } from 'lang'
     import './main.sass';
-    import './fonts/style.css';
+    import '@/views/assets/fonts/regal-inter/font.sass';
 
     import { getQuest, getActors } from 'json/quests/quests.js';
-	import { fade, fly } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
+    import { tick, untrack } from 'svelte';
     import { executeClient } from 'api/rage';
     import Achivment from '@/views/quests/achivment/index.svelte';   
     
-    export let viewData;
+    let { viewData } = $props();
 
     const volumeSound = 0.25;
 
-    let questData = {
+    let questData = $state({
         actorName: 0,
         data: 0,
         select: 0
-    }
+    });
 
-    let duration;
-
-    let videoData = {
-        data: 0,
-        time: 0,
-        show: false,
-        timeoutId: 0,
-        intervalId: 0
-    }   
+    let selectTitleData = $state(0);
+    let titleData = $state([]);
     
-    let selectTitleData = 0;
-    let titleData = [];
-    
-    let QuestCompilityData = false;
+    let QuestCompilityData = $state(false);
 
-    const handleArrowKeys = (events) => {
-        const { keyCode } = events;
-        switch (keyCode) {
-            case 37:
-                if (questData && questData.data) {
-                    if(--questData.select < 0) questData.select = questData.data.buttons.length - 1;
-                }
-                break;
-            case 39:
-                if (questData && questData.data) {
-                    if(++questData.select > questData.data.buttons.length - 1) questData.select = 0;
-                }
-                break;
-            case 13: 
-                handleEnter ();
-                break;
-            case 27: 
-                handleEsc ();
-                break;
+    let messageRegion = $state();
+    let answersRegion = $state();
+
+    // Only the latest single displayed utterance accepts current answers.
+    let atCurrentMessage = $derived(selectTitleData === titleData.length - 1);
+
+    const selectAnswer = async (step) => {
+        const buttons = questData.data && questData.data.buttons;
+        if (!atCurrentMessage || !Array.isArray(buttons) || !buttons.length) return;
+        questData.select = (questData.select + step + buttons.length) % buttons.length;
+        await tick();
+        const button = answersRegion && answersRegion.querySelectorAll('button')[questData.select];
+        if (button) button.focus();
+    };
+
+    const handleArrowKeys = (event) => {
+        if (!questData.data && !QuestCompilityData) return;
+        const key = event.key;
+        if (key === 'Escape') {
+            event.preventDefault();
+            handleEsc();
+        } else if (key === 'ArrowLeft' || key === 'ArrowUp') {
+            event.preventDefault();
+            selectAnswer(-1);
+        } else if (key === 'ArrowRight' || key === 'ArrowDown') {
+            event.preventDefault();
+            selectAnswer(1);
+        } else if (key === 'Enter') {
+            // A focused native button already dispatches a click on Enter.
+            // Never dispatch the quest again from the window handler.
+            if (event.target instanceof Element && event.target.closest('button') && !QuestCompilityData) return;
+            event.preventDefault();
+            if (questData.data && !atCurrentMessage) {
+                goCurrent();
+            } else {
+                handleEnter();
+            }
         }
-    }
+    };
+
+    // getQuest returns the shared JSON object. Never overwrite that source
+    // when constructing error/success variants of the dialogue.
+    const readQuest = (actor, id) => ({ ...getQuest(actor, id) });
 
     const handleEsc = () => {
         if (QuestCompilityData) {
@@ -66,13 +78,13 @@
     }
 
     const handleEnter = () => {
-        if (questData.data.buttons && questData.data.buttons.length && questData.data.buttons[questData.select] !== undefined)
+        if (questData.data && questData.data.buttons && questData.data.buttons.length && questData.data.buttons[questData.select] !== undefined)
             clickButton (questData.data.buttons[questData.select]);
         else if (QuestCompilityData && QuestCompilityData.actorName) { 
             if (QuestCompilityData.selectId) {           
                 questData.select = 0;
                 questData.actorName = QuestCompilityData.actorName;
-                questData.data = getQuest(QuestCompilityData.actorName, QuestCompilityData.selectId);
+                questData.data = readQuest(QuestCompilityData.actorName, QuestCompilityData.selectId);
 
                 if (questData.data.sound) 
                     executeClient ("sounds.playQuest", questData.data.sound, volumeSound);
@@ -81,7 +93,8 @@
                     ...titleData,
                     questData.data.text
                 ];
-                selectTitleData++;
+                selectTitleData = titleData.length - 1;
+                resetScroll();
                 QuestCompilityData = false;
                 executeClient("client.quest.perform", false);
             } else {
@@ -91,16 +104,9 @@
         }
     }
 
-    const handleMouseMove = () => {
-        // Делает интерфейс видимым, и скрывает его
-        // через 2.5 секунды бездействия
-		clearTimeout(videoData.timeoutId);
-		videoData.timeoutId = setTimeout(() => videoData.show = false, 5000);
-		videoData.show = true;
-    }
-
     /////////////////////////////////
-    const clickButton = (item, startCutScene = true) => {
+    const clickButton = (item) => {
+        if (!item || !questData.data || !atCurrentMessage) return;
         if (item.questId) {
             if (item.type === "perform") { //Сначала открываем диалог с наградой
                 if (questData.data.Reward) {
@@ -115,7 +121,7 @@
                     executeClient("client.quest.perform", false);
 
                     questData.select = 0;
-                    questData.data = getQuest(questData.actorName, item.questId);
+                    questData.data = readQuest(questData.actorName, item.questId);
 
                     if (questData.data.sound) 
                         executeClient ("sounds.playQuest", questData.data.sound, volumeSound);
@@ -124,14 +130,15 @@
                         ...titleData,
                         questData.data.text
                     ];
-                    selectTitleData++;
+                    selectTitleData = titleData.length - 1;
+                resetScroll();
                 }
             } else {
                 if (item.type === "action") 
                     executeClient("client.quest.action", false);
                     
                 questData.select = 0;
-                questData.data = getQuest(questData.actorName, item.questId);
+                questData.data = readQuest(questData.actorName, item.questId);
                     
                 if (questData.data.sound) 
                     executeClient ("sounds.playQuest", questData.data.sound, volumeSound);
@@ -140,7 +147,8 @@
                     ...titleData,
                     questData.data.text
                 ];
-                selectTitleData++;
+                selectTitleData = titleData.length - 1;
+                resetScroll();
             }
         } else if (item.type === "take") {
             clearData ();
@@ -193,25 +201,26 @@
      */ 
 
     const showDialogQuests = (aName, qId, status, compility) => {
+        QuestCompilityData = false;
         questData.select = 0;
         questData.actorName = aName;
         if (qId === -1) { //Если квестовая линия не доступна
-            questData.data = getQuest(aName, -1);
+            questData.data = readQuest(aName, -1);
         } else if (status === 0) {//Если квестовая линия взята но с актером еще не говорили
-            questData.data = getQuest(aName, qId);
+            questData.data = readQuest(aName, qId);
         } else if (status === 1 && compility == 0) { //Если уже поговорили с актером но квест не выполнен
-            questData.data = getQuest(aName, qId);
+            questData.data = readQuest(aName, qId);
             if (typeof questData.data.textError !== "undefined") {
                 questData.data.text = questData.data.textError;
                 questData.data.buttons = questData.data.buttonsError;
                 questData.data.sound = questData.data.soundError;
             }
         } else if (status === 1 && compility != 0) { //Если уже поговорили с актером но квест выполнен
-            questData.data = getQuest(aName, qId);
+            questData.data = readQuest(aName, qId);
             if (typeof questData.data.textSuccess !== "undefined") {
                 questData.data.text = questData.data.textSuccess;
                 questData.data.buttons = questData.data.buttonsSuccess;
-                questData.data.sound = questData.data.soundSuccess;
+                questData.data.sound = questData.data.soundSuccess || questData.data.soundSucess;
             }
         }
 
@@ -224,92 +233,80 @@
         selectTitleData = 0;
     }
 
-    if (viewData && viewData.aName !== undefined && viewData.qId !== undefined && viewData.status !== undefined && viewData.compility !== undefined) {
-        showDialogQuests (viewData.aName, viewData.qId, viewData.status, viewData.compility);
-    }
-    
+    const resetScroll = async () => {
+        await tick();
+        if (messageRegion) messageRegion.scrollTop = 0;
+        if (answersRegion) answersRegion.scrollTop = 0;
+    };
+
     const onLeft = () => {
-        if (--selectTitleData < 0)
-            selectTitleData = titleData.length - 1;
-    }
-    
-    const onRight = () => {        
-        if (++selectTitleData >= titleData.length)
-            selectTitleData = 0;
-    }
+        selectTitleData = (selectTitleData - 1 + titleData.length) % titleData.length;
+        resetScroll();
+    };
+    const onRight = () => {
+        selectTitleData = (selectTitleData + 1) % titleData.length;
+        resetScroll();
+    };
+    const goCurrent = () => {
+        selectTitleData = titleData.length - 1;
+        resetScroll();
+    };
+
+    $effect(() => {
+        if (!viewData) return;
+        const { aName, qId, status, compility } = viewData;
+        if ([aName, qId, status, compility].some(value => value === undefined)) return;
+        // The new server view payload is the only dependency; changes to the
+        // local selection/history must not reopen the original quest.
+        untrack(() => {
+            showDialogQuests(aName, qId, status, compility);
+            resetScroll();
+        });
+    });
 </script>
-<svelte:window on:keyup={handleArrowKeys} />
+
+<svelte:window onkeydown={handleArrowKeys} />
 
 {#if questData && questData.data}
-<div id="questsnewdialog">
-    <div class="questsnewdialog-main">
-        <div class="questsnewdialog-slideblock" in:fly={{x: -200, duration: 1000}}>
-            <div class="questsnewdialog-title">{getActors (questData.actorName).name}</div>
-            {#if typeof titleData [selectTitleData] != 'undefined'}
-                <div class="questsnewdialog-subtitle">{titleData [selectTitleData]}</div>
+    <div id="questsnewdialog">
+        <section class="npc-dialog__panel" aria-label="Диалог с персонажем" in:fade={{ duration: 160 }}>
+            <header class="npc-dialog__header">
+                <h2 class="npc-dialog__name">{getActors(questData.actorName).name}</h2>
+                <span class="npc-dialog__tag">NPC</span>
+            </header>
+            <div class="npc-dialog__message" bind:this={messageRegion} aria-live="polite">
+                {titleData[selectTitleData] || ''}
+            </div>
+            {#if titleData.length > 1}
+                <div class="npc-dialog__history">
+                    <button type="button" class="npc-dialog__history-button" aria-label="Предыдущая реплика" onclick={onLeft}>←</button>
+                    <span>{selectTitleData + 1} / {titleData.length}</span>
+                    <button type="button" class="npc-dialog__history-button" aria-label="Следующая реплика" onclick={onRight}>→</button>
+                    <span class="npc-dialog__history-label">История реплик</span>
+                </div>
             {/if}
-            <div class="questsnewdialog-slider">
-                {#each titleData as item, index}
-                <div class="questsnewdialog-slider-element" class:active={index === selectTitleData}></div>
-                {/each}
-            </div>
-            <div class="questsnewdialog-slider-buttons">
-                <div class="questsnewdialog-slider-button" on:click={onLeft}>
-                    <span class="questsnewdialogicon-left"></span>
+            {#if atCurrentMessage}
+                <div class={"npc-dialog__answers" + (questData.data.buttons && questData.data.buttons.length === 2 && questData.data.buttons[1].style === "min" ? " split" : "")} bind:this={answersRegion}>
+                    {#each (questData.data.buttons || []) as item, index}
+                        <button type="button" class={"npc-dialog__answer" + (item.style === "big" ? " wide" : "") + (item.style === "min" ? " short" : "") + (questData.select === index ? " active" : "")}
+                            aria-pressed={questData.select === index} onfocus={() => questData.select = index}
+                            onclick={() => clickButton(item)}>
+                            {item.name}
+                        </button>
+                    {/each}
                 </div>
-                <div class="questsnewdialog-slider-button" on:click={onRight}>
-                    <span class="questsnewdialogicon-right"></span>
-                </div>
-            </div>
-            <span class="questsnewdialogicon-question sliderbigicon"></span>
-        </div>
-        <div class="questsnewdialog-answers" in:fly={{x: 200, duration: 1000}}>
-            <div class="questsnewdialog-answer active answer-title">
-               <div class="box-column">
-                    <div class="questsnewdialog-subtitle">{titleData [titleData.length - 1]}</div>
-                    <!--<div class="questsnewdialog-condition">
-                        <span class="questsnewdialogicon-star icon-condition"/> Необходим 3 уровень
-                    </div>-->
-               </div>
-               <span class="questsnewdialogicon-warning icon-answer"></span>
-            </div>
-            <!--<div class="questsnewdialog-answer">
-               <div class="box-column">
-                    <div class="questsnewdialog-subtitle">Слушай, я согласен, когда мне приступать? Предупреждаю, у меня есть ствол</div>
-                    <div class="questsnewdialog-condition">
-                        <span class="questsnewdialogicon-star icon-condition"/> Необходим 3 уровень
-                    </div>
-               </div>
-               <span class="questsnewdialogicon-warning icon-answer"/>
-            </div>
-            <div class="questsnewdialog-answer">
-                <div class="box-column">
-                     <div class="questsnewdialog-subtitle">Расскажи подробнее о деле</div>
-                </div>
-                <span class="questsnewdialogicon-loop icon-answer"/>
-             </div>
-             <div class="questsnewdialog-answer exit">
-                <div class="box-column">
-                     <div class="questsnewdialog-subtitle">Я занят</div>
-                </div>
-                <span class="questsnewdialogicon-exit icon-answer"/>
-             </div>-->
-            <div class="questsnewdialog-box-answer">
-                {#each questData.data.buttons as item, index}
-
-                <div class="questsnewdialog-answer {item.style}" class:active={questData.select === index} on:click={() => clickButton(item)}>
-                    {item.name}
-                </div>
-
-                {/each}
-            </div>
-            <div class="questsnewdialog-buttonblock-exit">
-                Уйти
-                <div class="questsnewdialog-button-exit">ESC</div>
-            </div>
-        </div>
+            {:else}
+                <button type="button" class="npc-dialog__answer active" onclick={goCurrent}>К текущей реплике</button>
+            {/if}
+            <footer class="npc-dialog__footer">
+                {#if atCurrentMessage}
+                    <span>← → <span>Выбор</span></span>
+                    <span>Enter <span>Ответить</span></span>
+                {/if}
+                <button type="button" class="npc-dialog__close" aria-label="Закрыть диалог" onclick={handleEsc}>Esc <span>Закрыть</span></button>
+            </footer>
+        </section>
     </div>
-</div>
 {:else if QuestCompilityData}
     <Achivment questData={QuestCompilityData} onEnter={handleEnter} />
 {/if}
