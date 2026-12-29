@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFileSync as read, existsSync} from 'node:fs';
+const root='src_cef/src/views/player/newauthentication/';
+const entry=read(root+'start/index.svelte','utf8');
+assert(entry.includes('Welcome')&&existsSync(root+'start/welcome.svelte'),'Separate actual welcome entry before authorization');
+assert(read(root+'start/authentication/index.svelte','utf8').includes('rememberLogin'),'Remember option must be real');
+assert(read(root+'chars/spawn/spawn.svelte','utf8').includes('SpawnMap'),'Spawn screen must render a functional map');
+assert(read('dotnet/resources/NeptuneEvo/Accounts/LoadCharacter/Repository.cs','utf8').includes('SpawnPreview'),'Only own character server data may locate markers');
+assert(!/art\/[^'")]+\.webp/.test(read(root+'regal-figma-entry.css','utf8')),'No AI background assets');
+assert(!/\.webp/.test(read(root+'chars/spawn/spawn.svelte','utf8')),'No AI spawn illustrations');
+assert(read(root+'regal-figma-entry.css','utf8').includes('background-color:transparent'),'Native game scene stays visible');
+console.log('PASS Figma-based onboarding source contracts');

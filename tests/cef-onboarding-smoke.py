@@ -28,19 +28,25 @@ with sync_playwright() as p:
         b=locator.bounding_box();v=page.viewport_size
         assert b and b['x']>=-1 and b['y']>=-1 and b['x']+b['width']<=v['width']+1 and b['y']+b['height']<=v['height']+1,b
     room();page.evaluate("window.accountStore.accountLogin('preview_account')")
-    page.get_by_role('heading',name='С возвращением').wait_for()
+    page.get_by_role('heading',name='ДОБРО ПОЖАЛОВАТЬ').wait_for()
+    shot('00-welcome')
+    clean();page.get_by_role('button',name='Войти в игру').click()
+    page.get_by_role('heading',name='АВТОРИЗАЦИЯ').wait_for()
+    assert calls('client:OnSignInv2')==[]
     page.get_by_role('textbox',name='Введите логин или почту').fill('preview_account')
     page.locator('input[type=password]').fill('Pass123!Test')
     shot('01-login')
-    clean();page.get_by_role('button',name='Войти в игру').click()
-    assert calls('client:OnSignInv2')==[['client:OnSignInv2','preview_account','Pass123!Test']],calls('client:OnSignInv2')
+    clean();page.get_by_role('checkbox',name='Запомнить меня').uncheck()
+    page.get_by_role('button',name='Войти',exact=True).click()
+    assert calls('client:OnSignInv2')==[['client:OnSignInv2','preview_account','Pass123!Test',False]],calls('client:OnSignInv2')
     page.get_by_role('button',name='Забыли пароль?').click()
     page.get_by_role('heading',name='Восстановление доступа').wait_for()
     page.get_by_role('textbox',name='Логин').fill('preview_account')
     clean();page.get_by_role('button',name='Получить код').click()
     assert calls('restorepass')==[['restorepass',0,'preview_account','']],calls('restorepass')
     page.evaluate("window.accountStore.accountLogin(-1)")
-    page.get_by_role('heading',name='Создай аккаунт').wait_for()
+    page.get_by_role('button',name='Регистрация',exact=True).click()
+    page.get_by_role('heading',name='РЕГИСТРАЦИЯ').wait_for()
     inputs=page.locator('.regal-auth-form input')
     for i,value in enumerate(['regal_user','regal@example.test','Pass123!Test','Pass123!Test','PROMO']):inputs.nth(i).fill(value)
     shot('02-register')
@@ -52,7 +58,7 @@ with sync_playwright() as p:
     assert calls('client.registration.verify')==[['client.registration.verify','12345678']]
     page.evaluate("window.listernEvent('isSendEmailMessage',false)")
     account={'Login':'preview_account','Redbucks':500,'LastSelectCharUUID':123,'charsSlot':[123,-1,-2,-2,-2,-2,-2,-2,-2],
-             'chars':{'123':{'ban':False,'Data':{'UUID':123,'FirstName':'Artem','LastName':'Hayes','LVL':15,'EXP':5,'Money':83500,'BankMoney':745000,'FractionID':1,'OrganizationID':0,'houseId':'+','DeleteData':'-'}}}}
+             'chars':{'123':{'ban':False,'Data':{'UUID':123,'FirstName':'Artem','LastName':'Hayes','LVL':15,'EXP':5,'Money':83500,'BankMoney':745000,'FractionID':1,'OrganizationID':0,'houseId':'+','DeleteData':'-','SpawnPreview':{'0':{'x':200,'y':-800,'label':'Последняя сохранённая позиция'},'2':{'x':-600,'y':450,'label':'Дом № 12'},'1':{'x':440,'y':-980,'label':'База фракции'}}}}}}
     page.evaluate("(account)=>{window.accountStore.accountData(JSON.stringify(account));window.accountStore.accountLogin('preview_account');window.accountStore.accountRedbucks(500)}",account)
     page.evaluate("window.initCustomizations()")
     page.evaluate("window.events.callEvent('cef.authentication.setView','Chars')")
@@ -69,7 +75,11 @@ with sync_playwright() as p:
     page.get_by_role('heading',name='Где появиться?').wait_for()
     assert not calls('client:OnSelectCharacterv2'),'same Enter key release unexpectedly spawned player'
     assert page.locator('.regal-spawn-card').count()==3
-    page.get_by_role('button',name='Дома',exact=False).click()
+    assert page.locator('.regal-spawn-map-viewport').is_visible()
+    page.get_by_role('button',name='Приблизить карту').click();page.get_by_role('button',name='К выбранной точке').click()
+    page.get_by_role('button',name='Скрыть карту').click();assert page.locator('.regal-spawn-map-viewport').count()==0
+    page.get_by_role('button',name='Показать карту',exact=True).click();assert page.locator('.regal-spawn-map-viewport').is_visible()
+    page.locator('.regal-spawn-card').filter(has_text='Дома').click()
     shot('04-spawn')
     clean();page.get_by_role('button',name='Появиться в мире').click()
     assert calls('client:OnSelectCharacterv2')==[['client:OnSelectCharacterv2',123,2]],calls('client:OnSelectCharacterv2')

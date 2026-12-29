@@ -19,6 +19,14 @@ namespace NeptuneEvo.Accounts.LoadCharacter
     class Repository
     {
         private static readonly nLog Log = new nLog("Core.Accounts.LoadCharacter");
+        private static void AddSpawnPreview(Dictionary<int, object> preview, int id, Vector3 position, string label)
+        {
+            if (position == null || !double.IsFinite(position.X) || !double.IsFinite(position.Y)
+                || Math.Abs(position.X) > 10000 || Math.Abs(position.Y) > 10000)
+                return;
+            preview[id] = new { x = position.X, y = position.Y, label };
+        }
+
         public static async void Load(ExtPlayer player, DateTime TestSpeedLoad, bool isReg = false)
         {
             try
@@ -67,6 +75,9 @@ namespace NeptuneEvo.Accounts.LoadCharacter
                         v.Money,
                         v.Bank,
                         v.Gender,
+                        v.Pos,
+                        v.Arrest,
+                        v.Demorgan,
                     })
                     .Where(v => v.Uuid.In(accountData.Chars))
                     .ToListAsync();
@@ -154,6 +165,31 @@ namespace NeptuneEvo.Accounts.LoadCharacter
                             var memberFractionData = Fractions.Manager.GetFractionMemberData(character.Uuid);
                             var memberOrganizationData = Organizations.Manager.GetOrganizationMemberData(character.Uuid);
                             var house = HouseManager.GetHouse($"{character.Firstname}_{character.Lastname}");
+                            // Preview is read-only and scoped to this authenticated account's own slot.
+                            // The actual spawn is always finalized by Main.ClientEvent_Spawn.
+                            var preview = new Dictionary<int, object>();
+                            bool forcedSpawn = (character.Arrest ?? 0) > 0 || (character.Demorgan ?? 0) > 0;
+                            if (!forcedSpawn)
+                            {
+                                Vector3 last = null;
+                                try
+                                {
+                                    if (!string.IsNullOrWhiteSpace(character.Pos) && !character.Pos.Contains("NaN") && !character.Pos.Contains("null"))
+                                        last = JsonConvert.DeserializeObject<Vector3>(character.Pos);
+                                    else if (character.Lvl > 0)
+                                        last = new Vector3(-388.5015, -190.0172, 36.19771);
+                                }
+                                catch (JsonException) { }
+                                AddSpawnPreview(preview, 0, last, "Последняя сохранённая позиция");
+                                if (house != null)
+                                    AddSpawnPreview(preview, 2, house.Position, $"Дом № {house.ID}");
+                                var orgData = memberOrganizationData != null
+                                    ? Organizations.Manager.GetOrganizationData(memberOrganizationData.Id) : null;
+                                if (orgData != null)
+                                    AddSpawnPreview(preview, 1, orgData.BlipId != -1 ? orgData.BlipPosition : new Vector3(-774.045, 311.2569, 85.70606), orgData.Name);
+                                else if (memberFractionData != null && Fractions.Manager.FractionSpawns.TryGetValue(memberFractionData.Id, out var factionPosition))
+                                    AddSpawnPreview(preview, 1, factionPosition, "База фракции");
+                            }
                             playerData.Add("Data", new Dictionary<string, object>()
                             {
                                 { "UUID", character.Uuid },
@@ -165,6 +201,8 @@ namespace NeptuneEvo.Accounts.LoadCharacter
                                 { "FractionID", memberFractionData != null ? memberFractionData.Id : 0 },
                                 { "OrganizationID", memberOrganizationData != null ? memberOrganizationData.Id : 0  },
                                 { "houseId", house != null ? "+" : "-" },
+                                { "SpawnPreview", preview },
+                                { "ForcedSpawn", forcedSpawn },
                                 { "Money", character.Money },
                                 { "BankMoney", Bank.GetBalance((int)character.Bank) },
                                 //{ "CustomIsCreated", customizationPlayer != null ? (sbyte)customizationPlayer.Iscreated : 0 },

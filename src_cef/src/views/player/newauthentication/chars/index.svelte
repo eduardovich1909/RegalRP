@@ -7,6 +7,7 @@
     import { accountRedbucks } from 'store/account'
     import { format } from 'api/formatter'
     import { selectType, settings } from './store.js';
+    import '../regal-figma-entry.css';
 	//import Registration from './registration/index.svelte';
     let PagesSorted = ["News", "Chars"];
 
@@ -17,6 +18,7 @@
     }
 
     let SelectViews = "Chars";
+    let spawnMode=false;
 
 
     let isMerger = true;
@@ -85,7 +87,10 @@
 </script>
 <svelte:window onkeyup={onKeyUp} />
 
-<div id="newauthentication" class="regal-characters" class:regal-editor-mode={SelectViews==="Chars" && $selectType===settings.create}>
+<div id="newauthentication" class="regal-characters" class:regal-editor-mode={SelectViews==="Chars" && $selectType===settings.create} class:regal-figma-spawn-mode={SelectViews==="Chars" && spawnMode}>
+    {#if SelectViews==="Chars" && spawnMode}
+    <header class="regal-figma-header"><div class="regal-figma-brand"><span class="regal-auth-wordmark"></span><span class="regal-figma-divider"></span><span>Лос-Сантос</span></div><div class="regal-figma-header-actions"><span class="regal-figma-header-button">RU</span></div></header>
+    {:else}
     <header class="regal-auth-header">
         <div class="regal-auth-brand"><span class="regal-auth-wordmark"></span><span class="regal-auth-brand-divider"></span><span>ROLE PLAY</span></div>
         <nav class="regal-auth-nav" aria-label="Меню персонажей" onmouseenter={() => MouseUse(false)} onmouseleave={() => MouseUse(true)}>
@@ -97,7 +102,8 @@
         </nav>
         <div class="regal-currency">{format("money", $accountRedbucks)} <small>RB</small></div>
     </header>
+    {/if}
     <div class="newauthentification__characters">
-        <svelte:component this={Views[SelectViews]} {SetMerger} {isMerger} />
+        {#if SelectViews==="Chars"}<Chars onSpawnMode={value=>spawnMode=value}/>{:else}<svelte:component this={Views[SelectViews]} {SetMerger} {isMerger} />{/if}
     </div>
 </div>

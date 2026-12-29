@@ -1,5 +1,7 @@
 <script>
 	import Authentication from './authentication/index.svelte';
+    import Welcome from './welcome.svelte';
+    import '../regal-figma-entry.css';
 	import Registration from './registration/index.svelte';
 	import News from './../news/index.svelte';
     import Restore from './restore/index.svelte';
@@ -15,15 +17,16 @@
     import { isInput, isSend } from '@/views/player/newauthentication/store.js';
     import {accountLogin} from "store/account";
 
-    let PagesSorted = ["News", "Authentication", "Registration", "Restore"];
+    let PagesSorted = ["News", "Welcome", "Authentication", "Registration", "Restore"];
 
     const Views = {
+        Welcome,
         Authentication,
         Registration,
         News,
         Restore
     }
-    let SelectViews = "Authentication";
+    let SelectViews = "Welcome";
 
     const OnSelectViews = (view) => {
         if ($isSend || SelectViews === view)
@@ -51,11 +54,11 @@
     }
     
     const onKeyUp = (event) => {
-        if ($isInput || event.target instanceof HTMLInputElement || $isSend)
+        if ($isInput || event.target instanceof HTMLInputElement || $isSend || event.target instanceof HTMLElement && event.target.closest("button,[role=button],input,textarea,select"))
             return;
         const { keyCode } = event;
         
-        if(keyCode == 81) {
+        if(keyCode == 27 && SelectViews !== "Welcome") {OnSelectViews("Welcome");} else if(keyCode == 81) {
             onClickQ ();
         } else if(keyCode == 69) { 
             onClickE ();
@@ -69,31 +72,24 @@
 
     const unsubscribeLogin = accountLogin.subscribe((value) => {
         if (value == -99) return;
-        if (value == -1 || value == "-1") {
-            SelectViews = "Registration";
-            PagesSorted = ["News", "Registration"];
-        }
-        else {
-            SelectViews = "Authentication";
-            PagesSorted = ["News", "Authentication", "Restore"];
-        }
+        SelectViews = "Welcome";
+        PagesSorted = ["News", "Welcome", "Authentication", "Registration", "Restore"];
     });
     onDestroy(unsubscribeLogin);
 </script>
 <svelte:window onkeyup={onKeyUp} />
-<div id="newauthentication" class="regal-entry">
-    <header class="regal-auth-header">
-        <div class="regal-auth-brand"><span class="regal-auth-wordmark"></span><span class="regal-auth-brand-divider"></span><span>ROLE PLAY</span></div>
-        <nav class="regal-auth-nav" aria-label="Меню входа">
-            <button type="button" class="regal-key" onclick={onClickQ} disabled={$isSend} aria-label="Предыдущий раздел">Q</button>
-            {#each PagesSorted as page}
-                <button type="button" class:active={SelectViews === page} aria-pressed={SelectViews === page} disabled={$isSend} onclick={() => OnSelectViews(page)}>{({News:'Новости', Authentication:'Вход', Registration:'Регистрация', Restore:'Восстановление'})[page]}</button>
-            {/each}
-            <button type="button" class="regal-key" onclick={onClickE} disabled={$isSend} aria-label="Следующий раздел">E</button>
-        </nav>
-        <div class="regal-auth-server"><span></span> REGAL ROLE PLAY</div>
+<div id="newauthentication" class="regal-entry regal-figma-entry" class:regal-entry-welcome={SelectViews==="Welcome"} class:regal-entry-auth={SelectViews==="Authentication" || SelectViews==="Restore"} class:regal-entry-register={SelectViews==="Registration"}>
+    <header class="regal-figma-header">
+        <div class="regal-figma-brand"><span class="regal-auth-wordmark"></span><span class="regal-figma-divider"></span><span>Лос-Сантос</span></div>
+        <div class="regal-figma-header-actions">
+            <button type="button" class="regal-figma-header-button" disabled={$isSend} onclick={()=>OnSelectViews(SelectViews==="News"?"Welcome":"News")}>{SelectViews==="News"?"В меню":"Новости"}</button>
+            <span class="regal-figma-header-button" aria-label="Язык интерфейса русский">RU</span>
+        </div>
     </header>
     <svelte:component this={Views[SelectViews]} OnSelectViews={OnSelectViews} />
+    {#if SelectViews!=="Welcome" && SelectViews!=="News"}
+        <footer class="regal-figma-footer"><button type="button" disabled={$isSend} onclick={()=>OnSelectViews("Welcome")}><kbd>Esc</kbd> Назад</button></footer>
+    {/if}
     {#if $isSend}
         <div class="newauthentication__popup regal-verification">
             <section class="regal-verification-card" role="dialog" aria-modal="true" aria-label="Подтверждение электронной почты">

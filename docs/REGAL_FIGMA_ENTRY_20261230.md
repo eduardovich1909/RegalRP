@@ -1,0 +1,5 @@
+# REGAL RP — onboarding rework, 30 December 2026
+
+Layout reference provided by owner: https://www.figma.com/design/pGz3vTgScblLcBdn6jC44b/REGAL-RP-%E2%80%94-ATM?node-id=0-1 . Frames 4:8 (welcome), 4:14 (login), 4:19 (registration), 4:29 (spawn).
+
+Owner feedback at 04:21 local: no AI-generated images. Retain the Figma composition and native REGAL wordmark, Inter and red accent. No exported raster illustrations are packaged. Authentic live GTA V scene uses the existing native camera behind transparent contrast overlays. Browser screenshots use the repository's existing gameplay screenshot as a test backdrop, not a game client capture. Spawn cards use SVG symbols and the existing actual GTA map, with selected markers provided by the owning character's server data. Zoom, pan, map visibility and explicit spawn use real options; no invented map coordinates or unavailable destinations. Registration, recovery, native remember-session option and code verification retain real server contracts. Existing character selection/editor, inventory, F2 and phone keep their independent implementations.

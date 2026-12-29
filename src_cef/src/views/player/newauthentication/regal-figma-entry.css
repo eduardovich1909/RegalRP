@@ -1,0 +1,117 @@
+/* User-supplied Figma layout, adapted to a live GTA V camera per owner feedback.
+   No AI-generated raster images. Transparent contrast scrim preserves the world. */
+#newauthentication.regal-figma-entry,
+#newauthentication.regal-figma-spawn-mode {
+    --figma-red:#d6293e;
+    --figma-panel:rgba(25,26,34,.86);
+    --figma-gutter:5vw;
+    --figma-form-width:clamp(300px,28.5vw,550px);
+    --figma-control-height:clamp(46px,7.78vh,84px);
+    background-color:transparent;
+    background-repeat:no-repeat;
+    background-size:cover;
+    background-position:center;
+    position:relative;
+    isolation:isolate;
+}
+#newauthentication.regal-figma-entry {
+    background-image:linear-gradient(180deg,rgba(7,8,15,.25),transparent 28%,transparent 72%,rgba(7,8,15,.56)),linear-gradient(90deg,rgba(7,8,15,.94) 0%,rgba(7,8,15,.82) 20%,rgba(7,8,15,.60) 33%,rgba(7,8,15,.23) 47%,transparent 66%);
+}
+#newauthentication.regal-figma-spawn-mode {
+    background-image:linear-gradient(180deg,rgba(7,8,15,.55),transparent 25%,transparent 76%,rgba(7,8,15,.78)),linear-gradient(90deg,rgba(7,8,15,.94) 0%,rgba(7,8,15,.86) 19%,rgba(7,8,15,.60) 34%,rgba(7,8,15,.17) 49%,rgba(7,8,15,.10));
+}
+#newauthentication .regal-figma-header {
+    position:absolute;z-index:5;top:0;left:var(--figma-gutter);right:var(--figma-gutter);height:14.66vh;
+    display:flex;align-items:center;justify-content:space-between;font-family:'Regal Inter',Inter,Arial,sans-serif;
+}
+#newauthentication .regal-figma-brand{display:flex;align-items:center;gap:clamp(16px,1.9vw,36px);color:#e6e5e9;font-size:clamp(12px,1.1vw,20px);font-weight:600;white-space:nowrap;}
+#newauthentication .regal-figma-brand .regal-auth-wordmark{width:clamp(115px,10vw,192px);height:clamp(32px,5.78vh,62px);}
+#newauthentication .regal-figma-divider{height:3.55vh;width:1px;background:rgba(255,255,255,.19);}
+#newauthentication .regal-figma-header-actions{display:flex;align-items:center;gap:9px;}
+#newauthentication .regal-figma-header-button{padding:10px 15px;border:1px solid rgba(255,255,255,.13);border-radius:8px;color:#f5f4f6;background:rgba(12,13,20,.77);font:600 clamp(11px,.94vw,17px)/1.2 'Regal Inter',Inter,sans-serif;}
+#newauthentication .regal-figma-stage{position:absolute;inset:14.66vh 0 12.44vh;display:flex;align-items:center;justify-content:flex-start;padding:0 var(--figma-gutter);z-index:2;pointer-events:none;overflow:visible;}
+#newauthentication .regal-figma-auth,#newauthentication .regal-figma-welcome{width:var(--figma-form-width);max-height:100%;pointer-events:auto;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:clamp(18px,3.55vh,40px);font-family:'Regal Inter',Inter,Arial,sans-serif;}
+#newauthentication .regal-figma-title{font:italic 900 clamp(34px,4.12vw,80px)/1.08 'Regal Inter',Inter,Arial,sans-serif;letter-spacing:-.07em;margin:0;color:#fff;white-space:nowrap;transform-origin:left center;transform:scaleX(.85);}
+#newauthentication .regal-figma-welcome .regal-figma-title{font-size:clamp(48px,6.42vw,124px);line-height:.98;}
+#newauthentication .regal-figma-welcome{width:min(54vw,1000px);gap:clamp(17px,3.3vh,40px);}
+#newauthentication .regal-welcome-details{display:flex;align-items:center;gap:12px;font-size:clamp(13px,1.12vw,21px);font-weight:600;color:#f3f2f6;}
+#newauthentication .regal-welcome-details span{height:20px;width:1px;background:rgba(255,255,255,.25);}
+#newauthentication .regal-figma-actions{display:grid;gap:clamp(8px,1.55vh,17px);width:var(--figma-form-width);}
+#newauthentication .regal-figma-form{width:100%;display:flex;flex-direction:column;align-items:stretch;gap:clamp(10px,1.55vh,17px);}
+#newauthentication .regal-figma-field{display:flex;align-items:center;gap:clamp(9px,1vw,19px);box-sizing:border-box;width:100%;height:var(--figma-control-height);padding:0 clamp(12px,1.25vw,24px);border:1px solid rgba(255,255,255,.15);border-radius:clamp(6px,.75vw,14px);background:var(--figma-panel);color:#d1d1dd;cursor:text;flex:none;}
+#newauthentication .regal-figma-field.focused{border-color:var(--figma-red);background:rgba(43,32,40,.90);}
+#newauthentication .regal-figma-field-icon,#newauthentication .regal-figma-field-action img{display:block;flex:none;}
+#newauthentication .regal-figma-field-content{display:flex;flex-direction:column;justify-content:center;min-width:0;flex:1;gap:2px;}
+#newauthentication .regal-figma-field-content span{font-size:clamp(10px,.81vw,15px);line-height:1.15;color:#c1bec8;}
+#newauthentication .regal-figma-field.focused .regal-figma-field-content span{color:#f3a5af;}
+#newauthentication .regal-figma-field-content input{appearance:none;outline:none;border:none;background:none;width:100%;padding:0;color:#fff;font:500 clamp(13px,1.12vw,21px)/1.35 'Regal Inter',Inter,Arial,sans-serif;letter-spacing:0;}
+#newauthentication .regal-figma-field-content input::placeholder{color:#d1d1dd;}
+#newauthentication .regal-figma-field-action{background:none;border:none;color:white;padding:5px;margin:0 -4px 0 0;cursor:pointer;flex:none;display:grid;place-items:center;}
+#newauthentication .regal-figma-field small,#newauthentication .regal-figma-note{color:#adacb9;font-size:clamp(10px,.9vw,16px);white-space:nowrap;}
+#newauthentication .regal-figma-options{display:flex;align-items:center;justify-content:space-between;gap:7px;color:#dddde4;font-size:clamp(11px,1vw,18px);margin:3px 0 12px;}
+#newauthentication .regal-figma-options label{display:flex;align-items:center;gap:10px;cursor:pointer;}
+#newauthentication .regal-figma-options label input{margin:0;width:clamp(15px,1.31vw,25px);height:clamp(15px,1.31vw,25px);accent-color:var(--figma-red);cursor:pointer;}
+#newauthentication .regal-figma-primary,#newauthentication .regal-figma-secondary {appearance:none;display:flex;align-items:center;justify-content:flex-start;gap:clamp(7px,1vw,17px);width:100%;min-height:var(--figma-control-height);border:1px solid rgba(255,255,255,.14);border-radius:clamp(7px,.75vw,14px);padding:0 clamp(13px,1.5vw,29px);box-sizing:border-box;font:700 clamp(14px,1.25vw,24px)/1.2 'Regal Inter',Inter,sans-serif;cursor:pointer;color:#fff;}
+#newauthentication .regal-figma-primary{background:var(--figma-red);}
+#newauthentication .regal-figma-primary:not(:disabled):hover{background:#e53e52;}
+#newauthentication .regal-figma-primary:disabled{opacity:.55;cursor:default;}
+#newauthentication .regal-figma-secondary{background:rgba(49,48,57,.76);}
+#newauthentication .regal-figma-secondary:hover{background:#3c3942;}
+#newauthentication .regal-figma-primary>span,#newauthentication .regal-figma-secondary>span{flex:1;text-align:left;}
+#newauthentication .regal-figma-primary>img,#newauthentication .regal-figma-secondary>img,#newauthentication .regal-figma-enter img{display:block;flex:none;}
+#newauthentication .regal-figma-enter{display:flex;align-items:center;justify-content:center;gap:7px;font:600 clamp(10px,.87vw,16px)/1 'Regal Inter',Inter,sans-serif;color:white;background:rgba(85,0,20,.18);border:1px solid rgba(255,255,255,.20);border-radius:6px;padding:8px 10px;white-space:nowrap;}
+#newauthentication .regal-figma-link{background:none;border:none;padding:0;color:#ff8797;font:inherit;font-weight:600;cursor:pointer;text-align:left;}
+#newauthentication .regal-figma-link:hover{text-decoration:underline;color:white;}
+#newauthentication .regal-figma-switch{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px;color:#c5c4d2;font-size:clamp(11px,1vw,18px);}
+#newauthentication .regal-figma-register{gap:clamp(12px,2.77vh,30px);}
+#newauthentication .regal-figma-register .regal-figma-field{height:clamp(37px,6.89vh,74px);}
+#newauthentication .regal-figma-register .regal-figma-form{gap:clamp(6px,1.33vh,14px);}
+#newauthentication .regal-figma-note{padding:2px 0 9px;white-space:normal;}
+#newauthentication .regal-figma-invalid{color:#ff8c9c;font-size:12px;}
+#newauthentication .regal-figma-footer{position:absolute;bottom:4.7vh;left:var(--figma-gutter);z-index:4;}
+#newauthentication .regal-figma-footer button{display:flex;align-items:center;gap:12px;color:#eee;background:transparent;border:none;font:500 clamp(12px,1vw,18px)/1.2 'Regal Inter',Inter,sans-serif;cursor:pointer;}
+#newauthentication .regal-figma-footer kbd{font:600 14px/1 'Regal Inter',Inter,sans-serif;padding:7px 10px;border:1px solid rgba(255,255,255,.18);border-radius:5px;background:rgba(255,255,255,.08);}
+/* Recovery uses its existing form but is aligned to the same cinematic composition. */
+#newauthentication.regal-figma-entry .regal-auth-stage{justify-content:flex-start;padding-left:var(--figma-gutter);}
+#newauthentication.regal-figma-entry .regal-auth-stage .regal-auth-card{background:transparent;border:0;padding:0;width:var(--figma-form-width);}
+@media (max-aspect-ratio: 5/4) {
+    #newauthentication.regal-figma-entry,#newauthentication.regal-figma-spawn-mode{--figma-form-width:clamp(265px,40vw,480px);--figma-gutter:4vw;}
+    #newauthentication .regal-figma-title{font-size:clamp(32px,4.4vw,62px);}
+    #newauthentication .regal-figma-welcome .regal-figma-title{font-size:clamp(45px,6.2vw,90px);}
+}
+/* Spawn: Figma's cinematic aerial stays visible; the actual interactive projected
+   GTA map is used for accurate markers rather than pretending artwork is georeferenced. */
+#newauthentication.regal-figma-spawn-mode .newauthentification__characters{inset:0;}
+#newauthentication .regal-figma-spawn{position:absolute;inset:0;overflow:hidden;}
+#newauthentication .regal-figma-spawn .regal-figma-stage{z-index:3;}
+#newauthentication .regal-figma-spawn-list{gap:clamp(13px,2.88vh,31px);}
+#newauthentication .regal-figma-spawn-cards{display:grid;gap:clamp(7px,1.33vh,14px);}
+#newauthentication.regal-figma-spawn-mode .regal-figma-spawn-card{
+    position:relative;display:flex;align-items:center;gap:clamp(10px,1.12vw,21px);height:clamp(65px,11.11vh,120px);
+    padding:0 clamp(12px,1.44vw,27px);width:100%;text-align:left;background:rgba(25,26,34,.80);color:#fff;border:1px solid rgba(255,255,255,.16);
+    border-radius:clamp(7px,.75vw,14px);overflow:hidden;isolation:isolate;cursor:pointer;min-height:0;
+}
+#newauthentication.regal-figma-spawn-mode .regal-figma-spawn-card.active{background:rgba(64,28,43,.86);border:2px solid #d6293e;}
+#newauthentication .regal-figma-spawn-card>img{display:block;flex:none;}
+#newauthentication .regal-figma-spawn-label{display:flex;flex-direction:column;justify-content:center;gap:5px;flex:1;min-width:0;}
+#newauthentication.regal-figma-spawn-mode .regal-figma-spawn-card strong{font:700 clamp(13px,1.25vw,24px)/1.22 'Regal Inter',Inter,sans-serif;overflow-wrap:anywhere;margin:0;}
+#newauthentication.regal-figma-spawn-mode .regal-figma-spawn-card small{font:500 clamp(10px,1vw,18px)/1.25 'Regal Inter',Inter,sans-serif;color:#c5c3cf;}
+#newauthentication .regal-figma-spawn-list .regal-figma-note{margin:-7px 0;padding:0;}
+#newauthentication .regal-figma-spawn-footer{display:flex;align-items:center;gap:24px;color:#ddd;font-size:clamp(11px,.94vw,17px);}
+#newauthentication .regal-figma-spawn-footer .regal-spawn-back{margin:0;padding:0;}
+#newauthentication .regal-spawn-map{position:absolute;top:15vh;right:5vw;bottom:13vh;width:56vw;min-width:0;z-index:2;border-radius:8px;isolation:isolate;pointer-events:none;}
+#newauthentication .regal-spawn-map-viewport{position:absolute;inset:0;overflow:hidden;background:rgba(11,14,20,.96);border:1px solid #ffffff27;border-radius:8px;cursor:grab;touch-action:none;pointer-events:auto;}
+#newauthentication .regal-spawn-map-viewport:active{cursor:grabbing;}
+#newauthentication .regal-spawn-map-image{position:absolute;max-width:none;filter:brightness(.87) saturate(.75) contrast(1.04);pointer-events:none;user-select:none;}
+#newauthentication .regal-spawn-map-toggle{position:absolute;right:11px;top:11px;z-index:4;padding:8px 13px;border:1px solid #ffffff29;background:#10121ae8;color:white;border-radius:7px;cursor:pointer;font:600 13px 'Regal Inter',Inter,sans-serif;pointer-events:auto;}
+#newauthentication .regal-spawn-map-controls{position:absolute;right:11px;top:50%;transform:translateY(-50%);z-index:3;display:grid;gap:8px;pointer-events:auto;}
+#newauthentication .regal-spawn-map-controls button{width:42px;height:42px;display:grid;place-items:center;border:1px solid #ffffff27;border-radius:8px;background:#11131bea;color:white;cursor:pointer;}
+#newauthentication .regal-spawn-map-controls button:hover{background:#292c35;}
+#newauthentication .regal-spawn-marker{position:absolute;transform:translate(-50%,-50%);width:46px;height:46px;display:grid;place-items:center;padding:0;border-radius:50%;border:1.6px solid #eee;background:#161923ef;z-index:1;cursor:pointer;box-shadow:0 2px 6px #000b;}
+#newauthentication .regal-spawn-marker::after{content:'';position:absolute;width:3px;height:17px;background:#eee;top:100%;left:calc(50% - 1.5px);}
+#newauthentication .regal-spawn-marker.active{width:56px;height:56px;background:#d6293e;border:2px solid #fff;z-index:2;box-shadow:0 0 0 12px #d6293e35,0 0 0 27px #d6293e1a,0 3px 8px #000b;}
+#newauthentication .regal-spawn-marker.active::after{background:#d6293e;}
+#newauthentication .regal-spawn-marker>span{position:absolute;bottom:calc(100% + 15px);left:50%;transform:translateX(-50%);padding:7px 10px;color:#fff;background:#10121bf0;border:1px solid rgba(255,255,255,.15);border-radius:5px;white-space:nowrap;font:700 13px 'Regal Inter',Inter,sans-serif;}
+@media (max-aspect-ratio:5/4){#newauthentication .regal-spawn-map{right:3vw;width:48vw;top:18vh;bottom:18vh;}}
+#newauthentication.regal-figma-entry .regal-figma-form{gap:clamp(10px,1.55vh,17px);}
+#newauthentication.regal-figma-entry .regal-figma-register .regal-figma-form{gap:clamp(6px,1.33vh,14px);}

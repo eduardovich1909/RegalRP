@@ -67,6 +67,7 @@ setTimeout(() => {
 }, 150)
 
 const rememberStorage = require('./session-storage');
+let rememberThisLogin = true;
 gm.events.add('client.auth', async (login) => {
     mp.gui.emmit(`window.listernEvent ('queueText', false);`);
     mp.gui.emmit(`window.accountStore.accountLogin(${JSON.stringify(login)})`);
@@ -74,7 +75,7 @@ gm.events.add('client.auth', async (login) => {
 });
 
 gm.events.add('client.session.token', (token) => {
-    rememberStorage.store(mp.storage, token);
+    rememberStorage.store(mp.storage, rememberThisLogin ? token : null);
 });
 
 
@@ -83,7 +84,7 @@ var lastButAuth = 0;
 var lastButSlots = 0;
 
 // events from cef
-gm.events.add('client:OnSignInv2', function (username, password) {
+gm.events.add('client:OnSignInv2', function (username, password, remember = true) {
     try
     {
         if (new Date().getTime() - lastButAuth < 500) {
@@ -91,6 +92,8 @@ gm.events.add('client:OnSignInv2', function (username, password) {
             return;
         }
         lastButAuth = new Date().getTime();
+        rememberThisLogin = remember !== false;
+        if (!rememberThisLogin) rememberStorage.store(mp.storage, null);
         mp.events.callRemote('signin', username, password)
     }
     catch (e) 
@@ -150,6 +153,7 @@ gm.events.add('client:OnSignUpv2', function (username, email, promo, pass1, pass
             return;
         }
 
+        rememberThisLogin = true;
         mp.events.callRemote('signup', username, pass1, email, promo);
     }
     catch (e) 

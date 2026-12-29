@@ -48,15 +48,16 @@ with sync_playwright() as p:
  print('router',page.evaluate("typeof window.router"),'auth',page.locator('#newauthentication').count(),'buttons',page.locator('button').count())
  if page.evaluate('typeof window.router')!='object': raise RuntimeError('router did not initialize')
  page.evaluate("window.FadeScreen(false, 0); window.accountStore.accountLogin('preview_user'); window.router.setView('PlayerAuthentication')")
- page.locator('#newauthentication input').first.wait_for(timeout=10000)
- # Real keyboard events in the isolated mock, not direct handler invocation.
- nav=page.locator('#newauthentication .regal-auth-nav button[aria-pressed]')
- assert nav.count()>=2
- nav.nth(0).focus(); page.keyboard.press('Space'); page.wait_for_timeout(100)
- assert nav.nth(0).get_attribute('aria-pressed')=='true'
- nav.nth(1).focus(); page.keyboard.press('Enter'); page.wait_for_timeout(100)
- assert nav.nth(1).get_attribute('aria-pressed')=='true'
- print('PASS keyboard news/authentication navigation with explicit pressed state')
+ page.get_by_role('button',name='Новости',exact=True).wait_for(timeout=10000)
+ # Actual cinematic entry and its keyboard navigation must not submit login.
+ nav=page.get_by_role('button',name='Новости',exact=True)
+ nav.focus();page.keyboard.press('Space');page.get_by_role('button',name='В меню',exact=True).wait_for()
+ back=page.get_by_role('button',name='В меню',exact=True)
+ back.focus();page.keyboard.press('Enter');page.get_by_role('button',name='Войти в игру',exact=True).wait_for()
+ welcome=page.get_by_role('button',name='Войти в игру',exact=True);welcome.focus();page.keyboard.press('Enter')
+ page.get_by_role('heading',name='АВТОРИЗАЦИЯ').wait_for(timeout=10000)
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client:OnSignInv2').length")==0,'opening login submitted credentials'
+ print('PASS keyboard news, welcome and explicit authentication navigation')
  print('visible inputs:',page.locator('#newauthentication input').count())
  page.locator('#newauthentication input').nth(0).fill('preview_user')
  page.locator('#newauthentication input').nth(1).fill('Test12345678')
@@ -82,7 +83,8 @@ with sync_playwright() as p:
  page.wait_for_timeout(200)
 
  page.evaluate("window.accountStore.accountLogin(-1)")
- page.wait_for_timeout(200)
+ page.get_by_role('button',name='Регистрация',exact=True).click()
+ page.get_by_role('heading',name='РЕГИСТРАЦИЯ').wait_for()
  print('registration inputs',page.locator('#newauthentication input').count())
  assert page.locator('#newauthentication input').count()==5
  for i,v in enumerate(['sample_login','sample@example.invalid','Test12345678','Test12345678','']):
@@ -108,7 +110,7 @@ with sync_playwright() as p:
  page.wait_for_timeout(300)
  page.evaluate("window.events.callEvent('cef.authentication.setView','Chars')")
  page.locator('.regal-character-details .regal-auth-primary').wait_for(timeout=10000)
- assert page.locator('.regal-spawn-stage').count()==0,'spawn selection must be explicit'
+ assert page.locator('.regal-figma-spawn').count()==0,'spawn selection must be explicit'
  page.locator('.regal-character-details .regal-auth-primary').focus(); page.keyboard.press('Enter')
  page.locator('.regal-spawn-card').first.wait_for(timeout=10000)
  assert page.locator('.regal-spawn-card').count()==2
