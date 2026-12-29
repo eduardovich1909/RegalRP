@@ -1,84 +1,26 @@
 <script>
-    import { translateText } from 'lang'
-    import { executeClient } from 'api/rage'
-    import { format } from 'api/formatter'
+    import { executeClient } from 'api/rage';
+    import { format } from 'api/formatter';
     export let activeMain;
     export let subdata;
     export let type;
     export let placeholder;
     export let menuItem;
-
-    let value = "";
-    let icon = 'dollar';
-    $: {
-        if (placeholder === translateText('player', 'Счет зачисления')) {
-            icon = 'card';
-        } else {
-            icon = 'dollar';
-        }
-    }
-    const onNext = () => {
-        executeClient ('atmVal', value);
-        value = ""
-    }
-
-    const onPrev = () => {
-        executeClient ('atmCB', type, 0);
-        value = ""
-    }
-	const onHandleInput = (value, num) => {
-        value = Math.round(value.replace(/\D+/g, ""));
-        if (value < 1) value = 1;
-        else if (num === 6 && value > 9999999) value = 9999999;
-        else if (num === 10 && value > 99999999) value = 99999999;
-    }
+    let value = '';
+    $: accountNumber = /^сч[её]т зачисления$/i.test(placeholder);
+    $: maxDigits=accountNumber?10:8;
+    $: valid = /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value)>0 && Number(value)<=2147483647 && value.length<=maxDigits;
+    $: limits = typeof subdata==='string' && /^-?\d+\/-?\d+\$?$/.test(subdata.trim()) ? subdata.trim().replace(/\$$/,'').split('/').map(Number) : null;
+    const onNext = () => {if(!valid)return;executeClient("atmVal", value);value='';};
+    const onPrev = () => {executeClient("atmCB", type, 0);value='';};
+    const onInput = event => {value=event.currentTarget.value.replace(/\D/g,'').slice(0,maxDigits);event.currentTarget.value=value;};
 </script>
-
-
-<div class="atm_step">
-    <div class="bf_img">
-        <span class="m1"></span>
-    </div>
-    <div class="mdatm">
-        {#if activeMain === 2 || activeMain === 3}
-            <div class="head_inp head_vertical">
-                <span class="inp_ic {menuItem [activeMain].icon}"></span>
-                <div>
-                    <span>{menuItem [activeMain].title}</span>
-                    {#if subdata.length}
-                        <div class="small">{translateText('player', 'Баланс')}: <span class="yellow">{format("money", subdata.split('/')[0])}$</span></div>
-                        <div class="small">{translateText('player', 'Максимум')}: <span class="yellow">{format("money", subdata.split('/')[1])}$</span></div>
-                    {/if}
-                </div>
-            </div>
-        {:else}
-            <div class="head_inp head_column">
-                <span class="inp_ic {menuItem [activeMain].icon}"></span>
-                <div>
-                    <span>{menuItem [activeMain].title}</span>
-                </div>
-            </div>  
-        {/if}
-        <div class="inp_atm dollar">
-            <div class="after {icon}"></div>
-            {#if icon == "card"}
-            <input bind:value={value} type="text" on:input={(event) => onHandleInput (event.target.value, 10)} placeholder={placeholder} maxLength={10}/>
-            {:else}
-            <input bind:value={value} type="text" on:input={(event) => onHandleInput (event.target.value, 6)} placeholder={placeholder} maxLength={8}/>
-            {/if}
-        </div>
-
-        <ul class="info_atm_button">
-            <li on:click={onNext}>
-                <span class="info_head">{translateText('player', 'Далее')}</span>
-            </li>
-            <li on:click={onPrev}>
-                <span class="info_head">{translateText('player', 'Назад')}</span>
-            </li>
-        </ul>
-
-    </div>
-    <div class="bf_img">
-        <span class="m2"></span>
-    </div>
-</div>
+<h1>{menuItem[activeMain]?.title ?? 'Операция'}</h1>
+<p class="regal-atm-subtitle">{accountNumber?'Укажите счёт получателя':'Укажите сумму операции'}</p>
+<form class="regal-atm-form" on:submit|preventDefault={onNext}>
+    <div class="regal-atm-form-icon"><span class={'regal-atm-icon '+(menuItem[activeMain]?.icon??'ic-article-fill')} aria-hidden="true"></span></div>
+    {#if limits}<div class="regal-atm-limits"><div><span>Баланс</span><strong>$ {format('money',limits[0])}</strong></div><div><span>Максимум</span><strong>$ {format('money',limits[1])}</strong></div></div>{/if}
+    <label for="regal-atm-value">{placeholder || 'Сумма'}</label>
+    <div class="regal-atm-field"><span>{accountNumber?'№':'$'}</span><input id="regal-atm-value" aria-label={placeholder || 'Сумма'} type="text" inputmode="numeric" autocomplete="off" maxlength={maxDigits} {value} on:input={onInput} placeholder={accountNumber?'Введите номер счёта':'0'}/></div>
+    <div class="regal-atm-actions"><button type="button" class="regal-atm-secondary" on:click={onPrev}>Назад</button><button type="submit" class="regal-atm-primary" disabled={!valid}>Далее</button></div>
+</form>

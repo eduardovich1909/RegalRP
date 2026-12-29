@@ -1,115 +1,70 @@
 <script>
-    import { translateText } from 'lang'
-    import { executeClient } from 'api/rage'
-    import { format } from 'api/formatter'    
+    import { onDestroy } from 'svelte';
+    import { executeClient } from 'api/rage';
+    import { format } from 'api/formatter';
     import { charBankMoney } from 'store/chars';
-
-    import './css/main.css'
-
-    import Business from './elements/business.svelte'
-    import Input from './elements/input.svelte'
-    import Menu from './elements/menu.svelte'
+    import './css/main.css';
+    import Business from './elements/business.svelte';
+    import Input from './elements/input.svelte';
+    import Menu from './elements/menu.svelte';
 
     export let viewData;
-
-    let SelectViews = "Menu";
-
-    const Views = {
-        Menu,
-        Input,
-        Business
-    }
-
     const menuItem = [
-        {
-            "title":translateText('player', 'Внести средства'),
-            "icon":"ic-user-shared-fill"
-        },
-        {
-            "title":translateText('player', 'Вывести средства'),
-            "icon":"ic-user-received-fill"
-        },
-        {
-            "title":translateText('player', 'Внести налог за недвижимость'),
-            "icon":"ic-home-fill"
-        },
-        {
-            "title":translateText('player', 'Внести налог за бизнес'),
-            "icon":"ic-store-fill"
-        },
-        {
-            "title":translateText('player', 'Перевести на другой счет'),
-            "icon":"ic-article-fill"
-        }
+        {title:'Пополнить счёт', icon:'ic-user-shared-fill'},
+        {title:'Снять наличные', icon:'ic-user-received-fill'},
+        {title:'Налог на недвижимость', icon:'ic-home-fill'},
+        {title:'Налог на бизнес', icon:'ic-store-fill'},
+        {title:'Перевод средств', icon:'ic-article-fill'}
     ];
-
-    let
-        type = 1,
-        subdata = '',   
-        number = viewData.number,
-        activeMain = 0,
-        holder = viewData.holder,
-        placeholder = "";
-
-
-    window.atm = {
-        open: (data) => {
-            window.atm.reset();
-            placeholder = data[2];
-            subdata = data[1];
-            type = data[0];            
-
-            if(type === 1) SelectViews = "Menu";
-            else if(type === 2) SelectViews = "Input";
-            else if(type === 3) SelectViews = "Business";
+    let type = 1, subdata = [], activeMain = 0, placeholder = '', revision = 0, alive = true;
+    let profileHolder = viewData?.holder ?? '—';
+    $: number = viewData?.number ?? '—';
+    $: holder = viewData?.holder ?? '—';
+    $: if(type===1 && viewData?.holder)profileHolder=viewData.holder;
+    $: taxContext=type===2&&[2,3].includes(activeMain)&&typeof subdata==='string'&&/^-?\d+\/-?\d+\$?$/.test(subdata.trim());
+    $: shownBalance=taxContext?Number(subdata.split('/')[0]):$charBankMoney;
+    const reset = () => {if(!alive)return;type=1;subdata=[];placeholder='';activeMain=0;revision++;};
+    const controller = {
+        open(data) {
+            if(!alive || !Array.isArray(data) || ![1,2,3].includes(data[0]))return;
+            if(data[0]===1){reset();return;}
+            type=data[0];subdata=data[1]??[];placeholder=typeof data[2]==='string'?data[2]:'';revision++;
         },
-        reset: () => {
-            subdata = [];
-            type = 1;
-            SelectViews = "Menu";
-        }
-    }
-
+        reset
+    };
+    window.atm=controller;
+    onDestroy(()=>{alive=false;});
     const onSelectMain = (index) => {
-        activeMain =  index;
-
-        executeClient ("atmCB", type, index);
-    }
+        if(index!==-1)activeMain=index;
+        executeClient("atmCB", type, index);
+    };
+    const onKeyDown = event => {if(event.key==='Escape'&&!event.repeat){event.preventDefault();onSelectMain(-1);}};
 </script>
+<svelte:window on:keydown={onKeyDown}/>
 
-<div class="rd-body-inventory-u">
-    <div class="module_atm page">
-        <div class="banner">
-            <div class="head">
-                <div class="title">
-                    <div>
-                    {translateText('player', 'Банкомат')} <span class="bold">ATM</span>
-                    </div>
-                    <span class="logo"></span>
-                </div>
-                <p>{translateText('player', 'Самые быстрые и надежные Банкоматы “ATM” Работают 24/7, расположены по всему штату!')}</p>
-                <div class="prevButton">{translateText('player', 'Без комиссии')}</div>
+<div class="rd-body-inventory-u regal-atm">
+    <header class="regal-atm-header">
+        <div class="regal-atm-brand"><strong>FLEECA</strong><span>БАНКОМАТ</span></div>
+        <div class="regal-atm-profile"><strong>{profileHolder}</strong><button type="button" class="regal-atm-exit" on:click={()=>onSelectMain(-1)}>Выйти <kbd>ESC</kbd></button></div>
+    </header>
+    <main class="module_atm page regal-atm-panel">
+        <section class="regal-atm-operation">
+            {#if type===1}
+                <Menu {menuItem} {onSelectMain}/>
+            {:else if type===2}
+                {#key revision}<Input {menuItem} {type} {subdata} {activeMain} {placeholder}/>{/key}
+            {:else if type===3}
+                <Business {subdata} {type}/>
+            {/if}
+        </section>
+        <aside class="regal-atm-account" aria-label="Данные счёта">
+            <h2>{taxContext?(activeMain===2?'Счёт недвижимости':'Счёт бизнеса'):'Ваш счёт'}</h2>
+            <div class="regal-atm-balance"><span>Баланс счёта</span><strong>$ {format("money", shownBalance)}</strong><small>FLEECA BANK</small></div>
+            <div class="regal-atm-details">
+                <div><span>{taxContext?'Объект':'Номер счёта'}</span><strong>{number}</strong></div>
+                <div><span>Владелец счёта</span><strong>{holder}</strong></div>
             </div>
-        </div>
-        <div class="cont">
-            <ul class="info_atm">
-                <li id="number">
-                    <span class="ib bank-card"></span>
-                    <span class="info_head">{translateText('player', 'Номер счёта')}</span>
-                    <span class="info_val">{number}</span>
-                </li>
-                <li id="holder">
-                    <span class="ib bank-user"></span>
-                    <span class="info_head">{translateText('player', 'Владелец счёта')}</span>
-                    <span class="info_val">{holder}</span>
-                </li>
-                <li id="balance">
-                    <span class="ib bank-fill"></span>
-                    <span class="info_head">{translateText('player', 'На банковском счете')}</span>
-                    <span class="info_val">{format("money", $charBankMoney)}$</span>
-                </li>
-            </ul>
-            <svelte:component this={Views[SelectViews]} {menuItem} {type} {subdata} {activeMain} {placeholder} {onSelectMain} />
-        </div>
-    </div>
+            <div class="regal-atm-note"><strong>Завершите обслуживание</strong><span>Чтобы вернуться в игровой мир</span></div>
+        </aside>
+    </main>
 </div>

@@ -1,21 +1,16 @@
 <script>
-    import { translateText } from 'lang'
     export let onSelectMain;
     export let menuItem;
-
-
+    // Layout order is presentation only. The original server dispatch indices stay exact.
+    const order=[0,1,4,2,3];
 </script>
-<ul class="info_atm_main">
-    {#each menuItem as item, index}
-        <li on:click={() => onSelectMain (index)}>
-            <span class={'atm_ic ' + item.icon}></span>
-            <span class="info_head">{item.title}</span>
-        </li>
+<h1>Выберите операцию</h1>
+<p class="regal-atm-subtitle">Управление банковским счётом</p>
+<div class="regal-atm-grid">
+    {#each order as index}
+        <button type="button" class="regal-atm-tile" on:click={() => onSelectMain(index)}>
+            <span class={'regal-atm-icon '+menuItem[index].icon} aria-hidden="true"></span><span>{menuItem[index].title}</span>
+        </button>
     {/each}
-</ul>
-
-<ul class="info_atm_button">
-    <li on:click={() => onSelectMain(-1)}>
-        <span class="info_head">{translateText('player', 'Выйти')}</span>
-    </li>
-</ul>
+    <button type="button" class="regal-atm-tile" on:click={() => onSelectMain(-1)}><kbd>ESC</kbd><span>Завершить</span></button>
+</div>

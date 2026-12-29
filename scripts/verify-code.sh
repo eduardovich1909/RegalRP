@@ -87,6 +87,7 @@ python3 tests/check_hud_layout_contract.py
 node tests/regal-hud-chat-layout.mjs
 dotnet run --project tests/Regal.ChatLayout.Tests/Regal.ChatLayout.Tests.csproj
 python3 tests/check_vehicle_mileage_contract.py
+python3 tests/check_atm_layout_contract.py
 dotnet run --project tests/Regal.VehicleMileage.Tests/Regal.VehicleMileage.Tests.csproj
 python3 tests/check_phone_gps_contract.py
 node tests/regal-phone-gps.mjs
