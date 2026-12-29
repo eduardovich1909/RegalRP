@@ -16,6 +16,38 @@ namespace NeptuneEvo.Organizations.Models
 {
     public class OrganizationData : TableData
     {
+        public readonly NeptuneEvo.Database.FractionTreasuryState Treasury=new NeptuneEvo.Database.FractionTreasuryState();
+        public readonly NeptuneEvo.Database.OrganizationCashCredits PendingCashCredits=new NeptuneEvo.Database.OrganizationCashCredits();
+        public override int Money { get=>Treasury.Balance; set=>throw new InvalidOperationException("Family money requires its treasury lease."); }
+        private readonly object stockGate=new object();
+        private int stockOpen;
+        private long stockEpoch;
+        private bool stockInitialized,stockUncertain;
+        [JsonIgnore] public long StockEpoch=>System.Threading.Interlocked.Read(ref stockEpoch);
+        public override bool IsOpenStock
+        {
+            get=>!System.Threading.Volatile.Read(ref stockUncertain)&&System.Threading.Volatile.Read(ref stockOpen)!=0;
+            set=>throw new InvalidOperationException("Family stock requires exact durable state.");
+        }
+        public void InitializeStock(bool open)
+        {
+            lock(stockGate){if(stockInitialized)throw new InvalidOperationException("Family stock initialized twice.");stockOpen=open?1:0;stockInitialized=true;}
+        }
+        public bool TryChangeStock(bool open)
+        {
+            if(!System.Threading.Monitor.TryEnter(stockGate))return false;
+            try
+            {
+                if(!stockInitialized||stockUncertain||NeptuneEvo.Core.Admin.IsServerStoping)return false;
+                if((stockOpen!=0)==open)return true;
+                using var db=new ServerBD("MainDB");
+                if(!NeptuneEvo.Database.OrganizationCashStore.SetStockOpen(db,Id,OwnerUUID,stockOpen!=0,open))
+                {System.Threading.Volatile.Write(ref stockUncertain,true);return false;}
+                System.Threading.Volatile.Write(ref stockOpen,open?1:0);System.Threading.Interlocked.Increment(ref stockEpoch);return true;
+            }
+            catch(Exception){System.Threading.Volatile.Write(ref stockUncertain,true);return false;}
+            finally{System.Threading.Monitor.Exit(stockGate);}
+        }
         public int OwnerUUID { get; set; } = -1;
         
         public byte Salary = 0;
@@ -63,8 +95,6 @@ namespace NeptuneEvo.Organizations.Models
                 .Set(o => o.Drugs, this.Drugs)
                 .Set(o => o.Mats, this.Materials)
                 .Set(o => o.MedKits, this.MedKits)
-                .Set(o => o.Money, this.Money)
-                .Set(o => o.IsOpen, Convert.ToSByte(this.IsOpenStock))
                 .Set(o => o.AttackingCount, JsonConvert.SerializeObject(this.AttackingCount))
                 .Set(o => o.ProtectingCount, JsonConvert.SerializeObject(this.ProtectingCount))
                 .UpdateAsync();

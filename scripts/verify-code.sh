@@ -10,6 +10,7 @@ python3 tests/check_survival_contract.py
 python3 tests/check_item_catalog_contract.py
 python3 tests/check_treasury_contract.py
 python3 tests/check_faction_stock_money_contract.py
+python3 tests/check_organization_cash_contract.py
 python3 tests/check_fraction_resource_contract.py
 python3 tests/check_faction_resource_transfer_contract.py
 python3 tests/check_faction_cargo_contract.py

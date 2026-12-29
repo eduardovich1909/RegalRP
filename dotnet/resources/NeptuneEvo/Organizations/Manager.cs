@@ -235,7 +235,7 @@ namespace NeptuneEvo.Organizations
                 //Stock
                 for (byte i = 0; i < 3; i++)
                 {
-                    CustomColShape.CreateCylinderColShape(StockPositions[i], 2, 2, NAPI.GlobalDimension, ColShapeEnums.Organizations, 2);
+                    NeptuneEvo.Core.OrganizationCash.RegisterShape(i,CustomColShape.CreateCylinderColShape(StockPositions[i], 2, 2, NAPI.GlobalDimension, ColShapeEnums.Organizations, 2));
                     NAPI.Marker.CreateMarker(1, StockPositions[i] - new Vector3(0, 0, 1.5), new Vector3(), new Vector3(), 2f, new Color(255, 255, 255, 220));
                 }
 
@@ -353,14 +353,14 @@ namespace NeptuneEvo.Organizations
                         Materials = mats,
                         Drugs = drugs,
                         MedKits = medkits,
-                        Money = money,
-                        IsOpenStock = isopen,
                         Status = status,
                         BlipId = blipid,
                         BlipColor = blipc,
                         BlipPosition = blippos
                     };
 
+                    if(!organizationData.Treasury.Initialize(money))throw new InvalidOperationException("Family treasury initialization failed.");
+                    organizationData.InitializeStock(isopen);
                     organizationData.Departments = JsonConvert.DeserializeObject<Dictionary<int, DepartmentData>>(Row["departments"].ToString());
                     organizationData.Discord = Row["discord"].ToString();
                     organizationData.Salary = Convert.ToByte(Row["salary"]);
@@ -1161,6 +1161,35 @@ namespace NeptuneEvo.Organizations
             }
             return false;
         }
+        public static bool TreasuriesQuiet()=>Organizations.Values.All(o=>o!=null&&o.Treasury.IsQuiet&&o.PendingCashCredits.IsQuiet);
+        public static void CreditFamilyZone(OrganizationData org,int amount)
+        {
+            if(org==null||!ReferenceEquals(GetOrganizationData(org.Id),org)||!org.PendingCashCredits.Enqueue(amount))return;
+            DrainFamilyCredits(org);
+        }
+        private static void DrainFamilyCredits(OrganizationData org)
+        {
+            if(org==null||org.PendingCashCredits.IsQuiet)return;
+            var last=org.MoneyMultiplier();
+            var applied=org.PendingCashCredits.Drain(org.Treasury);
+            if(applied.Count==0)return;
+            foreach(int amount in applied)GameLog.Money("server",$"org({org.Id})",amount,"putStock");
+            var next=org.MoneyMultiplier();
+            if(last!=next)Trigger.SetMainTask(()=>
+            {
+                if(ReferenceEquals(GetOrganizationData(org.Id),org))UpdateForMembers(org.Id,OrganizationOfficeTypeUpdate.Money,org.MoneyMultiplier());
+            });
+        }
+        public static void SavePendingTreasuries(ServerBD db)
+        {
+            foreach(var o in Organizations.Values.ToArray())
+            {
+                if(o==null)continue;
+                DrainFamilyCredits(o);
+                if(!o.Treasury.Frozen&&!o.Treasury.IsQuiet)
+                    o.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,o.Id,b,c));
+            }
+        }
         public static async Task SaveOrganizations(ServerBD db)
         {
             try
@@ -1169,6 +1198,9 @@ namespace NeptuneEvo.Organizations
                 {
                     try
                     {
+                        DrainFamilyCredits(organizationData);
+                        if(!organizationData.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,organizationData.Id,b,c))&&organizationData.Treasury.Frozen)
+                            Log.Write($"Family {organizationData.Id} treasury requires reconciliation.",nLog.Type.Error);
                         if (!organizationData.Status) continue;
                         await SaveOrgsVehicles(db, organizationData.Id);
                         await organizationData.Save(db);
@@ -1473,6 +1505,8 @@ namespace NeptuneEvo.Organizations
                                     Discord = "",
                                     Color = new Color()
                                 };
+                                if(!organizationData.Treasury.Initialize(0))throw new InvalidOperationException("Family treasury creation failed.");
+                                organizationData.InitializeStock(false);
                                 organizationData.CrimeOptions = isCrime;
                                 if (organizationData.CrimeOptions)
                                 {
@@ -1561,8 +1595,8 @@ namespace NeptuneEvo.Organizations
                 
                 string json = JsonConvert.SerializeObject(counter);
                 NeptuneEvo.Core.FactionStockMoney.Invalidate(player);
-                Trigger.ClientEvent(player, "openStock", json);
                 sessionData.IsOrgStockActive = true;
+                Trigger.ClientEvent(player,"openStock",json,"organization",NeptuneEvo.Core.OrganizationCash.OpenMenu(player));
             }
             catch (Exception e)
             {
@@ -1678,6 +1712,7 @@ namespace NeptuneEvo.Organizations
                     return;
                 }
                 if (organizationData.Id != characterData.InsideOrganizationID) return;
+                if(sessionData.SelectData.SelectedStock=="money")return; // typed family cash only
                 switch (action)
                 {
                     case "put_stock":
@@ -1703,11 +1738,6 @@ namespace NeptuneEvo.Organizations
                                 return;
                             }
                             playerHave = Chars.Repository.getCountToLacationItem($"char_{characterData.UUID}", "inventory", ItemId.Drugs);
-                        }
-                        else if (item == "money")
-                        {
-                            stockContains = organizationData.Money;
-                            playerHave = (int)characterData.Money;
                         }
                         else if (item == "medkits")
                         {
@@ -1742,18 +1772,6 @@ namespace NeptuneEvo.Organizations
                             
                             Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", ItemId.Drugs, amount);
                             Table.Logs.Repository.AddLogs(player, OrganizationLogsType.TakeDrugs, $"Положил на склад наркотики (x{amount})");
-                        }
-                        else if (item == "money")
-                        {
-                            var lastMulti = organizationData.MoneyMultiplier();
-                            organizationData.Money += amount;
-                            var newMulti = organizationData.MoneyMultiplier();
-                            if (lastMulti != newMulti) 
-                                UpdateForMembers(organizationData.Id, OrganizationOfficeTypeUpdate.Money, newMulti);
-                            
-                            MoneySystem.Wallet.Change(player, -amount);
-                            GameLog.Money($"player({characterData.UUID})", $"org({organizationData.Id})", amount, $"putStock");
-                            Table.Logs.Repository.AddLogs(player, OrganizationLogsType.TakeMoney, $"Положил на склад деньги (${MoneySystem.Wallet.Format(amount)})");
                         }
                         else if (item == "medkits")
                         {
@@ -1793,11 +1811,6 @@ namespace NeptuneEvo.Organizations
                                 return;
                             }
                         }
-                        else if (item == "money")
-                        {
-                            stockContains = organizationData.Money;
-                            playerHave = (int)characterData.Money;
-                        }
                         else if (item == "medkits")
                         {
                             stockContains = organizationData.MedKits;
@@ -1833,18 +1846,6 @@ namespace NeptuneEvo.Organizations
                             
                             Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Drugs, amount);
                             Table.Logs.Repository.AddLogs(player, OrganizationLogsType.TakeDrugs, $"Взял со склада наркотики (x{amount})");
-                        }
-                        else if (item == "money")
-                        {
-                            var lastMulti = organizationData.MoneyMultiplier();
-                            organizationData.Money -= amount;
-                            var newMulti = organizationData.MoneyMultiplier();
-                            if (lastMulti != newMulti) 
-                                UpdateForMembers(organizationData.Id, OrganizationOfficeTypeUpdate.Money, newMulti);
-                            
-                            MoneySystem.Wallet.Change(player, amount);
-                            GameLog.Money($"org({organizationData.Id})", $"player({characterData.UUID})", amount, $"takeStock");
-                            Table.Logs.Repository.AddLogs(player, OrganizationLogsType.TakeMoney, $"Взял со склада деньги (${MoneySystem.Wallet.Format(amount)})");
                         }
                         else if (item == "medkits")
                         {
@@ -1907,6 +1908,9 @@ namespace NeptuneEvo.Organizations
             Trigger.ClientEvent(player, "client.quest.open", index, "npc_org", 0, 0, 0);
         }
         
+        [Interaction(ColShapeEnums.Organizations,Out:true)]
+        public static void OnOrganizationStockExit(ExtPlayer player,int intid)
+        {if(intid==2)NeptuneEvo.Core.OrganizationCash.Invalidate(player);}
         [Interaction(ColShapeEnums.Organizations)]
         public static void OnOrganizations(ExtPlayer player, int intid)
         {

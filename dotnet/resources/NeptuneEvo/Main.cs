@@ -867,6 +867,7 @@ namespace NeptuneEvo
                     if(pendingEmsHealReceipts>0)Log.Write($"EMS heal receipts need reconciliation: {pendingEmsHealReceipts}.",nLog.Type.Error);
                     var pendingMayorTreasury=passiveSchema.GetTable<MayorTreasuryReceipt>().Where(r=>!r.Published).ToList();
                     Core.MayorTreasury.RestorePending(pendingMayorTreasury);
+                    Core.OrganizationCash.RestorePending(passiveSchema);
                     Core.FactionStockMoney.RestorePending(passiveSchema.GetTable<FactionStockMoneyReceipt>().Where(r=>!r.Published).ToList());
                     Core.FactionStockResources.RestorePending(passiveSchema.GetTable<FactionResourceTransferReceipt>().Where(r=>!r.Published).ToList());
                     Core.FactionCargo.RestorePending(passiveSchema.GetTable<FactionCargoReceipt>().Where(r=>!r.Published).ToList());
@@ -1565,6 +1566,7 @@ namespace NeptuneEvo
                 if(callback.StartsWith("FuelLimitDraft:",StringComparison.Ordinal)){Core.GovernmentFuel.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("FactionCargoDraft:",StringComparison.Ordinal)){Core.FactionCargo.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("FactionStockResourceDraft:",StringComparison.Ordinal)){Core.FactionStockResources.DraftInput(player,callback,text);return;}
+                if(callback.StartsWith("OrganizationCashDraft:",StringComparison.Ordinal)){Core.OrganizationCash.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("FactionStockMoneyDraft:",StringComparison.Ordinal)){Core.FactionStockMoney.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("MayorTreasuryDraft:",StringComparison.Ordinal)){Core.MayorTreasury.DraftInput(player,callback,text);return;}
                 if(callback=="mayor_take"||callback=="mayor_put")return;
@@ -3807,15 +3809,8 @@ namespace NeptuneEvo
                     if (!familyZonesPlayers.ContainsKey(foreachOrganizationData.Id))
                         continue;
 
-                    var lastMulti = foreachOrganizationData.MoneyMultiplier();
                     var amount = Convert.ToInt32((foreachOrganizationData.Salary / 100f) * familyZoneSalary.Value * familyZonesPlayers[foreachOrganizationData.Id]);
-                    foreachOrganizationData.Money += amount;
-                    
-                    var newMulti = foreachOrganizationData.MoneyMultiplier();
-                    if (lastMulti != newMulti) 
-                        Organizations.Manager.UpdateForMembers(foreachOrganizationData.Id, OrganizationOfficeTypeUpdate.Money, newMulti);
-                            
-                    GameLog.Money($"server", $"org({foreachOrganizationData.Id})", amount, $"putStock");
+                    Organizations.Manager.CreditFamilyZone(foreachOrganizationData,amount);
                 }
 
                 //

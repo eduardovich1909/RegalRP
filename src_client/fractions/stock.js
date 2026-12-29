@@ -1,6 +1,21 @@
 // STOCK //!
 let factionStock = false;
 let factionStockToken = null;
+let organizationStock = false;
+let organizationCashToken = null;
+function cancelOrganizationCashMenu() {
+    if (!organizationCashToken) return;
+    const token = organizationCashToken;
+    organizationCashToken = null;
+    mp.events.callRemote("server.orgstock.cash.cancel", token);
+}
+function chooseOrganizationCash(index, direction) {
+    if (!organizationStock || index !== 0) return false;
+    const token = organizationCashToken;
+    organizationCashToken = null;
+    if (token) mp.events.callRemote("server.orgstock.cash.draft", token, direction);
+    return true;
+}
 function cancelFactionStockMenu() {
     if (!factionStockToken) return;
     const token = factionStockToken;
@@ -26,6 +41,9 @@ gm.events.add('openStock', (data, mode, token) => {
 	{
 		if (global.menuCheck()) return;
         cancelFactionStockMenu();
+        cancelOrganizationCashMenu();
+        organizationStock = mode === "organization";
+        organizationCashToken = organizationStock && typeof token === "string" && /^[a-f0-9]{32}$/i.test(token) ? token : null;
         factionStock = mode === "fraction";
         factionStockToken = factionStock && typeof token === "string" && /^[a-f0-9]{32}$/i.test(token) ? token : null;
 		mp.gui.emmit(`window.router.setView("FractionsStock", '${data}');`);
@@ -42,6 +60,7 @@ gm.events.add('closeStock', () => {
 	try 
 	{
         cancelFactionStockMenu();
+        cancelOrganizationCashMenu();
 		global.menuClose();
 		mp.gui.emmit(`window.router.setHud()`);
 	}
@@ -58,11 +77,12 @@ gm.events.add('stockTake', (index) => {
 		mp.gui.emmit(`window.router.setHud()`);
 
 		if (index >= 0 && index <= 3 && chooseFactionStock(index, 1)) return;
+        if (chooseOrganizationCash(index, 1)) return;
+        cancelOrganizationCashMenu();
         cancelFactionStockMenu();
 		switch (index) {
 			case 0: //cash
-				mp.events.callRemote('setStock', "money");
-				global.input.set(translateText("Взять деньги"), translateText("Введите кол-во денег"), 10, "take_stock");
+                // Obsolete untyped family cash is inert.
 				break;
 			case 1: //healkit
 				mp.events.callRemote('setStock', "medkits");
@@ -94,6 +114,8 @@ gm.events.add('stockPut', (index) => {
 		mp.gui.emmit(`window.router.setHud()`);
 
 		if (index >= 0 && index <= 3 && chooseFactionStock(index, 2)) return;
+        if (chooseOrganizationCash(index, 2)) return;
+        cancelOrganizationCashMenu();
         cancelFactionStockMenu();
 		switch (index) {
 			case 3: //mats
@@ -101,8 +123,7 @@ gm.events.add('stockPut', (index) => {
 				global.input.set(translateText("Положить маты"), translateText("Введите кол-во матов"), 10, "put_stock");
 				break;
 			case 0: //cash
-				mp.events.callRemote('setStock', "money");
-				global.input.set(translateText("Положить деньги"), translateText("Введите кол-во денег"), 10, "put_stock");
+                // Obsolete untyped family cash is inert.
 				break;
 			case 1: //healkit
 				mp.events.callRemote('setStock', "medkits");
@@ -127,6 +148,7 @@ gm.events.add('stockExit', () => {
 	try 
 	{
         cancelFactionStockMenu();
+        cancelOrganizationCashMenu();
 		global.menuClose();
 		mp.gui.emmit(`window.router.setHud()`);
 	}

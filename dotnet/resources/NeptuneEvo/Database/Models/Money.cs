@@ -1262,6 +1262,63 @@ namespace NeptuneEvo.Database.Models
             finally{WriteGate.Release();}
         }
 
+        internal static StockMoneyStatus CommitOrganizationCash(ExtPlayer player,OrganizationCashSnapshot quote,Guid operation,int amount,
+            FractionTreasuryState.Lease treasury,Func<bool> current,out OrganizationCashReceipt receipt)
+        {
+            receipt=null;
+            var account=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();
+            bool Exact()=>account!=null&&c!=null&&session!=null&&treasury!=null&&ReferenceEquals(player.GetAccountData(),account)&&
+                ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session)&&session.IsConnect&&session.BalanceWritesOpen&&!c.PurchaseProgressUncertain;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(!OrganizationCashStore.Valid(quote)||!Current()||!Monitor.IsEntered(account)||!Monitor.IsEntered(c)||c.UUID!=quote.Actor||
+                !OrganizationCashStore.TryTransfer(quote.Direction,amount,quote.Cash,quote.Money,quote.Earned,out int cashAfter,out int treasuryAfter,out ulong earnedAfter)||
+                !WriteGate.Wait(2000))return StockMoneyStatus.Rejected;
+            void FreezeActor()
+            {
+                Core.OrganizationCash.FreezeActor(c.UUID);
+                c.PurchaseProgressUncertain=true;
+                if(ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session))session.BalanceWritesOpen=false;
+            }
+            bool started=false;
+            try
+            {
+                if(!Current())return StockMoneyStatus.Rejected;
+                using var db=new ServerBD("MainDB");
+                if(!OrganizationCashStore.CheckWalletActor(db,quote))return StockMoneyStatus.Rejected;
+                if(OrganizationCashStore.HasPending(db,quote.OrgId,c.UUID))
+                {
+                    if(db.GetTable<OrganizationCashReceipt>().Any(r=>!r.Published&&r.Actor==c.UUID))FreezeActor();
+                    if(db.GetTable<OrganizationCashReceipt>().Any(r=>!r.Published&&r.OrgId==quote.OrgId))treasury.Freeze();
+                    return StockMoneyStatus.ReloadRequired;
+                }
+                started=true;
+                if(!FlushWalletSnapshot(db,c.UUID,c.Money)){FreezeActor();return StockMoneyStatus.ReloadRequired;}
+                if(!Current())return StockMoneyStatus.Rejected;
+                int baseline=treasury.Persisted,live=treasury.Current;
+                var status=OrganizationCashStore.Settle(db,quote,operation,amount,baseline,DateTime.UtcNow,out receipt);
+                if(status==StockMoneyStatus.Applied)
+                {
+                    if(receipt==null||receipt.Operation!=operation.ToString("N")||receipt.Actor!=c.UUID||receipt.OrgId!=quote.OrgId||receipt.OwnerUuid!=quote.OwnerUuid||receipt.Name!=quote.Name||!string.Equals(receipt.Login,quote.Login,StringComparison.OrdinalIgnoreCase)||receipt.OfficeUpgrade!=quote.OfficeUpgrade||
+                        receipt.Direction!=(int)quote.Direction||receipt.Amount!=amount||receipt.StockEpoch!=quote.StockEpoch||receipt.CashBefore!=quote.Cash||receipt.CashAfter!=cashAfter||
+                        receipt.EarnedBefore!=quote.Earned||receipt.EarnedAfter!=earnedAfter||receipt.MoneyPersistedBefore!=baseline||receipt.MoneyBefore!=live||
+                        receipt.MoneyAfter!=treasuryAfter||!Current()||!treasury.PublishCommitted(baseline,live,treasuryAfter))throw new InvalidOperationException("Family cash stock publication changed.");
+                    c.Money=cashAfter;c.EarnedMoney=earnedAfter;
+                    if(!Exact()||c.Money!=cashAfter||c.EarnedMoney!=earnedAfter||treasury.Current!=treasuryAfter||treasury.Persisted!=treasuryAfter||
+                        !OrganizationCashStore.MarkPublished(db,receipt))throw new InvalidOperationException("Family cash stock acknowledgement failed.");
+                }
+                else if(status==StockMoneyStatus.TreasuryConflict)treasury.Freeze();
+                else if(status==StockMoneyStatus.ReloadRequired)FreezeActor();
+                return status;
+            }
+            catch(Exception e)
+            {
+                if(started){treasury.Freeze();FreezeActor();}
+                Log.Write($"Family cash stock failed: {e.GetType().Name}",nLog.Type.Error);
+                return started?StockMoneyStatus.ReloadRequired:StockMoneyStatus.Rejected;
+            }
+            finally{WriteGate.Release();}
+        }
+
         internal static BagRedemptionStatus CommitVirtualBagRedemption(ExtPlayer player,BagRedemptionSnapshot quote,Guid operation,
             System.Collections.Generic.IReadOnlyList<ItemsData> scope,Func<bool> current,Func<bool> nativeCurrent,out BagRedemptionReceipt receipt)
         {

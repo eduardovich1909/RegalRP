@@ -23,7 +23,7 @@ namespace NeptuneEvo.Organizations.Table.Settings
                 if (organizationData == null) 
                     return;
 
-                organizationData.IsOpenStock = !organizationData.IsOpenStock;
+                if(!organizationData.TryChangeStock(!organizationData.IsOpenStock))return;
 
                 if (organizationData.IsOpenStock)
                 {

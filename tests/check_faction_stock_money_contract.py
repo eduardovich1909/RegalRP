@@ -18,7 +18,7 @@ assert 'IsPointWithinColshape(shape,p.Position)' in runtime
 assert 'x.Index==fractionId&&x.ListId==2' in runtime and 'p.Dimension!=0' in runtime
 assert 'IsOrgStockActive' in runtime and 'StockEpoch=faction.StockEpoch' in runtime
 assert 'Menus.Take(' in runtime and 'Drafts.Take(' in runtime and 'draft.Matches(' in runtime
-assert 'FactionStockMoney.Invalidate(player)' in org and 'Trigger.ClientEvent(player, "openStock", json);' in org
+assert 'FactionStockMoney.Invalidate(player)' in org and 'Trigger.ClientEvent(player,"openStock",json,"organization",NeptuneEvo.Core.OrganizationCash.OpenMenu(player));' in org
 assert 'FactionStockMoneyDraft:' in (game/'Main.cs').read_text(encoding='utf-8-sig')
 assert 'FactionStockMoney.RestorePending' in (game/'Main.cs').read_text(encoding='utf-8-sig')
 part=money[money.index('internal static StockMoneyStatus CommitFactionStockMoney'):money.index('private static bool FlushWalletSnapshot')]

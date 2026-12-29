@@ -32,7 +32,20 @@ assert.deepEqual(calls.splice(0),[['server.fracstock.money.cancel',token],['open
 events.openStock('{}'); events.stockTake(1);
 assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['setStock','medkits'],['input','Взять аптечки']]);
 events.openStock('{}'); events.stockTake(0);
-assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['setStock','money'],['input','Взять деньги']]);
+assert.deepEqual(calls.splice(0),[]); // no legacy untyped cash
 events.openStock('{}'); events.stockPut(0);
-assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['setStock','money'],['input','Положить деньги']]);
-console.log('Faction stock client bridge: passed');
+assert.deepEqual(calls.splice(0),[]); // no legacy untyped cash
+events.openStock('{}','organization',token); events.stockTake(0);
+assert.deepEqual(calls.splice(0),[['server.orgstock.cash.draft',token,1]]);
+events.stockTake(0); assert.deepEqual(calls.splice(0),[]);
+events.openStock('{}','organization',token); events.stockPut(0);
+assert.deepEqual(calls.splice(0),[['server.orgstock.cash.draft',token,2]]);
+events.openStock('{}','organization',''); events.stockPut(0); assert.deepEqual(calls.splice(0),[]);
+events.openStock('{}','organization',token); events.stockExit();
+assert.deepEqual(calls.splice(0),[['server.orgstock.cash.cancel',token]]);
+events.openStock('{}','organization',token); events.stockTake(1);
+assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['server.orgstock.cash.cancel',token],['setStock','medkits'],['input','Взять аптечки']]);
+events.openStock('{}','organization',token); events.openStock('{}','fraction',token);
+assert.deepEqual(calls.splice(0),[['server.orgstock.cash.cancel',token]]); events.stockTake(0);
+assert.deepEqual(calls.splice(0),[['server.fracstock.money.draft',token,1]]);
+console.log('Faction and organization stock client bridges: passed');

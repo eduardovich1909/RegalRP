@@ -1,4 +1,4 @@
-using GTANetworkAPI;
+﻿using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using System;
 using System.Collections.Generic;
@@ -394,6 +394,7 @@ namespace NeptuneEvo.Core
                    !NeptuneEvo.Database.Models.Members.HasPending &&
                    !NeptuneEvo.Database.Models.Phone.HasPending &&
                    Stocks.TreasuriesQuiet() &&
+                   Organizations.Manager.TreasuriesQuiet() &&
                    GameLog.PendingCount == 0;
         }
 
@@ -457,6 +458,7 @@ namespace NeptuneEvo.Core
                             {
                                 await Task.Delay(2000);
                                 if(!Stocks.TreasuriesQuiet()) Stocks.SavePendingTreasuries(db);
+                                if(!Organizations.Manager.TreasuriesQuiet()) Organizations.Manager.SavePendingTreasuries(db);
                             }, 46);
                         if (!drained)
                         {
