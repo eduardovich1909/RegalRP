@@ -38,12 +38,25 @@ gm.events.add('client.closeAll', () => {
 });
 
 let cameraIndex = 0;
+const { origin: sceneOrigin, fov: sceneFov, createSceneController } = require('./authentication-scene');
+const authScene = createSceneController({
+    isActive: camera => !global.loggedin && global.cameraManager.activeCamera() === camera && global.cameraManager.doesExist(camera),
+    setNight: enabled => mp.events.call('client.auth.scene.clock', enabled)
+});
+gm.events.add('initCustomizationCharsData', () => authScene.stop());
+gm.events.add('render', () => {
+    try { authScene.tick(); }
+    catch (e) {
+        authScene.stop();
+        mp.events.callRemote("client_trycatch", "player/auth", "authScene", e.toString());
+    }
+});
 
 global.setStartCam = async () => {
     try
     {
         cameraIndex = 0;
-        const camera = global.cameraManager.createCamera ("authentication", new mp.Vector3(723.5045, 851.446, 382.3506), new mp.Vector3(0, 0, 358.6186), 70);
+        const camera = global.cameraManager.createCamera ("authentication", new mp.Vector3(sceneOrigin.x, sceneOrigin.y, sceneOrigin.z), new mp.Vector3(-8, 0, 166), sceneFov);
         cameraIndex = 1
         global.localplayer.position = new mp.Vector3(723.5045, 851.446, 382.3506);
         cameraIndex = 2;
@@ -52,6 +65,7 @@ global.setStartCam = async () => {
         global.localplayer.setVisible(false, false);
         cameraIndex = 4;
         global.cameraManager.setActiveCamera(camera, true);
+        authScene.start(camera);
         cameraIndex = 5;
     }
     catch (e)
@@ -292,6 +306,7 @@ gm.events.add(global.renderName ["2.5ms"], () => {
 gm.events.add('ready', async function (isSpawn = true) {
     try
     {
+        authScene.stop();
         global.loggedin = true;
         global.menuClose();
         mp.events.call('showHUD', true);

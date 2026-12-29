@@ -1,4 +1,5 @@
 ﻿let updateGameTime = true;
+let authenticationSceneClock = false;
 let updateGameWeather = true;
 
 let unixtime = 0;
@@ -15,12 +16,20 @@ gm.events.add('DateTime', (dateTime) => {
 	mp.gui.emmit(`window.serverStore.serverDateTime (${dateTime})`);
 })
 
+// Local-only cinematic time: the server clock is still received and sent to HUD.
+gm.events.add('client.auth.scene.clock', enabled => {
+    if (enabled === authenticationSceneClock) return;
+    authenticationSceneClock = enabled === true;
+    if (authenticationSceneClock) mp.game.time.setClockTime(22, 15, 0);
+    else if (updateGameTime) mp.game.time.setClockTime(nowDate.hours, nowDate.minutes, 0);
+});
+
 gm.events.add('SetTime', (hours, minutes, unix) => {
 	nowDate.hours = hours;
 	mp.gui.emmit(`window.hudStore.setHour (${hours})`);
 	nowDate.minutes = minutes;
 
-	if (updateGameTime)
+	if (updateGameTime && !authenticationSceneClock)
 		mp.game.time.setClockTime(nowDate.hours, nowDate.minutes, 0);
 
 	unixtime = unix;
@@ -85,6 +94,7 @@ gm.events.add('weatherinfo', () => {
 
 gm.events.add(global.renderName ["1s"], () => {
 
+	if (authenticationSceneClock) mp.game.time.setClockTime(22, 15, 0);
 	unixtime -= 1;
 
 });

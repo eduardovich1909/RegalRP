@@ -39,7 +39,7 @@ const mocks = {
  gm:{events:{add:(name,fn)=>handlers.set(name,fn)}},rpc:{register:()=>{}},
  global:{renderName:{"2.5ms":"render"},isInvalidEmail:global.isInvalidEmail},
  mp:{events:{callRemote:(...a)=>remote.push(a),call:()=>{}},gui:{emmit:src=>emitted.push(src)}},
- setTimeout:()=>{},require:()=>remember,translateText:x=>x
+ setTimeout:()=>{},require:path=>path==='./authentication-scene'?require('../src_client/player/authentication-scene.js'):remember,translateText:x=>x
 };
 vm.runInNewContext(fs.readFileSync(new URL('../src_client/player/auth.js',import.meta.url),'utf8'),mocks);
 handlers.get('restorepass')(1,'12345678','NewSecret12345');
