@@ -61,6 +61,8 @@ jobs:
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-personal-showroom-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-personal-dealer-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-personal-dealer-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-state-business-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-state-business-purchase-migration.sh
       - run: dotnet run --project tests/Regal.Database.Tests/Regal.Database.Tests.csproj
   driving-exam-database:
     runs-on: ubuntu-latest
@@ -95,6 +97,8 @@ jobs:
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-personal-showroom-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-personal-dealer-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-personal-dealer-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-state-business-purchase-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" bash scripts/apply-state-business-purchase-migration.sh
       - run: dotnet run --project tests/Regal.DrivingExam.Database.Tests/Regal.DrivingExam.Database.Tests.csproj
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_passive_xp_clock.sql
       - run: dotnet run --project tests/Regal.PassiveProgress.Database.Tests/Regal.PassiveProgress.Database.Tests.csproj
@@ -168,3 +172,4 @@ jobs:
       - run: dotnet run --project tests/Regal.OrganizationFleet.Database.Tests/Regal.OrganizationFleet.Database.Tests.csproj
       - run: dotnet run --project tests/Regal.PersonalShowroom.Database.Tests/Regal.PersonalShowroom.Database.Tests.csproj
       - run: dotnet run --project tests/Regal.PersonalDealer.Database.Tests/Regal.PersonalDealer.Database.Tests.csproj
+      - run: dotnet run --project tests/Regal.StateBusinessPurchase.Database.Tests/Regal.StateBusinessPurchase.Database.Tests.csproj

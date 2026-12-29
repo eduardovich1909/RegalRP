@@ -26,7 +26,13 @@ REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=reg
 REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-personal-dealer-migration.sh
 ```
 
-Она проверяет наличие схемы Stage 75B1 и применяет только `20261229_personal_dealer.sql`. Сервер проверяет эту схему до готовности к игре и не создаёт её автоматически. Не импортируйте `main.sql` поверх действующей базы.
+Она проверяет наличие схемы Stage 75B1 и применяет только `20261229_personal_dealer.sql`. Для Stage 76 после обеих миграций добавляется:
+
+```bash
+REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-state-business-purchase-migration.sh
+```
+
+Этот шаг проверяет предыдущие две таблицы и применяет только `20261229_state_business_purchase.sql`. Сервер проверяет эту схему до готовности к игре и не создаёт её автоматически. Не импортируйте `main.sql` поверх действующей базы.
 
 ## Ресурсы интерфейса
 

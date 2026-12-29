@@ -21,6 +21,7 @@ node tests/regal-org-dissolve-client.mjs
 python3 tests/check_organization_fleet_contract.py
 python3 tests/check_personal_showroom_contract.py
 python3 tests/check_personal_dealer_contract.py
+python3 tests/check_state_business_purchase_contract.py
 node tests/regal-org-fleet-client.mjs
 python3 tests/check_fraction_resource_contract.py
 python3 tests/check_faction_resource_transfer_contract.py

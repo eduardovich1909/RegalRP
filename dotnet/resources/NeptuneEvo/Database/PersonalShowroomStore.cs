@@ -157,7 +157,7 @@ namespace NeptuneEvo.Database
         {
             if(q==null||!q.Valid(price,model)||!PersonalDealerProduct.TryPrepare(q.Products,q.ProductIndex,model,price,q.Stock,q.Revenue,out string next))return null;
             var shop=db.Businesses.Where(b=>b.Id==q.BizId&&b.Type==q.BizType&&b.Owner==q.Owner&&b.Money==q.BizBank&&b.Products==q.Products);
-            if(shop.Set(b=>b.Sellprice,b=>b.Sellprice).Update()!=1||db.Auctions.Any(a=>a.Type==1&&a.ElementId==q.BizId&&!a.IsEnd))return null;
+            if(shop.Set(b=>b.Sellprice,b=>b.Sellprice).Update()!=1||db.Auctions.Any(a=>a.Type==1&&a.ElementId==q.BizId&&!a.IsEnd)||db.Execute<int>("SELECT COUNT(*) FROM state_business_purchase_receipts WHERE published=0 AND business_id=@biz",new DataParameter("biz",q.BizId))!=0)return null;
             var persisted=shop.Single();if(persisted.Owner!=q.Owner||persisted.Products!=q.Products)return null;
             var bank=db.Money.Where(b=>b.Id==q.ProfitBank&&b.Type==1&&b.Holder==q.Owner&&b.Balance==q.ProfitBalance);
             if(q.Revenue)

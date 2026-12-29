@@ -2959,96 +2959,7 @@ public static void Init()
         [RemoteEvent("petrol.cancel")]
         public static void cancelCarFuel(ExtPlayer player,string token)=>StationFuel.Cancel(player,token);
 
-        public static void buyBusinessCommand(ExtPlayer player)
-        {
-            try
-            {
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (player.IsInVehicle) return;
-                if (characterData.DemorganTime >= 1) return;
-                int id = CustomColShape.GetDataToEnum(player, ColShapeEnums.BusinessAction);
-                if (id == (int)ColShapeData.Error)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NeedBeNearBiz), 3000);
-                    return;
-                }
-                var biz = BusinessManager.BizList[id];
-                lock(Players.Phone.Auction.Repository.AuctionGate)
-                lock(biz)
-                {
-                    if(IsReleaseOwnershipBlocked(characterData.UUID)||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Biz,biz.ID))return;
-                    if (!Main.PlayerUUIDs.ContainsKey(player.Name)) return;
-                    if (characterData.BizIDs.Count >= Group.GroupMaxBusinesses[accountData.VipLvl])
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantGetMoreThanBiz, Group.GroupMaxBusinesses[accountData.VipLvl]), 3000);
-                        return;
-                    }
-                    if (biz.IsAuction)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizAuc), 3000);
-                        return;
-                    }
-
-                    if (Players.Phone.Auction.Repository.IsBet(characterData.UUID, AuctionType.Biz))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBizAuc), 6000);
-                        return;
-                    }
-                    if (biz.Owner.Equals(player.Name))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizYours), 3000);
-                        return;
-                    }
-                    if (biz.IsOwner())
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizOtherPlayer), 3000);
-                        return;
-                    }
-                    if (UpdateData.CanIChange(player, biz.SellPrice, true) != 255) return;
-                    if (Main.ServerNumber != 0 && (characterData.AdminLVL >= 1 && characterData.AdminLVL <= 6))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AdminTransferRestricted), 3000);
-                        return;
-                    }
-                    Wallet.Change(player, -biz.SellPrice);
-                    GameLog.Money($"player({characterData.UUID})", $"server", biz.SellPrice, $"buyBiz({biz.ID})");
-                    //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizBuy, BusinessManager.BusinessTypeNames[biz.Type]), 3000);
-                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.BizBuy, BusinessManager.BusinessTypeNames[biz.Type], biz.SellPrice), DateTime.Now);
-                    Trigger.ClientEvent(player, "client.rieltagency.delBlip", 464, biz.ID);
-
-                    foreach (var product in biz.Products)
-                        product.Lefts = 0;
-
-                    var orders = new List<Order>();
-
-                    foreach (var order in biz.Orders)
-                    {
-                        if (order.Taked)
-                            orders.Add(order);
-                        else
-                            Orders.TryRemove(order.UID, out _);
-                    }
-
-                    biz.Orders = orders;
-                    biz.SetOwner (player.Name);
-                    characterData.BizIDs.Add(id);
-
-                    int tax = Convert.ToInt32(biz.SellPrice / 100f * biz.Tax);
-                    var bizBalance = Bank.Accounts[biz.BankID];
-                    bizBalance.Balance = tax * 2;
-                    bizBalance.IsSave = true;
-
-                    Character.Save.Repository.SaveBiz(player);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"buyBusinessCommand Exception: {e.ToString()}");
-            }
-        }
+        public static void buyBusinessCommand(ExtPlayer player)=>StateBusinessPurchase.Request(player);
 
 public static async void createBusinessCommand(ExtPlayer player, int govPrice, int type, double taxes)
         {
@@ -3914,22 +3825,29 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             if (Type != 1) marker = (ExtMarker) NAPI.Marker.CreateMarker(1, EnterPoint - new Vector3(0, 0, range - 0.3f), new Vector3(), new Vector3(), range, new Color(255, 255, 255, 220), false, 0);
         }
 
+        internal bool ContainsPurchasePoint(ExtPlayer player)=>player!=null&&player.Exists&&player.Dimension==0&&shape!=null&&shape.Exists&&shape.Dimension==0&&
+            shape.ColShapeData?.Index==ID&&CustomColShape.IsPointWithinColshape(shape,player.Position);
+
+        private string OwnerLabelText()
+        {
+            string text = $"~w~{BusinessManager.BusinessTypeNames[Type]}\n";
+            if (IsAuction) text += $"~w~Выставлен на аукцион\n";
+            else if (IsOwner()) text += $"~p~{Owner}\n";
+            else text += $"~w~Цена: ~g~{Wallet.Format(SellPrice)}$\n";
+            if (Type == 1) text += $"~w~Цена за 1л: ~g~{Products[0].Price}$\n";
+            return text + $"~c~ID{ID}";
+        }
+        private string MafiaLabelText()=>Mafia!=-1?$"~w~Мафия: ~r~{Fractions.Manager.GetName(Mafia)}":"~w~Мафия: ~w~пусто";
+        internal bool PurchaseLabelProof()=>shape!=null&&shape.Exists&&label!=null&&label.Exists&&mafiaLabel!=null&&mafiaLabel.Exists&&
+            businessBlip!=null&&businessBlip.Exists&&label.Text==OwnerLabelText()&&mafiaLabel.Text==MafiaLabelText();
         public void UpdateLabel()
         {
             Trigger.SetMainTask(() =>
             {
                 try
                 {
-                    string text = $"~w~{BusinessManager.BusinessTypeNames[Type]}\n";
-
-                    if (IsAuction) text += $"~w~Выставлен на аукцион\n";
-                    else if (IsOwner()) text += $"~p~{Owner}\n";
-                    else text += $"~w~Цена: ~g~{Wallet.Format(SellPrice)}$\n";
-                    if (Type == 1) text += $"~w~Цена за 1л: ~g~{Products[0].Price}$\n";
-                    text += $"~c~ID{ID}";
-                    label.Text = text;
-                    if (Mafia != -1) mafiaLabel.Text = $"~w~Мафия: ~r~{Fractions.Manager.GetName(Mafia)}";
-                    else mafiaLabel.Text = "~w~Мафия: ~w~пусто";
+                    label.Text = OwnerLabelText();
+                    mafiaLabel.Text = MafiaLabelText();
                 }
                 catch (Exception e)
                 {
