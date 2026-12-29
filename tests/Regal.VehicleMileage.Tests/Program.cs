@@ -1,0 +1,26 @@
+using NeptuneEvo.Core;
+int checks=0;
+void Check(bool value,string name){if(!value)throw new Exception("FAIL "+name);Console.WriteLine("PASS "+name);checks++;}
+var zero=new MileagePoint(0,0,0);
+Check(VehicleMileageRules.TryMeasure(zero,new MileagePoint(20,0,0),1000,out int all,out int road)&&all==2000&&road==2000,"20m/s for one measured second is exactly 20m, not client 5x");
+Check(VehicleMileageRules.TryMeasure(zero,new MileagePoint(20,0,0),500,out all,out road)&&all==2000&&road==2000,"elapsed time bounds distance rather than multiplying distance");
+Check(!VehicleMileageRules.TryMeasure(zero,new MileagePoint(2000,0,0),1000,out _,out _),"teleport rejected");
+Check(!VehicleMileageRules.TryMeasure(zero,new MileagePoint(20,0,0),1,out _,out _),"burst timer/duplicate timestamp rejected");
+Check(!VehicleMileageRules.TryMeasure(zero,new MileagePoint(20,0,0),5000,out _,out _),"large timer gap resets distance");
+Check(!VehicleMileageRules.TryMeasure(zero,new MileagePoint(double.NaN,0,0),1000,out _,out _),"nonfinite position rejected");
+Check(!VehicleMileageRules.TryMeasure(zero,new MileagePoint(1000001,0,0),1000,out _,out _),"out-of-world coordinates rejected");
+Check(VehicleMileageRules.TryMeasure(zero,new MileagePoint(.08,0,0),1000,out all,out road)&&all==0&&road==0,"sub-jitter stationary has no mileage");
+Check(VehicleMileageRules.TryMeasure(zero,new MileagePoint(110,0,0),1000,out all,out road)&&all==11000&&road==-1,"air/high pace may count total but not taxi fare");
+Check(VehicleMileageRules.TryMeasure(zero,new MileagePoint(20,0,40),1000,out all,out road)&&all>2000&&road==-1,"vertical jump does not count taxi");
+Check(VehicleMileageRules.TryMeasure(zero,new MileagePoint(20,0,4),1000,out all,out road)&&all>2000&&road==2000,"road hill preserves horizontal measured taxi distance");
+uint cm=99000;int km=0;VehicleMileageRules.AddTotal(ref cm,ref km,2000);Check(cm==101000&&km==1,"total carries kilometer remainder");
+cm=uint.MaxValue-100;km=int.MaxValue;VehicleMileageRules.AddTotal(ref cm,ref km,1000);Check(cm==uint.MaxValue&&km==int.MaxValue,"total saturates rather than overflow");
+cm=100;km=0;VehicleMileageRules.AddTotal(ref cm,ref km,-100);Check(cm==100&&km==0,"negative distance cannot increase odometer");
+int remainder=0,units=0;for(int i=0;i<50;i++)units+=VehicleMileageRules.ConsumeFare(ref remainder,2000);
+Check(units==1&&remainder==0,"50 measured 20m segments charge one whole km");
+Check(VehicleMileageRules.ConsumeFare(ref remainder,50000)==0&&remainder==50000,"half km held but not charged");
+Check(VehicleMileageRules.ConsumeFare(ref remainder,-1)==0&&remainder==0,"teleport/ride reset drops prior fare remainder");
+Check(VehicleMileageRules.ConsumeFare(ref remainder,50000)==0&&VehicleMileageRules.ConsumeFare(ref remainder,50000)==1&&remainder==0,"new ride remainder measured separately and consumed once");
+Check(VehicleMileageRules.TryFarePrice(1,out int price)&&price==30,"original exact $30/km");
+Check(!VehicleMileageRules.TryFarePrice(0,out _)&&!VehicleMileageRules.TryFarePrice(-1,out _)&&!VehicleMileageRules.TryFarePrice(int.MaxValue,out _),"invalid/forged huge fare rejected");
+Console.WriteLine($"{checks} mileage and fare pure checks passed");

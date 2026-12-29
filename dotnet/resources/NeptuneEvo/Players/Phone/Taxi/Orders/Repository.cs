@@ -191,6 +191,16 @@ namespace NeptuneEvo.Players.Phone.Taxi.Orders
                 var driverSessionData = driverPlayer.GetSessionData();
                 if (driverSessionData != null)
                 {
+                    if (ReferenceEquals(driverSessionData.TaxiData.Passager,player)&&ReferenceEquals(sessionData.TaxiData.Driver,driverPlayer)&&
+                        ReferenceEquals(sessionData.TaxiData.RideVehicle,vehicle)&&sessionData.TaxiData.RideId!=Guid.Empty&&
+                        sessionData.TaxiData.RideId==driverSessionData.TaxiData.RideId)return;
+                    if (driverPlayer == player || driverSessionData.TaxiData.Passager != null ||
+                        sessionData.TaxiData.Driver != null || !driverPlayer.Exists || !driverPlayer.IsInVehicle ||
+                        !ReferenceEquals(driverPlayer.Vehicle,vehicle) || driverPlayer.VehicleSeat != (int)VehicleSeat.Driver)
+                    {
+                        VehicleManager.WarpPlayerOutOfVehicle(player);
+                        return;
+                    }
                     var taxiData = Phone.Taxi.Repository.OrdersList.FirstOrDefault(ol => ol.Driver == driverPlayer);
 
                     if (taxiData != null)
@@ -206,12 +216,15 @@ namespace NeptuneEvo.Players.Phone.Taxi.Orders
                         Phone.Taxi.Repository.OnCancel(player, isNotRemove: false);
                     }
 
+                    Guid rideId = Guid.NewGuid();
                     driverSessionData.TaxiData.Passager = player;
-                    Trigger.ClientEvent(driverPlayer, "client.phone.taxi.openCounter", player.Name, false);
-                    Trigger.ClientEvent(driverPlayer, "vehicles.mileage.onUpdate");
-                    BattlePass.Repository.UpdateReward(driverPlayer, 65);
-
+                    driverSessionData.TaxiData.RideId = rideId;
+                    driverSessionData.TaxiData.RideVehicle = vehicle;
+                    sessionData.TaxiData.RideId = rideId;
+                    sessionData.TaxiData.RideVehicle = vehicle;
+                    VehicleMileageRuntime.Reset(driverPlayer);
                     sessionData.TaxiData.Driver = driverPlayer;
+                    Trigger.ClientEvent(driverPlayer, "client.phone.taxi.openCounter", player.Name, false);
                     Trigger.ClientEvent(player, "client.phone.taxi.openCounter", driverPlayer.Name, true);
                     return;
                 }
@@ -223,121 +236,105 @@ namespace NeptuneEvo.Players.Phone.Taxi.Orders
         
         public static void OnPlayerDisconnect(ExtPlayer player)
         {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) return;
-            var characterData = player.GetCharacterData();
-            if (characterData == null) return;
-            if (sessionData.TaxiData.Driver != null)
-            {
-                var driver = sessionData.TaxiData.Driver;
-                var driverSessionData = driver.GetSessionData();
-                if (driverSessionData != null)
-                {
-                    driverSessionData.TaxiData.Passager = null;
-                    Trigger.ClientEvent(driver, "client.phone.taxi.closeCounter");
-                    Notify.Send(driver, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PassengerCancel), 5000);
-                }
-            }
-            
-            if (characterData.WorkID == (int)JobsId.Taxi)
-            {           
-                if (sessionData.TaxiData.Passager != null)
-                {
-                    var target = sessionData.TaxiData.Passager;
-                    var targetSessionData = target.GetSessionData();
-                    if (targetSessionData != null)
-                    {
-                        targetSessionData.TaxiData.Driver = null;
-                        Trigger.ClientEvent(target, "client.phone.taxi.closeCounter");
-                        Notify.Send(target, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DriverCancel), 10000);
-                    }
-                }
-            }
+            var sessionData=player.GetSessionData();
+            if(sessionData!=null)ClearLinkedRide(player,sessionData.TaxiData);
+            VehicleMileageRuntime.Reset(player);
         }
 
-        public static void OnPlayerExitVehicle(ExtPlayer player, ExtVehicle vehicle)
+        public static void OnPlayerExitVehicle(ExtPlayer player,ExtVehicle vehicle)
         {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) return;
-            var characterData = player.GetCharacterData();
-            if (characterData == null) return;
-            var vehicleLocalData = vehicle.GetVehicleLocalData();
-            if (vehicleLocalData == null || vehicleLocalData.WorkId != JobsId.Taxi)
-                return;
-                
-            if (sessionData.TaxiData.Driver != null)
-            {
-                var driver = sessionData.TaxiData.Driver;
-                var driverSessionData = driver.GetSessionData();
-                if (driverSessionData != null)
-                {
-                    driverSessionData.TaxiData.Passager = null;
-                    Trigger.ClientEvent(driver, "client.phone.taxi.closeCounter");
-                    Notify.Send(driver, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PassengerCancel), 5000);
-                }
-                sessionData.TaxiData.Driver = null;
-                Trigger.ClientEvent(player, "client.phone.taxi.closeCounter");
-            }
-        } 
-        
+            var sessionData=player.GetSessionData();
+            if(sessionData!=null&&ReferenceEquals(sessionData.TaxiData.RideVehicle,vehicle))
+                ClearLinkedRide(player,sessionData.TaxiData);
+            VehicleMileageRuntime.Reset(player);
+        }
+
         public static void EndWork(ExtPlayer player)
         {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) 
-                return;
-            
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-
-            if (sessionData.WorkData.OnWork)
-            {
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.EndWorkDay), 3000);
-                sessionData.WorkData.OnWork = false;
-                
-                Trigger.ClientEvent(player, "client.phone.taxijob.jobEnd");
-                if (sessionData.TaxiData.Passager != null)
-                {
-                    var target = sessionData.TaxiData.Passager;
-                    sessionData.TaxiData.Passager = null;
-                    Trigger.ClientEvent(player, "client.phone.taxi.closeCounter");
-
-                    var targetSessionData = target.GetSessionData();
-
-                    if (targetSessionData == null) return;
-                    targetSessionData.TaxiData.Driver = null;
-                    Trigger.ClientEvent(target, "client.phone.taxi.closeCounter");
-                
-                    Notify.Send(target, NotifyType.Warning, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TaxiDriverLost), 3000);
-                }
-            }
+            var sessionData=player.GetSessionData();
+            if(sessionData==null||player.GetCharacterData()==null||!sessionData.WorkData.OnWork)return;
+            sessionData.WorkData.OnWork=false;
+            ClearLinkedRide(player,sessionData.TaxiData);
+            Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.EndWorkDay),3000);
+            Trigger.ClientEvent(player,"client.phone.taxijob.jobEnd");
         }
 
-        private static int OneMileagePrice = 30;//Цена за милю
-        
-        public static void TaxiPay(ExtPlayer player, int mileage)
+        private static void ClearLinkedRide(ExtPlayer player,TaxiData data)
         {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) 
-                return;
+            var driver=data.Driver;var passenger=data.Passager;var id=data.RideId;
+            data.Driver=null;data.Passager=null;data.RideId=Guid.Empty;data.RideVehicle=null;
+            VehicleMileageRuntime.Reset(player);
+            if(driver!=null)
+            {
+                var other=driver.GetSessionData();
+                if(other!=null&&ReferenceEquals(other.TaxiData.Passager,player)&&other.TaxiData.RideId==id)
+                {
+                    other.TaxiData.Passager=null;other.TaxiData.RideId=Guid.Empty;other.TaxiData.RideVehicle=null;
+                    VehicleMileageRuntime.Reset(driver);
+                    if(driver.Exists){Trigger.ClientEvent(driver,"client.phone.taxi.closeCounter");Notify.Send(driver,NotifyType.Warning,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.PassengerCancel),5000);}
+                }
+            }
+            if(passenger!=null)
+            {
+                var other=passenger.GetSessionData();
+                if(other!=null&&ReferenceEquals(other.TaxiData.Driver,player)&&other.TaxiData.RideId==id)
+                {
+                    other.TaxiData.Driver=null;other.TaxiData.RideId=Guid.Empty;other.TaxiData.RideVehicle=null;
+                    VehicleMileageRuntime.Reset(passenger);
+                    if(passenger.Exists){Trigger.ClientEvent(passenger,"client.phone.taxi.closeCounter");Notify.Send(passenger,NotifyType.Warning,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.DriverCancel),5000);}
+                }
+            }
+            if((driver!=null||passenger!=null)&&player.Exists)Trigger.ClientEvent(player,"client.phone.taxi.closeCounter");
+        }
 
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
+        internal sealed class FareRide
+        {
+            internal readonly ExtPlayer Driver,Passenger;
+            internal readonly ExtVehicle Vehicle;
+            internal readonly Guid Id;
+            internal readonly SessionData DriverSession,PassengerSession;
+            internal readonly NeptuneEvo.Character.Models.CharacterData DriverCharacter,PassengerCharacter;
+            internal FareRide(ExtPlayer driver,ExtPlayer passenger,ExtVehicle vehicle,Guid id,SessionData ds,SessionData ps,
+                NeptuneEvo.Character.Models.CharacterData dc,NeptuneEvo.Character.Models.CharacterData pc)
+            {Driver=driver;Passenger=passenger;Vehicle=vehicle;Id=id;DriverSession=ds;PassengerSession=ps;DriverCharacter=dc;PassengerCharacter=pc;}
+            internal bool Same(FareRide other)=>other!=null&&Id==other.Id&&ReferenceEquals(Driver,other.Driver)&&
+                ReferenceEquals(Passenger,other.Passenger)&&ReferenceEquals(Vehicle,other.Vehicle)&&
+                ReferenceEquals(DriverSession,other.DriverSession)&&ReferenceEquals(PassengerSession,other.PassengerSession)&&
+                ReferenceEquals(DriverCharacter,other.DriverCharacter)&&ReferenceEquals(PassengerCharacter,other.PassengerCharacter);
+        }
+        internal static FareRide TryGetFareRide(ExtPlayer driver,ExtVehicle vehicle)
+        {
+            if(driver==null||vehicle==null||!driver.Exists||!vehicle.Exists||!driver.IsInVehicle||
+                !ReferenceEquals(driver.Vehicle,vehicle)||driver.VehicleSeat!=(int)VehicleSeat.Driver||driver.Dimension!=vehicle.Dimension)return null;
+            var ds=driver.GetSessionData();var dc=driver.GetCharacterData();var local=vehicle.GetVehicleLocalData();
+            if(ds==null||dc==null||local==null||local.WorkId!=JobsId.Taxi||local.WorkDriver!=dc.UUID||
+                dc.WorkID!=(int)JobsId.Taxi||(!ds.WorkData.OnWork&&ds.RentData==null)||!ds.IsConnect||!ds.BalanceWritesOpen||
+                !dc.IsSpawned||!dc.IsAlive||driver.Health<=0||ds.DeathData.InDeath||ds.DeathData.IsDying||
+                !ReferenceEquals(Main.GetPlayerByUUID(dc.UUID),driver))return null;
+            var passenger=ds.TaxiData.Passager;
+            if(passenger==null||passenger==driver||!passenger.Exists||!passenger.IsInVehicle||
+                !ReferenceEquals(passenger.Vehicle,vehicle)||passenger.VehicleSeat==(int)VehicleSeat.Driver||passenger.Dimension!=vehicle.Dimension)return null;
+            var ps=passenger.GetSessionData();var pc=passenger.GetCharacterData();Guid id=ds.TaxiData.RideId;
+            if(ps==null||pc==null||dc.UUID==pc.UUID||!ps.IsConnect||!ps.BalanceWritesOpen||!pc.IsSpawned||!pc.IsAlive||passenger.Health<=0||
+                ps.DeathData.InDeath||ps.DeathData.IsDying||!ReferenceEquals(Main.GetPlayerByUUID(pc.UUID),passenger)||
+                id==Guid.Empty||ps.TaxiData.RideId!=id||!ReferenceEquals(ps.TaxiData.Driver,driver)||
+                !ReferenceEquals(ds.TaxiData.RideVehicle,vehicle)||!ReferenceEquals(ps.TaxiData.RideVehicle,vehicle))return null;
+            return new FareRide(driver,passenger,vehicle,id,ds,ps,dc,pc);
+        }
+        internal static void TaxiPay(FareRide ride,int mileage)
+        {
+            if(ride==null||!VehicleMileageRules.TryFarePrice(mileage,out int price)||!ride.Same(TryGetFareRide(ride.Driver,ride.Vehicle)))return;
+            var player=ride.Driver;var target=ride.Passenger;
+            var sessionData=ride.DriverSession;var characterData=ride.DriverCharacter;var targetCharacterData=ride.PassengerCharacter;
+            if(characterData.EarnedMoney>ulong.MaxValue-(ulong)price)return;
+            bool committed=Database.Models.Money.CommitInventoryPurchase(target,player,price,(db,transfer)=>
+                ride.Same(TryGetFareRide(player,ride.Vehicle))&&Database.TaxiFareStore.Settle(db,transfer));
+            if(!committed)
+            {
+                Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter,"Не удалось списать оплату за поездку.",6000);
                 return;
+            }
 
-            var target = sessionData.TaxiData.Passager;
-            
-            var targetSessionData = target.GetSessionData();
-            if (targetSessionData == null) 
-                return;
-
-            var targetCharacterData = target.GetCharacterData();
-            if (targetCharacterData == null) 
-                return;
-
-            var price = mileage * OneMileagePrice;
-            
-            
             if (sessionData.WorkData.LastClientTime < DateTime.Now)
             {
                 if (characterData.JobSkills.ContainsKey((int)JobsId.Taxi))
@@ -350,12 +347,6 @@ namespace NeptuneEvo.Players.Phone.Taxi.Orders
                 sessionData.WorkData.LastClientTime = DateTime.Now.AddMinutes(5);
             }
 
-            if (Chars.UpdateData.CanIChange(target, price, true) != 255)
-            {
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, "У игрока не хватает денег для оплаты.", 6000);
-                return;
-            }
-            
             Trigger.ClientEvent(player, "client.phone.taxi.updateCounter", price);
             Trigger.ClientEvent(target, "client.phone.taxi.updateCounter", price);
             BattlePass.Repository.UpdateReward(player, 59);
@@ -363,8 +354,6 @@ namespace NeptuneEvo.Players.Phone.Taxi.Orders
             BattlePass.Repository.UpdateReward(player, 2);
             BattlePass.Repository.UpdateReward(player, 159);
             
-            MoneySystem.Wallet.Change(player, price);
-            MoneySystem.Wallet.Change(target, -price);
             GameLog.Money($"player({targetCharacterData.UUID})", $"player({characterData.UUID})", price, $"taxiPay");
             
 

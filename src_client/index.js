@@ -389,7 +389,7 @@ require('./vehicle/publicParkingWorld.js');
 require('./vehicle/drone.js');
 require('./vehicle/flatbed.js');
 require('./vehicle/ticket.js');
-require('./vehicle/mileage.js');
+// Odometer and taxi distance are measured by the authoritative server sampler.
 
 
 require('./fractions/advert.js')

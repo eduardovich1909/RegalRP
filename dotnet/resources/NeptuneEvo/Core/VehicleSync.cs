@@ -369,43 +369,11 @@ namespace NeptuneEvo.Core
             }
         }
         
+        // Compatibility sink for old clients. Native server sampling is the
+        // only mileage authority; these arguments never modify state or money.
         [RemoteEvent("server.vehicle.updateMileage")]
-        public void UpdateMileage(ExtPlayer player, int vehicleId, int centimeters)
-        {
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-            
-            var vehicle = (ExtVehicle) player.Vehicle;
-                
-            var vehicleLocalData = vehicle.GetVehicleLocalData();
-            if (vehicleLocalData == null || vehicle.Value != vehicleId)
-                return;
+        public void UpdateMileage(ExtPlayer player,int vehicleId,int centimeters) { }
 
-            vehicleLocalData.Centimeters += (uint) centimeters;
-            var mileage = Convert.ToInt32(centimeters / 100000);
-
-            if (mileage > 0)
-            {
-                if (mileage > 3)
-                    mileage = 3;
-                
-                vehicleLocalData.Mileage += mileage;
-                
-
-                switch (vehicleLocalData.WorkId)
-                {
-                    case JobsId.Taxi:
-                        if (characterData.UUID != vehicleLocalData.WorkDriver)
-                            return;
-                        
-                        Players.Phone.Taxi.Orders.Repository.TaxiPay(player, mileage);
-                        
-                        break;
-                }
-            }
-        }
-        
         [RemoteEvent("VehStream_RadioChange")]
         public void VehStreamRadioChange(ExtPlayer player, short index)
         {

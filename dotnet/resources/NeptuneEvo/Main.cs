@@ -938,6 +938,7 @@ namespace NeptuneEvo
                 Character.SurvivalRuntime.StartWorker();
                 Timers.Start("survivalNeeds", Character.PassiveProgressRules.CheckpointMilliseconds, Character.SurvivalRuntime.Tick, true);
                 Timers.Start("safeZones", 500, Core.SafeZones.Tick, true);
+                Timers.Start("vehicleMileage",VehicleMileageRules.SampleIntervalMs,Core.VehicleMileageRuntime.Tick,true);
                 Timers.Start("envTimer", 1000, () => enviromentChangeTrigger(), true);
                 MoneySystem.Lottery.OnResourceStart();
 

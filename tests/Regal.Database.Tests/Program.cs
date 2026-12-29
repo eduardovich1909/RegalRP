@@ -703,6 +703,18 @@ try {
                 db.ItemsData.Where(r=>r.DataId==container).Sum(r=>r.ItemCount)==12,"purchase commits wallet debit credit and multi-slot transfer together");
             Check(!InventoryBatchStore.Apply(db,TransferPlan(),sideEffect:()=>InventoryBatchStore.TransferWallets(db,batchBuyer,batchSeller,70,130,30))&&
                 db.Characters.Single(c=>c.Uuid==batchSeller).Money==130,"stale purchase cannot pay twice");
+            bool Fare(int buyerCash,int sellerCash,int amount)=>TaxiFareStore.Settle(db,()=>InventoryBatchStore.TransferWallets(db,batchBuyer,batchSeller,buyerCash,sellerCash,amount));
+            bool CashEquals(int passengerCash,int driverCash)=>db.Characters.Single(c=>c.Uuid==batchBuyer).Money==passengerCash&&db.Characters.Single(c=>c.Uuid==batchSeller).Money==driverCash;
+            Check(!Fare(70,130,90)&&CashEquals(70,130),"taxi insufficient passenger cash does not mint driver money");
+            Check(!Fare(70,129,30)&&CashEquals(70,130),"taxi stale driver balance rolls back passenger debit");
+            bool fareFailed=false;
+            try{TaxiFareStore.Settle(db,()=>{if(!InventoryBatchStore.TransferWallets(db,batchBuyer,batchSeller,70,130,30))throw new Exception("test setup");throw new InvalidOperationException("forced taxi transaction failure");});}
+            catch(InvalidOperationException){fareFailed=true;}
+            Check(fareFailed&&CashEquals(70,130),"taxi exception after debit and credit rolls both back");
+            var fareRace=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");return TaxiFareStore.Settle(conn,()=>InventoryBatchStore.TransferWallets(conn,batchBuyer,batchSeller,70,130,30));})));
+            Check(fareRace.Count(x=>x)==1&&CashEquals(40,160),"taxi concurrent exact snapshot settles once, conserves cash and pays $30/km");
+            Check(!Fare(70,130,30)&&CashEquals(40,160),"taxi replay of stale balances cannot charge again");
+
         }
         finally
         {
