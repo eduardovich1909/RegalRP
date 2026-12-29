@@ -1,155 +1,62 @@
 <script>
-    import { translateText } from 'lang'
-    import { TimeFormat } from 'api/moment'
-    import {currentPage} from '../../stores'
-
-    import { executeClient, executeClientToGroup, executeClientAsyncToGroup } from 'api/rage'
-    import {hasJsonStructure} from "api/functions";
-    export let OnUpdatePage;
-    let carsList = [{
-        number: "222133218 2132",
-        model: "adder",
-        header: "Домовладельца"
-        },
-        {
-        number: "229",
-        model: "adder",
-        },
-    ];
-    let inputText = "";
-
-    executeClientAsyncToGroup("cars.getCarsList").then((result) => {
-        if (hasJsonStructure(result))
-            carsList = JSON.parse(result);
-    });
-
-
-    function isFilter(value, text){
-        if(text === null){
-            return true;
-        }
-        text = text.toLowerCase();
-        return (value.number.toLowerCase().includes(text) || value.model.toLowerCase().includes(text) || value.header.toLowerCase().includes(text));
-    }
-
-    import { fade } from 'svelte/transition'
-
-
-
-
-
-
-
-
-
-
-    import Filter from './filter.svelte'
-
-    let isTypeFilter = [];
-    const updateFilter = (filter) => {
-        isTypeFilter = filter;
-
-        closeFilter ();
-    }
-
-    let isFilterOpen;
-
-    const openFilter = () => isFilterOpen = true;
-    const closeFilter = () => isFilterOpen = false;
-    const clearFilter = (event) => {
-        event.stopPropagation();
-        isTypeFilter = [];
-    }
-
-    const setPointArenda = () => {
-        executeClient ("gps.name", translateText('player2', 'Ближайшая аренда авто'));
-        executeClientToGroup ("close");
-    }
-
-    function getFilterWord(length){
-        switch (length){
-            case 1:
-                return translateText('player2', 'фильтр')
-            case 2:
-                return translateText('player2', 'фильтра')
-            case 3:
-                return translateText('player2', 'фильтра')
-            case 4:
-                return translateText('player2', 'фильтра')
-            case 5:
-                return translateText('player2', 'фильтров')
-            case 6:
-                return translateText('player2', 'фильтров')
-            case 7:
-                return translateText('player2', 'фильтров')
-            case 8:
-                return translateText('player2', 'фильтров')
-            case 9:
-                return translateText('player2', 'фильтров')
-            default:
-                return translateText('player2', 'фильтров')
-        }
-    }
-    import { onInputFocus, onInputBlur } from "@/views/player/hudevo/phonenew/data";
-
-    import { onDestroy } from 'svelte'
-    onDestroy(() => {
-        onInputBlur ();
-    });
+    import { onDestroy } from 'svelte';
+    import { getVehicleArt } from 'api/vehicle-art.mjs';
+    import { executeClient, executeClientToGroup } from 'api/rage';
+    import { currentPage } from '../../stores';
+    import { onInputFocus, onInputBlur } from '../../data';
+    import { categoryLabels, statusLabel, carKey } from './data';
+    export let cars=[];
+    export let capacity=null;
+    export let favorites=[];
+    export let canFavorite=false;
+    export let onSelect;
+    export let onFavorite;
+    let query='';
+    let category='all';
+    let failedPhotos={};
+    let inputFocused=false;
+    const beginInput=()=>{inputFocused=true;onInputFocus();};
+    const endInput=()=>{if(inputFocused){inputFocused=false;onInputBlur();}};
+    onDestroy(endInput);
+    const icons={all:'▦',favorites:'★',personal:'◆',rent:'◷',homeowner:'⌂',resident:'▤'};
+    const categories=['personal','rent','homeowner','resident'];
+    $: availableTabs=[{key:'all',name:'Все'},{key:'favorites',name:'Избранное'},...categories.filter(key=>cars.some(car=>car.category===key)).map(key=>({key,name:categoryLabels[key]}))];
+    $: if(!availableTabs.some(tab=>tab.key===category))category='all';
+    $: rows=cars.map(car=>({car,art:getVehicleArt(car.model),key:carKey(car)}));
+    $: visible=rows.filter(({car,art,key})=>(category==='all'||category==='favorites'&&favorites.includes(key)||category===car.category)&&
+        [car.model,art.name,art.brandName,car.number,car.header].some(value=>String(value??'').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+    const markFailed = key=>{failedPhotos={...failedPhotos,[key]:true};};
+    function rentRoute(){executeClient('gps.name','Ближайшая аренда авто');executeClientToGroup('close');}
 </script>
-{#if isFilterOpen}
-    <Filter {isTypeFilter} {updateFilter} {closeFilter} />
-{:else}
-    {#if carsList && typeof carsList === "object" && carsList.length > 0}
-        <div class="box-between w-100 mb-10 newphone__project_padding20">
-            <input type="text" class="newphone__ads_input small170 mb-0 mr-6" placeholder="Поиск..." bind:value={inputText} on:focus={onInputFocus} on:blur={onInputBlur}>
-            {#if !isTypeFilter.length}
-                <div class="newphone__button_filter box-center" on:click={openFilter}>
-                    <span class="phoneicons-filter"></span>
-                    {translateText('player2', 'Фильтры')}
+<div class="ap-filters" aria-label="Категории транспорта">
+    {#each availableTabs as tab (tab.key)}
+        <button type="button" aria-label={tab.name} title={tab.name} class:ap-active={category===tab.key} aria-pressed={category===tab.key} onclick={()=>category=tab.key}>
+            <span aria-hidden="true">{icons[tab.key]}</span>
+        </button>
+    {/each}
+</div>
+<div class="ap-current-category">{availableTabs.find(tab=>tab.key===category)?.name}</div>
+<label class="ap-search"><span aria-hidden="true" class="phoneicons-search"></span><input type="search" aria-label="Поиск транспорта" placeholder="Поиск по номеру или модели" bind:value={query} onfocus={beginInput} onblur={endInput}/></label>
+{#if capacity}<div class="ap-capacity"><span>Места в гараже</span><strong>{capacity.garageOccupied} из {capacity.garageCapacity}</strong></div>{/if}
+<div class="ap-list" aria-label="Список транспорта">
+    {#each visible as {car,art,key} (key)}
+        <div class="ap-card">
+            <button type="button" class="ap-card-action" aria-label={'Транспорт '+car.number} onclick={event=>onSelect(car,event)}>
+                <div class="ap-card-text">
+                    <strong>{art.name}</strong>
+                    <div class="ap-plate">{car.number}</div>
+                    <span class="ap-status" class:ap-busy={car.status==='occupied'||car.status==='impound'||car.status==='pending'}>{statusLabel(car)}</span>
                 </div>
-            {:else}
-                <div class="newphone__button_filter box-center orange__background" on:click={openFilter}>
-                    {isTypeFilter.length} {getFilterWord(isTypeFilter.length)}
-                    <span class="phoneicons-close" on:click={clearFilter}></span>
+                <div class="ap-picture">
+                    {#if art.photo&&!failedPhotos[key]}<img class="ap-photo" src={art.photo} alt={art.name} onerror={()=>markFailed(key)}/>{:else}<span>Нет изображения</span>{/if}
                 </div>
-            {/if}
-        </div>
-        <div class="newphone__rent_list small" in:fade>
-            {#each carsList.filter((el) => isFilter(el, inputText)) as item}
-                {#if !isTypeFilter.length || isTypeFilter.includes(item.header)}
-                <div class="newphone__rent_none hover vehicle" on:click={() => OnUpdatePage("Car", item)}>
-                    <div class="box-column">
-                        <div class="box-flex">
-                            <div class="orange">{item.number}</div>
-                            <div class="newphone__rent_status">{item.header}</div>
-                        </div>
-                        {#if item.isRent && !item.isJob}
-                            <div class="gray">{translateText('player2', 'Осталось')}:</div>
-                            <div class="date">
-                                {TimeFormat (item.date, "H:mm DD.MM.YYYY")}
-                            </div>
-                        {:else}
-                        <div class="gray">{translateText('player2', 'Модель')}:</div>
-                        <div class="date">
-                            {item.model}
-                        </div>
-                        {/if}
-                    </div>
-                    <div class="newphone__rent_noneimage pos-center rent" style="background-image: url('{document.cloud}inventoryItems/vehicle/{item.model.toLowerCase()}.png')"></div>
-                </div>
-                {/if}
-            {/each}
+            </button>
+            <button type="button" class="ap-favorite" class:ap-saved={favorites.includes(key)} aria-label={(favorites.includes(key)?'Убрать из избранного: ':'В избранное: ')+car.number} title="Избранное" aria-pressed={favorites.includes(key)} disabled={!canFavorite} onclick={()=>onFavorite(car)}>★</button>
         </div>
     {:else}
-        <div class="newphone__rent_none" in:fade>
-            <div class="box-column">
-                <div class="orange">{translateText('player2', 'Транспорта нет')}</div>
-                <div class="gray">{translateText('player2', 'Но вы можете оформить аренду транспортного средства')}</div>
-            </div>
-            <div class="newphone__rent_noneimage"></div>
+        <div class="ap-empty" role="status">
+            <strong>{cars.length?'Нет подходящего транспорта':'Транспорта нет'}</strong>
+            {#if cars.length}<span>Измените запрос или категорию.</span>{:else}<span>Возьмите транспорт в аренду или вызовите такси.</span><button type="button" class="ap-primary" onclick={rentRoute}>Найти аренду</button><button type="button" class="ap-secondary" onclick={()=>currentPage.set('taxi')}>Вызвать такси</button>{/if}
         </div>
-        <div class="newphone__project_button rent" on:click={setPointArenda}>{translateText('player2', 'Найти аренду')}</div>
-        <div class="newphone__project_button rent" on:click={()=> currentPage.set("taxi")}>{translateText('player2', 'Вызвать такси')}</div>
-    {/if}
-{/if}
+    {/each}
+</div>

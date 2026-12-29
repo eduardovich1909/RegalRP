@@ -1,172 +1,71 @@
 <script>
-    import { TimeFormat } from 'api/moment'
-    import { translateText } from 'lang'
+    import { TimeFormat } from 'api/moment';
+    import { format } from 'api/formatter';
+    import { executeClient, executeClientToGroup } from 'api/rage';
+    import { getVehicleArt } from 'api/vehicle-art.mjs';
+    import { statusLabel, categoryLabels } from './data';
     export let selectedCar;
-    export let OnUpdatePage;
-
-    import { format } from 'api/formatter'
-    import {executeClient, executeClientAsyncToGroup, executeClientToGroup} from 'api/rage'
-
-    const functionData = [
-        {
-            name: translateText('player2', 'Восстановить'),
-            func: "repair",
-            isGarage: true,
-            isPark: true
-        },
-        {
-            name: translateText('player2', 'Получить дубликат ключа'),
-            func: "key",
-        },
-        {
-            name: translateText('player2', 'Сменить замки'),
-            func: "changekey",
-            isGarage: true,
-            sell: true,
-            isPark: true
-        },
-        {
-            name: translateText('player2', 'Эвакуировать машину'),
-            func: "evac",
-            isGarage: true,
-            isCarGarage: false,
-            isPark: true
-        },
-        {
-            name: translateText('player2', 'Отметить в GPS'),
-            func: "gps",
-            isCarGarage: false,
-            isPark: true
-        },
-        {
-            name: translateText('player2', 'Продать за $'),
-            func: "sell",
-            sell: true
-        },
-        //{
-        //    name: "Тюнинговать",
-        //    func: "tune"
-        //},
+    export let inGarage=false;
+    export let onBack;
+    let photoFailed=false;
+    $: art=getVehicleArt(selectedCar.model);
+    $: if(selectedCar)photoFailed=false;
+    // Original economic and recovery actions/parameters. The server still
+    // owns all pricing, authorization, settlement and the native operation.
+    const actions=[
+        {name:'Восстановить',func:'repair',garage:true,park:true},
+        {name:'Получить дубликат ключа',func:'key'},
+        {name:'Сменить замки',func:'changekey',garage:true,sell:true,park:true},
+        {name:'Эвакуировать в гараж',func:'evac',garage:true,isCarGarage:false,park:true},
+        {name:'Продать за $',func:'sell',sell:true}
     ];
-
-    let inGarage = false
-
-    executeClientAsyncToGroup("cars.inGarage").then((result) => {
-        inGarage = result;
-    });
-
-    executeClientAsyncToGroup("cars.inGarage").then((result) => {
-        inGarage = result;
-    });
-
-    const isVisible = (func, car, _inGarage) => {
-
-        if (!func)
-            return false;
-
-        if (!car.isCreate && func.func !== "sell" && func.func !== "gps")
-            return false;
-
-
-        if (car.isAir) {
-            //if (func.func === "evac")
-            //    return false;
-
-        } else {
-
-            //if (func.func === "tune")
-            //    return false;
-
-            if (func.isGarage && !_inGarage)
-                return false;
-
-            if (func.isCarGarage != undefined && func.isCarGarage !== car.isCarGarage)
-                return false;
-
-            if (func.sell && !car.sell)
-                return false;
-
-            if (func.isPark != undefined && -1 === car.place)
-                return false;
-
-            if (func.func !== "gps" && !!car.ticket)
-                return false;
+    function visible(action,car,nearGarage){
+        if (!car || car.status==='pending') return false;
+        if (action.sell && !(typeof car.sell==='number' && car.sell>0)) return false;
+        if (!car.isCreate && action.func!=='sell')return false;
+        if (car.ticket) return false;
+        if (action.func==='evac' && car.status!=='road') return false;
+        if (action.func==='repair' && car.status==='occupied') return false;
+        if (!car.isAir) {
+            if (action.garage && !nearGarage)return false;
+            if (action.isCarGarage!==undefined && action.isCarGarage!==car.isCarGarage)return false;
+            if (action.park && car.place===-1)return false;
         }
-
         return true;
     }
-
-    const onEnter = (func, car) => {
-        if (!window.loaderData.delay ("onVehicleAction", 1))
-            return;
-        if (!car)
-            return;     
-        else if (!isVisible (func, car, inGarage))
-            return;
-
-        executeClient ("client.vehicle.action", car.number, func.func);
-
-        if (func.func === "sell")
-            executeClientToGroup ("close")
-    }	
-    import { fade } from 'svelte/transition'
-
-
-    const onEnterRent = (func) => {
-        if (!window.loaderData.delay ("onVehicleAction", 1))
-            return;
-
-        executeClient ("client.rentcar.func", func);
-
-        executeClientToGroup ("close")
+    function allowAction(){return !!window.loaderData?.delay('onVehicleAction',1);}
+    function personal(action){
+        if(!visible(action,selectedCar,inGarage)||!allowAction())return;
+        executeClient('client.vehicle.action',selectedCar.number,action.func);
+        if(action.func==='sell')executeClientToGroup('close');
+    }
+    function rent(func){if(!allowAction())return;executeClient('client.rentcar.func',func);executeClientToGroup('close');}
+    function locate(){
+        if(!selectedCar.canLocate)return;
+        if(selectedCar.isRent){rent('gpstrack');return;}
+        if(!allowAction())return;
+        executeClient('client.vehicle.action',selectedCar.number,'gps');
+        executeClientToGroup('close');
     }
 </script>
-<div class="newphone__rent_list" in:fade>
-    <div class="newphone__rent_none vehicle">
-        <div class="box-column">
-            <div class="box-flex">
-                <div class="orange">{selectedCar.model}</div>
-                <div class="newphone__rent_status">{selectedCar.header}</div>
-            </div>
-            {#if selectedCar.isRent && !selectedCar.isJob}
-                <div class="gray">{translateText('player2', 'Продлено до')}:</div>
-                <div class="date">
-                    {TimeFormat (selectedCar.date, "H:mm DD.MM.YYYY")}
-                </div>
-            {:else}
-                <div class="gray">{translateText('player2', 'Номер')}:</div>
-                <div class="date">
-                    {selectedCar.number}
-                </div>
-            {/if}
-        </div>
-        <div class="newphone__rent_noneimage rent" style="background-image: url('{document.cloud}inventoryItems/vehicle/{selectedCar.model.toLowerCase()}.png')"></div>
-    </div>
-   <!--{#if selectedCar.time == "Аренда"}
-        <div class="newphone__project_button rent">Продлить аренду</div>
-        <div class="newphone__project_button rent">Отказаться от аренды</div>
-    {/if}
-    <div class="newphone__project_button rent">Показать на карте</div>
-    <div class="newphone__project_button rent">Продлить аренду</div>
-    <div class="newphone__project_button rent">Отказаться от аренды</div>
-    <div class="newphone__project_button rent">Показать на карте</div>-->
-    {#if selectedCar.isRent}
-        <div on:click={() => onEnterRent ("gpstrack")} class="newphone__project_button rent">{translateText('player2', 'Показать на карте')}</div>
-        {#if !selectedCar.isJob}
-        <div on:click={() => onEnterRent ("datetime")} class="newphone__project_button rent">{translateText('player2', 'Продлить время аренды за')} ${format("money", selectedCar.rentPrice)}</div>
+<div class="ap-details">
+    <button type="button" class="ap-back" aria-label="Назад к списку" onclick={onBack}>‹ Все машины</button>
+    <div class="ap-detail-scroll">
+        <div class="ap-eyebrow">{categoryLabels[selectedCar.category]||selectedCar.header}</div>
+        <h2>{art.name}</h2>
+        <div class="ap-detail-picture">{#if art.photo&&!photoFailed}<img class="ap-photo" src={art.photo} alt={art.name} onerror={()=>photoFailed=true}/>{:else}<span>Нет изображения</span>{/if}</div>
+        <div class="ap-data-line"><span>Госномер</span><strong>{selectedCar.number}</strong></div>
+        <div class="ap-data-line"><span>Статус</span><strong>{statusLabel(selectedCar)}</strong></div>
+        {#if selectedCar.isRent && !selectedCar.isJob}<div class="ap-data-line"><span>Аренда до</span><strong>{TimeFormat(selectedCar.date,"H:mm DD.MM.YYYY")}</strong></div>{/if}
+        {#if selectedCar.canLocate}<button type="button" class="ap-primary" onclick={locate}>Построить маршрут</button>{/if}
+        {#if selectedCar.isRent}
+            {#if !selectedCar.isJob}<button type="button" class="ap-secondary" onclick={()=>rent('datetime')}>Продлить аренду за ${format('money',selectedCar.rentPrice)}</button>{/if}
+            <button type="button" class="ap-secondary" onclick={()=>rent('stoprent')}>Отказаться от аренды</button>
+        {:else}
+            {#each actions.filter(action=>visible(action,selectedCar,inGarage)) as action (action.func)}
+                <button type="button" class="ap-secondary" onclick={()=>personal(action)}>{action.name}{#if action.func==='sell'}{format('money',selectedCar.sell)}{/if}</button>
+            {/each}
         {/if}
-        <div on:click={() => onEnterRent ("stoprent")} class="newphone__project_button rent">{translateText('player2', 'Отказаться от аренды')}</div>
-    {:else}
-        {#each functionData as func}
-            {#if isVisible (func, selectedCar, inGarage)}
-                <div on:click={() => onEnter (func, selectedCar)} class="newphone__project_button rent">
-                    {func.name}
-                    {#if func.func == "sell"}
-                        {format("money", selectedCar.sell)}
-                    {/if}
-                </div>
-            {/if}
-        {/each}
-    {/if}
-    <div class="orange box-center m-top10" on:click={() => OnUpdatePage ("List")}>{translateText('player2', 'Назад')}</div>
+        {#if selectedCar.status==='garage'||selectedCar.status==='assigned'}<p class="ap-explainer">Маршрут ведёт к назначенному гаражу. Забрать машину можно на месте.</p>{:else if selectedCar.status==='pending'}<p class="ap-explainer">Транспорт временно недоступен. Обновите список позднее.</p>{/if}
+    </div>
 </div>

@@ -1,0 +1,273 @@
+@import '@/views/assets/css/main.sass'
+
+#newphone #regal-auto-plus
+    background: #101113
+    color: #F7F7F8
+    font-family: 'Regal Inter', Arial, sans-serif
+    font-weight: 400
+    overflow: hidden
+    @include fluid('border-radius',38)
+    *
+        box-sizing: border-box
+    button
+        font: inherit
+        cursor: pointer
+        border: 0
+        color: inherit
+        &:focus-visible
+            outline: 2px solid #D6293E
+            outline-offset: -2px
+        &:disabled
+            opacity: .4
+            cursor: default
+    .newphone__header
+        flex-shrink: 0
+        .newphone__header_text, .time, .phoneicons-location, .newphone__header_battery
+            color: #F7F7F8
+            text-shadow: none
+    .newphone__homebutton
+        flex-shrink: 0
+        .newphone__homebutton_button
+            background: #F7F7F8
+    .ap-content
+        flex: 1 1 auto
+        display: flex
+        flex-direction: column
+        min-height: 0
+        @include fluid('padding-top',18)
+        @include fluid('padding-left',13)
+        @include fluid('padding-right',13)
+        @include fluid('padding-bottom',30)
+        @include fluid('font-size',13)
+        @include fluid('line-height',17)
+    .ap-list-view, .ap-details
+        display: flex
+        flex-direction: column
+        min-height: 0
+        flex: 1 1 auto
+    .ap-hidden
+        display: none
+    .ap-heading
+        display: flex
+        align-items: flex-end
+        justify-content: space-between
+        flex-shrink: 0
+        @include fluid('margin-bottom',12)
+    h2
+        margin: 0
+        @include fluid('font-size',24)
+        @include fluid('line-height',29)
+        font-weight: 700
+        overflow-wrap: anywhere
+    .ap-eyebrow
+        @include fluid('font-size',10)
+        @include fluid('line-height',14)
+        color: #D6293E
+        font-weight: 700
+        letter-spacing: 1.2px
+    .ap-refresh
+        background: #222427
+        @include fluid('font-size',25)
+        @include fluid('width',30)
+        @include fluid('height',30)
+        @include fluid('border-radius',8)
+    .ap-filters
+        display: flex
+        align-items: center
+        @include fluid('gap',6)
+        flex-shrink: 0
+        button
+            display: grid
+            place-items: center
+            flex: 1 1 0
+            min-width: 0
+            @include fluid('height',32)
+            @include fluid('border-radius',8)
+            @include fluid('font-size',17)
+            background: #202226
+            color: #A7A9B0
+            &.ap-active
+                background: #D6293E
+                color: #fff
+    .ap-current-category
+        @include fluid('margin-top',5)
+        @include fluid('font-size',11)
+        color: #B5B7BE
+        font-weight: 700
+    .ap-search
+        display: flex
+        align-items: center
+        gap: 7px
+        @include fluid('height',33)
+        @include fluid('margin-top',8)
+        @include fluid('padding-left',9)
+        @include fluid('border-radius',8)
+        background: #202226
+        color: #A7A9B0
+        flex-shrink: 0
+        input
+            background: transparent
+            border: 0
+            color: #f7f7f8
+            min-width: 0
+            flex: 1
+            padding: 0 6px 0 0
+            font: inherit
+            @include fluid('font-size',11)
+            &::placeholder
+                color: #A7A9B0
+            &:focus
+                outline: none
+        &:focus-within
+            box-shadow: inset 0 0 0 1px #D6293E
+    .ap-capacity
+        display: flex
+        justify-content: space-between
+        align-items: center
+        flex-shrink: 0
+        @include fluid('margin-top',9)
+        @include fluid('font-size',11)
+        color: #9B9EA7
+        strong
+            color: #F7F7F8
+    .ap-list, .ap-detail-scroll
+        min-height: 0
+        flex: 1 1 auto
+        overflow-y: auto
+        overflow-x: hidden
+        @include fluid('margin-top',10)
+        &::-webkit-scrollbar
+            width: 3px
+        &::-webkit-scrollbar-thumb
+            background: #50535C
+            border-radius: 2px
+    .ap-card
+        display: flex
+        align-items: stretch
+        background: #181A1D
+        border: 1px solid #2A2D31
+        @include fluid('border-radius',10)
+        @include fluid('margin-bottom',7)
+        overflow: hidden
+        .ap-card-action
+            display: flex
+            align-items: center
+            min-width: 0
+            flex: 1 1 auto
+            text-align: left
+            background: transparent
+            @include fluid('padding',8)
+            @include fluid('min-height',83)
+            &:hover
+                background: #24262B
+        .ap-card-text
+            flex: 1 1 auto
+            min-width: 0
+            strong
+                display: block
+                font-weight: 700
+                @include fluid('font-size',14)
+                @include fluid('line-height',17)
+                overflow-wrap: anywhere
+            .ap-plate
+                @include fluid('font-size',11)
+                color: #B8BBC1
+                @include fluid('margin-top',4)
+                overflow-wrap: anywhere
+            .ap-status
+                display: block
+                @include fluid('font-size',10)
+                @include fluid('line-height',13)
+                color: #B5B7BE
+                @include fluid('margin-top',3)
+                &.ap-busy
+                    color: #F07683
+        .ap-favorite
+            width: 12%
+            min-width: 20px
+            background: transparent
+            font-weight: 700
+            @include fluid('font-size',19)
+            color: #767982
+            flex-shrink: 0
+            &.ap-saved
+                color: #D6293E
+            &:hover:not(:disabled)
+                background: #282B30
+    .ap-picture
+        width: 45%
+        flex-shrink: 0
+        @include fluid('height',66)
+        @include fluid('margin-left',4)
+        display: flex
+        justify-content: center
+        align-items: center
+        span
+            font-size: .75em
+            text-align: center
+            color: #A7A9B0
+    .ap-photo
+        display: block
+        width: 100%
+        height: 100%
+        object-fit: contain
+    .ap-empty
+        display: flex
+        flex-direction: column
+        gap: 10px
+        align-items: stretch
+        justify-content: center
+        text-align: center
+        flex: 1
+        @include fluid('padding',15)
+        color: #B5B7BE
+        strong
+            color: #F7F7F8
+    .ap-back
+        text-align: left
+        flex-shrink: 0
+        background: transparent
+        @include fluid('height',30)
+        font-weight: 700
+    .ap-detail-picture
+        background: #181A1D
+        border: 1px solid #2A2D31
+        @include fluid('border-radius',12)
+        @include fluid('height',137)
+        @include fluid('margin-top',12)
+        display: flex
+        align-items: center
+        justify-content: center
+        color: #A7A9B0
+    .ap-data-line
+        display: flex
+        align-items: center
+        justify-content: space-between
+        gap: 6px
+        border-bottom: 1px solid #2A2D31
+        @include fluid('padding-top',8)
+        @include fluid('padding-bottom',8)
+        color: #A7A9B0
+        strong
+            text-align: right
+            color: #F7F7F8
+    .ap-primary, .ap-secondary
+        display: block
+        width: 100%
+        @include fluid('min-height',34)
+        @include fluid('padding',8)
+        @include fluid('margin-top',8)
+        @include fluid('border-radius',8)
+        font-weight: 700
+        background: #D6293E
+        color: #fff
+    .ap-secondary
+        background: #222427
+        color: #F7F7F8
+        border: 1px solid #34383D
+        &:hover
+            background: #303238
+    .ap-explainer
+        color: #A7A9B0
+        @include fluid('font-size',11)
+        margin: 8px 0

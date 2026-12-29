@@ -1,0 +1,15 @@
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+repo=(r/'dotnet/resources/NeptuneEvo/Players/Phone/Cars/Repository.cs').read_text(encoding='utf-8-sig')
+house=(r/'dotnet/resources/NeptuneEvo/Houses/HouseManager.cs').read_text(encoding='utf-8-sig')
+assert 'if(action=="gps")' in house and 'Players.Phone.Cars.Repository.Locate(player,number)' in house, 'legacy arbitrary GPS route must be delegated to a checked snapshot'
+assert 'CanAccessVehicle' in repo and 'CanPark(sessionData.Name)' in repo and 'CarSlots.Values.Contains' in repo
+assert 'VehicleNumberToHandle.TryGetValue' in repo and 'VehicleAccess.Garage' in repo and 'vehicle.Dimension==0' in repo
+assert 'Ticket.IsVehicleTickets' in repo and 'Ticket.PedPos' in repo
+assert 'garage.Position' in repo and 'createWaypoint' in repo
+assert 'garageCapacity' in repo and 'garageOccupied' in repo
+assert 'VehicleStreaming.CreateVehicle' not in repo and 'Wallet.Change' not in repo, 'read-only phone must not mutate native vehicles or money'
+assert 'if(ambiguous) return "unavailable"' in repo, 'invalid/duplicate native registry must fail closed instead of routing to an assigned garage'
+assert 'RAGE.Entities.Vehicles.All.OfType<ExtVehicle>()' in repo and 'PurchaseStore.CanonicalPlate(l.NumberPlate)==plate' in repo
+assert 'local.Access != access' not in repo and 'local.Access!=access' not in repo
+print('PASS Auto Plus server contract')

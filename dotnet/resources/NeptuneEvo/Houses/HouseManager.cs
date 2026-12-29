@@ -1957,6 +1957,7 @@ namespace NeptuneEvo.Houses
                 if (characterData == null) 
                     return;
 
+                if(action=="gps"){Players.Phone.Cars.Repository.Locate(player,number);return;}
                 var vehicleData = VehicleManager.GetVehicleToNumber(number);
 
                 if (vehicleData == null)
@@ -2115,46 +2116,6 @@ namespace NeptuneEvo.Houses
                         garage.SendVehicleIntoGarage(number);
                         Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Ваша машина была эвакуирована в гараж", 3000);
                         return;*/
-                    case "gps":
-                        if (!isAir)
-                        {
-                            if (garage == null) return;
-                            if (garage.IsGarageToNumber(vehicleData.SqlId))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter,
-                                    "Эта машина стоит в гараже", 3000);
-                                return;
-                            }
-                        }
-
-                        if (Ticket.IsVehicleTickets(vehicleData.SqlId))
-                        {
-                            Trigger.ClientEvent(player, "createWaypoint", Ticket.PedPos.X, Ticket.PedPos.Y);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter,
-                                "Ваш автомобиль находится на штрафстоянке. Метка установлена на карте.", 3000);
-                        }
-                        else
-                        {
-                            vehiclePlayer = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Personal, number);
-                            if (vehiclePlayer == null)
-                            {
-                                if (isAir)
-                                {
-                                    Trigger.ClientEvent(player, "createWaypoint", VehicleModel.AirAutoRoom.NpcSpawnPosition.X, VehicleModel.AirAutoRoom.NpcSpawnPosition.Y);
-                                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter,
-                                        "В GPS было отмечено расположение вызова т/с", 3000);
-                                }
-                                return;
-                            }
-
-                            if (vehiclePlayer.Health == 0) return;
-                            
-                            Trigger.ClientEvent(player, "createWaypoint", vehiclePlayer.Position.X, vehiclePlayer.Position.Y);
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter,
-                                "В GPS было отмечено расположение Вашей машины", 3000);
-                        }
-
-                        return;
                     case "key":
                         if (vehicleData.Holder != sessionData.Name)
                         {

@@ -1,52 +1,92 @@
 <script>
-    import { translateText } from 'lang'
-    import Header from '../header.svelte'
-    import HomeButton from '../homebutton.svelte'
-    import Loader from './../loader.svelte'
-
-    import {currentPage} from '../../stores'
-
-    
-    import Car from './car.svelte'
-    import List from './list.svelte'
-
-    import { executeClientToGroup } from "api/rage";
-    executeClientToGroup ("cars.load");
-
-    let isLoad = false;
-    const updateLoad = () => isLoad = true;
-
-
-    const Views = {
-        Car,
-        List
-    }
-
-    let SelectViews = "List";
-    let selectedCar = "";
-    const OnUpdatePage = (page, item) => {
-        SelectViews = page;
-        selectedCar = item;
-    }
-
+    import Header from '../header.svelte';
+    import HomeButton from '../homebutton.svelte';
+    import Car from './car.svelte';
+    import List from './list.svelte';
+    import { carKey, loadFavorites, saveFavorites } from './data';
+    import { executeClientToGroup, executeClientAsyncToGroup } from 'api/rage';
     import { addListernEvent } from 'api/functions';
-    addListernEvent("phoneCarsLoad", updateLoad);
+    import { charUUID } from 'store/chars';
+    import { onMount, onDestroy, tick } from 'svelte';
+    import '@/views/assets/fonts/regal-inter/font.sass';
+    import './auto-plus.sass';
 
-    import { fade } from 'svelte/transition'    
+    let catalog = {state:'loading',cars:[],scope:null,capacity:null,inGarage:false};
+    let selectedKey = '';
+    let favorites = [];
+    let favoriteScope = null;
+    let generation = 0;
+    let destroyed = false;
+    let timeout;
+    let previousFocus;
+    $: chosen = catalog.cars.find(car=>carKey(car)===selectedKey) || null;
+    // Scope supplied by the actual server snapshot; no global favorites or
+    // previous character fallback when the new identity is not yet known.
+    $: currentScope = catalog.scope === $charUUID && Number.isSafeInteger(catalog.scope) && catalog.scope > 0 ? catalog.scope : null;
+    $: if (currentScope !== favoriteScope) {
+        favoriteScope = currentScope;
+        favorites = loadFavorites(currentScope);
+    }
 
+    function setFailure() { catalog={state:'error',cars:[],scope:null,capacity:null,inGarage:false}; selectedKey=''; }
+    function load() {
+        catalog = {state:'loading',cars:[],scope:null,capacity:null,inGarage:false};
+        selectedKey = '';
+        generation++;
+        clearTimeout(timeout);
+        timeout=setTimeout(()=>{if(!destroyed&&catalog.state==='loading')setFailure();},10000);
+        executeClientToGroup('cars.load');
+    }
+    async function updateLoad() {
+        const request=++generation;
+        try {
+            const result=await executeClientAsyncToGroup('cars.catalogData');
+            if(destroyed||request!==generation)return;
+            const data=JSON.parse(result);
+            if (!data || !Array.isArray(data.cars) || !['loading','ready','error'].includes(data.state)) throw Error('Invalid snapshot');
+            catalog = {...data,cars:data.state==='ready'?data.cars.filter(car=>carKey(car)&&typeof car.model==='string'&&typeof car.number==='string'):[]};
+            if(catalog.state!=='loading')clearTimeout(timeout);
+            if(!catalog.cars.some(car=>carKey(car)===selectedKey))selectedKey='';
+        } catch {if(!destroyed&&request===generation){clearTimeout(timeout);setFailure();}}
+    }
+    addListernEvent('phoneCarsLoad', updateLoad);
+    onMount(load);
+    onDestroy(()=>{destroyed=true;generation++;clearTimeout(timeout);});
+
+    async function select(car, event) {
+        previousFocus=event?.currentTarget;
+        selectedKey=carKey(car);
+        await tick();
+        document.querySelector('#regal-auto-plus .ap-back')?.focus();
+    }
+    async function back() {
+        selectedKey='';
+        await tick();
+        if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
+    }
+    function toggleFavorite(car) {
+        if(!favoriteScope)return;
+        const key=carKey(car);if(!key)return;
+        favorites=favorites.includes(key)?favorites.filter(i=>i!==key):[...favorites,key].slice(-200);
+        saveFavorites(favoriteScope,favorites);
+    }
 </script>
-{#if !isLoad}
-    <Loader />
-{:else}
-    <div class="newphone__rent" in:fade>
-        <Header />
-        <div class="newphone__rent_content">
-            <div class="box-flex newphone__project_padding20 p-top">
-                <div class="newphone__maps_headerimage rent"></div>
-                <div class="newphone__maps_headertitle"><span class="orange">{translateText('player2', 'Управление')} </span>{translateText('player2', 'транспортом')}</div>
-            </div>
-            <svelte:component this={Views[SelectViews]} {OnUpdatePage} {selectedCar}/>
+<div id="regal-auto-plus" class="newphone__rent auto-plus">
+    <Header />
+    <div class="ap-content">
+        <div class="ap-list-view" class:ap-hidden={!!chosen}>
+            <div class="ap-heading"><div><div class="ap-eyebrow">REGAL</div><h2>Auto Plus</h2></div><button type="button" class="ap-refresh" onclick={load} title="Обновить список" aria-label="Обновить список">↻</button></div>
+            {#if catalog.state==='loading'}
+                <div class="ap-empty" role="status">Загрузка транспорта…</div>
+            {:else if catalog.state==='error'}
+                <div class="ap-empty" role="status"><strong>Не удалось загрузить транспорт</strong><button class="ap-primary" type="button" onclick={load}>Повторить</button></div>
+            {:else}
+                <List cars={catalog.cars} capacity={catalog.capacity} {favorites} canFavorite={!!favoriteScope} onSelect={select} onFavorite={toggleFavorite}/>
+            {/if}
         </div>
-        <HomeButton />
+        {#if chosen}
+            <Car selectedCar={chosen} inGarage={catalog.inGarage} onBack={back}/>
+        {/if}
     </div>
-{/if}
+    <HomeButton />
+</div>

@@ -1,0 +1,11 @@
+# Auto Plus: transport catalogue increment
+
+**Intent:** video-reference inspired, real transport catalogue within REGAL's phone. Existing rent, personal and household vehicles become straightforward to find, with no fabricated categories, state, pricing, or public transport service.
+
+**Approaches:** (1) purely visual replacement would perpetuate stale/mock rows and GPS disclosure; (2) build a separate parallel garage would duplicate the durable recovery system; (3) approved approach: extend the existing phone snapshot, secure the existing read-only waypoint action and rebuild the catalogue/details without changing transaction paths or spawning vehicles. The parking booth/public service remains a separate future increment with a durable transaction specification.
+
+- Existing live phone request, rental and personal vehicle events, house parking management and recovery stay compatible. Client state clears at new request/error; invalid responses never create rows. No fake category or unverified photo.
+- Four categories supported by current data: own, rental, homeowner, resident. Search exact display name/model/plate, favorites scoped to character UUID (local preference; no database or cross-character leakage). Actual garage capacity and occupied slots shown only when the current player can park there. Server status differentiates impound, garage, live occupied/free, unavailable and pending. No fictitious trade cooldown, no fictional organization/key/commercial tab.
+- Existing GPS action recomputes ownership or exact authorized shared-house slot, current native personal entity and public dimension on server. For exact interior storage show the entrance, not private dimension coordinates; for impound use existing NPC; no unverified destination, no remote delivery. Existing paid evacuation remains as before.
+- Svelte 5-compatible view, Inter, graphite/white and accent #D6293E. Keyboard native controls, responsive scrolling within existing phone, clear loading/error/empty states, exact packaged photo resolver and explicit absence. Existing actions remain in details with truthful status.
+- No database schema/dump, business settlement, native spawn or live GTA/VPS change. Separate Figma file if interface design is shared; no private video transfer.
