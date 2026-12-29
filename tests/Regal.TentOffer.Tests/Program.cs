@@ -1,0 +1,26 @@
+using System;
+using NeptuneEvo.Players.Models;
+int checks=0;
+void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS: "+name);checks++;}
+var session=new object();var actor=new object();var tent=new object();var seller=new object();var sellerSession=new object();var sellerCharacter=new object();var now=DateTime.UtcNow;
+var a=new InventoryTentData(session,actor,tent,seller,sellerSession,sellerCharacter,7,now,"other",1,2,123,42,5,"data","tent_9",100,true,now);
+var b=new InventoryTentData(session,actor,tent,seller,sellerSession,sellerCharacter,7,now,"other",2,1,124,43,1,"other","tent_9",500,true,now);
+Check(!b.Accepts(a.Token,true,session,actor,now),"stale old acceptance cannot consume replacement offer");
+Check(!a.Accepts(a.Token,false,session,actor,now),"buy token cannot authorize listing");
+Check(!a.Accepts(a.Token,true,new object(),actor,now),"replacement session denied");
+Check(!a.Accepts(a.Token,true,session,new object(),now),"replacement character denied");
+Check(!a.Accepts(a.Token,true,session,actor,now.AddMinutes(3)),"expired token denied");
+Check(a.Accepts(a.Token,true,session,actor,now),"exact one use offer authorized");
+Check(!a.Accepts(a.Token,true,session,actor,now),"accepted token replay denied");
+Check(b.Matches(tent,seller,sellerSession,sellerCharacter,7,now,"tent_9",124,43,1,"other",500),"exact current market snapshot");
+Check(!b.Matches(tent,seller,sellerSession,sellerCharacter,7,now,"tent_9",124,43,1,"other",501),"changed price denied");
+Check(!b.Matches(tent,seller,sellerSession,sellerCharacter,7,now,"tent_9",124,43,2,"other",500),"changed quantity denied");
+Check(!b.Matches(tent,seller,sellerSession,sellerCharacter,7,now,"tent_9",125,43,1,"other",500),"replaced SQL identity denied");
+Check(!b.Matches(tent,seller,sellerSession,sellerCharacter,7,now,"tent_9",124,43,1,"changed",500),"changed metadata denied");
+Check(!b.Matches(tent,seller,new object(),sellerCharacter,7,now,"tent_9",124,43,1,"other",500),"changed seller session denied");
+Check(!b.Matches(tent,seller,sellerSession,sellerCharacter,7,now.AddSeconds(1),"tent_9",124,43,1,"other",500),"tent re-rent denied");
+var race=new InventoryTentData(session,actor,tent,seller,sellerSession,sellerCharacter,7,now,"other",1,2,123,42,5,"data","tent_9",100,true,now);
+int wins=0;
+System.Threading.Tasks.Parallel.For(0,64,_=>{if(race.Accepts(race.Token,true,session,actor,now))System.Threading.Interlocked.Increment(ref wins);});
+Check(wins==1,"concurrent accept only one winner");
+Console.WriteLine($"{checks} tent offer checks passed.");

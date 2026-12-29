@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';import vm from 'node:vm';
+const events={},calls=[],noop=()=>{};
+const ctx={gm:{events:{add:(n,f)=>events[n]=f},discord:noop},mp:{gui:{emmit:noop,cursor:{}},events:{callRemote:(...args)=>calls.push(args),call:noop}},translateText:x=>x,menuOpened:false,menuOpen:noop,menuClose:noop,menuCheck:()=>false};
+ctx.global=ctx;vm.createContext(ctx);
+vm.runInContext('(function(){'+fs.readFileSync('src_client/player/confirm.js','utf8')+'\n})();',ctx);
+vm.runInContext('(function(){'+fs.readFileSync('src_client/player/input.js','utf8')+'\n})();',ctx);
+const buy='TentBuy:0123456789abcdef0123456789abcdef',sell='TentSell:0123456789abcdef0123456789abcdee';
+events.openDialog(buy,'purchase');events['client:OnDialogCallback'](true);
+events.openInput('list','price',8,sell);events.input('123');
+assert.deepEqual(calls,[['dialogCallback',buy,true],['inputCallback',sell,'123']]);
+console.log('Actual generic dialog/input routes forward exact tent tokens.');

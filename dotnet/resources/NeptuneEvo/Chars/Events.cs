@@ -325,26 +325,8 @@ namespace NeptuneEvo.Chars
         {
             try
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                if (ArrayName == "fastSlots") return;
-
-                if(ArrayName!="other"||sessionData.InventoryOtherType!=11||!InventoryAccess.CanRead(player,ArrayName,Index)||Value<=0)return;
-                InventoryItemData Item = Repository.GetItemData(player, ArrayName, Index);
-
-                if (Item.ItemId == ItemId.Debug) return;
-                if (Item.Price <= 0||Value>Item.Count||(long)Item.Price*Value>int.MaxValue) return;
-                if (Repository.isFreeSlots(player, Item.ItemId, Value) != 0) return;
-
-                sessionData.InventoryTentData = new InventoryTentData
-                {
-                    ArrayName = ArrayName,
-                    Index = Index,
-                    Value = Value, SqlId=Item.SqlId, Container=sessionData.InventoryOtherLocationName, Price=Item.Price, Buy=true
-                };
-                Trigger.ClientEvent(player, "openDialog", "buy_tent", LangFunc.GetText(LangType.Ru, DataName.DialogBuyFromTent, Repository.ItemsInfo[Item.ItemId].Name, MoneySystem.Wallet.Format(Item.Price )));
-
-                //Repository.ItemBuy(player, ArrayName, Index, Value);
+                if(!player.IsCharacterData())return;
+                Repository.IssueTentOffer(player,ArrayName,Index,Value,true);
             }
             catch (Exception e)
             {

@@ -8718,7 +8718,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
 
 
         #endregion
-        private static bool CommitQuickInventoryMove(ExtPlayer player,string from,int index,int action,int count,int listingPrice=0,ExtPlayer seller=null)
+        private static bool CommitQuickInventoryMove(ExtPlayer player,string from,int index,int action,int count,int listingPrice=0,ExtPlayer seller=null,InventoryTentData quote=null)
         {
             bool isBuy=seller!=null;
             lock(InventoryDragGate)
@@ -8776,8 +8776,18 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                             ItemId=(short)item.ItemId,ItemData=item.Data,ItemCount=(before?.ItemCount??0)+part.amount};
                         changes.Add(new InventorySlotChange{Before=before,After=after});
                     }
-                    bool Commit(ServerBD db,Func<bool> settlement)=>Database.Models.Items.CommitBatch(db,changes.Select(x=>x.Before),
-                        ()=>NeptuneEvo.Database.InventoryBatchStore.Apply(db,changes,sideEffect:settlement));
+                    bool QuoteCurrent()
+                    {
+                        if(quote==null)return !isBuy&&!market;
+                        if(!ReferenceEquals(session,player.GetSessionData())||!ReferenceEquals(character,player.GetCharacterData())||
+                            !InventoryAccess.CanStack(player,from,index,action,count,isBuy))return false;
+                        var liveTent=CurrentTent(player,isBuy,out int liveIndex,out var liveSeller);
+                        var liveItem=GetItemData(player,from,index);
+                        return liveTent!=null&&(!isBuy||ReferenceEquals(seller,liveSeller))&&quote.Matches(liveTent,liveSeller,liveSeller.GetSessionData(),liveSeller.GetCharacterData(),liveIndex,liveTent.RentTime,
+                            session.InventoryOtherLocationName,liveItem.SqlId,(int)liveItem.ItemId,liveItem.Count,liveItem.Data,liveItem.Price);
+                    }
+                    bool Commit(ServerBD db,Func<bool> settlement)=>QuoteCurrent()&&Database.Models.Items.CommitBatch(db,changes.Select(x=>x.Before),
+                        ()=>QuoteCurrent()&&NeptuneEvo.Database.InventoryBatchStore.Apply(db,changes,sideEffect:settlement));
                     started=true;
                     if(isBuy)
                     {
@@ -8801,23 +8811,73 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             }
         }
 
-        public static bool ListTentItem(ExtPlayer player,string from,int index,int count,int price)
-            =>price>0&&price<=99_999_999&&CommitQuickInventoryMove(player,from,index,2,count,price);
+        private static Inventory.Tent.Models.TentData CurrentTent(ExtPlayer player,bool buy,out int tentIndex,out ExtPlayer seller)
+        {
+            tentIndex=-1;seller=null;var session=player.GetSessionData();var c=player.GetCharacterData();
+            if(session==null||c==null||session.InventoryOtherType!=11||string.IsNullOrEmpty(session.InventoryOtherLocationName))return null;
+            string container=session.InventoryOtherLocationName;
+            if(!container.StartsWith("tent_",StringComparison.Ordinal)||!int.TryParse(container.Substring(5),out int uuid)||uuid<=0||container!="tent_"+uuid)return null;
+            tentIndex=buy?Inventory.Tent.Repository.GetUUIDToIndex(uuid):session.TentIndex;
+            if(!Inventory.Tent.Repository.TentsData.TryGetValue(tentIndex,out var tent)||tent.UUID!=uuid||tent.player==null||tent.player.GetUUID()!=uuid||
+                !tent.player.Exists||tent.player.GetSessionData()?.IsConnect!=true||tent.player.GetCharacterData()==null||
+                buy==(tent.player==player))return null;
+            seller=tent.player;return tent;
+        }
+        internal static void IssueTentOffer(ExtPlayer player,string from,int index,int count,bool buy)
+        {
+            lock(InventoryDragGate)
+            {
+                var s=player.GetSessionData();var c=player.GetCharacterData();if(s==null||c==null)return;
+                s.InventoryTentData=null;
+                if((buy?from!="other":from!="inventory")||!InventoryAccess.CanStack(player,from,index,2,count,buy))return;
+                var tent=CurrentTent(player,buy,out int tentIndex,out var seller);if(tent==null)return;
+                var item=GetItemData(player,from,index);
+                if(buy&&(item.Price<=0||(long)item.Price*count>int.MaxValue||isFreeSlots(player,item.ItemId,count)!=0)||!buy&&item.Price!=0)return;
+                var quote=new InventoryTentData(s,c,tent,seller,seller.GetSessionData(),seller.GetCharacterData(),tentIndex,tent.RentTime,from,index,count,item.SqlId,(int)item.ItemId,item.Count,item.Data,s.InventoryOtherLocationName,item.Price,buy,DateTime.UtcNow);
+                s.InventoryTentData=quote;
+                if(buy)Trigger.ClientEvent(player,"openDialog","TentBuy:"+quote.Token.ToString("N"),LangFunc.GetText(LangType.Ru,DataName.DialogBuyFromTent,ItemsInfo[item.ItemId].Name+" x"+count,MoneySystem.Wallet.Format(checked(item.Price*count))));
+                else Trigger.ClientEvent(player,"openInput",LangFunc.GetText(LangType.Ru,DataName.ItemSell),LangFunc.GetText(LangType.Ru,DataName.ItemSellInput),8,"TentSell:"+quote.Token.ToString("N"));
+            }
+        }
+        internal static void ConfirmTentOffer(ExtPlayer player,string callback,bool buy,bool yes,string text=null)
+        {
+            string prefix=buy?"TentBuy:":"TentSell:";
+            if(callback==null||!callback.StartsWith(prefix,StringComparison.Ordinal)||!Guid.TryParseExact(callback.Substring(prefix.Length),"N",out var token))return;
+            lock(InventoryDragGate)
+            {
+                var s=player.GetSessionData();var c=player.GetCharacterData();var q=s?.InventoryTentData;
+                if(c==null||q==null||!q.Accepts(token,buy,s,c,DateTime.UtcNow))return;
+                s.InventoryTentData=null;
+                if(!yes||Admin.IsServerStoping||!InventoryAccess.CanStack(player,q.ArrayName,q.Index,2,q.Value,buy))return;
+                var tent=CurrentTent(player,buy,out int index,out var seller);if(tent==null)return;
+                var item=GetItemData(player,q.ArrayName,q.Index);
+                if(!q.Matches(tent,seller,seller.GetSessionData(),seller.GetCharacterData(),index,tent.RentTime,s.InventoryOtherLocationName,item.SqlId,(int)item.ItemId,item.Count,item.Data,item.Price))return;
+                if(buy){ItemBuy(player,q.ArrayName,q.Index,q.Value,seller,q);return;}
+                if(!int.TryParse(text,out int price)){Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.VvedireCorrect),3000);return;}
+                if(price<=0||price>99_999_999){Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.AmountIncorrect),3000);return;}
+                var info=ItemsInfo[item.ItemId];
+                if(tent.isBlack&&item.ItemId!=ItemId.BodyArmor&&item.ItemId!=ItemId.Drugs&&item.ItemId!=ItemId.Material&&info.functionType!=newItemType.Weapons&&info.functionType!=newItemType.MeleeWeapons&&info.functionType!=newItemType.Ammo)
+                {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.CantSellItem),3000);return;}
+                if(!ListTentItem(player,q.ArrayName,q.Index,q.Value,price,q))
+                {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoSpaceInventory),3000);return;}
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.SellItemTent,info.Name,price),10000);
+            }
+        }
 
-        public static void ItemBuy(ExtPlayer player,string ArrayName,int Index,int Value)
+        private static bool ListTentItem(ExtPlayer player,string from,int index,int count,int price,InventoryTentData quote)
+            =>price>0&&price<=99_999_999&&CommitQuickInventoryMove(player,from,index,2,count,price,quote:quote);
+
+        private static void ItemBuy(ExtPlayer player,string ArrayName,int Index,int Value,ExtPlayer target,InventoryTentData quote)
         {
             var session=player.GetSessionData();var character=player.GetCharacterData();
             if(session==null||character==null||ArrayName!="other"||session.InventoryOtherType!=11||
                 !InventoryAccess.CanStack(player,ArrayName,Index,2,Value,true))return;
             var item=GetItemData(player,ArrayName,Index);
             if(item.Price<=0||Value<=0||(long)item.Price*Value>int.MaxValue)return;
-            int uuid=int.Parse(session.InventoryOtherLocationName.Split('_')[1]);
-            int tentIndex=Inventory.Tent.Repository.GetUUIDToIndex(uuid);
-            if(!Inventory.Tent.Repository.TentsData.TryGetValue(tentIndex,out var tent)||tent.player==null||tent.player==player)return;
-            var target=tent.player;var seller=target.GetCharacterData();
-            if(seller==null||seller.UUID!=uuid)return;
+            var seller=target?.GetCharacterData();
+            if(seller==null||target==player||session.InventoryOtherLocationName!="tent_"+seller.UUID)return;
             int price=checked(item.Price*Value);
-            if(!CommitQuickInventoryMove(player,ArrayName,Index,2,Value,seller:target))
+            if(!CommitQuickInventoryMove(player,ArrayName,Index,2,Value,seller:target,quote:quote))
             {
                 Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Покупка не выполнена. Проверьте сумму и свободное место.",3000);return;
             }
@@ -8864,8 +8924,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 if(Id==2&&ArrayName=="inventory"&&session.InventoryOtherType==11&&session.InventoryOtherLocationName=="tent_"+character.UUID)
                 {
                     if(session.TentIndex==-1)return;
-                    session.InventoryTentData=new InventoryTentData{ArrayName=ArrayName,Index=Index,Value=Value,SqlId=item.SqlId,Container=session.InventoryOtherLocationName,Buy=false};
-                    Trigger.ClientEvent(player,"openInput",LangFunc.GetText(LangType.Ru,DataName.ItemSell),LangFunc.GetText(LangType.Ru,DataName.ItemSellInput),8,"sell_tent");
+                    IssueTentOffer(player,ArrayName,Index,Value,false);
                     return;
                 }
                 if(!CommitQuickInventoryMove(player,ArrayName,Index,Id,Value))

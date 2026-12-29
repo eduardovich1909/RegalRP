@@ -93,6 +93,9 @@ node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs
 node tests/ems-heal-zone-reference.mjs
 node tests/client-regressions.mjs
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs
+python3 tests/check_tent_offer_contract.py
+node tests/regal-tent-offer-client.mjs
+dotnet run --project tests/Regal.TentOffer.Tests/Regal.TentOffer.Tests.csproj
 dotnet run --project tests/Regal.Security.Tests/Regal.Security.Tests.csproj
 dotnet run --project tests/Regal.DrivingExam.Tests/Regal.DrivingExam.Tests.csproj
 dotnet run --project tests/Regal.Progression.Tests/Regal.Progression.Tests.csproj

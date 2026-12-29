@@ -1592,6 +1592,8 @@ namespace NeptuneEvo
                 if (characterData == null) return;
                 if(arguments==null||arguments.Length<2||arguments[0]==null||arguments[1]==null)return;
                 string callback=arguments[0].ToString(),text=arguments[1].ToString();
+                if(callback.StartsWith("TentSell:",StringComparison.Ordinal)){Chars.Repository.ConfirmTentOffer(player,callback,false,!IHaveDemorgan(player,true),text);return;}
+                if(callback=="sell_tent")return;
                 if(callback.StartsWith("EmsHealDraft:",StringComparison.Ordinal)){Core.EmsHeal.DraftInput(player,callback,text);return;}
                 if(callback=="player_heal")return;
                 if(callback.StartsWith("MedkitDraft:",StringComparison.Ordinal)){Core.MedkitSale.DraftInput(player,callback,text);return;}
@@ -1782,49 +1784,7 @@ namespace NeptuneEvo
                         GameLog.AddInfo($"(RentName) player({characterData.UUID}) {text}");
                         Trigger.SendToAdmins(1, LangFunc.GetText(LangType.Ru, DataName.TentPostavil, player.Name, player.Value, text));
                         break;
-                    case "sell_tent":
-
-                        if (!int.TryParse(text, out limit))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                            return;
-                        }
-                        if (limit <= 0 || limit > 99_999_999)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AmountIncorrect), 3000);
-                            return;
-                        }
-
-                        index = sessionData.TentIndex;
-
-                        if (index == -1) return;
-                        else if (!Inventory.Tent.Repository.TentsData.ContainsKey(index)) return;
-
-                        var tentData = Inventory.Tent.Repository.TentsData[index];
-
-                        var inventoryTentData = sessionData.InventoryTentData;
-                        sessionData.InventoryTentData=null;
-                        if(inventoryTentData==null||inventoryTentData.Buy||tentData.player!=player||
-                            inventoryTentData.Container!=sessionData.InventoryOtherLocationName||
-                            !Chars.InventoryAccess.CanStack(player,inventoryTentData.ArrayName,inventoryTentData.Index,2,inventoryTentData.Value))return;
-
-                        InventoryItemData Item = Chars.Repository.GetItemData(player, inventoryTentData.ArrayName, inventoryTentData.Index);
-
-                        if (Item.ItemId == ItemId.Debug||Item.SqlId!=inventoryTentData.SqlId||Item.Price!=0||inventoryTentData.Value>Item.Count) return;
-
-                        ItemsInfo ItemInfo = Chars.Repository.ItemsInfo[Item.ItemId];
-                        if (tentData.isBlack == true && Item.ItemId != ItemId.BodyArmor && Item.ItemId != ItemId.Drugs && Item.ItemId != ItemId.Material && ItemInfo.functionType != newItemType.Weapons && ItemInfo.functionType != newItemType.MeleeWeapons && ItemInfo.functionType != newItemType.Ammo)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantSellItem), 3000);
-                            return;
-                        }
-
-                        if(!Chars.Repository.ListTentItem(player,inventoryTentData.ArrayName,inventoryTentData.Index,inventoryTentData.Value,limit))
-                        {
-                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoSpaceInventory),3000);return;
-                        }
-                        Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.SellItemTent,ItemInfo.Name,limit),10000);
-                        break;
+                    case "sell_tent": return;
                     case "make_ped_name":
                         if (string.IsNullOrEmpty(text))
                         {
@@ -2177,6 +2137,8 @@ namespace NeptuneEvo
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
 
+                if(callback!=null&&callback.StartsWith("TentBuy:",StringComparison.Ordinal)){Chars.Repository.ConfirmTentOffer(player,callback,true,yes&&!IHaveDemorgan(player,true));return;}
+                if(callback=="buy_tent")return;
                 if(callback!=null&&callback.StartsWith("RoomInvite:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=43||!Guid.TryParseExact(callback.Substring(11),"N",out var roomToken))return;
@@ -2595,17 +2557,7 @@ namespace NeptuneEvo
                             Manager.AcceptCallFractionMemberDialog(player, (int) Fractions.Models.Fractions.FIB);
                             return;
                         
-                        case "buy_tent":
-
-                            var inventoryTentData = sessionData.InventoryTentData;
-                            sessionData.InventoryTentData=null;
-                            if(inventoryTentData==null||!inventoryTentData.Buy||inventoryTentData.Container!=sessionData.InventoryOtherLocationName||
-                                !Chars.InventoryAccess.CanStack(player,inventoryTentData.ArrayName,inventoryTentData.Index,2,inventoryTentData.Value,true))return;
-                            var offeredItem=Chars.Repository.GetItemData(player,inventoryTentData.ArrayName,inventoryTentData.Index);
-                            if(offeredItem.SqlId!=inventoryTentData.SqlId||offeredItem.Price!=inventoryTentData.Price)return;
-
-                            Chars.Repository.ItemBuy(player, inventoryTentData.ArrayName, inventoryTentData.Index, inventoryTentData.Value);
-                            return;
+                        case "buy_tent": return;
                         case "sell_pet":
                             PedSystem.Pet.Repository.ConfirmSell(player, sessionData.SelectPed);
                             sessionData.SelectPed = null;

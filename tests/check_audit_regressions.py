@@ -274,7 +274,7 @@ class Regression(unittest.TestCase):
   self.assertIn('CommitQuickInventoryMove(',stack)
   self.assertNotIn('AddNewItem(',stack)
   self.assertNotIn('AddItem(player',stack)
-  buy=repo.split('public static void ItemBuy(',1)[1].split('public static void ItemStack(',1)[0]
+  buy=repo.split('private static void ItemBuy(',1)[1].split('public static void ItemStack(',1)[0]
   self.assertNotIn('Wallet.Change(',buy)
   self.assertIn('CommitQuickInventoryMove(',buy)
  def test_trade_receipt_and_cancellation_use_atomic_store(self):
