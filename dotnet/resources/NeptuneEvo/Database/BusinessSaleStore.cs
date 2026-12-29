@@ -167,7 +167,7 @@ namespace NeptuneEvo.Database
                 db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==s.Seller||r.Second==s.Seller||r.First==s.Buyer||r.Second==s.Buyer))||
                 !OwnsExactly(db,s.Seller,s.SellerName,sellerList)||!OwnsExactly(db,s.Buyer,s.BuyerName,buyerList))return null;
             var asset=db.Businesses.Where(b=>b.Id==s.Id&&b.Type==s.Type&&b.Sellprice==s.MarketPrice&&b.Owner==s.SellerName&&b.Money==s.BankId);
-            if(asset.Set(b=>b.Owner,b=>b.Owner).Update()!=1||db.Execute<int>("SELECT COUNT(*) FROM carwash_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",s.Id))!=0)return null;
+            if(asset.Set(b=>b.Owner,b=>b.Owner).Update()!=1||db.Execute<int>("SELECT COUNT(*) FROM carwash_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",s.Id))!=0||db.Execute<int>("SELECT COUNT(*) FROM clothes_purchase_receipts WHERE published=0 AND biz_id=@biz",new LinqToDB.Data.DataParameter("biz",s.Id))!=0)return null;
             var business=asset.Single();
             if(business.Owner!=s.SellerName||business.Products!=s.Products||business.Orders!=s.Orders||
                 db.Auctions.Any(a=>a.Type==1&&!a.IsEnd&&(a.ElementId==s.Id||a.CreateUUID==s.Buyer||a.LastBetUUID==s.Buyer))||

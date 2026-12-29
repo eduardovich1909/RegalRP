@@ -7448,6 +7448,46 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             catch(Exception e){if(started)Freeze();Log.Write($"Public safe exact loot failed: {e.GetType().Name}",nLog.Type.Error);return false;}
         }
 
+        internal static IReadOnlyList<ItemsData> CaptureClothingPurchaseScope(ExtPlayer p)=>CaptureOwnedInventoryScope(p);
+        internal static bool ClothingPurchaseCacheProof(ClothesPurchaseReceipt r)
+        {
+            if(r==null||!ItemsData.TryGetValue("char_"+r.Actor,out var locations))return false;
+            var rows=locations.SelectMany(l=>l.Value.Where(x=>x.Value!=null&&x.Value.ItemId!=ItemId.Debug).Select(x=>InventoryRow("char_"+r.Actor,l.Key,x.Key,x.Value))).ToArray();
+            return FactionResourceTransferStore.ValidScopeFor(r.Actor,rows)&&FactionResourceTransferStore.ScopeHash(rows)==r.ScopeAfter&&rows.Count(x=>FactionResourceTransferStore.Equal(x,ClothesPurchaseStore.Item(r)))==1;
+        }
+        internal static bool PublishClothingPurchase(ExtPlayer p,ClothesPurchaseQuote q,ClothesPurchaseResult sale,IReadOnlyList<ItemsData> before)
+        {
+            if(p==null||q==null||sale?.Item==null||sale.Receipt==null||p.GetUUID()!=q.Actor||!Monitor.IsEntered(InventoryDragGate)||!FactionResourceTransferStore.EqualScope(before,CaptureOwnedInventoryScope(p)))return false;
+            var row=sale.Item;string owner="char_"+q.Actor;if(row.DataId!=owner||row.AutoId<=0||row.ItemId!=q.ItemId||row.ItemCount!=1||row.ItemData!=q.Data||row.Location!="inventory"&&row.Location!="accessories"||ReadCommittedCacheSlot(owner,row.Location,row.SlotId.Value).ItemId!=ItemId.Debug)return false;
+            if(row.Location=="inventory")PublishBatchSlot(p,new InventorySlotChange{After=row},0,true);
+            else
+            {
+                if(row.SlotId!=q.AccessorySlot)return false;
+                AddInventoryArray(owner,"accessories");var item=new InventoryItemData(row.AutoId,(ItemId)q.ItemId,1,row.ItemData,row.SlotId.Value);
+                if(!ItemsData[owner]["accessories"].TryAdd(row.SlotId.Value,item)){if(ItemsData[owner]["accessories"].TryGetValue(row.SlotId.Value,out var old)&&old.ItemId==ItemId.Debug)ItemsData[owner]["accessories"][row.SlotId.Value]=item;else return false;}
+                UpdatePlayerItemData(p,owner,"accessories",row.SlotId.Value,item,true);ItemsOtherUpdate(p,owner,"accessories",row.SlotId.Value,item);
+                AccessoriesUse(p,row.SlotId.Value);ClothesComponents.UpdateClothes(p,false);
+                var c=p.GetCharacterData();int slot=q.AccessorySlot;
+                if(slot==0||slot==2||slot==3||slot==10||slot==11)
+                {
+                    int prop=slot==0?0:slot==2?2:slot==3?1:slot==10?7:6;
+                    var mask=GetItemData(p,"accessories",1);var md=mask.GetData();
+                    bool hidden=slot<=3&&mask.ItemId==ItemId.Mask&&ClothesComponents.ClothesComponentData[q.Gender][ClothesComponent.Masks].TryGetValue(md["Variation"],out var maskData)&&(slot==0?maskData.IsHat:maskData.IsGlasses);
+                    if(hidden){if(c.Accessory.ContainsKey(prop)||NAPI.Player.GetPlayerAccessoryDrawable(p,prop)>=0)return false;}
+                    else
+                    {
+                        if(!c.Accessory.TryGetValue(prop,out var desired)||Core.ClothesPurchase.ExpectedDrawable(q)!=desired.Drawable||desired.Texture!=q.Texture||NAPI.Player.GetPlayerAccessoryDrawable(p,prop)!=desired.Drawable||NAPI.Player.GetPlayerAccessoryTexture(p,prop)!=desired.Texture)return false;
+                    }
+                }
+                else
+                {
+                    int component=slot==1?1:slot==4?7:slot==5?11:slot==6?8:slot==9?4:slot==12?3:slot==8?5:6;
+                    if(!c.Clothes.TryGetValue(component,out var desired)||!c.UsedClothes.TryGetValue(component,out var used)||used.Drawable!=desired.Drawable||used.Texture!=desired.Texture||NAPI.Player.GetPlayerClothesDrawable(p,component)!=desired.Drawable||NAPI.Player.GetPlayerClothesTexture(p,component)!=desired.Texture)return false;
+                    if((slot==1||slot==4||slot==8||slot==13)&&(Core.ClothesPurchase.ExpectedDrawable(q)!=desired.Drawable||desired.Texture!=q.Texture))return false;
+                }
+            }
+            return ClothingPurchaseCacheProof(sale.Receipt);
+        }
         internal static IReadOnlyList<ItemsData> CaptureVirtualBagScope(ExtPlayer p)=>CaptureOwnedInventoryScope(p);
         private static IReadOnlyList<ItemsData> CaptureOwnedInventoryScope(ExtPlayer p)
         {

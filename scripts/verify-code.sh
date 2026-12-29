@@ -38,6 +38,8 @@ python3 tests/check_org_evac_contract.py
 python3 tests/check_house_resident_contract.py
 python3 tests/check_impound_contract.py
 python3 tests/check_carwash_contract.py
+python3 tests/check_clothes_purchase_contract.py
+node tests/regal-clothes-purchase-client.mjs
 node tests/regal-vehicle-dirt-client.mjs
 node tests/regal-impound-client.mjs
 node tests/regal-resident-client.mjs

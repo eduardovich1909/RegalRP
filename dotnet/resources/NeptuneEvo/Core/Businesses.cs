@@ -1887,7 +1887,7 @@ public static void Init()
                     else
                     {
                         if (clothesPriceList[name].Count > 0)
-                            dataJson[name] = clothesPriceList[name];
+                            dataJson[name] = clothesPriceList[name].Select(x=>new List<object>(x)).ToList();
                         else
                         {
                             realClothes.Remove(name);
@@ -1896,7 +1896,8 @@ public static void Init()
                 }
                 
                 TryUpdateArmor(player);
-                Trigger.ClientEvent(player, "client.shop.open", "clothes", characterData.Gender, JsonConvert.SerializeObject(realClothes), JsonConvert.SerializeObject(dataJson), Convert.ToByte(isDonate));
+                string clothesOffer=Core.ClothesPurchase.IssueMenu(player,biz,isDonate,realClothes,dataJson);if(string.IsNullOrEmpty(clothesOffer))return;
+                Trigger.ClientEvent(player, "client.shop.open", "clothes", characterData.Gender, JsonConvert.SerializeObject(realClothes), JsonConvert.SerializeObject(dataJson), Convert.ToByte(isDonate),null,clothesOffer);
                 Trigger.Dimension(player, Dimensions.RequestPrivateDimension(player.Value));
                 //Trigger.PlayAnimation(player, "amb@world_human_stand_guard@male@base", "base", 39, false);
             }
@@ -1933,117 +1934,12 @@ public static void Init()
             { ClothesComponent.Bracelets, 10 },//
         };
         [RemoteEvent("server.clothes.buy")]
-        public static void ClothesBuy(ExtPlayer player, string name, int id, int texture, bool isDonate = false)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null)
-                    return;
+        public static void ClothesBuy(ExtPlayer player,string name,int id,int texture,bool isDonate=false) { } // Legacy unbound shop purchase.
 
-                var characterData = player.GetCharacterData();
-                if (characterData == null)
-                    return;
-
-                var accountData = player.GetAccountData();
-                if (accountData == null)
-                    return;
-
-                if (!isDonate && (sessionData.TempBizID == -1 || !BizList.ContainsKey(sessionData.TempBizID))) return;
-
-                Business biz = !isDonate ? BizList[sessionData.TempBizID] : null;
-                Product prod = !isDonate ? biz.Products[0] : null;
-
-                bool gender = characterData.Gender;
-
-                var dictionary = (ClothesComponent)Enum.Parse(typeof(ClothesComponent), name);
-                int slotId = ClothesComponentToSlot[dictionary];
-
-                if (dictionary == ClothesComponent.Undershort)
-                    dictionary = ClothesComponent.Tops;
-
-                ClothesData shoesData = null;
-
-                if (dictionary == ClothesComponent.Bugs)
-                {
-                    if (!ClothesComponents.ClothesBugsData.ContainsKey(id))
-                        return;
-                    shoesData = ClothesComponents.ClothesBugsData[id];
-                }
-                else
-                {
-                    if (!ClothesComponents.ClothesComponentData[gender].ContainsKey(dictionary))
-                        return;
-                    if (!ClothesComponents.ClothesComponentData[gender][dictionary].ContainsKey(id))
-                        return;
-                    shoesData = ClothesComponents.ClothesComponentData[gender][dictionary][id];
-                }
-
-                int tempPrice = !isDonate ? shoesData.Price : shoesData.Donate;
-                
-                int price = !isDonate ? Convert.ToInt32((tempPrice / 100f) * prod.Price) : tempPrice;
-
-                if (price <= 0)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantBuyThis), 3000);
-                    return;
-                }
-                if (!isDonate && UpdateData.CanIChange(player, price, true) != 255) return;
-                if (isDonate && accountData.RedBucks < price)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-                    return;
-                }
-                int amount = Convert.ToInt32(price * 10 * 0.75 / 100); // * 10, чтобы больше матов снимать
-                if (amount <= 0) amount = 1;
-
-                if (slotId == -1 || Chars.Repository.isFreeSlots(player, Chars.Repository.AccessoriesInfo[slotId]) != 0) return;
-                if (!isDonate)
-                {
-                    if (dictionary == ClothesComponent.Masks && !takeProd(biz.ID, (price >= 15000 ? 6 : 1), "Маски", price))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                        return;
-                    }
-                    else if (!takeProd(biz.ID, amount, "Одежда", price))
-                    { 
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetTovaraNaSkladeBiza), 3000);
-                        return;
-                    }
-                }
-                string Data = $"{id}_{texture}_{gender}";
-                Chars.Repository.ChangeAccessoriesItem(player, slotId, Data);
-                if (!isDonate)
-                {
-                    GameLog.Money($"player({characterData.UUID})", $"biz({biz.ID})", price, $"buyClothes({name}{Data})");
-                    Wallet.Change(player, -price);
-                    biz.BuyItemBusiness(characterData.UUID, "Одежда", price);
-                }
-                else
-                {
-                    Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RegalRP, LangFunc.GetText(LangType.Ru, DataName.PremClothB, price), DateTime.Now);
-                    UpdateData.RedBucks(player, -price, msg: LangFunc.GetText(LangType.Ru, DataName.PremClothB, price));
-                }
-                
-                EventSys.SendCoolMsg(player,"Покупка", "Покупка одежды", $"{LangFunc.GetText(LangType.Ru, DataName.BuyNewClothes)}", "", 6000);
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BuyNewClothesView, price), 2000);
-                
-                if (dictionary == ClothesComponent.Masks)
-                    BattlePass.Repository.UpdateReward(player, 34);
-                else
-                    BattlePass.Repository.UpdateReward(player, 8);
-                
-                if (qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int) zdobich_quests.Stage20, 2, 3, isUpdateHud: true))
-                    qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage20, true);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"RemoteEvent_buyClothes Exception: {e.ToString()}");
-            }
-        }
         [RemoteEvent("server.shop.close")]
         public static void RemoteEvent_cancelClothes(ExtPlayer player)
         {
+            Core.ClothesPurchase.Invalidate(player);
             try
             {
                 var sessionData = player.GetSessionData();
@@ -3668,6 +3564,15 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
             Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+sale.Price);
         }
 
+        internal bool ContainsClothesPoint(Vector3 point)=>(Type==7||Type==11)&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
+        internal void PublishClothesSettlement(Product product,int stock,int markup,int quantity,int price,string owner,int bank,NeptuneEvo.Database.ClothesPurchaseResult sale)
+        {
+            if(sale==null||product==null||!Products.Contains(product)||product.Price!=markup||product.Lefts!=stock||Owner!=owner||sale.Price!=price||quantity<=0||sale.Stock!=stock-quantity)
+                throw new InvalidOperationException("Clothing settlement cache mismatch.");
+            product.Lefts=sale.Stock;LastSavedProducts=sale.Products;
+            if(bank>0)Bank.PublishShopProfit(bank,owner,sale.Bank);
+            Pribil=(int)Math.Min(int.MaxValue,(long)Pribil+price);
+        }
         internal bool ContainsCarwashPoint(Vector3 point)=>Type==13&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
         internal bool ContainsTuningPoint(Vector3 point)=>Type==12&&shape!=null&&shape.Exists&&point!=null&&CustomColShape.IsPointWithinColshape(shape,point);
         internal void PublishTuningSettlement(Product product,int stock,int markup,string owner,int bank,VehicleTuningResult result)

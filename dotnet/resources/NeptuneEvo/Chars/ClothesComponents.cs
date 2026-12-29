@@ -1013,7 +1013,7 @@ namespace NeptuneEvo.Chars
                 }
                 else
                 {
-                    var earsData = ClothesComponentData[gender][ClothesComponent.Hat];
+                    var earsData = ClothesComponentData[gender][ClothesComponent.Ears];
                     SetAccessories(player, 2, earsData[playerEarsData["Variation"]].Variation, playerEarsData["Texture"]);
                 }
 
@@ -1426,7 +1426,7 @@ namespace NeptuneEvo.Chars
             //    characterData.ClothesBlock.Remove(slot);
         }
 
-        public static void UpdateClothes(ExtPlayer player)
+        public static void UpdateClothes(ExtPlayer player,bool updateQuest=true)
         {
             try
             {
@@ -1437,8 +1437,8 @@ namespace NeptuneEvo.Chars
                 
                 if (characterData.Clothes.Count == 0) return;
                 
-                qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage2, 1, isUpdateHud: true);
-                qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int)zdobich_quests.Stage2, true);
+                if(updateQuest){qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage2, 1, isUpdateHud: true);
+                qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int)zdobich_quests.Stage2, true);}
 
                 var useClothes = new Dictionary<int, ComponentVariation>();
 

@@ -30,7 +30,7 @@ let shopData = {
 
 const barberInteriors = barberPlacesData.map((place) => place.interior);
 
-const Open = async (type, gender, menuList, priceList, priceType, tattoos) => {
+const Open = async (type, gender, menuList, priceList, priceType, tattoos,clothesOffer) => {
     try
     {
         if (global.menuCheck()) return;
@@ -39,6 +39,7 @@ const Open = async (type, gender, menuList, priceList, priceType, tattoos) => {
         shopData.priceList = JSON.parse(priceList);
         shopData.isDonate = priceType === 1;
         shopData.isOpen = true;
+        shopData.clothesOffer=type==="clothes"&&typeof clothesOffer==="string"&&/^[a-f0-9]{32}$/i.test(clothesOffer)?clothesOffer:"";
 
         //global.localplayer.dimension = 15000 + global.localplayer.remoteId;
 
@@ -424,10 +425,11 @@ gm.events.add('client.clothes.getColor', GetColor);
 /////////////
 
 const OnClothesBuy = (dictionary, id, texture) => {
-    mp.events.callRemote('server.clothes.buy', dictionary, id, texture, shopData.isDonate);
+    const token=shopData.clothesOffer;shopData.clothesOffer="";if(shopData.isOpen&&shopData.type==="clothes"&&token)mp.events.callRemote("server.clothes.purchase",token,dictionary,id,texture);
 }
 
 gm.events.add('client.clothes.buy', OnClothesBuy);
+gm.events.add('client.shop.clothes.offer',token=>{if(shopData.isOpen&&shopData.type==="clothes")shopData.clothesOffer=typeof token==="string"&&/^[a-f0-9]{32}$/i.test(token)?token:"";});
 
 /////////////
 
