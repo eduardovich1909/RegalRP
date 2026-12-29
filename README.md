@@ -32,7 +32,13 @@ REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=reg
 REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-state-business-purchase-migration.sh
 ```
 
-Этот шаг проверяет предыдущие две таблицы и применяет только `20261229_state_business_purchase.sql`. Сервер проверяет эту схему до готовности к игре и не создаёт её автоматически. Не импортируйте `main.sql` поверх действующей базы.
+Этот шаг проверяет предыдущие две таблицы и применяет только `20261229_state_business_purchase.sql`. Начиная со Stage 77 после предыдущих миграций применяется также схема платных улучшений семьи:
+
+```bash
+REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-organization-upgrade-migration.sh
+```
+
+Она проверяет обязательные предыдущие таблицы и применяет только `20261229_organization_upgrade.sql`. Сервер проверяет эту схему до готовности к игре и не создаёт её автоматически. Не импортируйте `main.sql` поверх действующей базы.
 
 ## Ресурсы интерфейса
 

@@ -14,7 +14,7 @@ namespace NeptuneEvo.Organizations.Models
         {
             lock(Manager.MembershipGate)
             {
-                if(!IsSave||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(Id)||!ReferenceEquals(Manager.GetOrganizationMemberData(UUID,Id),this))return Task.CompletedTask;
+                if(!IsSave||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(Id)||!ReferenceEquals(Manager.GetOrganizationMemberData(UUID,Id),this))return Task.CompletedTask;
                 try
                 {
                     IsSave=false;

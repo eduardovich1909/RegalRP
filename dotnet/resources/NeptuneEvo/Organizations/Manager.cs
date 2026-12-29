@@ -66,7 +66,7 @@ namespace NeptuneEvo.Organizations
         public static Dictionary<int, List<OrganizationMemberData>> AllMembers = new Dictionary<int, List<OrganizationMemberData>>();
         internal static readonly object MembershipGate=new object();
 
-        public static OrganizationData GetOrganizationData(int organizationId)=>(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationId))?null:GetOrganizationDataForRecovery(organizationId);
+        public static OrganizationData GetOrganizationData(int organizationId)=>(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(organizationId))?null:GetOrganizationDataForRecovery(organizationId);
         internal static OrganizationData GetOrganizationDataForRecovery(int organizationId)=>Organizations.TryGetValue(organizationId,out var value)?value:null;
         internal static bool HasActiveOwner(int uuid)=>Organizations.Values.Any(o=>o.Status&&o.OwnerUUID==uuid);
         internal static bool HasActiveName(string name)=>!string.IsNullOrWhiteSpace(name)&&Organizations.Values.Any(o=>o.Status&&string.Equals(o.Name?.Trim(),name.Trim(),StringComparison.OrdinalIgnoreCase));
@@ -930,60 +930,7 @@ namespace NeptuneEvo.Organizations
             }
         }
 
-        public static bool StockBuy(ExtPlayer player)
-        {
-            try
-            {
-                if (!player.IsOrganizationAccess(RankToAccess.OrgUpgrate)) return false;
-                
-                var organizationData = player.GetOrganizationData();
-                if (organizationData == null) 
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не состоите в семье", 3000);
-                    return false;
-                }
-                if (organizationData.Stock)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Склад уже установлен для Вашей семьи.", 3000);
-                    return false;
-                }
-                if (UpdateData.CanIChange(player, Main.PricesSettings.StockPrice, true) != 255) return false;
-                MoneySystem.Wallet.Change(player, -Main.PricesSettings.StockPrice);
-                organizationData.Stock = true;
-                organizationData.DefaultAccess.Add(RankToAccess.OpenStock);
-                
-                if (organizationData.StockLabel != null && organizationData.StockLabel.Exists) 
-                    organizationData.StockLabel.Delete();
-                
-                organizationData.StockLabel = (ExtTextLabel) NAPI.TextLabel.CreateTextLabel(Main.StringToU16($"~y~Склад {organizationData.Name}"), StockPositions[organizationData.OfficeUpgrade], 5F, 0.5F, 0, new Color(255, 255, 255), true, organizationData.GetDimension());
-
-                Trigger.SetTask(async () =>
-                {
-                    try
-                    {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        await db.Organizations
-                            .Where(o => o.Organization == organizationData.Id)
-                            .Set(o => o.Stock, (sbyte) 1)
-                            .UpdateAsync();
-                    }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
-                });
-                
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили склад для семьи!", 3000);
-                GameLog.Money($"player({player.GetUUID()})", $"server", Main.PricesSettings.StockPrice, $"OrgStockBuy({organizationData.Id})");
-                return true;
-            }
-            catch (Exception e)
-            {
-                Log.Write($"StockBuy Exception: {e.ToString()}");
-            }
-            return false;
-        }
+        public static bool StockBuy(ExtPlayer player)=>false; // Obsolete untyped paid action; OrganizationUpgrade owns settlement.
         public static bool UpdateCrimeOptions(ExtPlayer player) 
         {
             try
@@ -1131,7 +1078,7 @@ namespace NeptuneEvo.Organizations
         {
             foreach(var o in Organizations.Values.ToArray())
             {
-                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(o.Id))continue;
+                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(o.Id))continue;
                 DrainFamilyCredits(o);
                 if(!o.Treasury.Frozen&&!o.Treasury.IsQuiet)
                     o.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,o.Id,b,c));
@@ -1147,7 +1094,7 @@ namespace NeptuneEvo.Organizations
                 {
                     try
                     {
-                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationData.Id))continue;
+                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(organizationData.Id))continue;
                         DrainFamilyCredits(organizationData);
                         if(!organizationData.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,organizationData.Id,b,c))&&organizationData.Treasury.Frozen)
                             Log.Write($"Family {organizationData.Id} treasury requires reconciliation.",nLog.Type.Error);
@@ -1236,97 +1183,7 @@ namespace NeptuneEvo.Organizations
             return Task.CompletedTask;
         }
 
-        public static bool UpgradeOrganization(ExtPlayer player)
-        {
-            try
-            {
-                if (!player.IsOrganizationAccess(RankToAccess.OrgUpgrate)) 
-                    return false;
-                
-                var accountData = player.GetAccountData();
-                if (accountData == null) 
-                    return false;
-                
-                var organizationData = player.GetOrganizationData();
-                if (organizationData == null) 
-                    return false;
-                
-                var upgraded = organizationData.OfficeUpgrade;
-                if (upgraded >= 2) return false;
-                if (player.IsInVehicle)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Вы не должны находиться в транспорте во время покупки улучшения.", 3000);
-                    return false;
-                }
-                if (upgraded == 0)
-                {
-                    if (!MoneySystem.Wallet.Change(player, -Main.PricesSettings.FirstOrgPrice))
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас не хватает денег для улучшения семьи.", 3000);
-                        return false;
-                    }
-                    GameLog.Money($"player({player.GetUUID()})", $"server", Main.PricesSettings.FirstOrgPrice, $"OrgUpgrade({organizationData.Id})");
-                }
-                else if (upgraded == 1)
-                {
-                    if (accountData.RedBucks < Main.PricesSettings.SecondOrgPrice)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас не хватает RedBucks для улучшения семьи.", 3000);
-                        return false;
-                    }
-                    UpdateData.RedBucks(player, -Main.PricesSettings.SecondOrgPrice, msg:"Улучшение семьи");
-                    GameLog.Money($"player({player.GetUUID()})", $"server", Main.PricesSettings.SecondOrgPrice, $"OrgUpgrade2({organizationData.Id})");
-                }
-                
-                if (organizationData.StockLabel != null && organizationData.StockLabel.Exists) 
-                    organizationData.StockLabel.Delete();
-                
-                organizationData.OfficeUpgrade++;
-
-                if (organizationData.Stock) 
-                    organizationData.StockLabel = (ExtTextLabel) NAPI.TextLabel.CreateTextLabel(Main.StringToU16($"~y~Склад {organizationData.Name}"), StockPositions[organizationData.OfficeUpgrade], 5F, 0.5F, 0, new Color(255, 255, 255), true, organizationData.GetDimension());
-                else 
-                    organizationData.StockLabel = (ExtTextLabel) NAPI.TextLabel.CreateTextLabel(Main.StringToU16($"~y~Склад {organizationData.Name}\n~r~Не активен"), StockPositions[organizationData.OfficeUpgrade], 5F, 0.5F, 0, new Color(255, 255, 255), true, organizationData.GetDimension());
-                
-
-                Trigger.SetTask(async () =>
-                {
-                    try
-                    {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        await db.Organizations
-                            .Where(o => o.Organization == organizationData.Id)
-                            .Set(o => o.OfficeUP, (sbyte) organizationData.OfficeUpgrade)
-                            .UpdateAsync();
-                    }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
-                });
-                
-                foreach (var foreachPlayer in Character.Repository.GetPlayers())
-                {
-                    var foreachCharacterData = foreachPlayer.GetCharacterData();
-                    if (foreachCharacterData == null) continue;
-                    if (foreachCharacterData.InsideOrganizationID == organizationData.Id && !foreachPlayer.IsInVehicle)
-                    {
-                        SeatingArrangements.LandingEnd(foreachPlayer);
-                        SendPlayer(foreachPlayer, true);
-                    }
-                }
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы улучшили семью!", 3000);
-                GameLog.Money($"player({player.GetUUID()})", $"server", Main.PricesSettings.StockPrice, $"OrgStockBuy({organizationData.Id})");
-                return true;
-            }
-            catch (Exception e)
-            {
-                Log.Write($"UpgradeOrganization Exception: {e.ToString()}");
-            }
-
-            return false;
-        }
+        public static bool UpgradeOrganization(ExtPlayer player)=>false; // Obsolete untyped paid action; OrganizationUpgrade owns settlement.
         [RemoteEvent("server.org.create.buy")]
         public static void CreateOrganization(ExtPlayer player,bool isCrime,string orgName)
         {

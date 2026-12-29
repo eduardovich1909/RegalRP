@@ -94,7 +94,7 @@ namespace NeptuneEvo.Organizations.Player
         }
         public static void RemoveOrganizationMemberData(int orgId,int uuid,bool isBdDell=true)
         {
-            if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationDissolution.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsActorPending(uuid))return;
+            if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationDissolution.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationUpgrade.IsActorPending(uuid))return;
             lock(Manager.MembershipGate)
             try
             {

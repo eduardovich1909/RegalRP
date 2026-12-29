@@ -99,12 +99,15 @@ gm.events.add(clientName + "deleteBoard", (id) => {
     mp.events.callRemote(serverName + "deleteBoard", id);
 });
 //Upgrate
+let stockUpgradeToken=null,officeUpgradeToken=null,officeUpgradeAction=0;
 
 gm.events.add(clientName + "getUpgrate", () => {
     mp.events.callRemote(serverName + "getUpgrate");
 });
 
-gm.events.add(clientName + "setUpgrate", (_upgrate) => {
+gm.events.add(clientName + "setUpgrate", (_upgrate,stockToken,officeToken,action) => {
+    const valid=x=>typeof x==="string"&&/^[a-f0-9]{32}$/i.test(x)?x:null;
+    stockUpgradeToken=valid(stockToken);officeUpgradeToken=valid(officeToken);officeUpgradeAction=action===2||action===3?action:0;
     mp.gui.emmit(`window.listernEvent ('table.upgrate', '${_upgrate}');`);
 });
 
@@ -112,6 +115,13 @@ gm.events.add(clientName + "buyUpgrate", (type) => {
     if (!global.antiFlood("table.buyUpgrate", 1000))
         return;
 
+    if(type==="upgrades"||type==="upgrade"){
+        const action=type==="upgrades"?1:officeUpgradeAction;
+        const token=type==="upgrades"?stockUpgradeToken:officeUpgradeToken;
+        stockUpgradeToken=null;officeUpgradeToken=null;officeUpgradeAction=0;
+        if(token&&action)mp.events.callRemote(serverName+"upgrade.confirm",action,token);
+        return;
+    }
     mp.events.callRemote(serverName + "buyUpgrate", type);
 });
 

@@ -64,7 +64,8 @@ namespace NeptuneEvo.Organizations.Table.Upgrate
                 
                 var upgrate = Get(player, organizationData);
                 
-                Trigger.ClientEvent(player, "client.org.main.setUpgrate", JsonConvert.SerializeObject(upgrate));
+                var offers=NeptuneEvo.Core.OrganizationUpgrade.Offers(player);
+                Trigger.ClientEvent(player, "client.org.main.setUpgrate", JsonConvert.SerializeObject(upgrate),offers.Stock,offers.Office,offers.Action);
             }
             catch (Exception e)
             {
@@ -81,13 +82,9 @@ namespace NeptuneEvo.Organizations.Table.Upgrate
 
                 switch (type)
                 {
-                    case "upgrade":
-                        if (Manager.UpgradeOrganization(player))
-                            GetData(player);
+                    case "upgrade": // Obsolete bare paid action; typed upgrade.confirm is required.
                         break;
-                    case "upgrades":
-                        if (Manager.StockBuy(player))
-                            GetData(player);
+                    case "upgrades": // Obsolete bare paid action.
                         break;
                     case "updtype":
                         if (Manager.UpdateCrimeOptions(player))
