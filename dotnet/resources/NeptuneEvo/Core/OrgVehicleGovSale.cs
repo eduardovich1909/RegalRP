@@ -69,7 +69,7 @@ namespace NeptuneEvo.Core
                 Organizations.Manager.IsExactGovernmentVehicle(org,number,asset)&&
                 asset.garageId<org.Used.Length&&org.Vehicles.Values.Count(v=>v.garageId==asset.garageId)==1&&
                 !Fractions.Ticket.HasPendingOrgTicket(org.Id,number)&&
-                !Fractions.Ticket.VehicleTickets.Any(t=>t.Type==Fractions.Models.VehicleTicketType.Organization&&t.HolderAutoId==org.Id&&PurchaseStore.CanonicalPlate(t.VehNumber)==plate);
+                !Fractions.Ticket.SnapshotTickets().Any(t=>t.Type==Fractions.Models.VehicleTicketType.Organization&&t.HolderAutoId==org.Id&&PurchaseStore.CanonicalPlate(t.VehNumber)==plate);
         }
         private static OrgVehicleGovSaleSnapshot Quote(ExtPlayer player,OrganizationData org,OrganizationMemberData m,string number,OrganizationVehicleData v)
         {

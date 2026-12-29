@@ -43,7 +43,7 @@ namespace NeptuneEvo.Database
 
         internal static bool PendingGarageSlot(ServerBD db,int vehicleId)
         {
-            if(db==null||vehicleId<=0)return true;
+            if(db==null||vehicleId<=0||db.Execute<int>("SELECT COUNT(*) FROM impound_receipts WHERE published=0 AND vehicle_id=@id",new LinqToDB.Data.DataParameter("id",vehicleId))!=0)return true;
             foreach(string raw in db.Query<string>("SELECT slots_after FROM garage_upgrade_receipts WHERE published=0"))
             {
                 var slots=ParseSlots(raw);if(slots==null||slots.ContainsValue(vehicleId))return true;

@@ -79,7 +79,7 @@ namespace NeptuneEvo.Database
                 if(!plan.Removed.Contains(asset.Id))continue;
                 var plate=PurchaseStore.CanonicalPlate(asset.Number);
                 if(!PurchaseStore.AcquirePlateMutex(db,plate)||PurchaseStore.CountPlateVehicles(db,plate)!=1||db.Execute<int>("SELECT COUNT(*) FROM orgvehicles WHERE UPPER(TRIM(number))=@plate",new DataParameter("plate",plate))!=0||
-                    AdminClearVehicleStore.PendingGarageSlot(db,asset.Id)||db.Auctions.Any(x=>x.Type==2&&x.ElementId==asset.Id&&!x.IsEnd)||
+                    db.Execute<int>("SELECT COUNT(*) FROM impound_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new DataParameter("plate",plate))!=0||AdminClearVehicleStore.PendingGarageSlot(db,asset.Id)||db.Auctions.Any(x=>x.Type==2&&x.ElementId==asset.Id&&!x.IsEnd)||
                     StationFuelStore.HasPending(db,q.Actor,MechanicTargetKind.Personal,asset.Id,0,plate)||GasCanStore.HasPending(db,q.Actor,MechanicTargetKind.Personal,asset.Id,0,plate)||VehicleRepairStore.HasPending(db,q.Actor,asset.Id,plate)||VehicleEvacStore.HasPending(db,q.Actor,asset.Id,plate)||
                     db.GetTable<VehicleTuningReceipt>().Any(x=>!x.Published&&x.VehicleId==asset.Id)||db.GetTable<MechanicServiceReceipt>().Any(x=>!x.Published&&x.VehicleId==asset.Id))return null;
                 var condition=q.Interior.SingleOrDefault(x=>x.Id==asset.Id);

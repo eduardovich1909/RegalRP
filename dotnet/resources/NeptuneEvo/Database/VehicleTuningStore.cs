@@ -172,7 +172,7 @@ namespace NeptuneEvo.Database
                 bankAfter=profitBalance+price;
             }else if(profitBank!=0||profitBalance!=0)return null;
         }else if(profitBank!=0||profitBalance!=0)return null;
-        if(!PurchaseStore.AcquirePlateMutex(db,plate)||db.Execute<int>("SELECT COUNT(*) FROM org_evac_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||HasPending(db,q.Actor,q.VehicleId,q.OrgId,q.Plate)||db.GetTable<VehicleTuningReceipt>().Any(x=>x.Operation==token))return null;
+        if(!PurchaseStore.AcquirePlateMutex(db,plate)||db.Execute<int>("SELECT COUNT(*) FROM impound_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||db.Execute<int>("SELECT COUNT(*) FROM org_evac_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||HasPending(db,q.Actor,q.VehicleId,q.OrgId,q.Plate)||db.GetTable<VehicleTuningReceipt>().Any(x=>x.Operation==token))return null;
         int personalCount=PurchaseStore.CountPlateVehicles(db,plate),orgCount=db.Execute<int>("SELECT COUNT(*) FROM orgvehicles WHERE UPPER(TRIM(number))=@plate",new DataParameter("plate",plate));
         var target=q.Mode==1?MechanicTargetKind.Organization:MechanicTargetKind.Personal;
         if(StationFuelStore.HasPending(db,q.Actor,target,q.VehicleId,q.OrgId,plate)||GovernmentStationFuelStore.HasPending(db,q.Actor,plate)||GasCanStore.HasPending(db,q.Actor,target,q.VehicleId,q.OrgId,plate)||

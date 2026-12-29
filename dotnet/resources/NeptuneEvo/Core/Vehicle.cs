@@ -1539,7 +1539,7 @@ namespace NeptuneEvo.Core
                 if (sessionData == null) return;
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
-                if (vehicle == null) return;
+                if (vehicle == null||Impound.IsPlatePending(vehicle.NumberPlate)) return;
                 if (sessionData.CuffedData.Cuffed || sessionData.DeathData.InDeath) return;
                 var vehicleLocalData = vehicle.GetVehicleLocalData();
                 if (vehicleLocalData != null)
@@ -1749,6 +1749,7 @@ namespace NeptuneEvo.Core
                         }
                         var vehicle = (ExtVehicle) sender.Vehicle;
                         if (IsVehicleDeath(vehicle)) return;
+                        if(Impound.IsPlatePending(vehicle.NumberPlate))return;
                         var vehicleLocalData = vehicle.GetVehicleLocalData();
                         if (vehicleLocalData != null)
                         {

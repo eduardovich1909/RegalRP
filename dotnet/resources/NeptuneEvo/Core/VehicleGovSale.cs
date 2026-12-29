@@ -46,7 +46,7 @@ namespace NeptuneEvo.Core
             !Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Vehicle,car.SqlId)&&
             !Players.Phone.Auction.Repository.IsElement(AuctionType.Vehicle,car.SqlId)&&
             !Fractions.Ticket.HasPendingPrivateTicket(car.SqlId)&&
-            !Fractions.Ticket.VehicleTickets.Any(t=>t.Type==Fractions.Models.VehicleTicketType.Player&&t.VehAutoId==car.SqlId);
+            !Fractions.Ticket.SnapshotTickets().Any(t=>t.Type==Fractions.Models.VehicleTicketType.Player&&t.VehAutoId==car.SqlId);
         private static VehicleGovSaleSnapshot Quote(ExtPlayer player,VehicleData.Models.VehicleData car)
         {
             var a=player.GetAccountData();var c=player.GetCharacterData();

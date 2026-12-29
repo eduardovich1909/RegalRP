@@ -1,4 +1,5 @@
 let ticketOpen = false;
+let impoundTokens=Object.create(null);
 
 gm.events.add('client.ticket.open', (json) => {
 	try
@@ -22,7 +23,7 @@ gm.events.add('client.ticket.close', () => {
 	{
         if (!ticketOpen)
             return;
-        ticketOpen = false;
+        ticketOpen = false;impoundTokens=Object.create(null);
 		global.menuClose();
 		mp.gui.emmit(`window.router.setHud();`);
 	}
@@ -46,14 +47,16 @@ gm.events.add('client.ticket.end', (ticketText, ticketPrice, cameraLink, isEvac)
 	}
 });
 
-gm.events.add('client.ticket.myOpen', (json) => {
+gm.events.add('client.ticket.myOpen', (json,offers) => {
 	try
 	{
 		if (global.menuCheck()) return;
 		global.menuOpen();
         ticketOpen = true;
 
-		json = JSON.parse (json);
+		impoundTokens=Object.create(null);
+        try{for(const [key,value] of Object.entries(JSON.parse(offers||"{}")))if(/^[1-9][0-9]*$/.test(key)&&typeof value==="string"&&/^[a-f0-9]{32}$/i.test(value))impoundTokens[key]=value;}catch{}
+        json = JSON.parse (json);
 
 		let newData = [];
 
@@ -79,7 +82,7 @@ gm.events.add('client.ticket.payment', (autoId) => {
         if (!ticketOpen)
             return;
             
-        mp.events.callRemote('server.ticket.payment', autoId);
+        const token=impoundTokens[autoId];if(token){impoundTokens=Object.create(null);mp.events.callRemote('server.ticket.payment.confirm',autoId,token);}
 	}
 	catch (e) 
 	{

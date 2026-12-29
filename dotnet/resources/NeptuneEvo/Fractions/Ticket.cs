@@ -44,7 +44,10 @@ namespace NeptuneEvo.Fractions
         //
         private static int Cost = 10;
         
-        public static List<VehicleTicket> VehicleTickets = new List<VehicleTicket>();
+        private static readonly List<VehicleTicket> VehicleTickets = new List<VehicleTicket>();
+        internal static readonly object VehicleTicketGate=new object();
+        internal static VehicleTicket[] SnapshotTickets(){lock(VehicleTicketGate)return VehicleTickets.ToArray();}
+        internal static bool RetireExact(VehicleTicket ticket){lock(VehicleTicketGate)return ticket!=null&&VehicleTickets.Count(x=>x.AutoId==ticket.AutoId)==1&&VehicleTickets.Remove(ticket);}
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<int,int> PendingPrivateTickets=new System.Collections.Concurrent.ConcurrentDictionary<int,int>();
         internal static bool HasPendingPrivateTicket(int id)=>PendingPrivateTickets.TryGetValue(id,out int count)&&count>0;
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int,string),int> PendingOrgTickets=new System.Collections.Concurrent.ConcurrentDictionary<(int,string),int>();
@@ -62,7 +65,7 @@ namespace NeptuneEvo.Fractions
 
             foreach (var vehicleTicket in data)
             {
-                VehicleTickets.Add(new VehicleTicket
+                lock(VehicleTicketGate)VehicleTickets.Add(new VehicleTicket
                 {
                     AutoId = vehicleTicket.AutoId,
                     VehAutoId = vehicleTicket.VehAutoId,
@@ -734,7 +737,7 @@ namespace NeptuneEvo.Fractions
                         Type = (sbyte)type
                     });       
                     
-                    VehicleTickets.Add(new VehicleTicket
+                    lock(VehicleTicketGate)VehicleTickets.Add(new VehicleTicket
                     {
                         AutoId = sqlId,
                         VehAutoId = vehSqlId,
@@ -767,44 +770,16 @@ namespace NeptuneEvo.Fractions
                 }
             });
         }
-        private static void Delete(int autoId)
-        {
-            
-            var vehicleTicket = VehicleTickets
-                .FirstOrDefault(vt => vt.AutoId == autoId);
-            
-            if (vehicleTicket == null)
-                return;
-
-            VehicleTickets.Remove(vehicleTicket);
-            
-            Trigger.SetTask(async () =>
-            {
-                try
-                {
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                    await db.Vehicleticket
-                        .Where(vt => vt.AutoId == autoId)
-                        .Set(vt => vt.Toggled, true)
-                        .UpdateAsync();
-                }
-                catch (Exception e)
-                {
-                    Log.Write($"AddAdvert Exception: {e.ToString()}");
-                }
-            });
-        }
         public static bool IsVehicleTickets(int sqlId, VehicleTicketType type = VehicleTicketType.Player)
         {
-            return VehicleTickets.Any(vt => vt.Type == type && vt.VehAutoId == sqlId && vt.IsEvac);
+            return SnapshotTickets().Any(vt => vt.Type == type && vt.VehAutoId == sqlId && vt.IsEvac);
         }
         public static bool IsVehicleTickets(string number, VehicleTicketType type = VehicleTicketType.Player)
         {
-            return VehicleTickets.Any(vt => vt.Type == type && vt.VehNumber == number && vt.IsEvac);
+            return SnapshotTickets().Any(vt => vt.Type == type && vt.VehNumber == number && vt.IsEvac);
         }
 
-        private static List<string> GetMyVehicleNumber(ExtPlayer player)
+        internal static List<string> GetMyVehicleNumber(ExtPlayer player)
         {
             var vehiclesNumber = new List<string>();
             
@@ -893,15 +868,16 @@ namespace NeptuneEvo.Fractions
                     playersUUID.Add(uuid);*/
             }
 
-            var vehicleTickets = VehicleTickets
+            if(!Core.Impound.AtNpc(player))return;
+            var vehicleTickets = SnapshotTickets()
                 .Where(vt => (vt.Type == VehicleTicketType.Player && vehiclesNumber.Contains(vt.VehNumber)) || (vt.Type == VehicleTicketType.Organization && vt.HolderAutoId == orgid && vehiclesOrgData.ContainsKey(vt.VehNumber) && orgrank >= vehiclesOrgData[vt.VehNumber].rank))
                 .ToList();
 
-            Trigger.ClientEvent(player, "client.ticket.myOpen", JsonConvert.SerializeObject(vehicleTickets));
+            Trigger.ClientEvent(player, "client.ticket.myOpen", JsonConvert.SerializeObject(vehicleTickets),Core.Impound.Issue(player,vehicleTickets));
         }
 
-        private int SelectSpawnIndex = 0;
-        private IReadOnlyList<(Vector3, Vector3)> VehicleSpawnPos = new List<(Vector3, Vector3)>
+        internal static int SelectSpawnIndex = 0;
+        internal static readonly IReadOnlyList<(Vector3, Vector3)> VehicleSpawnPos = new List<(Vector3, Vector3)>
         {
             (new Vector3(389.17102, -1613.0327, 28.867743), new Vector3(-0.12968554, 0.36919695, -129.99524)),
             (new Vector3(391.03085, -1610.603, 28.867403), new Vector3(-0.1645448, 0.41398662, -128.57216)),
@@ -919,79 +895,6 @@ namespace NeptuneEvo.Fractions
         };
 
         [RemoteEvent("server.ticket.payment")]
-        public void OnTicketPayment(ExtPlayer player, int autoId)
-        {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) 
-                return;
-            
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-            
-            var vehicleTicket = VehicleTickets
-                .FirstOrDefault(vt => vt.AutoId == autoId);
-
-            if (vehicleTicket != null)
-            {
-                if (vehicleTicket.Type == VehicleTicketType.Player)
-                {
-                    var vehiclesNumber = GetMyVehicleNumber(player);
-                    if (vehiclesNumber.Contains(vehicleTicket.VehNumber))
-                    {
-                        if (UpdateData.CanIChange(player, vehicleTicket.Price, true) != 255) return;
-                        MoneySystem.Wallet.Change(player, -vehicleTicket.Price);
-                        GameLog.Money($"player({characterData.UUID})", $"system", vehicleTicket.Price,
-                            $"VehicleTicketType.Player({vehicleTicket.Price})");
-                        Delete(autoId);
-                        Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter,
-                            $"Вы выкупили авто со штрафстоянки.", 3000);
-                        var vehicleData = VehicleManager.GetVehicleToNumber(vehicleTicket.VehNumber);
-                        if (vehicleData == null)
-                            return;
-                        vehicleData.Position = JsonConvert.SerializeObject(VehicleSpawnPos[SelectSpawnIndex].Item1);
-                        vehicleData.Rotation = JsonConvert.SerializeObject(VehicleSpawnPos[SelectSpawnIndex].Item2);
-                        if (++SelectSpawnIndex >= VehicleSpawnPos.Count)
-                            SelectSpawnIndex = 0;
-
-                        var house = HouseManager.GetHouse(player, checkOwner: true);
-                        var garage = house?.GetGarageData();
-                        garage?.SpawnCar(vehicleTicket.VehNumber);
-                        return;
-                    }
-                }
-
-                if (vehicleTicket.Type == VehicleTicketType.Organization)
-                {
-                    var memberOrganizationData = player.GetOrganizationMemberData();
-                    if (memberOrganizationData != null) 
-                    {
-                        var organizationData = Organizations.Manager.GetOrganizationData(memberOrganizationData.Id);
-                        if (organizationData != null)
-                        {
-                            if (organizationData.Vehicles.ContainsKey(vehicleTicket.VehNumber) &&
-                                memberOrganizationData.Rank >= organizationData.Vehicles[vehicleTicket.VehNumber].rank)
-                            {
-                                if (UpdateData.CanIChange(player, vehicleTicket.Price, true) != 255) return;
-                                MoneySystem.Wallet.Change(player, -vehicleTicket.Price);
-                                GameLog.Money($"player({characterData.UUID})", $"system", vehicleTicket.Price,
-                                    $"VehicleTicketType.Organization(OrgId:{organizationData.Id})({vehicleTicket.Price})");
-                                Delete(autoId);
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter,
-                                    $"Вы выкупили авто со штрафстоянки.", 3000);
-                                Organizations.Manager.SpawnOrganizationCar(organizationData.Id, vehicleTicket.VehNumber,
-                                    organizationData.Vehicles[vehicleTicket.VehNumber]);
-                                if (++SelectSpawnIndex >= VehicleSpawnPos.Count)
-                                    SelectSpawnIndex = 0;
-                                return;
-                            }
-                        }
-                    }
-                }
-            }
-            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SomethingWrong), 5000);
-        }
-        
-        
+        public void OnTicketPayment(ExtPlayer player,int autoId) { } // Obsolete bare ID payment.
     }
 }

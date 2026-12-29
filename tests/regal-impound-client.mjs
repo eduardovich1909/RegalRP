@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';import vm from 'node:vm';
+const events={},calls=[],noop=()=>{};
+vm.runInNewContext(fs.readFileSync('src_client/vehicle/ticket.js','utf8'),{gm:{events:{add:(n,f)=>events[n]=f},discord:noop},mp:{gui:{emmit:noop},events:{callRemote:(...x)=>calls.push(x),add:noop,remove:noop},game:{vehicle:{getDisplayNameFromVehicleModel:()=>''}}},global:{menuCheck:()=>false,menuOpen:noop,menuClose:noop},translateText:x=>x});
+const token='0123456789abcdef0123456789abcdef',next='0123456789abcdef0123456789abcdee';
+const init=map=>events['client.ticket.myOpen']('[]',JSON.stringify(map));
+const pay=id=>events['client.ticket.payment'](id);
+init({});pay(1);assert.deepEqual(calls.splice(0),[]);
+init({1:token,2:next});pay(3);pay(1);pay(1);assert.deepEqual(calls.splice(0),[['server.ticket.payment.confirm',1,token]]);
+init({1:token});init({1:next});pay(1);assert.deepEqual(calls.splice(0),[['server.ticket.payment.confirm',1,next]]);
+init({1:'bad'});pay(1);assert.deepEqual(calls,[]);
+console.log('Impound actual ticket UI: single-use exact selected persisted ticket, missing/stale offers rejected.');
