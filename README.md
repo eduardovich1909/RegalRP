@@ -44,7 +44,13 @@ REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=reg
 REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-organization-option-migration.sh
 ```
 
-Этот шаг добавляет только квитанции изменения типа и виртуальных игровых флагов (`20261229_organization_option.sql`). Сервер проверяет эту схему до готовности к игре и не создаёт её автоматически. Не импортируйте `main.sql` поверх действующей базы.
+Для Stage 77C затем применяется отдельная схема передачи лидерства:
+
+```bash
+REGAL_DB_HOST=127.0.0.1 REGAL_DB_PORT=3306 REGAL_DB_USER=regal REGAL_DB_NAME=regal bash scripts/apply-organization-leader-migration.sh
+```
+
+Эти шаги добавляют только квитанции изменения типа и виртуальных игровых флагов (`20261229_organization_option.sql`) и передачи лидерства (`20261229_organization_leader.sql`). Сервер проверяет обе схемы до готовности к игре и не создаёт её автоматически. Не импортируйте `main.sql` поверх действующей базы.
 
 ## Ресурсы интерфейса
 

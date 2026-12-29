@@ -122,26 +122,8 @@ namespace NeptuneEvo.Organizations.Models
             });
         }
         
-        public void SaveLeader()
-        {
-            Trigger.SetTask(async () =>
-            {
-                try
-                {
-                    await using var db = new ServerBD("MainDB");//В отдельном потоке
+        public void SaveLeader() { } // Obsolete asynchronous owner writer.
 
-                    await db.Organizations
-                        .Where(v => v.Organization == this.Id)
-                        .Set(v => v.OwnerUUID, this.OwnerUUID)
-                        .UpdateAsync();
-                }
-                catch (Exception e)
-                {
-                    Debugs.Repository.Exception(e);
-                }
-            });
-        }
-        
         public uint GetDimension() =>
             (uint) (Organizations.Manager.DefaultDimension + Id);
 

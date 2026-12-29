@@ -66,7 +66,7 @@ namespace NeptuneEvo.Organizations
         public static Dictionary<int, List<OrganizationMemberData>> AllMembers = new Dictionary<int, List<OrganizationMemberData>>();
         internal static readonly object MembershipGate=new object();
 
-        public static OrganizationData GetOrganizationData(int organizationId)=>(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(organizationId))?null:GetOrganizationDataForRecovery(organizationId);
+        public static OrganizationData GetOrganizationData(int organizationId)=>(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(organizationId)||NeptuneEvo.Core.OrganizationLeader.IsOrgPending(organizationId))?null:GetOrganizationDataForRecovery(organizationId);
         internal static OrganizationData GetOrganizationDataForRecovery(int organizationId)=>Organizations.TryGetValue(organizationId,out var value)?value:null;
         internal static bool HasActiveOwner(int uuid)=>Organizations.Values.Any(o=>o.Status&&o.OwnerUUID==uuid);
         internal static bool HasActiveName(string name)=>!string.IsNullOrWhiteSpace(name)&&Organizations.Values.Any(o=>o.Status&&string.Equals(o.Name?.Trim(),name.Trim(),StringComparison.OrdinalIgnoreCase));
@@ -891,7 +891,7 @@ namespace NeptuneEvo.Organizations
         {
             foreach(var o in Organizations.Values.ToArray())
             {
-                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(o.Id))continue;
+                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(o.Id)||NeptuneEvo.Core.OrganizationLeader.IsOrgPending(o.Id))continue;
                 DrainFamilyCredits(o);
                 if(!o.Treasury.Frozen&&!o.Treasury.IsQuiet)
                     o.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,o.Id,b,c));
@@ -907,7 +907,7 @@ namespace NeptuneEvo.Organizations
                 {
                     try
                     {
-                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(organizationData.Id))continue;
+                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(organizationData.Id)||NeptuneEvo.Core.OrganizationLeader.IsOrgPending(organizationData.Id))continue;
                         DrainFamilyCredits(organizationData);
                         if(!organizationData.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,organizationData.Id,b,c))&&organizationData.Treasury.Frozen)
                             Log.Write($"Family {organizationData.Id} treasury requires reconciliation.",nLog.Type.Error);

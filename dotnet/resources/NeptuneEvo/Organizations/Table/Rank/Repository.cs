@@ -264,11 +264,6 @@ namespace NeptuneEvo.Organizations.Table.Rank
                         foreach(string number in affected)
                             if(!NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,number)&&!NeptuneEvo.Core.OrgVehicleGovSale.IsRetiredNumber(number))
                                 await db.Orgvehicles.Where(v=>v.Organization==organizationData.Id&&v.Number==number&&v.Rank==id).Set(v=>v.Rank,0).UpdateAsync();
-
-                        await db.Orgranks
-                            .Where(v => v.Id == organizationData.Id && v.Rank == id)
-                            .Set(v => v.Rank, (sbyte)0)
-                            .UpdateAsync();
                     }
                     catch (Exception e)
                     {
@@ -305,7 +300,7 @@ namespace NeptuneEvo.Organizations.Table.Rank
                     if (foreachMemberOrganizationData.Rank != id) 
                         continue;
                     
-                    Organizations.Player.Repository.SetRank(orgId, foreachMemberOrganizationData.UUID, 0, false);
+                    Organizations.Player.Repository.SetRank(orgId, foreachMemberOrganizationData.UUID, 0);
                 }
                 
                 var ranksName = NeptuneEvo.Table.Repository.GetRanksData(organizationData.Ranks);
@@ -609,9 +604,9 @@ namespace NeptuneEvo.Organizations.Table.Rank
                 foreach (var foreachMemberOrganizationData in Manager.AllMembers[orgId].ToList())
                 {
                     if (foreachMemberOrganizationData.UUID == organizationData.OwnerUUID)
-                        Organizations.Player.Repository.SetRank(orgId, foreachMemberOrganizationData.UUID, 2, false);
+                        Organizations.Player.Repository.SetRank(orgId, foreachMemberOrganizationData.UUID, 2);
                     else
-                        Organizations.Player.Repository.SetRank(orgId, foreachMemberOrganizationData.UUID, 0, false);
+                        Organizations.Player.Repository.SetRank(orgId, foreachMemberOrganizationData.UUID, 0);
                 }
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SucResetDefaultRanks), 3000);
                 
@@ -624,11 +619,6 @@ namespace NeptuneEvo.Organizations.Table.Rank
                         await db.Organizations
                             .Where(v => v.Organization == orgId)
                             .Set(v => v.Ranks, JsonConvert.SerializeObject(organizationData.Ranks))
-                            .UpdateAsync();
-
-                        await db.Orgranks
-                            .Where(v => v.Id == orgId)
-                            .Set(v => v.Rank, (sbyte)0)
                             .UpdateAsync();
                     }
                     catch (Exception e)
@@ -647,57 +637,6 @@ namespace NeptuneEvo.Organizations.Table.Rank
             }
         }
 
-        public static void SetLeader(ExtPlayer player, int uuid)
-        {
-            try
-            {
-                var accountData = player.GetAccountData();
-                if (accountData == null) 
-                    return;
-                
-                var memberOrganizationData = player.GetOrganizationMemberData();
-                if (memberOrganizationData == null) 
-                    return;
-                
-                var organizationData = Manager.GetOrganizationData(memberOrganizationData.Id);
-                if (organizationData == null) 
-                    return;
-
-                var orgId = organizationData.Id;
-                
-                if (!organizationData.IsLeader(player.GetUUID())) 
-                    return;
-                
-                if (accountData.RedBucks < Main.PricesSettings.UpdateOrganizationLeader)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас не хватает RedBucks для смены лидера.", 3000);
-                    return;
-                }
-                UpdateData.RedBucks(player, -Main.PricesSettings.UpdateOrganizationLeader, msg:"Смена лидера");
-                GameLog.Money($"player({player.GetUUID()})", $"server", Main.PricesSettings.UpdateOrganizationLeader, $"NewLeader({organizationData.Id})");
-                
-                var targetMemberOrganizationData = Manager.GetOrganizationMemberData(uuid, orgId);
-                if (targetMemberOrganizationData == null)
-                    return;
-
-                var leaderRank = memberOrganizationData.Rank; 
-                var rank = targetMemberOrganizationData.Rank; 
-                
-                Organizations.Player.Repository.SetRank(organizationData.Id, memberOrganizationData.UUID, rank);
-                Organizations.Player.Repository.SetRank(organizationData.Id, targetMemberOrganizationData.UUID, leaderRank);
-                
-                
-                organizationData.OwnerUUID = uuid;
-                organizationData.SaveLeader();
-                
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы передали лидерство организации игроку {targetMemberOrganizationData.Name}", 5000);
-                
-                //Logs.Repository.AddLogs(player, OrganizationLogsType.None, "");
-            }
-            catch (Exception e)
-            {
-                Debugs.Repository.Exception(e);
-            }
-        }
+        public static void SetLeader(ExtPlayer player, int uuid) { } // Obsolete bare callback; typed confirmation required.
     }
 }

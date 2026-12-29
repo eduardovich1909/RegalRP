@@ -34,8 +34,7 @@ namespace NeptuneEvo.Organizations.Player
                 player.SetOrganizationData(memberOrganizationData);
                 
                 player.SetSharedData("organization", memberOrganizationData.Id);
-                if(organizationData.OwnerUUID == player.GetUUID()) 
-                    player.SetSharedData("leader", true);
+                player.SetSharedData("leader", organizationData.OwnerUUID == player.GetUUID());
             }
             catch (Exception e)
             {
@@ -94,7 +93,7 @@ namespace NeptuneEvo.Organizations.Player
         }
         public static void RemoveOrganizationMemberData(int orgId,int uuid,bool isBdDell=true)
         {
-            if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationDissolution.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationUpgrade.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationOptions.IsActorPending(uuid))return;
+            if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationDissolution.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationDissolution.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationFleetPurchase.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationFleetPurchase.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationUpgrade.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationUpgrade.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationOptions.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationLeader.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationOptions.IsActorPending(uuid)||NeptuneEvo.Core.OrganizationLeader.IsActorPending(uuid))return;
             lock(Manager.MembershipGate)
             try
             {
@@ -193,29 +192,15 @@ namespace NeptuneEvo.Organizations.Player
         }
         public static bool SetRank(int orgId, int uuid, int newRank, bool isSave = true)
         {
-            
-            var memberOrganizationData = Manager.GetOrganizationMemberData(uuid, orgId);
-            if (memberOrganizationData == null)
-                return false;
-
-            if (memberOrganizationData.Rank == newRank)
-                return false;
-            
-            memberOrganizationData.Rank = (byte) newRank;
-            if (isSave)
-                memberOrganizationData.IsSave = true;
-            
-            var player = Main.GetPlayerByUUID(uuid);
-
-            if (player != null)
+            lock(Manager.MembershipGate)
             {
-                memberOrganizationData = player.GetOrganizationMemberData();
-
-                if (memberOrganizationData != null)
-                    memberOrganizationData.Rank = (byte) newRank;
+                if(NeptuneEvo.Core.OrganizationLeader.IsOrgPending(orgId))return false;
+                var member=Manager.GetOrganizationMemberData(uuid,orgId);
+                if(member==null||member.Rank==newRank)return false;
+                member.Rank=(byte)newRank;
+                if(isSave)member.IsSave=true;
+                return true;
             }
-            
-            return true;
         }
 
         public static void UpdateAccess(int orgId, int uuid,  List<RankToAccess> access, List<RankToAccess> locks, bool isSave = true)

@@ -139,7 +139,7 @@ namespace NeptuneEvo.Database
     public static bool HasPending(ServerBD db,int actor,string login,int org=0)=>db==null||db.GetTable<OrganizationOptionReceipt>().Any(x=>!x.Published&&(x.Actor==actor||x.Login==login||org>0&&x.OrgId==org));
     private static bool PendingOther(ServerBD db,int actor,int org,string login)=>OrganizationDissolutionStore.HasPending(db,actor,org)||OrganizationCreationStore.HasPending(db,actor,org)||OrganizationUpgradeStore.HasPending(db,actor,login,org)||
         OrganizationFleetPurchaseStore.HasPending(db,actor,org)||db.GetTable<OrganizationFleetReceipt>().Any(x=>!x.Published&&x.Login==login)||db.GetTable<OrganizationCashReceipt>().Any(x=>!x.Published&&(x.Actor==actor||x.OrgId==org))||
-        db.GetTable<OrganizationResourceReceipt>().Any(x=>!x.Published&&(x.Actor==actor||x.OrgId==org))||PersonalShowroomStore.HasPending(db,actor,login)||StateBusinessPurchaseStore.HasPending(db,actor);
+        db.GetTable<OrganizationResourceReceipt>().Any(x=>!x.Published&&(x.Actor==actor||x.OrgId==org))||PersonalShowroomStore.HasPending(db,actor,login)||StateBusinessPurchaseStore.HasPending(db,actor)||db.Execute<int>("SELECT COUNT(*) FROM organization_leader_receipts WHERE published=0 AND (actor=@actor OR target=@actor OR org_id=@org OR login=@login)",new DataParameter("actor",actor),new DataParameter("org",org),new DataParameter("login",login))!=0;
     private static long Second(DateTime d)=>d.Ticks/TimeSpan.TicksPerSecond;
     private static bool ExactRole(ServerBD db,OrganizationOptionQuote q,global::Database.Organizations org)
     {

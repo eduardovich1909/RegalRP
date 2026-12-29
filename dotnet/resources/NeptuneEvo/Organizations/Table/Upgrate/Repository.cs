@@ -65,7 +65,7 @@ namespace NeptuneEvo.Organizations.Table.Upgrate
                 var upgrate = Get(player, organizationData);
                 
                 var offers=NeptuneEvo.Core.OrganizationUpgrade.Offers(player);
-                Trigger.ClientEvent(player, "client.org.main.setUpgrate", JsonConvert.SerializeObject(upgrate),offers.Stock,offers.Office,offers.Action,NeptuneEvo.Core.OrganizationOptions.Offers(player));
+                Trigger.ClientEvent(player, "client.org.main.setUpgrate", JsonConvert.SerializeObject(upgrate),offers.Stock,offers.Office,offers.Action,NeptuneEvo.Core.OrganizationOptions.Offers(player),NeptuneEvo.Core.OrganizationLeader.Offers(player));
             }
             catch (Exception e)
             {

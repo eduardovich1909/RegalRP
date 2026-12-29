@@ -19,5 +19,11 @@ options({updtype:office,Armor:stock});buy('updtype');buy('Armor');assert.deepEqu
 options({Armor:next});buy('Armor');buy('Armor');assert.deepEqual(calls.splice(0),[['server.org.main.option.confirm','Armor',next]]);
 options({updtype:'bad',Armor:'bad'});buy('updtype');buy('Armor');assert.deepEqual(calls.splice(0),[]);
 buy('newleader');assert.deepEqual(calls.splice(0),[['server.org.main.buyUpgrate','newleader']]);
+const select=uuid=>events['client.org.main.setLeader'](uuid);
+const leaders=map=>events['client.org.main.setUpgrate']('[]',null,null,0,'{}',JSON.stringify(map));
+leaders({11:office,22:stock});select(99);select(11);assert.deepEqual(calls.splice(0),[]);
+leaders({11:office,22:stock});select(22);select(11);assert.deepEqual(calls.splice(0),[['server.org.main.leader.confirm',22,stock]]);
+leaders({11:office});leaders({11:next});select(11);assert.deepEqual(calls.splice(0),[['server.org.main.leader.confirm',11,next]]);
+leaders({11:'bad'});select(11);assert.deepEqual(calls.splice(0),[]);
 assert.ok(views.some(v=>v.includes('table.upgrate')));
-console.log('Family upgrade actual tablet bridge: single-use warehouse/cash office/RB office, stale/invalid token and separate type/scheme typed tokens and untouched leader routing passed.');
+console.log('Family upgrade actual tablet bridge: single-use warehouse/cash office/RB office, stale/invalid token and separate type/scheme typed tokens and typed target-specific leader routing passed.');

@@ -279,7 +279,7 @@ namespace NeptuneEvo.Accounts.Autorization
                     if (!sessionData.IsConnect || player.GetSessionData() != sessionData || player.IsAccountData())
                         return AutorizationEnum.LoadingError;
                 }
-                if(NeptuneEvo.Core.OrganizationOptions.IsLoginPending(accountData.Login)||NeptuneEvo.Core.OrganizationUpgrade.IsLoginPending(accountData.Login)||NeptuneEvo.Core.OrganizationFleetPurchase.IsLoginPending(accountData.Login)||NeptuneEvo.Core.PersonalShowroom.IsLoginPending(accountData.Login))
+                if(NeptuneEvo.Core.OrganizationOptions.IsLoginPending(accountData.Login)||NeptuneEvo.Core.OrganizationLeader.IsLoginPending(accountData.Login)||NeptuneEvo.Core.OrganizationUpgrade.IsLoginPending(accountData.Login)||NeptuneEvo.Core.OrganizationFleetPurchase.IsLoginPending(accountData.Login)||NeptuneEvo.Core.PersonalShowroom.IsLoginPending(accountData.Login))
                 {accountData.PurchaseStateUncertain=true;sessionData.BalanceWritesOpen=false;}
                 player.SetAccountData(accountData);
                 if (resume) Players.Session.Repository.Publish(player, rotatedToken);

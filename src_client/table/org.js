@@ -99,17 +99,19 @@ gm.events.add(clientName + "deleteBoard", (id) => {
     mp.events.callRemote(serverName + "deleteBoard", id);
 });
 //Upgrate
-let stockUpgradeToken=null,officeUpgradeToken=null,officeUpgradeAction=0,optionUpgradeTokens=Object.create(null);
+let stockUpgradeToken=null,officeUpgradeToken=null,officeUpgradeAction=0,optionUpgradeTokens=Object.create(null),leaderTokens=Object.create(null);
 
 gm.events.add(clientName + "getUpgrate", () => {
     mp.events.callRemote(serverName + "getUpgrate");
 });
 
-gm.events.add(clientName + "setUpgrate", (_upgrate,stockToken,officeToken,action,optionTokens) => {
+gm.events.add(clientName + "setUpgrate", (_upgrate,stockToken,officeToken,action,optionTokens,leaderOffers) => {
     const valid=x=>typeof x==="string"&&/^[a-f0-9]{32}$/i.test(x)?x:null;
     stockUpgradeToken=valid(stockToken);officeUpgradeToken=valid(officeToken);officeUpgradeAction=action===2||action===3?action:0;
     optionUpgradeTokens=Object.create(null);
     try { const parsed=JSON.parse(optionTokens||"{}"); if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))for(const [key,value] of Object.entries(parsed))if(valid(value))optionUpgradeTokens[key]=value; } catch {}
+    leaderTokens=Object.create(null);
+    try { const parsed=JSON.parse(leaderOffers||"{}"); if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))for(const [key,value] of Object.entries(parsed))if(/^[1-9][0-9]*$/.test(key)&&valid(value))leaderTokens[key]=value; } catch {}
     mp.gui.emmit(`window.listernEvent ('table.upgrate', '${_upgrate}');`);
 });
 
@@ -499,5 +501,6 @@ gm.events.add(clientName + "saveSetting", (slogan, value, discord, colorR, color
 
 gm.events.add(clientName + "setLeader", (uuid) => {
     global.binderFunctions.GameMenuClose ();
-    mp.events.callRemote(serverName + "setLeader", uuid);
+    const token=leaderTokens[uuid];leaderTokens=Object.create(null);
+    if(token)mp.events.callRemote(serverName+"leader.confirm",uuid,token);
 });
