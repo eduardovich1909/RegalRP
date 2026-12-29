@@ -291,7 +291,7 @@ namespace NeptuneEvo.Core
                     NAPI.TextLabel.CreateTextLabel(Main.StringToU16($"Нажмите \n'Взаимодействие'\n~g~{moneyFlowers[b]}"), moneyFlowPoints[b] + new Vector3(0, 0, 1.125), 5F, 0.8F, 0, new Color(255, 255, 255));
                 }*/
 
-                CustomColShape.CreateCylinderColShape(new Vector3(-2.1323678, -1821.9778, 29.543238), 1.5F, 2, 0, ColShapeEnums.BlackMarket);
+                VirtualBagRedemption.RegisterShape(CustomColShape.CreateCylinderColShape(new Vector3(-2.1323678, -1821.9778, 29.543238), 1.5F, 2, 0, ColShapeEnums.BlackMarket));
 
                 NAPI.TextLabel.CreateTextLabel(Main.StringToU16("Нажмите \n'Взаимодействие'\n~g~Caleb Baker"), new Vector3(-2.1323678, -1821.9778, 29.543238), 5F, 0.8F, 0, new Color(255, 255, 255));
 
@@ -542,25 +542,6 @@ namespace NeptuneEvo.Core
             sessionData.TempSafeID = -1;
 
         }
-        public static void MoneyFlow(ExtPlayer player)
-        {
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                InventoryItemData Bags = Chars.Repository.GetItemData(player, "accessories", 8);
-                if (Bags.ItemId != ItemId.BagWithMoney) return;
-                Chars.Repository.RemoveIndex(player, "accessories", 8);
-                Wallet.Change(player, (int)(Convert.ToInt32(Bags.Data) * 0.97));
-                GameLog.Money($"server", $"player({characterData.UUID})", (int)(Convert.ToInt32(Bags.Data) * 0.97), $"moneyFlow");
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы отмыли {(int)(Convert.ToInt32(Bags.Data) * 0.97)}$. Человек забрал {(int)(Convert.ToInt32(Bags.Data) * 0.03)}$ за свои услуги", 3000);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"MoneyFlow Exception: {e.ToString()}");
-            }
-        }
-
         public static void SafeCracker_Disconnect(ExtPlayer player, DisconnectionType type, string reason)
         {
             try
@@ -686,7 +667,7 @@ namespace NeptuneEvo.Core
                         _JsonData.Add(Manager.FractionDataMats[i]);
                 }
 
-                Trigger.ClientEvent(player, "client.sm.openBlack", JsonConvert.SerializeObject(_JsonData));
+                Trigger.ClientEvent(player, "client.sm.openBlack", JsonConvert.SerializeObject(_JsonData),VirtualBagRedemption.OpenMenu(player));
             }
             catch (Exception e)
             {
@@ -702,12 +683,10 @@ namespace NeptuneEvo.Core
                 if (sessionData == null) return;
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
+                if(index==0)return; // Legacy bare cash-bag callback is inert; typed redemption uses its own event.
                 BattlePass.Repository.UpdateReward(player, 153);
                 switch (index)
                 {
-                    case 0:
-                        MoneyFlow(player);
-                        return;
                     case 1:
                         if (Chars.Repository.isFreeSlots(player, ItemId.BagWithDrill) != 0) return;
                         else if (UpdateData.CanIChange(player, Main.BlackMarketDrill, true) != 255) return;

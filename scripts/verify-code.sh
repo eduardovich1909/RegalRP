@@ -14,6 +14,8 @@ python3 tests/check_fraction_resource_contract.py
 python3 tests/check_faction_resource_transfer_contract.py
 python3 tests/check_faction_cargo_contract.py
 python3 tests/check_ground_drop_contract.py
+python3 tests/check_virtual_bag_contract.py
+node tests/regal-virtual-bag-client.mjs
 node tests/regal-faction-cargo-client.mjs
 node tests/regal-faction-stock-money-client.mjs
 python3 tests/check_paid_license_contract.py

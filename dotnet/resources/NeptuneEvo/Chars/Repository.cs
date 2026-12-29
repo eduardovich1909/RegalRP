@@ -2789,6 +2789,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         {
             OnSaveJsonItemsInfo();
             Inventory.Drop.Repository.RecoverStartup();
+            Core.VirtualBagRedemption.RecoverStartup();
             using(var db=new ServerBD("MainDB"))
                 Log.Write($"Recovered abandoned trade items: {TradeStore.RecoverAbandoned(db)}");
             
@@ -7162,8 +7163,17 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 !Players.Disconnect.Repository.SavingAccounts.IsActive(a.Login.ToLowerInvariant())&&s.ItemsTrade==null;
         }
         private static IReadOnlyList<ItemsData> CaptureGroundActor(ExtPlayer p)
+            =>GroundActorAvailable(p)?CaptureOwnedInventoryScope(p):null;
+        internal static ItemsData CaptureVirtualBag(ExtPlayer p)
         {
-            if(!GroundActorAvailable(p)||GetMaxSlots(p,"inventory")!=GroundDropStore.Capacity)return null;
+            if(p?.GetCharacterData()==null||!InventoryAccess.CanRead(p,"accessories",VirtualBagStore.AccessorySlot))return null;
+            var item=GetItemData(p,"accessories",VirtualBagStore.AccessorySlot);
+            return item.Price==0?InventoryRow("char_"+p.GetUUID(),"accessories",VirtualBagStore.AccessorySlot,item):null;
+        }
+        internal static IReadOnlyList<ItemsData> CaptureVirtualBagScope(ExtPlayer p)=>CaptureOwnedInventoryScope(p);
+        private static IReadOnlyList<ItemsData> CaptureOwnedInventoryScope(ExtPlayer p)
+        {
+            if(!Monitor.IsEntered(InventoryDragGate)||p?.GetCharacterData()==null||GetMaxSlots(p,"inventory")!=GroundDropStore.Capacity)return null;
             string owner="char_"+p.GetUUID();
             if(InventoryAccess.IsBlocked(owner))return null;
             AddInventoryArray(owner,"inventory");
@@ -7181,6 +7191,34 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             }
             return FactionResourceTransferStore.ValidScopeFor(p.GetUUID(),rows)?rows:null;
         }
+        internal static bool PublishVirtualBagRedemption(ExtPlayer p,BagRedemptionSnapshot q,BagRedemptionReceipt receipt,IReadOnlyList<ItemsData> scope)
+        {
+            if(!Monitor.IsEntered(InventoryDragGate)||q==null||receipt==null||!VirtualBagStore.ValidScope(q,scope)||
+                !FactionResourceTransferStore.Equal(q.Source,CaptureVirtualBag(p)))return false;
+            var c=p.GetCharacterData();string owner="char_"+c.UUID;
+            if(!ItemsData.TryGetValue(owner,out var locations)||!locations.TryGetValue("accessories",out var slots)||
+                !slots.TryRemove(VirtualBagStore.AccessorySlot,out var removed)||removed.SqlId!=q.Source.AutoId)return false;
+            var empty=new InventoryItemData();
+            UpdatePlayerItemData(p,owner,"accessories",VirtualBagStore.AccessorySlot,empty,true);
+            ItemsOtherUpdate(p,owner,"accessories",VirtualBagStore.AccessorySlot,empty);
+            // Resolve the correct remaining clothing (including a legitimate
+            // outfit override) using the existing accessories logic. The
+            // generic SetItemData path clears Clothes and triggers quest/UI
+            // effects; defer that wider update until after the receipt ACK.
+            c.Clothes.Remove(5);
+            AccessoriesUse(p,VirtualBagStore.AccessorySlot);
+            if(!c.Clothes.TryGetValue(5,out var desired))return false;
+            var confirmedClothes=new ComponentVariation(desired.Drawable,desired.Texture);
+            NAPI.Player.SetPlayerClothes(p,new Dictionary<int,ComponentVariation>{{5,confirmedClothes}});
+            c.UsedClothes[5]=confirmedClothes;
+            var actual=CaptureVirtualBagScope(p);
+            var expected=scope.Where(x=>x.AutoId!=q.Source.AutoId).ToArray();
+            return GetItemData(p,"accessories",VirtualBagStore.AccessorySlot).ItemId==ItemId.Debug&&
+                FactionResourceTransferStore.EqualScope(actual,expected)&&FactionResourceTransferStore.ScopeHash(actual)==receipt.ScopeAfter&&
+                c.UsedClothes.TryGetValue(5,out var used)&&used.Drawable==desired.Drawable&&used.Texture==desired.Texture&&
+                NAPI.Player.GetPlayerClothesDrawable(p,5)==desired.Drawable&&NAPI.Player.GetPlayerClothesTexture(p,5)==desired.Texture;
+        }
+        internal static void FinishVirtualBagRedemption(ExtPlayer p)=>ClothesComponents.UpdateClothes(p);
         private static bool CommitGround(ExtPlayer p,string dropId,Func<ServerBD,IReadOnlyList<ItemsData>,GroundDropResult> settle,Func<GroundDropResult,bool> publish,int knownGroundId=0)
         {
             var a=p?.GetAccountData();var c=p?.GetCharacterData();var s=p?.GetSessionData();

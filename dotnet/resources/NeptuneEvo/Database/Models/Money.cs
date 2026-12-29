@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -1258,6 +1258,78 @@ namespace NeptuneEvo.Database.Models
                 if(started){treasury.Freeze();FreezeActor();}
                 Log.Write($"Faction cash stock failed: {e.GetType().Name}",nLog.Type.Error);
                 return started?StockMoneyStatus.ReloadRequired:StockMoneyStatus.Rejected;
+            }
+            finally{WriteGate.Release();}
+        }
+
+        internal static BagRedemptionStatus CommitVirtualBagRedemption(ExtPlayer player,BagRedemptionSnapshot quote,Guid operation,
+            System.Collections.Generic.IReadOnlyList<ItemsData> scope,Func<bool> current,Func<bool> nativeCurrent,out BagRedemptionReceipt receipt)
+        {
+            receipt=null;
+            var account=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();
+            bool Exact()=>account!=null&&c!=null&&session!=null&&ReferenceEquals(player.GetAccountData(),account)&&
+                ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session)&&session.IsConnect&&session.BalanceWritesOpen&&!c.PurchaseProgressUncertain;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(!VirtualBagStore.ValidScope(quote,scope)||!Current()||!Monitor.IsEntered(Chars.Repository.InventoryDragGate)||
+                !Monitor.IsEntered(account)||!Monitor.IsEntered(c)||!Monitor.IsEntered(Chars.WarehouseCache.Gate("char_"+c.UUID))||
+                c.UUID!=quote.Actor||c.Money!=quote.Cash||c.EarnedMoney!=quote.Earned||
+                !VirtualBagStore.TryValue(quote.Source.ItemData,out int value,out int payout)||
+                !VirtualBagStore.TryBalance(quote.Cash,quote.Earned,payout,out int cashAfter,out ulong earnedAfter)||!WriteGate.Wait(2000))
+                return BagRedemptionStatus.Rejected;
+            void FreezeActor()
+            {
+                Core.VirtualBagRedemption.FreezeActor(c.UUID,scope.Select(x=>x.AutoId).Concat(new[]{quote.Source.AutoId}));
+                c.PurchaseProgressUncertain=true;
+                if(ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session))session.BalanceWritesOpen=false;
+            }
+            bool started=false;
+            try
+            {
+                using var db=new ServerBD("MainDB");
+                if(!Current())return BagRedemptionStatus.Rejected;
+                if(VirtualBagStore.HasPending(db,c.UUID,quote.Source.AutoId)){FreezeActor();return BagRedemptionStatus.ReloadRequired;}
+                started=true;
+                if(!FlushWalletSnapshot(db,c.UUID,quote.Cash)){FreezeActor();return BagRedemptionStatus.ReloadRequired;}
+                if(!Current())return BagRedemptionStatus.Rejected;
+                BagRedemptionStatus status=BagRedemptionStatus.Rejected;
+                BagRedemptionReceipt committed=null;
+                bool applied=Items.CommitScopedBatch(db,scope,"char_"+c.UUID,()=>
+                {
+                    if(!Current()||!FactionResourceTransferStore.EqualScope(scope,Chars.Repository.CaptureVirtualBagScope(player)))return false;
+                    try
+                    {
+                        status=VirtualBagStore.Settle(db,quote,operation,scope,DateTime.UtcNow,out committed);
+                        if(status!=BagRedemptionStatus.Applied)
+                        {
+                            if(status==BagRedemptionStatus.ReloadRequired)FreezeActor();
+                            return false;
+                        }
+                        if(committed==null||committed.Operation!=operation.ToString("N")||committed.Actor!=c.UUID||committed.Login!=quote.Login||committed.Name!=quote.Name||
+                            committed.ItemSqlId!=quote.Source.AutoId||committed.ItemData!=quote.Source.ItemData||committed.Value!=value||committed.Payout!=payout||
+                            committed.CashBefore!=quote.Cash||committed.CashAfter!=cashAfter||committed.EarnedBefore!=quote.Earned||committed.EarnedAfter!=earnedAfter||
+                            committed.ScopeBefore!=FactionResourceTransferStore.ScopeHash(scope)||!Current())
+                            throw new InvalidOperationException("Virtual bag settlement identity changed.");
+                        c.Money=cashAfter;c.EarnedMoney=earnedAfter;
+                        if(!Chars.Repository.PublishVirtualBagRedemption(player,quote,committed,scope)||!Exact()||nativeCurrent==null||!nativeCurrent()||
+                            c.Money!=cashAfter||c.EarnedMoney!=earnedAfter||!VirtualBagStore.MarkPublished(db,committed))
+                            throw new InvalidOperationException("Virtual bag publication failed.");
+                        return true;
+                    }
+                    catch
+                    {
+                        // Freeze the exact source and actor before releasing
+                        // either the item or the wallet persistence gate.
+                        FreezeActor();throw;
+                    }
+                });
+                if(!applied)return status;
+                receipt=committed;return BagRedemptionStatus.Applied;
+            }
+            catch(Exception e)
+            {
+                if(started)FreezeActor();
+                Log.Write($"Virtual bag redemption failed: {e.GetType().Name}",nLog.Type.Error);
+                return started?BagRedemptionStatus.ReloadRequired:BagRedemptionStatus.Rejected;
             }
             finally{WriteGate.Release();}
         }
