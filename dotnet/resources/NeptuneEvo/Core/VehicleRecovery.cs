@@ -87,7 +87,7 @@ namespace NeptuneEvo.Core
             if(!VehicleManager.VehicleTank.TryGetValue(vehicle.Class,out int cap)||local.MaxPetrol!=cap||!VehicleManager.VehicleRepairPrice.TryGetValue(vehicle.Class,out int repairPrice)||repairPrice<=0||
                 float.IsNaN(vehicle.Health)||float.IsInfinity(vehicle.Health)||vehicle.GetSharedData<int>("PETROL")!=local.Petrol)return null;
             int hp=vehicle.Health<=0?0:(int)Math.Min(1000,Math.Max(1,Math.Ceiling(vehicle.Health)));
-            var q=new VehicleRepairSnapshot{Actor=player.GetCharacterData().UUID,Login=player.GetAccountData().Login,Name=player.Name,Air=air,Price=evac?Main.EvacCar:repairPrice,
+            var q=new VehicleRepairSnapshot{Actor=player.GetCharacterData().UUID,Login=player.GetAccountData().Login,Name=player.Name,Air=air,Price=evac?(parking?.Fee??Main.EvacCar):repairPrice,
                 NativeHealth=hp,CacheHealth=car.Health,Fuel=local.Petrol,Capacity=cap,Vehicle=new AdminClearVehicleSnapshot{Id=car.SqlId,Number=car.Number,Owner=car.Holder,Model=car.Model,KeyNum=car.KeyNum}};
             if(parking!=null)
             {
@@ -219,7 +219,9 @@ namespace NeptuneEvo.Core
             if(!Actor(player)||car==null||car.Holder!=player.Name||!PublicParking.AtSite(player,site))return null;
             var vehicle=ExactNative(car);
             if(vehicle==null)return null;
-            var offer=new PublicParking.Offer(player,car,vehicle,site,Main.EvacCar);
+            int fee=PublicParking.Fee(site);
+            if(fee<=0)return null;
+            var offer=new PublicParking.Offer(player,car,vehicle,site,fee);
             return Capture(player,car,null,null,vehicle,true,offer)!=null?offer:null;
         }
 

@@ -1,0 +1,265 @@
+@import '@/views/assets/css/main.sass'
+
+#newphone #regal-phone-gps
+    background: #101113
+    color: #F7F7F8
+    font-family: 'Regal Inter', Inter, Arial, sans-serif
+    overflow: hidden
+    @include fluid('border-radius',38)
+    *
+        box-sizing: border-box
+    button, input
+        color: inherit
+        font: inherit
+    button
+        border: 0
+        cursor: pointer
+        &:disabled
+            opacity: .46
+            cursor: default
+        &:focus-visible
+            outline: 2px solid #D6293E
+            outline-offset: -2px
+    .newphone__header
+        flex-shrink: 0
+        .newphone__header_text, .time, .phoneicons-location, .newphone__header_battery
+            color: #F7F7F8
+            text-shadow: none
+    .newphone__homebutton
+        flex-shrink: 0
+        .newphone__homebutton_button
+            background: #F7F7F8
+    .gps-content
+        display: flex
+        flex-direction: column
+        flex: 1 1 auto
+        min-height: 0
+        @include fluid('padding-top',15)
+        @include fluid('padding-left',13)
+        @include fluid('padding-right',13)
+        @include fluid('padding-bottom',30)
+        @include fluid('font-size',13)
+    .gps-heading
+        display: flex
+        align-items: center
+        flex-shrink: 0
+        @include fluid('gap',8)
+        @include fluid('margin-bottom',10)
+        .gps-heading-text
+            flex: 1
+            min-width: 0
+            span
+                color: #D6293E
+                font-weight: 700
+                letter-spacing: 1.2px
+                @include fluid('font-size',10)
+            h2
+                margin: 0
+                font-weight: 700
+                @include fluid('font-size',23)
+                @include fluid('line-height',27)
+        .gps-back, .gps-refresh
+            display: grid
+            place-items: center
+            background: #202226
+            @include fluid('width',30)
+            @include fluid('height',30)
+            @include fluid('font-size',22)
+            @include fluid('border-radius',8)
+    .gps-map-card
+        position: relative
+        height: 29%
+        min-height: 90px
+        flex-shrink: 0
+        overflow: hidden
+        border: 1px solid #2A2D31
+        background: #142028
+        @include fluid('border-radius',9)
+        .gps-map-zoom
+            position: absolute
+            display: flex
+            flex-direction: column
+            @include fluid('gap',4)
+            @include fluid('right',7)
+            @include fluid('bottom',7)
+            button
+                display: grid
+                place-items: center
+                background: #17191DE6
+                @include fluid('width',24)
+                @include fluid('height',24)
+                @include fluid('border-radius',5)
+                @include fluid('font-size',15)
+    .gps-location
+        flex-shrink: 0
+        display: flex
+        flex-direction: column
+        @include fluid('margin-top',8)
+        @include fluid('margin-bottom',9)
+        @include fluid('gap',2)
+        span
+            color: #A7A9B0
+            @include fluid('font-size',10)
+        strong
+            line-height: 1.2
+            font-weight: 700
+            overflow-wrap: anywhere
+            @include fluid('font-size',14)
+        small
+            color: #B5B7BE
+            @include fluid('font-size',11)
+    .gps-shortcuts
+        display: flex
+        flex-shrink: 0
+        overflow-x: auto
+        scrollbar-width: none
+        @include fluid('gap',5)
+        @include fluid('margin-bottom',7)
+        button
+            background: #202226
+            white-space: nowrap
+            @include fluid('padding',7)
+            @include fluid('border-radius',6)
+            @include fluid('font-size',10)
+    .gps-search
+        display: flex
+        flex-shrink: 0
+        align-items: center
+        background: #202226
+        color: #A7A9B0
+        @include fluid('gap',6)
+        @include fluid('padding-left',8)
+        @include fluid('height',33)
+        @include fluid('border-radius',7)
+        svg
+            @include fluid('width',15)
+            @include fluid('height',15)
+        input
+            background: transparent
+            border: 0
+            outline: 0
+            color: #F7F7F8
+            min-width: 0
+            flex: 1
+            @include fluid('font-size',12)
+            &::placeholder
+                color: #A7A9B0
+        &:focus-within
+            box-shadow: inset 0 0 0 1px #D6293E
+    .gps-categories
+        display: flex
+        flex-shrink: 0
+        overflow-x: auto
+        scrollbar-width: thin
+        @include fluid('gap',5)
+        @include fluid('margin-top',7)
+        @include fluid('margin-bottom',6)
+        &::-webkit-scrollbar
+            height: 2px
+        &::-webkit-scrollbar-thumb
+            background: #50535C
+        button
+            background: #202226
+            white-space: nowrap
+            @include fluid('padding-top',6)
+            @include fluid('padding-bottom',6)
+            @include fluid('padding-left',8)
+            @include fluid('padding-right',8)
+            @include fluid('border-radius',6)
+            @include fluid('font-size',11)
+            &.active
+                background: #D6293E
+                color: #fff
+    .gps-list, .gps-detail
+        flex: 1 1 auto
+        min-height: 0
+        overflow-y: auto
+        overflow-x: hidden
+        &::-webkit-scrollbar
+            width: 3px
+        &::-webkit-scrollbar-thumb
+            background: #50535C
+            border-radius: 2px
+    .gps-row
+        width: 100%
+        display: flex
+        align-items: center
+        text-align: left
+        background: #181A1D
+        border: 1px solid #2A2D31
+        min-height: 43px
+        @include fluid('gap',7)
+        @include fluid('padding',7)
+        @include fluid('border-radius',7)
+        @include fluid('margin-bottom',5)
+        .gps-row-pin
+            flex-shrink: 0
+            display: grid
+            place-items: center
+            background: #272227
+            color: #D6293E
+            @include fluid('width',27)
+            @include fluid('height',27)
+            @include fluid('border-radius',7)
+            svg
+                @include fluid('width',16)
+                @include fluid('height',16)
+        .gps-row-text
+            min-width: 0
+            flex: 1
+            display: flex
+            flex-direction: column
+            @include fluid('gap',3)
+            strong
+                font-weight: 700
+                overflow-wrap: anywhere
+                @include fluid('font-size',12)
+            small
+                color: #A7A9B0
+                overflow-wrap: anywhere
+                @include fluid('font-size',10)
+        .gps-chevron
+            color: #A7A9B0
+            @include fluid('font-size',18)
+    .gps-detail
+        display: flex
+        flex-direction: column
+        background: #181A1D
+        border: 1px solid #2A2D31
+        @include fluid('padding',12)
+        @include fluid('border-radius',9)
+        @include fluid('gap',9)
+        .gps-detail-category
+            color: #D6293E
+            font-weight: 700
+            @include fluid('font-size',10)
+        h3
+            margin: 0
+            overflow-wrap: anywhere
+            @include fluid('font-size',18)
+        p
+            margin: 0
+            color: #D0D1D4
+            @include fluid('font-size',12)
+        .gps-description
+            color: #A7A9B0
+            line-height: 1.4
+            @include fluid('font-size',11)
+    .gps-route
+        width: 100%
+        background: #D6293E
+        font-weight: 700
+        color: #fff
+        @include fluid('padding',10)
+        @include fluid('border-radius',7)
+        @include fluid('font-size',13)
+    .gps-empty
+        display: flex
+        flex-direction: column
+        align-items: center
+        text-align: center
+        color: #A7A9B0
+        @include fluid('gap',8)
+        @include fluid('padding',13)
+        strong
+            color: #F7F7F8

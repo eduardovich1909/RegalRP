@@ -15,7 +15,7 @@ let houseFurnitures = [];
 let paidFlagTokens=Object.create(null);
 let furnitureTokens=Object.create(null);
 let residentTokens=Object.create(null);
-const readResidentOffers=raw=>{residentTokens=Object.create(null);try{for(const [name,actions] of Object.entries(JSON.parse(raw||"{}"))){const valid=Object.create(null);for(const action of ["isPark","isFurniture","dell"])if(typeof actions[action]==="string"&&/^[a-f0-9]{32}$/i.test(actions[action]))valid[action]=actions[action];residentTokens[name]=valid;}}catch{}};
+const readResidentOffers=raw=>{residentTokens=Object.create(null);try{for(const [name,actions] of Object.entries(JSON.parse(raw||"{}"))){const valid=Object.create(null);for(const action of name==="$self"?["leave"]:["isPark","isFurniture","dell"])if(typeof actions[action]==="string"&&/^[a-f0-9]{32}$/i.test(actions[action]))valid[action]=actions[action];residentTokens[name]=valid;}}catch{}};
 const residentAction=(name,action)=>{const token=residentTokens[name]?.[action];if(token){residentTokens=Object.create(null);mp.events.callRemote("server.house.resident.confirm",token,name,action);}};
 
 let isCloseRemote = false;
@@ -93,6 +93,7 @@ gm.events.add(clientName + "fUse", (id, type) => {//+
 gm.events.add(clientName + "action", (action) => {//+
     mp.events.call('client.phone.close');
 
+    if(action==='leavehouse'){const token=residentTokens['$self']?.leave;residentTokens=Object.create(null);if(token)mp.events.callRemote('server.house.resident.leave',token);return;}
     mp.events.callRemote('server.house.action', action);
 });
 

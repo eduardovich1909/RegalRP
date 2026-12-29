@@ -47,6 +47,8 @@ node tests/regal-clothes-purchase-client.mjs
 node tests/regal-vehicle-dirt-client.mjs
 node tests/regal-impound-client.mjs
 node tests/regal-resident-client.mjs
+python3 tests/check_house_invite_contract.py
+node tests/regal-house-invite-client.mjs
 node tests/regal-org-evac-client.mjs
 node tests/regal-org-upgrade-client.mjs
 node tests/regal-org-fleet-client.mjs
@@ -79,6 +81,10 @@ node tests/regal-auto-plus-client.mjs
 python3 tests/check_public_parking_contract.py
 node tests/regal-public-parking-client.mjs
 node tests/regal-car-hud-telemetry.mjs
+python3 tests/check_phone_gps_contract.py
+node tests/regal-phone-gps.mjs
+python3 tests/check_phone_notification_contract.py
+node tests/regal-phone-notifications.mjs
 python3 tests/check_mayor_treasury_contract.py
 node scripts/generate-safe-zones.mjs
 node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs

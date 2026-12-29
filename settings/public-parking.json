@@ -1,5 +1,25 @@
 {
-  "enabled": false,
+  "enabled": true,
   "useEvacuationFee": false,
-  "sites": []
+  "sites": [
+    {
+      "id": 1,
+      "name": "Городской автосервис парковки",
+      "x": 103.262474,
+      "y": -1074.3889,
+      "z": 29.192327,
+      "heading": 330.939991,
+      "maxPadDistance": 60,
+      "fee": 100,
+      "pads": [
+        {
+          "id": 1,
+          "x": 162.27756,
+          "y": -1081.1498,
+          "z": 28.585945,
+          "heading": 0.82167935
+        }
+      ]
+    }
+  ]
 }

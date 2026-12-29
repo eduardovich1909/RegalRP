@@ -435,7 +435,12 @@ class Regression(unittest.TestCase):
   for name,count in components.items():
    text=read(base+name)
    self.assertGreaterEqual(text.count('data-keyboard-control'),count,name)
-   self.assertGreaterEqual(text.count('role="button" tabindex="0" data-keyboard-control'),count,name)
+   if name == phone+'gps/index.svelte':
+    # Native buttons already supply role/focus. Require marker and release handlers on the same native control.
+    controls=[tag.split('onclick=',1)[0] for tag in text.split('<button')[1:]]
+    self.assertGreaterEqual(sum('type="button"' in tag and 'data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} ' in tag for tag in controls),count,name)
+   else:
+    self.assertGreaterEqual(text.count('role="button" tabindex="0" data-keyboard-control'),count,name)
    self.assertGreaterEqual(text.count('onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick='),count,name+' activates on key release')
   self.assertIn('[data-keyboard-control]:focus-visible',read('src_cef/src/views/assets/css/style.css'))
  def test_character_card_actions_are_independent(self):

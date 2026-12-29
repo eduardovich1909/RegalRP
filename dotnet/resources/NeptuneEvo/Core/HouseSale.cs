@@ -36,7 +36,7 @@ namespace NeptuneEvo.Core
             var a=seller.GetSessionData();var b=buyer.GetSessionData();
             var ca=seller.GetCharacterData();var cb=buyer.GetCharacterData();
             var aa=seller.GetAccountData();var ab=buyer.GetAccountData();
-            return a!=null&&b!=null&&ca!=null&&cb!=null&&aa!=null&&ab!=null&&ca.UUID!=cb.UUID&&
+            return a!=null&&b!=null&&ca!=null&&cb!=null&&aa!=null&&ab!=null&&ca.UUID!=cb.UUID&&!HouseInvite.IsGuestPending(cb.UUID)&&
                 !string.Equals(aa.Login,ab.Login,StringComparison.OrdinalIgnoreCase)&&aa.Chars?.Contains(ca.UUID)==true&&ab.Chars?.Contains(cb.UUID)==true&&
                 !aa.PurchaseStateUncertain&&!ab.PurchaseStateUncertain&&!aa.ReferralVipUncertain&&!ab.ReferralVipUncertain&&
                 a.IsConnect&&b.IsConnect&&a.BalanceWritesOpen&&b.BalanceWritesOpen&&ca.IsSpawned&&cb.IsSpawned&&ca.IsAlive&&cb.IsAlive&&

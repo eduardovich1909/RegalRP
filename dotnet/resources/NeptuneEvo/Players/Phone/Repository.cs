@@ -269,7 +269,7 @@ namespace NeptuneEvo.Players.Phone
 
                 //
                 
-                Trigger.ClientEvent(player, "client.phone.gps.init", Gps.Repository.GpsListJson);
+                Trigger.ClientEvent(player, "client.phone.gps.init", Gps.Repository.GetCatalogJson());
                 
                 //
                 

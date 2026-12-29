@@ -11,6 +11,40 @@ Check(VehicleEvacStore.TryMoveRegistry(personal,garageMap,"PLATE",exact,false)&&
 Check(VehicleEvacStore.TryMoveRegistry(personal,garageMap,"PLATE",exact,true)&&!garageMap.ContainsKey("PLATE")&&ReferenceEquals(personal["PLATE"],exact),"same handle leaves garage and restores exact personal map");
 garageMap["PLATE"]=wrong;Check(!VehicleEvacStore.TryMoveRegistry(personal,garageMap,"PLATE",exact,false)&&ReferenceEquals(garageMap["PLATE"],wrong)&&ReferenceEquals(personal["PLATE"],exact),"conflicting map cannot overwrite another handle");
 garageMap.Clear();Check(!VehicleEvacStore.TryMoveRegistry(personal,garageMap,"PLATE",wrong,false)&&ReferenceEquals(personal["PLATE"],exact),"wrong native reference rejected");
+// Owner-provided placement; synthetic settlement data, no GTA involved.
+const string ownerParkingJson="""{"enabled":true,"useEvacuationFee":false,"sites":[{"id":1,"name":"Городской автосервис парковки","x":103.262474,"y":-1074.3889,"z":29.192327,"heading":330.939991,"maxPadDistance":60,"fee":100,"pads":[{"id":1,"x":162.27756,"y":-1081.1498,"z":28.585945,"heading":0.82167935}]}]}""";
+bool RejectLayout(string json){try{PublicParkingLayout.Parse(json);return false;}catch(ArgumentException){return true;}}
+var ownerLayout=PublicParkingLayout.Parse(ownerParkingJson);var ownerSite=ownerLayout.Find(1);var ownerPad=ownerSite.Pads.Single().Position;
+var configDirectory=new DirectoryInfo(Directory.GetCurrentDirectory());
+while(configDirectory!=null&&!File.Exists(Path.Combine(configDirectory.FullName,"settings","public-parking.json")))configDirectory=configDirectory.Parent;
+Check(configDirectory!=null,"owner configuration is present in installation package");
+var configuredOwnerLayout=PublicParkingLayout.Parse(File.ReadAllText(Path.Combine(configDirectory.FullName,"settings","public-parking.json")));
+var configuredOwnerSite=configuredOwnerLayout.Find(1);var configuredOwnerPad=configuredOwnerSite.Pads.Single().Position;
+Check(configuredOwnerLayout.Enabled&&configuredOwnerLayout.FeeFor(1,250)==100&&configuredOwnerSite.MaxPadDistance==60&&
+    configuredOwnerSite.Booth.X==ownerSite.Booth.X&&configuredOwnerSite.Booth.Y==ownerSite.Booth.Y&&configuredOwnerSite.Booth.Z==ownerSite.Booth.Z&&configuredOwnerSite.Booth.Heading==ownerSite.Booth.Heading&&
+    configuredOwnerPad.X==ownerPad.X&&configuredOwnerPad.Y==ownerPad.Y&&configuredOwnerPad.Z==ownerPad.Z&&configuredOwnerPad.Heading==ownerPad.Heading,"actual enabled owner config parses exact coordinates and $100 tariff");
+Check(ownerSite.Booth.Distance(ownerPad.X,ownerPad.Y,ownerPad.Z)>59.4&&ownerSite.Booth.Distance(ownerPad.X,ownerPad.Y,ownerPad.Z)<60,"owner-approved 59.4m geometry accepted with explicit configured radius");
+string ChangeLayout(Action<System.Text.Json.Nodes.JsonNode> change){var node=System.Text.Json.Nodes.JsonNode.Parse(ownerParkingJson);change(node);return node.ToJsonString();}
+Check(RejectLayout(ChangeLayout(n=>n["sites"][0].AsObject().Remove("maxPadDistance")))&&RejectLayout(ChangeLayout(n=>n["sites"][0]["maxPadDistance"]=59)),"old default radius and explicit shorter radius deny distant pad");
+Check(RejectLayout(ChangeLayout(n=>n["sites"][0]["maxPadDistance"]=0))&&RejectLayout(ChangeLayout(n=>n["sites"][0]["maxPadDistance"]=1e40))&&RejectLayout(ChangeLayout(n=>n["sites"][0]["pads"][0]["z"]=24)),"invalid radius and excessive elevation rejected");
+Check(RejectLayout(ChangeLayout(n=>{n["sites"][0]["pads"][0]["x"]=104;n["sites"][0]["pads"][0]["y"]=-1074.3889;})),"minimum booth clearance retained");
+const string owner2="""{"id":2,"name":"Second","x":164,"y":-1074.3889,"z":29.192327,"heading":0,"maxPadDistance":60,"fee":100,"pads":[{"id":1,"x":175,"y":-1074.3889,"z":29.192327,"heading":0}]}""";
+Check(RejectLayout(ChangeLayout(n=>{n["sites"][0]["pads"][0]["x"]=164;n["sites"][0]["pads"][0]["y"]=-1075;n["sites"][0]["pads"][0]["z"]=29.192327;n["sites"][0]["maxPadDistance"]=65;n["sites"].AsArray().Add(System.Text.Json.Nodes.JsonNode.Parse(owner2));})),"remote pad cannot overlap another configured booth");
+var testAsset=new VehicleRepairSnapshot{Actor=1,Login="test",Name="Owner_User",Price=100,CacheHealth=1000,NativeHealth=1000,Fuel=25,Capacity=50,Vehicle=new AdminClearVehicleSnapshot{Id=1,Number="TEST1",Owner="Owner_User",Model="adder",KeyNum=1}};
+var ownerTarget=new VehicleEvacSnapshot{Asset=testAsset,Destination=VehicleEvacDestination.PublicParking,Dimension=0,Slot=-1,PublicSite=1,PublicPad=1,X=ownerPad.X,Y=ownerPad.Y,Z=ownerPad.Z,Heading=ownerPad.Heading,SourceX=100,SourceY=200,SourceZ=30,SourceDimension=0};
+Check(VehicleEvacStore.Valid(ownerTarget,ownerLayout,250)&&VehicleEvacStore.Valid(ownerTarget,ownerLayout,0),"exact owner $100 tariff independent of global evacuation fee");
+Check(RejectLayout(ChangeLayout(n=>n["sites"][0].AsObject().Remove("fee")))&&RejectLayout(ChangeLayout(n=>n["sites"][0]["fee"]=0))&&RejectLayout(ChangeLayout(n=>n["sites"][0]["fee"]=-1)),"enabled site requires positive exact fee or explicit legacy opt-in");
+testAsset.Price=101;Check(!VehicleEvacStore.Valid(ownerTarget,ownerLayout,250),"incorrect quote amount denied");testAsset.Price=100;
+var changedFeeLayout=PublicParkingLayout.Parse(ChangeLayout(n=>n["sites"][0]["fee"]=101));
+Check(!VehicleEvacStore.Valid(ownerTarget,changedFeeLayout,250),"stale configured fee quote denied");
+var fallbackLayout=PublicParkingLayout.Parse(ChangeLayout(n=>{n["sites"][0].AsObject().Remove("fee");n["useEvacuationFee"]=true;}));
+testAsset.Price=250;Check(VehicleEvacStore.Valid(ownerTarget,fallbackLayout,250)&&!VehicleEvacStore.Valid(ownerTarget,fallbackLayout,251),"legacy explicit evacuation fee opt-in still uses exact current amount");testAsset.Price=100;
+testAsset.Vehicle.Owner="Other_User";Check(!VehicleEvacStore.Valid(ownerTarget,ownerLayout,250),"wrong owner denied");testAsset.Vehicle.Owner="Owner_User";
+var inactive=PublicParkingLayout.Parse(ChangeLayout(n=>{n["enabled"]=false;n["useEvacuationFee"]=false;}));
+Check(!inactive.Enabled&&inactive.Find(1)==null&&!VehicleEvacStore.Valid(ownerTarget,inactive,250),"configured but disabled service cannot authorize delivery");
+ownerTarget.SourceX=ownerPad.X;ownerTarget.SourceY=ownerPad.Y;ownerTarget.SourceZ=ownerPad.Z;
+Check(!VehicleEvacStore.Valid(ownerTarget,ownerLayout,250),"already occupying exact selected pad denied");
+if(args.SequenceEqual(new[]{"--layout-only"})){Console.WriteLine($"{checks} pure evacuation/owner-parking layout checks passed");return;}
 if(Environment.GetEnvironmentVariable("REGAL_TEST_DB_NAME")!="regal_exam_test"||Environment.GetEnvironmentVariable("REGAL_DB_HOST")!="127.0.0.1"||
     !uint.TryParse(Environment.GetEnvironmentVariable("REGAL_DB_PORT"),out var port)||port==3306||port<1024||port>65535)
     throw new InvalidOperationException("Use separate disposable regal_exam_test on localhost, non-3306 port.");
@@ -90,14 +124,15 @@ try
     // must supply the trusted immutable, explicitly enabled site configuration.
     const string parkingJson = """{"enabled":true,"useEvacuationFee":true,"sites":[{"id":7,"name":"Test Lot","x":400,"y":400,"z":30,"heading":90,"pads":[{"id":1,"x":410,"y":410,"z":30,"heading":0},{"id":2,"x":420,"y":410,"z":30,"heading":90}]}]}""";
     Check(VehicleEvacStore.PublicSchemaReady(db),"public receipt schema exact migrated checks");
-    var layout=PublicParkingLayout.Parse(parkingJson);
+    var legacyLayout=PublicParkingLayout.Parse(parkingJson);
+    var layout=ownerLayout;
     var disabledLayout=PublicParkingLayout.Parse("""{"enabled":false,"useEvacuationFee":false,"sites":[]}""");
-    Check(layout.Enabled&&!disabledLayout.Enabled,"public parking emits enabled layout only with explicit configuration");
+    Check(legacyLayout.Enabled&&layout.Enabled&&!disabledLayout.Enabled,"public parking emits enabled legacy and owner layout only with explicit configuration");
     bool invalidLayout=false;
     try{PublicParkingLayout.Parse(parkingJson.Replace("\"x\":420","\"x\":410"));}catch(ArgumentException){invalidLayout=true;}
     Check(invalidLayout,"overlapping public pads rejected");
     q.Air=false;q.NativeHealth=1000;q.CacheHealth=1000;q.HouseId=null;q.HouseOwner=null;q.Roommates=null;q.GarageSlots=null;q.GarageId=0;q.GarageBaseType=0;q.GarageUpgrade=0;
-    ev.Destination=VehicleEvacDestination.PublicParking;ev.Dimension=0;ev.Slot=-1;ev.PublicSite=7;ev.PublicPad=1;ev.X=410;ev.Y=410;ev.Z=30;ev.Heading=0;ev.SourceX=100;ev.SourceY=200;ev.SourceZ=30;
+    ev.Destination=VehicleEvacDestination.PublicParking;ev.Dimension=0;ev.Slot=-1;q.Price=100;ev.PublicSite=1;ev.PublicPad=1;ev.X=ownerPad.X;ev.Y=ownerPad.Y;ev.Z=ownerPad.Z;ev.Heading=ownerPad.Heading;ev.SourceX=100;ev.SourceY=200;ev.SourceZ=30;
     var publicOp=Guid.NewGuid();
     VehicleEvacResult PublicMove(Guid? operation=null,int cash=400,PublicParkingLayout configured=null,int fee=200)=>
       VehicleEvacStore.Settle(db,ev,operation??publicOp,cash,now,configured??layout,fee);
@@ -107,18 +142,20 @@ try
     q.Vehicle.Owner=owner;Check(PublicMove()==null&&PublicUnchanged(),"foreign public vehicle denied");q.Vehicle.Owner=name;
     q.HouseId=house.ToString();Check(PublicMove()==null&&PublicUnchanged(),"public delivery rejects house privilege alias");q.HouseId=null;
     ev.PublicPad=2;Check(PublicMove()==null&&PublicUnchanged(),"mismatched configured pad cannot debit");ev.PublicPad=1;
-    ev.X=411;Check(PublicMove()==null&&PublicUnchanged(),"unconfigured destination denied");ev.X=410;
+    ev.X=ownerPad.X+1;Check(PublicMove()==null&&PublicUnchanged(),"unconfigured destination denied");ev.X=ownerPad.X;
     ev.SourceDimension=1;Check(PublicMove()==null&&PublicUnchanged(),"private source dimension rejected");ev.SourceDimension=0;
-    Check(PublicMove(cash:399)==null&&PublicMove(fee:201)==null&&PublicUnchanged(),"stale wallet or quote rejected");
+    Check(PublicMove(cash:399)==null&&PublicUnchanged(),"stale wallet rejected");
+    q.Price=101;Check(PublicMove()==null&&PublicUnchanged(),"incorrect site price rejected");q.Price=100;
+    Check(PublicMove(configured:changedFeeLayout)==null&&PublicUnchanged(),"stale configured site fee rejected");
     q.CacheHealth=0;Check(PublicMove()==null&&PublicUnchanged(),"destroyed vehicle needs separate recovery");q.CacheHealth=1000;
     string publicToken=publicOp.ToString("N");
     db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON vehicle_evac_receipts FOR EACH ROW BEGIN IF NEW.operation='{publicToken}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced public receipt failure'; END IF; END");
     try{bool failed=false;try{PublicMove();}catch(Exception){failed=true;}Check(failed&&PublicUnchanged(),"public receipt failure rolls back cash and position");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
     var publicRace=await Task.WhenAll(Enumerable.Range(0,2).Select(i=>Task.Run(()=>{using var conn=new ServerBD("MainDB");try{return VehicleEvacStore.Settle(conn,ev,publicOp,400,now,layout,200);}catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}})));
     var publicPaid=publicRace.Single(r=>r!=null);
-    Check(publicPaid!=null&&Cash()==200&&Car().Position==publicPaid.Receipt.DestinationPosition&&Car().Rotation==publicPaid.Receipt.DestinationRotation&&publicPaid.Receipt.GarageId==0&&publicPaid.Receipt.Destination==(int)VehicleEvacDestination.PublicParking,"exact owner public delivery settles once in existing receipt");
-    Check(PublicMove(Guid.NewGuid(),200)==null&&Cash()==200,"pending delivery blocks another charge");
-    Check(VehicleEvacStore.MarkPublished(db,publicPaid.Receipt)&&!VehicleEvacStore.MarkPublished(db,publicPaid.Receipt)&&PublicMove(publicOp,200)==null&&Cash()==200,"public acknowledgement exact and replay blocked");
+    Check(publicPaid!=null&&publicPaid.Receipt.Price==100&&Cash()==300&&Car().Position==publicPaid.Receipt.DestinationPosition&&Car().Rotation==publicPaid.Receipt.DestinationRotation&&publicPaid.Receipt.GarageId==0&&publicPaid.Receipt.Destination==(int)VehicleEvacDestination.PublicParking,"exact owner 59.4m public delivery charges $100 once in existing receipt");
+    Check(PublicMove(Guid.NewGuid(),300)==null&&Cash()==300,"pending delivery blocks another charge");
+    Check(VehicleEvacStore.MarkPublished(db,publicPaid.Receipt)&&!VehicleEvacStore.MarkPublished(db,publicPaid.Receipt)&&PublicMove(publicOp,300)==null&&Cash()==300,"public acknowledgement exact and replay blocked");
     // Check constraints themselves must reject mode 5 and malformed mode 4.
     bool BadReceipt(Action<VehicleEvacReceipt> mutate)
     {

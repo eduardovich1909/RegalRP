@@ -680,6 +680,26 @@ namespace NeptuneEvo.Core
 
         private static Dictionary<int, int> PedsToRentCarId = new Dictionary<int, int>();
 
+        // Read-only GPS projection of the actual registered rental interaction.
+        // Never advertises commented-out zones, unavailable service, job-only
+        // rentals or NPCs without a matching configured spawn and public model.
+        internal static IReadOnlyList<RentZoneData> GpsSites()
+        {
+            if(!FunctionsAccess.IsWorking("RentCar"))return Array.Empty<RentZoneData>();
+            var result=new List<RentZoneData>();
+            foreach(var pair in PedsToRentCarId)
+            {
+                if(pair.Value<0||pair.Value>=RentPedsData.Length)continue;
+                var site=RentPedsData[pair.Value];
+                var ped=PedSystem.Repository.PedsData.Keys.SingleOrDefault(p=>p.Exists&&p.Value==pair.Key);
+                if(ped==null||ped.Dimension!=0||ped.Position.DistanceTo(site.Position)>1f||!RentBlipsData.ContainsKey(site.Index)||
+                    !RentCarsSpawn.Any(spawn=>spawn.ZoneId==site.ZoneId)||!RentCarsData.Any(model=>model.Job==JobsId.None&&model.CarsId.Contains(site.Index)))continue;
+                if(result.All(x=>x.ZoneId!=site.ZoneId))result.Add(site);
+            }
+            return result.AsReadOnly();
+        }
+
+
         [ServerEvent(Event.ResourceStart)]
         public void Init()
         {

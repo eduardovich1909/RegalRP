@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import phoneIntegrity from '../shared/phone-integrity.cjs';
 const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 function phone() {
   const handlers = new Map(), emitted = [], remote = [];
   let now = 1000;
   const sandbox = {
-    require: () => {}, translateText: x => x, binderFunctions: {}, loggedin: true,
+    require: path => path==='../../shared/phone-integrity.cjs' ? phoneIntegrity : undefined, translateText: x => x, binderFunctions: {}, loggedin: true,
     localplayer: {}, menuCheck: () => sandbox.isPhoneOpen,
     menuOpen: () => {}, menuClose: () => {},
     gm: { events: { add: (n, cb) => handlers.set(n, cb) } },

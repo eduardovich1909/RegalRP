@@ -1,3 +1,4 @@
+const {makePhoneEventCode,normalizeSenderId}=require("../../shared/phone-integrity.cjs");
 const messageType = {
     text: 0,
     map: 1,
@@ -61,10 +62,11 @@ gm.events.add(clientName + "initMessages", (json) => {
     messagesData.messages = {};
     messagesData.draft = {};
 
+    selectNumber=null;messagesData.ChatStatus={};messageDefault={};
     json = JSON.parse(json);
 
     json.forEach((item, index) => {
-        messagesData.list.push(getMessageData (item[1], item[4], item[2], item[3], item[5]));
+        messagesData.list.push(getMessageData (item[1], item[4], item[2], item[3], item[0], item[5]));
     });
 });
 
@@ -190,6 +192,7 @@ rpc.register(rpcName + "requestMessages", (id) => {
 });
 
 gm.events.add(clientName + "setMsg", (number, json) => {
+    number=normalizeSenderId(number);if(number===null)return;
     json = JSON.parse(json);
 
     let messages = [];
@@ -206,7 +209,7 @@ gm.events.add(clientName + "setMsg", (number, json) => {
     });
 
     if (selectNumber === number) {
-        mp.gui.emmit(`window.listernEvent ('messageInit', '${getMessage(messages)}');`);
+        mp.gui.emmit(makePhoneEventCode('messageInit',getMessage(messages)));
         onSendMessageDefault (number);
     }
 
@@ -252,6 +255,7 @@ gm.events.add(clientName + "sendMsg", (key, text, type) => {
 });
 
 gm.events.add(clientName + "updMsgStatus", (number, key, date, status) => {
+    number=normalizeSenderId(number);if(number===null)return;
     if (typeof messagesData.messages [number] !== "object")
         messagesData.messages [number] = [];
 
@@ -264,7 +268,7 @@ gm.events.add(clientName + "updMsgStatus", (number, key, date, status) => {
         messagesData.messages [number] [index].Status = status;
 
         if (selectNumber === number)
-            mp.gui.emmit(`window.listernEvent ('updMsgStatus', ${key}, ${date}, ${status});`);
+            mp.gui.emmit(makePhoneEventCode('updMsgStatus',key,JSON.parse(date),status));
 
         // Оьновляем список сообщений
 
@@ -276,6 +280,7 @@ gm.events.add(clientName + "updMsgStatus", (number, key, date, status) => {
 });
 
 gm.events.add(clientName + "msgAdd", (number, text, date, type) => {
+    number=normalizeSenderId(number);if(number===null)return;
     if (typeof messagesData.messages [number] !== "object")
         messagesData.messages [number] = [];
 
@@ -293,7 +298,7 @@ gm.events.add(clientName + "msgAdd", (number, text, date, type) => {
 
     const isStatus = selectNumber === number;
     if (isStatus)
-        mp.gui.emmit(`window.listernEvent ('msgAdd', '${text}', ${date}, ${type});`);
+        mp.gui.emmit(makePhoneEventCode('msgAdd',text,JSON.parse(date),type));
     else {
         let notifyText = text;
 
@@ -453,7 +458,7 @@ const onSendMessageDefault = (number) => {
 
         if (contact && contact.DefaultMessage) {
             setTimeout(() => {
-                mp.gui.emmit(`window.listernEvent ('msgAdd', '${contact.DefaultMessage}', '${global.DateTime}', ${0});`);
+                if(selectNumber===number)mp.gui.emmit(makePhoneEventCode('msgAdd',contact.DefaultMessage,global.DateTime,0));
             }, 150)
         }
     }

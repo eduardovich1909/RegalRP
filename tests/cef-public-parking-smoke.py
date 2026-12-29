@@ -12,9 +12,9 @@ with sync_playwright() as p:
     page.add_init_script("""window.name='regal-preview';window.__regalCalls=[];
       window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>{window.__regalCalls.push(args);},invoke:()=>{}};
       window.__parking={menu:'1234567890abcdef1234567890abcdef',scope:123,site:'Демонстрационные данные',free:2,total:4,safe:true,rows:[
-        {id:1,model:'bati2',number:'BA123',status:'available',price:200,canDeliver:true},
+        {id:1,model:'bati2',number:'BA123',status:'available',price:100,canDeliver:true},
         {id:2,model:'sanchez',number:'RA321',status:'occupied',price:null,canDeliver:false},
-        {id:3,model:'faggio',number:'RENT1',status:'available',price:200,canDeliver:true},
+        {id:3,model:'faggio',number:'RENT1',status:'available',price:100,canDeliver:true},
         {id:4,model:'unknown_model',number:'Z900',status:'pending',price:null,canDeliver:false}
       ]};""")
     page.goto(URL,wait_until="domcontentloaded",timeout=60000)
@@ -39,6 +39,10 @@ with sync_playwright() as p:
     root.get_by_role("button",name="Транспорт RA321",exact=True).click()
     delivery=root.get_by_role("button",name="Доставить на парковку",exact=True);assert not delivery.is_enabled()
     root.get_by_role("button",name="Транспорт BA123",exact=True).click();assert delivery.is_enabled()
+    assert root.get_by_text("$100",exact=True).count()==1
+    page.evaluate("window.charStore.charMoney(99);window.__regalCalls=[]");delivery.click()
+    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.publicParking.deliver')")==[]
+    page.evaluate("window.charStore.charMoney(1000)")
     if os.environ.get("REGAL_PUBLIC_PARKING_SNAPSHOT"):
         root.locator(".parking-panel").screenshot(path=os.environ["REGAL_PUBLIC_PARKING_SNAPSHOT"])
     page.evaluate("window.__regalCalls=[]");delivery.click()

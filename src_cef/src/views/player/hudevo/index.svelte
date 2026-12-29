@@ -141,15 +141,16 @@
     window.hudStore.isTaxiCounter = (value) => isTaxiCounter = value;
 
 
+    import { normalizePhoneNotification } from "api/phone-integrity.mjs";
+    import { onMount as onPhoneMount } from "svelte";
+    import { executeClient as requestPhoneEvent } from "api/rage";
     let phoneNotification = false;
     const onPhoneNotification = (json) => {
-        if (json)
-            json = JSON.parse(json);
-
-        phoneNotification = json;
+        phoneNotification=normalizePhoneNotification(json);
     }
     import { addListernEvent } from 'api/functions';
     addListernEvent ("phone.notify", onPhoneNotification)
+    onPhoneMount(()=>requestPhoneEvent("client.phone.notify.ready"));
         
 
     let hour = 0

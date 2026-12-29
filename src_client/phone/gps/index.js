@@ -3,191 +3,175 @@ const
     rpcName = "rpc.phone.gps.",
     serverName = "server.phone.gps.";
 
-let routes = [];
-
-let routesToName = {};
-
-gm.events.add(clientName + "init", (json) => {
-    json = JSON.parse (json);
-    routes = [];
-
-    json.forEach((category) => {
-        let gpsCategory = {};
-
-        gpsCategory.name = category[0];
-        gpsCategory.icon = category[1];
-
-        let content = [];
-        category[2].forEach((item) => {
-            let gpsItem = {};
-
-            gpsItem.name = item[0];
-
-            if (typeof item[1] === "object" && typeof item[1][0] === "object") {
-                let gpsCategoryPosList = [];
-                let gpsCategorySubNameList = [];
-
-                let isSub = false;
-
-                item[1].forEach((pos) => {
-                    gpsCategoryPosList.push(new mp.Vector3(pos[0], pos[1], 0))
-
-                    if (pos[2]) {
-                        isSub = true;
-                        gpsCategorySubNameList.push(pos[2])
-                    }
-                });
-                gpsItem.posList = gpsCategoryPosList;
-
-                if (isSub) {
-                    gpsItem.isSub = true;
-                    gpsItem.subList = gpsCategorySubNameList;
+let routes=[],routesToName=new Map(),catalogState="loading",revision=0,requestCounter=0,pendingRequest=null;
+let activeRows=new Map(),legacySub=null,pendingNamedRoute=null,pendingTimer=null;
+const stopTimer=()=>{if(pendingTimer!==null&&typeof clearTimeout==="function")clearTimeout(pendingTimer);pendingTimer=null;};
+const publish=()=>{if(mp.gui&&typeof mp.gui.emmit==="function")mp.gui.emmit("window.listernEvent('phoneGpsLoad')");};
+const finite=n=>typeof n==="number"&&Number.isFinite(n)&&Math.abs(n)<=1000000;
+const validId=n=>Number.isSafeInteger(n)&&n>=0;
+const nameKey=s=>typeof s==="string"?s.trim().toLocaleLowerCase():"";
+const validName=s=>typeof s==="string"&&s.trim().length>0&&s.length<=160;
+const posArray=raw=>Array.isArray(raw)&&finite(raw[0])&&finite(raw[1])?{x:raw[0],y:raw[1],z:0}:null;
+const currentPosition=()=>{
+    try{const p=mp.players.local.position;return p&&finite(p.x)&&finite(p.y)&&finite(p.z)?{x:p.x,y:p.y,z:p.z}:null;}catch{return null;}
+};
+const distance=(a,b)=>a&&b?Math.round(Math.hypot(a.x-b.x,a.y-b.y)):null;
+const nearest=(points,from)=>{
+    if(!from||!points?.length)return null;
+    return points.reduce((best,p)=>!best||Math.hypot(p.pos.x-from.x,p.pos.y-from.y)<Math.hypot(best.pos.x-from.x,best.pos.y-from.y)?p:best,null);
+};
+function clear(state){
+    routes=[];routesToName=new Map();activeRows=new Map();legacySub=null;catalogState=state;revision++;
+}
+function parse(raw){
+    const data=JSON.parse(raw);
+    if(!Array.isArray(data))throw new Error("GPS catalogue is not an array");
+    const result=[];
+    for(const category of data){
+        if(!Array.isArray(category)||!validName(category[0])||!Array.isArray(category[2]))continue;
+        const name=category[0],icon=typeof category[1]==="string"&&/^[a-z0-9_-]+$/i.test(category[1])?category[1]:"recent";
+        const content=[];
+        for(const entry of category[2]){
+            if(!Array.isArray(entry)||!validName(entry[0])||!Array.isArray(entry[1]))continue;
+            const item={name:entry[0],description:validName(entry[2])?entry[2]:null,points:[],group:false};
+            const direct=posArray(entry[1]);
+            if(direct)item.points.push({pos:direct,label:null});
+            else {
+                item.group=true;
+                for(const point of entry[1]){
+                    const pos=posArray(point);if(!pos)continue;
+                    const label=typeof point[2]==="number"&&Number.isFinite(point[2])?String(point[2]):validName(point[2])?point[2]:null;
+                    item.points.push({pos,label});
                 }
-
-            } else {
-                gpsItem.pos = new mp.Vector3(item[1][0], item[1][1], 0);
             }
-
-            routesToName [gpsItem.name] = gpsItem;
-            content.push(gpsItem);
-        })
-
-        gpsCategory.content = content;
-        routes.push(gpsCategory);
-    })
-});
-
-gm.events.add("gps.name", (name) => {
-    setRouterToName (name);
-});
-
-const setRouterToName = (name) => {
-    if (routesToName [name]) {
-        let pos = routesToName [name].pos;
-
-        const playerPos = mp.players.local.position;
-
-        if (routesToName [name].posList) {
-            pos = getNearest (routesToName [name].posList, playerPos);
+            if(item.points.length)content.push(item);
         }
-        mp.events.call('createWaypoint', pos.x, pos.y);
+        if(content.length)result.push({name,icon,content});
     }
+    return result;
 }
-
-
-rpc.register(rpcName + "getRoutes", () => {
-
-    let returnList = [];
-
-    routes.forEach((route) => {
-        returnList.push({
-            name: route.name,
-            icon: route.icon,
-        })
-    })
-
-
-    return JSON.stringify (returnList);
+gm.events.add(clientName+"init",(json,request)=>{
+    if(pendingRequest!==null){
+        if(request!==pendingRequest)return;
+        pendingRequest=null;stopTimer();
+    }else if(request!==undefined&&request!==null)return;
+    const requestedName=pendingNamedRoute;pendingNamedRoute=null;
+    clear("loading");
+    try{
+        routes=parse(json);
+        for(const route of routes)for(const item of route.content){
+            const key=nameKey(item.name),existing=routesToName.get(key)||[];
+            existing.push(...item.points);routesToName.set(key,existing);
+        }
+        catalogState="ready";
+    }catch{clear("error");}
+    publish();
+    if(requestedName)resolveNamedRoute(requestedName);
+});
+function requestCatalog(routeName=null){
+    pendingRequest=++requestCounter;pendingNamedRoute=routeName;
+    clear("loading");publish();
+    stopTimer();const token=pendingRequest;
+    if(typeof setTimeout==="function")pendingTimer=setTimeout(()=>{
+        if(token!==pendingRequest)return;
+        const requestedName=pendingNamedRoute;pendingRequest=null;pendingNamedRoute=null;pendingTimer=null;
+        clear("error");publish();if(requestedName)resolveNamedRoute(requestedName);
+    },8000);
+    mp.events.callRemote(serverName+"refresh",pendingRequest);
+}
+gm.events.add(clientName+"refresh",()=>requestCatalog());
+gm.events.add(clientName+"error",request=>{
+    if(request!==pendingRequest)return;
+    const requestedName=pendingNamedRoute;
+    pendingRequest=null;pendingNamedRoute=null;stopTimer();clear("error");publish();
+    if(requestedName)resolveNamedRoute(requestedName);
 });
 
-const getNearest = (posList, playerPos) => {
-    let returnPos = null;
+function selectPoint(item,from){
+    if(!item?.points?.length)return null;
+    return item.group?nearest(item.points,from):item.points[0];
+}
+function waypoint(point){
+    if(!point||!finite(point.x)||!finite(point.y))return false;
+    mp.events.call("createWaypoint",point.x,point.y);return true;
+}
+function resolveNamedRoute(name){
+    const candidates=routesToName.get(nameKey(name));
+    const point=candidates?.length===1?candidates[0]:nearest(candidates,currentPosition());
+    if(!point||!waypoint(point.pos))mp.events.call("notify",4,9,"Точка назначения недоступна",2500);
+}
+gm.events.add("gps.name",name=>{
+    // The Auto Plus empty-state action closes the phone immediately. Resolve
+    // this public rental shortcut only against a fresh server projection so a
+    // disabled/deleted rental NPC cannot remain the destination.
+    if(nameKey(name)===nameKey("Ближайшая аренда транспорта"))requestCatalog(name);
+    else resolveNamedRoute(name);
+});
 
-    posList.forEach((pos) => {
-        if (returnPos === null)
-            returnPos = pos;
-        else if (global.vdist2(pos, playerPos, true) < global.vdist2(returnPos, playerPos, true))
-            returnPos = pos;
+// New catalogue API: the CEF can preview/search exact coordinates, but it
+// confirms only an opaque current revision/key. The client resolves the
+// same selected eligible row and never accepts arbitrary coordinates here.
+rpc.register(rpcName+"catalog",()=>{
+    const position=currentPosition();
+    const categories=[],rows=[];
+    activeRows=new Map();
+    if(catalogState==="ready")routes.forEach((route,c)=>{
+        categories.push({id:c,name:route.name,icon:route.icon});
+        route.content.forEach((item,i)=>{
+            const named=item.group&&item.points.some(p=>p.label!==null);
+            const add=(point,p,name,kind)=>{
+                if(!point)return;
+                const key=c+":"+i+":"+p;
+                const row={key,category:c,categoryName:route.name,icon:route.icon,name,pos:point.pos,dist:distance(point.pos,position),description:item.description,kind};
+                activeRows.set(key,point.pos);rows.push(row);
+            };
+            if(named)item.points.forEach((point,p)=>add(point,p,item.name+(point.label!==null?" #"+point.label:""),"point"));
+            else {const chosen=selectPoint(item,position);add(chosen,item.points.indexOf(chosen),item.name,item.group?"nearest":"point");}
+        });
     });
-
-    return returnPos;
-}
-
-let selectedSubCategory = -1;
-
-rpc.register(rpcName + "getList", (index) => {
-    selectedSubCategory = -1;
-
-    const route = routes [index];
-
-    let returnList = {};
-
-    returnList.name = route.name;
-    returnList.icon = route.icon;
-    returnList.content = [];
-
-    const playerPos = mp.players.local.position;
-
-    route.content.forEach((route, index) => {
-
-        let item = {};
-        item.name = route.name;
-        item.pos = route.pos;
-        item.isSub = route.isSub;
-
-        if (route.posList) {
-            item.pos = getNearest (route.posList, playerPos);
-        }
-
-        item.dist = Math.round(global.vdist2(item.pos, playerPos, true));
-
-        returnList.content.push(item)
-    })
-
-    return JSON.stringify (returnList);
+    return JSON.stringify({state:catalogState,revision,position,categories,rows});
+});
+rpc.register(rpcName+"setRoute",selection=>{
+    if(catalogState!=="ready"||selection?.revision!==revision||typeof selection.key!=="string")return JSON.stringify({ok:false});
+    return JSON.stringify({ok:waypoint(activeRows.get(selection.key))});
 });
 
-rpc.register(rpcName + "getSubList", (item) => {
-    const route = routes [item.index];
-
-    let returnList = {};
-
-    returnList.name = route.name;
-    returnList.icon = route.icon;
-    returnList.content = [];
-
-    const playerPos = mp.players.local.position;
-
-    const content = route.content[item.id];
-
-    selectedSubCategory = item.id;
-
-    content.posList.forEach((pos, index) => {
-        let item = {};
-        item.name = content.name + " #" + content.subList [index];
-        item.pos = pos;
-
-        item.dist = Math.round(global.vdist2(item.pos, playerPos, true));
-
-        returnList.content.push(item)
-    })
-
-    return JSON.stringify (returnList);
+// Keep legacy RPC contracts for existing screens/help and regression tests;
+// the old global subcategory cursor is now bound to its exact revision and
+// category, and every index is checked.
+const routeAt=index=>validId(index)?routes[index]:null;
+const itemAt=(route,id)=>route&&validId(id)?route.content[id]:null;
+const blank=()=>({name:"",icon:"recent",content:[]});
+rpc.register(rpcName+"getRoutes",()=>JSON.stringify(routes.map(({name,icon})=>({name,icon}))));
+rpc.register(rpcName+"getList",index=>{
+    legacySub=null;
+    const route=routeAt(index),from=currentPosition();
+    if(!route)return JSON.stringify(blank());
+    return JSON.stringify({name:route.name,icon:route.icon,content:route.content.map(item=>{
+        const point=selectPoint(item,from);
+        return {name:item.name,pos:point?.pos??null,isSub:item.group&&item.points.some(p=>p.label!==null),dist:distance(point?.pos,from)};
+    })});
 });
-
-
-rpc.register(rpcName + "getItem", (item) => {
-    const route = routes [item.index];
-    const content = selectedSubCategory !== -1 ? route.content[selectedSubCategory] : route.content[item.id];
-
-    let returnList = {};
-
-    returnList.icon = route.icon;
-    returnList.name = content.name;
-    returnList.pos = content.pos;
-
-    const playerPos = mp.players.local.position;
-
-    if (selectedSubCategory !== -1) {
-        returnList.pos = content.posList [item.id];
-        returnList.name = content.name + " #" + content.subList [item.id];
-    } else if (content.posList) {
-        returnList.pos = getNearest(content.posList, playerPos);
-    }
-
-    returnList.dist = Math.round(global.vdist2(returnList.pos, playerPos, true));
-
-    return JSON.stringify (returnList);
+rpc.register(rpcName+"getSubList",selection=>{
+    legacySub=null;
+    const route=routeAt(selection?.index),item=itemAt(route,selection?.id),from=currentPosition();
+    if(!item||!item.group||!item.points.some(p=>p.label!==null))return JSON.stringify(blank());
+    legacySub={revision,index:selection.index,id:selection.id};
+    return JSON.stringify({name:route.name,icon:route.icon,content:item.points.map(point=>({
+        name:item.name+(point.label!==null?" #"+point.label:""),pos:point.pos,dist:distance(point.pos,from)
+    }))});
+});
+rpc.register(rpcName+"getItem",selection=>{
+    const route=routeAt(selection?.index),from=currentPosition();
+    if(!route)return JSON.stringify({});
+    if(legacySub&&(legacySub.revision!==revision||legacySub.index!==selection.index))legacySub=null;
+    const sub=legacySub!==null;
+    const item=itemAt(route,sub?legacySub.id:selection?.id);
+    if(!item)return JSON.stringify({});
+    if(sub&&!validId(selection.id))return JSON.stringify({});
+    const point=sub?item.points[selection.id]:selectPoint(item,from);
+    if(!point)return JSON.stringify({});
+    return JSON.stringify({name:item.name+(sub&&point.label!==null?" #"+point.label:""),icon:route.icon,pos:point.pos,dist:distance(point.pos,from)});
 });
 
 Natives.SET_WAYPOINT_OFF = () => mp.game.invoke('0xA7E4E2D361C2627F');

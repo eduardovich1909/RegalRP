@@ -57,7 +57,7 @@
         <div class="newphone__rent_noneimage house"></div>
     </div>
     {#if menuAccess.includes ("lock")}
-        <div class="newphone__project_button property auction" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onAction ("leavehouse")}>{translateText('player2', 'Открыть/закрыть')}</div>
+        <div class="newphone__project_button property auction" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onAction ("openhouse")}>{translateText('player2', 'Открыть/закрыть')}</div>
     {/if}
     {#if menuAccess.includes ("leavehouse")}
         <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onAction ("leavehouse")}>{translateText('player2', 'Выселиться')}</div>

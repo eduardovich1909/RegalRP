@@ -104,32 +104,8 @@ export const chatStatusName = [
     "Печатает.."
 ]
 
-import { format } from "api/formatter";
-
-
-import { getListData } from '@/views/player/hudevo/phonenew/components/messages/emoji/data';
-
-
-const emojiPattern = /\:([a-zA-Z])\w+\:/g;
-
-export const formatMessage = (text) => {
-    if (text) {
-        text = format("parse", text);
-
-        let emojiList = text.match(emojiPattern);
-
-        if (emojiList && typeof emojiList === "object" && emojiList.length) {
-            emojiList.forEach((emoji) => {
-                const emojiData = getListData(emoji);
-
-                if (emojiData)
-                    text = text.replace(emoji, emojiData.html);
-            })
-        }
-
-        return text;
-    }
-}
+import { htmlPhoneMessage } from "api/phone-integrity.mjs";
+export const formatMessage = htmlPhoneMessage;
 
 export const getMessageUniqueKey = () => {
     const key = Math.floor(Math.random() * (100000 - 0 + 1)) + 1;

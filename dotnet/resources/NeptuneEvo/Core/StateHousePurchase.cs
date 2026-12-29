@@ -46,7 +46,7 @@ namespace NeptuneEvo.Core
                 !s.DeathData.InDeath&&!s.DeathData.IsDying&&!s.CuffedData.Cuffed&&!s.CreatorData.Inside&&c.DemorganTime<=0&&s.Dimension==0&&
                 c.InsideHouseID==-1&&c.InsideGarageID==-1&&s.ItemsTrade==null&&s.TradePropertyData==null&&s.SellItemData?.Seller==null&&s.SellItemData?.Buyer==null&&
                 a.Chars.Contains(c.UUID)&&ReferenceEquals(Main.GetPlayerByUUID(c.UUID),p)&&Main.PlayerUUIDs.TryGetValue(p.Name,out int uuid)&&uuid==c.UUID&&s.Name==p.Name&&
-                !Players.Disconnect.Repository.SavingAccounts.IsActive(a.Login.ToLowerInvariant())&&!IsActorPending(c.UUID)&&!VehicleRecovery.IsPending(c.UUID,0)&&
+                !Players.Disconnect.Repository.SavingAccounts.IsActive(a.Login.ToLowerInvariant())&&!IsActorPending(c.UUID)&&!HouseInvite.IsGuestPending(c.UUID)&&!VehicleRecovery.IsPending(c.UUID,0)&&
                 !VehicleSale.HasPending(c.UUID)&&!BusinessSale.Intents.HasPending(c.UUID,DateTime.UtcNow)&&!StationFuel.BuyerPending(c.UUID);
         }
         private static StateHouseQuote Capture(ExtPlayer p,House house,out Garage garage,bool checkCash=true)

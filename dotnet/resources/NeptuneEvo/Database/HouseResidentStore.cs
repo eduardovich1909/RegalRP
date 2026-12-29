@@ -12,6 +12,7 @@ namespace NeptuneEvo.Database
     {
         public int Actor,House,Garage,Type,BaseType,Upgrade;
         public long Epoch;
+        public bool SelfLeave;
         public string Login,Owner,Target,Action,Rooms,Slots;
         public AdminClearVehicleSnapshot[] Cars;
         public HouseResidentVehicleCondition[] Interior=Array.Empty<HouseResidentVehicleCondition>();
@@ -31,7 +32,7 @@ namespace NeptuneEvo.Database
         public static HouseResidentPlan Plan(HouseResidentQuote q)
         {
             if(q==null||q.Actor<=0||q.House<0||q.Garage<=0||q.Type<0||q.Type>9||q.Epoch<0||string.IsNullOrWhiteSpace(q.Login)||string.IsNullOrWhiteSpace(q.Owner)||string.IsNullOrWhiteSpace(q.Target)||
-                string.Equals(q.Owner,q.Target,StringComparison.OrdinalIgnoreCase)||(q.Action!="isPark"&&q.Action!="isFurniture"&&q.Action!="dell"))return null;
+                string.Equals(q.Owner,q.Target,StringComparison.OrdinalIgnoreCase)||(q.Action!="isPark"&&q.Action!="isFurniture"&&q.Action!="dell")||q.SelfLeave&&q.Action!="dell")return null;
             var rooms=StateHousePurchaseStore.ParseRoommates(q.Rooms);var slots=AdminClearVehicleStore.ParseSlots(q.Slots);
             var capacity=HouseSaleStore.Capacity(q.Upgrade==-1?q.BaseType:q.Upgrade);
             if(rooms==null||!rooms.TryGetValue(q.Target,out var target)||slots==null||capacity<=0||slots.Keys.Any(k=>k>=capacity)||slots.Values.Distinct().Count()!=slots.Count||
@@ -65,12 +66,12 @@ namespace NeptuneEvo.Database
             string login=PurchaseStore.ExactAccount(db,q.Login);if(login==null)return null;
             var accounts=db.Accounts.Where(x=>x.Login==login);if(accounts.Set(x=>x.Redbucks,x=>x.Redbucks).Update()!=1||!PropertySaleRules.AccountOwns(accounts.Single(),q.Actor))return null;
             var chars=db.Characters.Where(x=>x.Uuid==q.Actor&&!x.IsDelete);if(chars.Set(x=>x.Uuid,x=>x.Uuid).Update()!=1)return null;
-            var c=chars.Single();if(c.Firstname+"_"+c.Lastname!=q.Owner||(c.Demorgan??0)>0)return null;
+            var c=chars.Single();if(c.Firstname+"_"+c.Lastname!=(q.SelfLeave?q.Target:q.Owner)||(c.Demorgan??0)>0)return null;
             var house=db.Houses.Where(x=>x.Id==q.House.ToString());if(house.Set(x=>x.Id,x=>x.Id).Update()!=1)return null;
-            var h=house.Single();if(h.Owner!=q.Owner||h.Type!=q.Type||h.Garage!=q.Garage||db.Houses.Count(x=>x.Owner==q.Owner)!=1||db.Houses.Count(x=>x.Garage==q.Garage)!=1||
+            var h=house.Single();if(h.Owner!=q.Owner||h.Type!=q.Type||h.Garage!=q.Garage||q.SelfLeave&&db.Houses.Any(x=>x.Owner==q.Target)||db.Houses.Count(x=>x.Owner==q.Owner)!=1||db.Houses.Count(x=>x.Garage==q.Garage)!=1||
                 !OrgVehicleGovSaleStore.JsonEqual(h.Roommates,q.Rooms)||db.Auctions.Any(x=>x.Type==0&&x.ElementId==q.House&&!x.IsEnd)||
                 HouseUpgradeStore.HasPending(db,q.House,q.Actor)||GarageUpgradeStore.HasPending(db,q.Actor,q.House,q.Garage,login)||FurnitureTradeStore.HasPending(db,q.Actor,q.House)||
-                db.Execute<int>("SELECT (SELECT COUNT(*) FROM furniture_craft_receipts WHERE published=0 AND house_id=@house)+(SELECT COUNT(*) FROM state_house_purchase_receipts WHERE published=0 AND (house_id=@house OR prior_house_id=@house))",new DataParameter("house",q.House))!=0)return null;
+                db.Execute<int>("SELECT (SELECT COUNT(*) FROM furniture_craft_receipts WHERE published=0 AND house_id=@house)+(SELECT COUNT(*) FROM state_house_purchase_receipts WHERE published=0 AND (house_id=@house OR prior_house_id=@house))+(SELECT COUNT(*) FROM pet_purchase_receipts WHERE published=0 AND house_id=@house)+(SELECT COUNT(*) FROM house_invite_receipts WHERE published=0 AND house_id=@house)",new DataParameter("house",q.House))!=0)return null;
             var garage=db.Garages.Where(x=>x.Id==q.Garage);if(garage.Set(x=>x.Id,x=>x.Id).Update()!=1)return null;
             var g=garage.Single();if(g.Type!=q.BaseType||g.Upgraded!=q.Upgrade||!OrgVehicleGovSaleStore.JsonEqual(g.CarSlots,q.Slots))return null;
             foreach(var asset in q.Cars.OrderBy(x=>x.Id))

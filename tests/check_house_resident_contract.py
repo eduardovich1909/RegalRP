@@ -14,3 +14,11 @@ assert '!house.CanPark(player.Name)' in garage and '!house.CanPark(selected.Hold
 assert 'StateHousePurchaseStore.ParseRoommates(rawRoommates)' in house
 assert 'HouseResident.Issue(player)' in (base/'Players/Phone/Property/Houses/Repository.cs').read_text()
 print('PASS: owner-only resident exact epoch/menu/target, atomic scopes and safe parking guard')
+
+# Exact self-leave must never use the old generic owner-inclusive removal.
+action=house.split('private void OnHouseAction',1)[1].split('internal static void ConfirmGovernmentSale',1)[0]
+assert 'DeleteCarToName(' not in action and 'server.house.resident.leave' in core and 'SelfLeave=o.SelfLeave' in core
+assert 'q.SelfLeave?q.Target:q.Owner' in (base/'Database/HouseResidentStore.cs').read_text()
+menu=Path('src_cef/src/views/player/hudevo/phonenew/components/property/houses/menu.svelte').read_text()
+assert 'onAction ("openhouse")' in menu and not any('onAction ("leavehouse")' in line and 'Открыть/закрыть' in line for line in menu.splitlines())
+print('PASS: exact self-resident phone action, owner slot protection and corrected lock binding')

@@ -876,6 +876,7 @@ namespace NeptuneEvo
                     passiveSchema.GetTable<AppearancePurchaseReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<PetPurchaseReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<VirtualCatalogReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<HouseInviteReceipt>().Take(1).ToList();
                     var pendingStationFuelReceipts=passiveSchema.GetTable<StationFuelReceipt>().Where(r=>!r.Published).ToList();
                     Core.StationFuel.RestorePending(pendingStationFuelReceipts);
                     var pendingGovernmentFuel=passiveSchema.GetTable<GovernmentStationFuelReceipt>().Where(r=>!r.Published).ToList();
@@ -903,6 +904,7 @@ namespace NeptuneEvo
                     Core.AppearancePurchase.RestorePending(passiveSchema);
                     Core.PetPurchase.RestorePending(passiveSchema);
                     Core.VirtualCatalogPurchase.RestorePending(passiveSchema);
+                    Core.HouseInvite.RestorePending(passiveSchema);
                     Core.PersonalShowroom.RestorePending(passiveSchema);
                     Core.StateBusinessPurchase.RestorePending(passiveSchema);
                     Core.OrganizationCash.RestorePending(passiveSchema);
@@ -2175,6 +2177,12 @@ namespace NeptuneEvo
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
 
+                if(callback!=null&&callback.StartsWith("RoomInvite:",StringComparison.Ordinal))
+                {
+                    if(callback.Length!=43||!Guid.TryParseExact(callback.Substring(11),"N",out var roomToken))return;
+                    Core.HouseInvite.Confirm(player,roomToken,yes&&!IHaveDemorgan(player,true));return;
+                }
+                if(callback=="ROOM_INVITE")return;
                 if(callback!=null&&callback.StartsWith("Carwash:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=40||!Guid.TryParseExact(callback.Substring(8),"N",out var washToken))return;
@@ -2504,9 +2512,7 @@ namespace NeptuneEvo
                             }
                         case "BUSINESS_BUY": // Only the exact opaque offer can settle.
                             return;
-                        case "ROOM_INVITE":
-                            HouseManager.acceptRoomInvite(player);
-                            return;
+                        case "ROOM_INVITE": return;
                         case "CREATE_REF_CODE":
                             Commands.CreateRefCode(player);
                             return;
@@ -2635,17 +2641,7 @@ namespace NeptuneEvo
                             sellerSessionData.DiceData = new DiceData();
                             sessionData.DiceData = new DiceData();
                             return;
-                        case "ROOM_INVITE":
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouCancelHomeGo), 3000);
-                            if (sellerSessionData == null)
-                            {
-                                sessionData.SellItemData = new SellItemData();
-                                return;
-                            }
-                            Notify.Send(seller, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PlayerCancelHomeGo), 3000);
-                            sellerSessionData.SellItemData = new SellItemData();
-                            sessionData.SellItemData = new SellItemData();
-                            return;
+                        case "ROOM_INVITE": return;
                         case "BUS_RENT":
                         case "MOWER_RENT":
                         case "TAXI_RENT":

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GTANetworkAPI;
 using NeptuneEvo.Accounts;
 using NeptuneEvo.Character;
@@ -13,13 +14,17 @@ using NeptuneEvo.MoneySystem;
 using NeptuneEvo.Organizations.Player;
 using NeptuneEvo.Players.Phone.Gps.Models;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NeptuneEvo.Fractions.LSNews;
 using Localization;
+using Redage.SDK;
+using NeptuneEvo.Players;
 
 namespace NeptuneEvo.Players.Phone.Gps
 {
     public class Repository
     {
+        private static readonly nLog Log=new nLog("Phone.Gps");
         public static string GpsListJson = "[]";
 
         public static void Init()
@@ -77,93 +82,9 @@ namespace NeptuneEvo.Players.Phone.Gps
             //
             
             posList = new List<List<object>>();
-            var indexs = new List<RentCarId>()
-                { RentCarId.Civilian, RentCarId.OffRoad, RentCarId.Holiday, RentCarId.Elite, RentCarId.Rally };
-            
-            foreach (var item in Rentcar.RentPedsData)
-            {
-                if (!indexs.Contains(item.Index)) continue;
-                posList.Add(new List<object>
-                {
-                    item.Position.X,
-                    item.Position.Y
-                });
-            }
+            // Rental and public parking points are appended from actual
+            // registered interactions at GetCatalogJson(), not startup guesses.
 
-            recentCategory.Items.Add(new GpsItem("Ближайшая аренда мотоциклов", posList));
-
-            ///*
-            /*
-            posList = new List<List<object>>();
-            indexs = new List<RentCarId>()
-                { RentCarId.Cycling };
-            
-            foreach (var item in Rentcar.RentPedsData)
-            {
-                if (!indexs.Contains(item.Index)) continue;
-                posList.Add(new List<object>
-                {
-                    item.Position.X,
-                    item.Position.Y
-                });
-            }
-
-            recentCategory.Items.Add(new GpsItem("Ближайшая аренда велосипеда", posList));
-            */
-            //
-            
-            posList = new List<List<object>>();
-            indexs = new List<RentCarId>()
-                { RentCarId.WaterBased };
-            
-            foreach (var item in Rentcar.RentPedsData)
-            {
-                if (!indexs.Contains(item.Index)) continue;
-                posList.Add(new List<object>
-                {
-                    item.Position.X,
-                    item.Position.Y
-                });
-            }
-
-            recentCategory.Items.Add(new GpsItem("Ближайшая аренда лодки", posList));
-            
-            //
-            
-            /*posList = new List<List<object>>();
-            indexs = new List<RentCarId>()
-                { RentCarId.Aeroplane };
-            
-            foreach (var item in Rentcar.RentPedsData)
-            {
-                if (!indexs.Contains(item.Index)) continue;
-                posList.Add(new List<object>
-                {
-                    item.Position.X,
-                    item.Position.Y
-                });
-            }
-
-            recentCategory.Items.Add(new GpsItem("Ближайшая аренда самолета", posList));
-            
-            //
-            
-            posList = new List<List<object>>();
-            indexs = new List<RentCarId>()
-                { RentCarId.Helicopter };
-            
-            foreach (var item in Rentcar.RentPedsData)
-            {
-                if (!indexs.Contains(item.Index)) continue;
-                posList.Add(new List<object>
-                {
-                    item.Position.X,
-                    item.Position.Y
-                });
-            }
-
-            recentCategory.Items.Add(new GpsItem("Ближайшая аренда вертолета", posList));*/
-            
             var importantCategory = new GpsCategory();
             importantCategory.Name = "Важное";
             importantCategory.Icon = "recent";
@@ -381,14 +302,99 @@ namespace NeptuneEvo.Players.Phone.Gps
             
             GpsListJson = JsonConvert.SerializeObject(minGpsList);
         }
+        private static string RentalName(RentCarId type)
+        {
+            switch(type)
+            {
+                case RentCarId.Civilian:return "Городская аренда транспорта";
+                case RentCarId.Cycling:return "Аренда велосипедов";
+                case RentCarId.OffRoad:return "Аренда внедорожного транспорта";
+                case RentCarId.WaterBased:return "Аренда водного транспорта";
+                case RentCarId.Helicopter:return "Аренда вертолётов";
+                case RentCarId.Aeroplane:return "Аренда самолётов";
+                case RentCarId.Holiday:return "Праздничная аренда транспорта";
+                case RentCarId.Elite:return "Аренда транспорта элит";
+                case RentCarId.Rally:return "Аренда транспорта для ралли";
+                default:return null;
+            }
+        }
+        private static bool GroundRental(RentCarId type)=>type==RentCarId.Civilian||type==RentCarId.Cycling||type==RentCarId.OffRoad||
+            type==RentCarId.Holiday||type==RentCarId.Elite||type==RentCarId.Rally;
+        private static JArray Point(float x,float y)=>new JArray(x,y);
+        private static bool Finite(float v)=>!float.IsNaN(v)&&!float.IsInfinity(v)&&Math.Abs(v)<=1000000f;
+        public static string GetCatalogJson()
+        {
+            // The static catalogue is an immutable serialized base. Runtime
+            // rental/parking entries are appended to a fresh copy each time.
+            JArray catalogue;
+            try{catalogue=JArray.Parse(GpsListJson);}catch{return "[]";}
+            try
+            {
+                var rentals=Rentcar.GpsSites().Where(site=>RentalName(site.Index)!=null&&Finite(site.Position.X)&&Finite(site.Position.Y)).ToArray();
+                if(rentals.Length>0)
+                {
+                    var items=new JArray();
+                    foreach(var site in rentals.OrderBy(x=>x.ZoneId))
+                        items.Add(new JArray(RentalName(site.Index)+" #"+site.ZoneId,Point(site.Position.X,site.Position.Y),"Пункт аренды транспорта"));
+                    catalogue.Add(new JArray("Аренда транспорта","recent",items));
+                    var ground=new JArray(rentals.Where(site=>GroundRental(site.Index)).Select(site=>Point(site.Position.X,site.Position.Y)));
+                    if(ground.Count>0)
+                    {
+                        var recent=catalogue.OfType<JArray>().FirstOrDefault(c=>c.Count==3&&(string)c[0]=="Ближайшие места");
+                        if(recent==null)
+                        {
+                            recent=new JArray("Ближайшие места","recent",new JArray());catalogue.Add(recent);
+                        }
+                        if(recent[2] is JArray recentItems)
+                        {
+                            recentItems.Add(new JArray("Ближайшая аренда транспорта",ground,"Ближайшее действующее место по прямой"));
+                            var moto=new JArray(rentals.Where(site=>site.Index==RentCarId.Civilian).Select(site=>Point(site.Position.X,site.Position.Y)));
+                            if(moto.Count>0)recentItems.Add(new JArray("Ближайшая аренда мотоциклов",moto,"Городской пункт аренды"));
+                        }
+                    }
+                }
+            }
+            catch(Exception e){Log.Write($"GPS rental projection unavailable: {e.GetType().Name}");}
+            try
+            {
+                var parkingItems=new JArray();
+                foreach(var site in PublicParking.GpsSites().OrderBy(site=>site.Id))
+                    parkingItems.Add(new JArray(site.Name,Point(site.Booth.X,site.Booth.Y),"Автосервис парковки: доставка личного транспорта"));
+                if(parkingItems.Count>0)catalogue.Add(new JArray("Автосервис парковки","recent",parkingItems));
+            }
+            catch(Exception e){Log.Write($"GPS parking projection unavailable: {e.GetType().Name}");}
+            return catalogue.ToString(Formatting.None);
+        }
+        private sealed class RefreshGate {internal DateTime Last;}
+        private static readonly ConditionalWeakTable<ExtPlayer,RefreshGate> RefreshGates=new ConditionalWeakTable<ExtPlayer,RefreshGate>();
+        public static void Refresh(ExtPlayer player,int request)
+        {
+            if(player==null||!player.Exists||request<=0)return;
+            try
+            {
+                if(player.GetCharacterData()?.IsSpawned!=true||player.GetSessionData()?.IsConnect!=true||
+                    !ReferenceEquals(Main.GetPlayerByUUID(player.GetUUID()),player)||player.getPhoneData()==null)
+                {Trigger.ClientEvent(player,"client.phone.gps.error",request);return;}
+                var gate=RefreshGates.GetValue(player,p=>new RefreshGate());
+                lock(gate)
+                {
+                    if(DateTime.UtcNow-gate.Last<TimeSpan.FromMilliseconds(500))
+                    {Trigger.ClientEvent(player,"client.phone.gps.error",request);return;}
+                    gate.Last=DateTime.UtcNow;
+                }
+                Trigger.ClientEvent(player,"client.phone.gps.init",GetCatalogJson(),request);
+            }
+            catch{Trigger.ClientEvent(player,"client.phone.gps.error",request);}
+        }
         public static void OnPointDefault(ExtPlayer player, string name) 
         {
-            var characterData = player.GetCharacterData();
-            if (characterData == null) return;
+            if(player==null||!player.Exists||player.GetSessionData()?.IsConnect!=true)return;
+            var characterData=player.GetCharacterData();
+            if(characterData?.IsSpawned!=true||!ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID),player))return;
 			
             var memberFractionData = player.GetFractionMemberData();
             
-            var position = new Vector3();
+            Vector3 position = null;
 
             if (name == "house")
             {
@@ -406,7 +412,7 @@ namespace NeptuneEvo.Players.Phone.Gps
 
             if (name == "frac" && memberFractionData != null)
             {
-                position = Manager.FractionSpawns[memberFractionData.Id];
+                if(Manager.FractionSpawns.TryGetValue(memberFractionData.Id,out var spawn))position=spawn;
             }
 
             if (name == "org")
@@ -414,12 +420,12 @@ namespace NeptuneEvo.Players.Phone.Gps
                 var organizationData = player.GetOrganizationData();
                 if (organizationData != null  && organizationData.BlipId != -1) 
                     position = organizationData.BlipPosition;
-                else 
-                    position = new Vector3(-774.045, 311.2569, 85.70606);
+
             }
             
-            if (position != new Vector3())
-                Trigger.ClientEvent(player, "createWaypoint", position.X, position.Y);
+            if(position!=null&&Finite(position.X)&&Finite(position.Y))
+                Trigger.ClientEvent(player,"createWaypoint",position.X,position.Y);
+            else Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Точка назначения недоступна",2500);
 
         } 
     }

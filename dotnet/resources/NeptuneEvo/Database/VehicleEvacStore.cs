@@ -37,12 +37,19 @@ namespace NeptuneEvo.Database
         }
         public sealed class Site
         {
-            public int Id{get;} public string Name{get;} public Point Booth{get;} public IReadOnlyList<Pad> Pads{get;}
-            internal Site(int id,string name,Point booth,IEnumerable<Pad> pads){Id=id;Name=name;Booth=booth;Pads=Array.AsReadOnly(pads.ToArray());}
+            public int Id{get;} public string Name{get;} public Point Booth{get;} public float MaxPadDistance{get;} public int? Fee{get;} public IReadOnlyList<Pad> Pads{get;}
+            internal Site(int id,string name,Point booth,float maxPadDistance,int? fee,IEnumerable<Pad> pads){Id=id;Name=name;Booth=booth;MaxPadDistance=maxPadDistance;Fee=fee;Pads=Array.AsReadOnly(pads.ToArray());}
         }
-        public bool Enabled{get;} public IReadOnlyList<Site> Sites{get;}
-        private PublicParkingLayout(bool enabled,IEnumerable<Site> sites){Enabled=enabled;Sites=Array.AsReadOnly(sites.ToArray());}
+        public bool Enabled{get;} private bool UseEvacuationFee{get;} public IReadOnlyList<Site> Sites{get;}
+        private PublicParkingLayout(bool enabled,bool useEvacuationFee,IEnumerable<Site> sites){Enabled=enabled;UseEvacuationFee=useEvacuationFee;Sites=Array.AsReadOnly(sites.ToArray());}
         public Site Find(int id)=>Enabled?Sites.SingleOrDefault(x=>x.Id==id):null;
+        // The fixed trusted site tariff takes precedence. The legacy fallback is
+        // used only for configurations that explicitly opt into global evacuation.
+        public int FeeFor(int siteId,int legacyEvacuationFee)
+        {
+            var site=Find(siteId);
+            return site==null?0:site.Fee??(UseEvacuationFee&&legacyEvacuationFee>0?legacyEvacuationFee:0);
+        }
         private static bool Finite(float n)=>!float.IsNaN(n)&&!float.IsInfinity(n)&&Math.Abs(n)<=1000000f;
         private static Point ReadPoint(JsonElement e)
         {
@@ -63,21 +70,29 @@ namespace NeptuneEvo.Database
                     int id=e.GetProperty("id").GetInt32();string name=e.GetProperty("name").GetString();
                     if(id<=0||sites.Any(x=>x.Id==id)||string.IsNullOrWhiteSpace(name)||name.Length>60||name.Any(char.IsControl)||sites.Count>=32)throw new ArgumentException("Invalid parking site.");
                     var booth=ReadPoint(e);var pads=new List<Pad>();
+                    // Explicit trusted per-site radius accommodates owner-selected
+                    // parking layouts. Omitted values retain the old 30m policy.
+                    float maxPadDistance=e.TryGetProperty("maxPadDistance",out var radius)?radius.GetSingle():30f;
+                    if(!Finite(maxPadDistance)||maxPadDistance<5f)throw new ArgumentException("Invalid configured parking radius.");
+                    int? fee=e.TryGetProperty("fee",out var siteFee)?siteFee.GetInt32():(int?)null;
+                    if(fee.HasValue&&fee.Value<=0)throw new ArgumentException("Invalid configured parking fee.");
                     foreach(var rawPad in e.GetProperty("pads").EnumerateArray())
                     {
                         int pid=rawPad.GetProperty("id").GetInt32();var pos=ReadPoint(rawPad);
                         double distance=booth.Distance(pos.X,pos.Y,pos.Z);
                         if(pid<=0||pads.Count>=32||pads.Any(p=>p.Id==pid||p.Position.Distance(pos.X,pos.Y,pos.Z)<6)||
-                            sites.SelectMany(s=>s.Pads).Any(p=>p.Position.Distance(pos.X,pos.Y,pos.Z)<6)||distance<5||distance>30||Math.Abs(pos.Z-booth.Z)>3)
+                            sites.SelectMany(s=>s.Pads).Any(p=>p.Position.Distance(pos.X,pos.Y,pos.Z)<6)||
+                            sites.Any(s=>s.Booth.Distance(pos.X,pos.Y,pos.Z)<5)||distance<5||distance>maxPadDistance||Math.Abs(pos.Z-booth.Z)>3)
                             throw new ArgumentException("Unsafe or duplicate parking pad.");
                         pads.Add(new Pad(pid,pos));
                     }
-                    if(pads.Count==0||sites.Any(s=>s.Booth.Distance(booth.X,booth.Y,booth.Z)<60))
+                    if(pads.Count==0||sites.Any(s=>s.Booth.Distance(booth.X,booth.Y,booth.Z)<60)||
+                        sites.SelectMany(s=>s.Pads).Any(p=>p.Position.Distance(booth.X,booth.Y,booth.Z)<5))
                         throw new ArgumentException("Missing pads or overlapping booths.");
-                    sites.Add(new Site(id,name,booth,pads));
+                    sites.Add(new Site(id,name,booth,maxPadDistance,fee,pads));
                 }
-                if(enabled&&(!useFee||sites.Count==0))throw new ArgumentException("Public parking requires explicit evacuation fee opt-in and verified pads.");
-                return new PublicParkingLayout(enabled,sites);
+                if(enabled&&(sites.Count==0||sites.Any(s=>!s.Fee.HasValue&&!useFee)))throw new ArgumentException("Public parking requires an explicit positive site fee or evacuation fee opt-in and verified pads.");
+                return new PublicParkingLayout(enabled,useFee,sites);
             }
             catch(Exception e) when(e is JsonException||e is InvalidOperationException||e is KeyNotFoundException||e is FormatException||e is OverflowException)
             {throw new ArgumentException("Invalid public parking configuration.",e);}
@@ -128,14 +143,18 @@ namespace NeptuneEvo.Database
         internal static string Vector(float x,float y,float z)=>JsonSerializer.Serialize(new{x,y,z});
         public static bool AlreadyAt(float sx,float sy,float sz,int sd,float x,float y,float z,int d)=>
             sd==d&&Math.Pow((double)sx-x,2)+Math.Pow((double)sy-y,2)+Math.Pow((double)sz-z,2)<=2.25;
-        public static bool Valid(VehicleEvacSnapshot s,PublicParkingLayout publicLayout=null,int publicFee=0)
+        public static bool Valid(VehicleEvacSnapshot s,PublicParkingLayout publicLayout=null,int legacyEvacuationFee=0)
         {
             var q=s?.Asset;
             bool isPublic=s?.Destination==VehicleEvacDestination.PublicParking;
             if(!(isPublic?VehicleRepairStore.ValidPublicAsset(q):VehicleRepairStore.ValidAsset(q))||s.SourceDimension!=0||s.Dimension<0||!Finite(s.X)||!Finite(s.Y)||!Finite(s.Z)||!Finite(s.Heading)||
                 !Finite(s.SourceX)||!Finite(s.SourceY)||!Finite(s.SourceZ)||AlreadyAt(s.SourceX,s.SourceY,s.SourceZ,s.SourceDimension,s.X,s.Y,s.Z,s.Dimension))return false;
-            if(isPublic)return publicFee>0&&q.Price==publicFee&&s.Dimension==0&&s.Slot==-1&&s.PublicSite>0&&s.PublicPad>0&&
-                !VehicleRepairStore.NeedsRepair(q.NativeHealth,q.CacheHealth)&&publicLayout!=null&&publicLayout.Matches(s);
+            if(isPublic)
+            {
+                int fee=publicLayout?.FeeFor(s.PublicSite,legacyEvacuationFee)??0;
+                return fee>0&&q.Price==fee&&s.Dimension==0&&s.Slot==-1&&s.PublicSite>0&&s.PublicPad>0&&
+                    !VehicleRepairStore.NeedsRepair(q.NativeHealth,q.CacheHealth)&&publicLayout.Matches(s);
+            }
             if(s.PublicSite!=0||s.PublicPad!=0)return false;
             if(s.Destination==VehicleEvacDestination.Air)return q.Air&&s.Dimension==0&&s.Slot==-1;
             // A destroyed ground car must be restored first; the old interior
@@ -187,9 +206,9 @@ namespace NeptuneEvo.Database
             const string shape="destination=2anddimension>0andslot>=0andposition_after=''androtation_after=''ordestinationin(1,3)anddimension=0andslot=-1andposition_after<>''androtation_after<>''ordestination=4andgarage_id=0anddimension=0andslot=-1andposition_after<>''androtation_after<>''";
             return db.Execute<int>("SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='vehicle_evac_receipts' AND ((CONSTRAINT_NAME='destination' AND LOWER(REPLACE(REPLACE(CHECK_CLAUSE,' ',''),CHAR(96),''))=@dest) OR (CONSTRAINT_NAME='CONSTRAINT_3' AND LOWER(REPLACE(REPLACE(CHECK_CLAUSE,' ',''),CHAR(96),''))=@shape))",new DataParameter("dest",dest),new DataParameter("shape",shape))==2;
         }
-        public static VehicleEvacResult Settle(ServerBD db,VehicleEvacSnapshot s,Guid operation,int cash,DateTime now,PublicParkingLayout publicLayout=null,int publicFee=0)
+        public static VehicleEvacResult Settle(ServerBD db,VehicleEvacSnapshot s,Guid operation,int cash,DateTime now,PublicParkingLayout publicLayout=null,int legacyEvacuationFee=0)
         {
-            if(db==null||!Valid(s,publicLayout,publicFee)||operation==Guid.Empty||cash<s.Asset.Price||
+            if(db==null||!Valid(s,publicLayout,legacyEvacuationFee)||operation==Guid.Empty||cash<s.Asset.Price||
                 s.Destination==VehicleEvacDestination.PublicParking&&!PublicSchemaReady(db))return null;
             var q=s.Asset;string token=operation.ToString("N");
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);

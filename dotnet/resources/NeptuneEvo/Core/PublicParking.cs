@@ -21,8 +21,8 @@ namespace NeptuneEvo.Core
 {
     // Public parking is not garage storage or an arbitrary remote teleport.
     // The configuration is opt-in and read once; only actual registered booths
-    // can open this service. Prices use the existing configured evacuation fee
-    // because this mode has the same recovery and fuel-preservation semantics.
+    // can open this service. An explicit trusted site fee is bound to the quote;
+    // older opt-in configurations may inherit the existing evacuation fee.
     public sealed class PublicParking : Script
     {
         private static readonly nLog Log=new nLog("PublicParking");
@@ -59,11 +59,18 @@ namespace NeptuneEvo.Core
         }
         internal static Vector3 Position(PublicParkingLayout.Point point)=>new Vector3(point.X,point.Y,point.Z);
         private static bool Configured(PublicParkingLayout.Site site)=>site!=null&&Layout?.Enabled==true&&ReferenceEquals(Layout.Find(site.Id),site)&&Booths.Values.Count(s=>ReferenceEquals(s,site))==1;
+        internal static IReadOnlyList<PublicParkingLayout.Site> GpsSites()
+        {
+            if(Layout?.Enabled!=true)return Array.Empty<PublicParkingLayout.Site>();
+            return Booths.Where(pair=>Configured(pair.Value)&&PedSystem.Repository.PedsData.Keys.Any(p=>p.Exists&&p.Value==pair.Key&&p.Dimension==0&&
+                pair.Value.Booth.Distance(p.Position.X,p.Position.Y,p.Position.Z)<=1f)).Select(pair=>pair.Value).ToList().AsReadOnly();
+        }
         internal static bool AtSite(ExtPlayer player,PublicParkingLayout.Site site)=>Configured(site)&&player!=null&&player.Exists&&
             player.Dimension==0&&player.GetSessionData()?.Dimension==0&&!player.IsInVehicle&&site.Booth.Distance(player.Position.X,player.Position.Y,player.Position.Z)<=3&&
             player.GetColShapesData()?.Any(x=>x.ColShapeId==ColShapeEnums.PublicParkingService&&Booths.TryGetValue(x.Index,out var current)&&ReferenceEquals(current,site))==true;
+        internal static int Fee(PublicParkingLayout.Site site)=>Configured(site)?Layout.FeeFor(site.Id,Main.EvacCar):0;
         internal static bool Current(Offer offer,ExtPlayer player,Car car,ExtVehicle vehicle)=>offer!=null&&ReferenceEquals(offer.Player,player)&&ReferenceEquals(offer.Car,car)&&
-            ReferenceEquals(offer.Vehicle,vehicle)&&AtSite(player,offer.Site)&&offer.Expires>DateTime.UtcNow&&offer.Fee>0&&offer.Fee==Main.EvacCar&&
+            ReferenceEquals(offer.Vehicle,vehicle)&&AtSite(player,offer.Site)&&offer.Expires>DateTime.UtcNow&&offer.Fee>0&&offer.Fee==Fee(offer.Site)&&
             car.Holder==player.Name&&car.OwnershipEpoch==offer.Epoch&&ReferenceEquals(player.GetAccountData(),offer.Account)&&
             ReferenceEquals(player.GetCharacterData(),offer.Character)&&ReferenceEquals(player.GetSessionData(),offer.Session)&&ReferenceEquals(vehicle.GetVehicleLocalData(),offer.Local)&&
             !offer.Site.Pads.Any(p=>p.Position.Distance(vehicle.Position.X,vehicle.Position.Y,vehicle.Position.Z)<=3);
@@ -141,7 +148,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
-                if(!Booths.TryGetValue(index,out var site)||!MenuActor(player,site)||Main.EvacCar<=0)return;
+                if(!Booths.TryGetValue(index,out var site)||!MenuActor(player,site)||Fee(site)<=0)return;
                 lock(Character.Change.Repository.Gate)
                 lock(Players.Phone.Auction.Repository.AuctionGate)
                 {

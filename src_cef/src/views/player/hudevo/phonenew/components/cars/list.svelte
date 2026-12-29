@@ -26,7 +26,7 @@
     $: visible=rows.filter(({car,art,key})=>(category==='all'||category==='favorites'&&favorites.includes(key)||category===car.category)&&
         [car.model,art.name,art.brandName,car.number,car.header].some(value=>String(value??'').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
     const markFailed = key=>{failedPhotos={...failedPhotos,[key]:true};};
-    function rentRoute(){executeClient('gps.name','Ближайшая аренда авто');executeClientToGroup('close');}
+    function rentRoute(){executeClient('gps.name','Ближайшая аренда транспорта');executeClientToGroup('close');}
 </script>
 <div class="ap-filters" aria-label="Категории транспорта">
     {#each availableTabs as tab (tab.key)}

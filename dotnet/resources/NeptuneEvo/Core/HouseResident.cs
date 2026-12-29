@@ -37,7 +37,7 @@ namespace NeptuneEvo.Core
             internal long Epoch;
             internal ResidentData Resident;
             internal DateTime Date;
-            internal bool Park,Furniture;
+            internal bool Park,Furniture,SelfLeave;
             internal string Target,Action;
         }
         private sealed class Native
@@ -56,6 +56,9 @@ namespace NeptuneEvo.Core
                 a.Chars.Contains(c.UUID)&&!a.PurchaseStateUncertain&&!c.PurchaseProgressUncertain&&ReferenceEquals(Main.GetPlayerByUUID(c.UUID),p)&&Main.PlayerUUIDs.TryGetValue(p.Name,out int uuid)&&uuid==c.UUID&&s.Name==p.Name&&!Players.Disconnect.Repository.SavingAccounts.IsActive(a.Login.ToLowerInvariant());
         }
         private static bool Owner(ExtPlayer p,House h)=>Actor(p)&&h!=null&&h.Owner==p.Name&&ReferenceEquals(HouseManager.GetHouse(p,checkOwner:true),h)&&HouseManager.Houses.Count(x=>x.Owner==p.Name)==1&&HouseManager.Houses.Count(x=>x.ID==h.ID)==1&&h.StatePurchaseAvailable&&!h.IsAuction&&!StateHousePurchase.IsHousePending(h.ID)&&!Auction.IsAssetBlocked(AuctionType.House,h.ID)&&!Auction.IsElement(AuctionType.House,h.ID);
+        private static bool Self(ExtPlayer p,House h)=>Actor(p)&&h!=null&&h.Owner!=p.Name&&ReferenceEquals(HouseManager.GetHouse(p),h)&&HouseManager.GetHouse(p,checkOwner:true)==null&&
+            h.Roommates.TryGetValue(p.Name,out var r)&&r!=null&&HouseManager.Houses.Count(x=>x.ID==h.ID)==1&&HouseManager.Houses.Count(x=>x.Roommates.ContainsKey(p.Name))==1&&
+            h.StatePurchaseAvailable&&!h.IsAuction&&!StateHousePurchase.IsHousePending(h.ID)&&!Auction.IsAssetBlocked(AuctionType.House,h.ID)&&!Auction.IsElement(AuctionType.House,h.ID);
         internal static string Issue(ExtPlayer p)
         {
             var result=new Dictionary<string,Dictionary<string,string>>(StringComparer.Ordinal);
@@ -63,7 +66,16 @@ namespace NeptuneEvo.Core
             {
                 var c=p.GetCharacterData();if(c==null)return "{}";
                 lock(Gate)foreach(var key in OffersByToken.Where(x=>x.Value.Actor==c.UUID||x.Value.Expires<=DateTime.UtcNow).Select(x=>x.Key).ToArray())OffersByToken.Remove(key);
-                var h=HouseManager.GetHouse(p,checkOwner:true);if(!Owner(p,h))return "{}";
+                var h=HouseManager.GetHouse(p,checkOwner:true);
+                if(!Owner(p,h))
+                {
+                    h=HouseManager.GetHouse(p);if(!Self(p,h))return "{}";
+                    var r=h.Roommates[p.Name];
+                    var self=new Offer{Player=p,Account=p.GetAccountData(),Character=c,Session=p.GetSessionData(),Actor=c.UUID,House=h,Epoch=h.OwnershipEpoch,Resident=r,Date=r.Date,Park=r.isPark,Furniture=r.isFurniture,Target=p.Name,Action="leave",SelfLeave=true};
+                    lock(Gate)OffersByToken[self.Token]=self;
+                    result["$self"]=new Dictionary<string,string>{{"leave",self.Token.ToString("N")}};
+                    return JsonConvert.SerializeObject(result);
+                }
                 foreach(var e in h.Roommates.ToArray())
                 {
                     if(e.Value==null||string.Equals(e.Key,p.Name,StringComparison.OrdinalIgnoreCase))continue;
@@ -79,10 +91,12 @@ namespace NeptuneEvo.Core
             return JsonConvert.SerializeObject(result);
         }
         private static bool Current(Offer o,ExtPlayer p)=>
-            o.Expires>DateTime.UtcNow&&ReferenceEquals(o.Player,p)&&ReferenceEquals(o.Account,p.GetAccountData())&&ReferenceEquals(o.Character,p.GetCharacterData())&&ReferenceEquals(o.Session,p.GetSessionData())&&Owner(p,o.House)&&
+            o.Expires>DateTime.UtcNow&&ReferenceEquals(o.Player,p)&&ReferenceEquals(o.Account,p.GetAccountData())&&ReferenceEquals(o.Character,p.GetCharacterData())&&ReferenceEquals(o.Session,p.GetSessionData())&&(o.SelfLeave?o.Target==p.Name&&o.Action=="leave"&&Self(p,o.House):Owner(p,o.House))&&
             o.House.OwnershipEpoch==o.Epoch&&o.House.Roommates.TryGetValue(o.Target,out var r)&&ReferenceEquals(r,o.Resident)&&r.Date==o.Date&&r.isFurniture==o.Furniture&&r.isPark==o.Park;
         [RemoteEvent("server.house.resident.confirm")]
         public static void Confirm(ExtPlayer p,string token,string target,string action)=>Trigger.SetMainTask(()=>ConfirmMain(p,token,target,action));
+        [RemoteEvent("server.house.resident.leave")]
+        public static void Leave(ExtPlayer p,string token)=>Trigger.SetMainTask(()=>ConfirmMain(p,token,p.Name,"leave"));
         private static void ConfirmMain(ExtPlayer p,string token,string target,string action)
         {
             if(!Guid.TryParseExact(token,"N",out Guid id))return;
@@ -168,7 +182,7 @@ namespace NeptuneEvo.Core
         private static bool Complete(Offer o,ExtPlayer p,House h,Garage g,Car[] cars)
         {
             if(!Current(o,p)||g.ReleaseBlocked||StateHousePurchase.IsGaragePending(g.Id)||!ReferenceEquals(h.GetGarageData(),g)||!g.CarSlots.Values.OrderBy(x=>x).SequenceEqual(cars.Select(x=>x.SqlId).OrderBy(x=>x)))return false;
-            var q=new HouseResidentQuote{Actor=o.Actor,Login=p.GetAccountData().Login,Owner=p.Name,Target=o.Target,Action=o.Action,House=h.ID,Type=h.Type,Epoch=o.Epoch,Garage=g.Id,BaseType=g.BDType,Upgrade=g.Upgraded?g.Type:-1,Rooms=JsonConvert.SerializeObject(h.Roommates),Slots=JsonConvert.SerializeObject(g.CarSlots),Cars=cars.Select(x=>new AdminClearVehicleSnapshot{Id=x.SqlId,Owner=x.Holder,Number=x.Number,Model=x.Model,KeyNum=x.KeyNum}).ToArray()};
+            var q=new HouseResidentQuote{Actor=o.Actor,Login=p.GetAccountData().Login,Owner=h.Owner,Target=o.Target,Action=o.SelfLeave?"dell":o.Action,SelfLeave=o.SelfLeave,House=h.ID,Type=h.Type,Epoch=o.Epoch,Garage=g.Id,BaseType=g.BDType,Upgrade=g.Upgraded?g.Type:-1,Rooms=JsonConvert.SerializeObject(h.Roommates),Slots=JsonConvert.SerializeObject(g.CarSlots),Cars=cars.Select(x=>new AdminClearVehicleSnapshot{Id=x.SqlId,Owner=x.Holder,Number=x.Number,Model=x.Model,KeyNum=x.KeyNum}).ToArray()};
             var plan=HouseResidentStore.Plan(q);if(plan==null)return false;
             var removed=cars.Where(x=>plan.Removed.Contains(x.SqlId)).Select(x=>CaptureNative(g,x)).ToArray();if(removed.Any(x=>x==null))return false;
             q.Interior=removed.Where(x=>x.Condition!=null).Select(x=>x.Condition).ToArray();if(HouseResidentStore.Plan(q)==null)return false;
@@ -191,18 +205,18 @@ namespace NeptuneEvo.Core
                 }
                 foreach(var slot in g.CarSlots.Where(x=>committed.Removed.Contains(x.Value)).ToArray())
                     if(!((ICollection<KeyValuePair<int,int>>)g.CarSlots).Remove(slot))throw new InvalidOperationException("Resident slot changed.");
-                if(o.Action=="dell")h.Roommates.Remove(o.Target);
+                if(q.Action=="dell")h.Roommates.Remove(o.Target);
                 else {o.Resident.isPark=rooms[o.Target].isPark;o.Resident.isFurniture=rooms[o.Target].isFurniture;}
                 if(!OrgVehicleGovSaleStore.JsonEqual(committed.Rooms,JsonConvert.SerializeObject(h.Roommates))||!OrgVehicleGovSaleStore.JsonEqual(committed.Slots,JsonConvert.SerializeObject(g.CarSlots)))throw new InvalidOperationException("Resident cache publication failed.");
                 h.IsSave=false;g.IsSave=false;
             }
             catch(Exception e){Freeze(h,g,removed);Log.Write($"Resident settlement: {e.GetType().Name}",nLog.Type.Error);return false;}
-            if(o.Action=="dell")
+            if(q.Action=="dell")
             {
                 if(h.OpenInterface==o.Target)h.OpenInterface=string.Empty;
                 foreach(var resident in NAPI.Pools.GetAllPlayers().OfType<ExtPlayer>().Where(x=>x.Exists&&x.Name==o.Target))
                     if(HouseManager.GetHouse(resident)==null){Trigger.ClientEvent(resident,"deleteCheckpoint",333);Trigger.ClientEvent(resident,"deleteGarageBlip");}
-                Notify.Send(p,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы выселили {o.Target} из своего дома",3000);
+                Notify.Send(p,NotifyType.Success,NotifyPosition.BottomCenter,o.SelfLeave?"Вы выселились из дома":$"Вы выселили {o.Target} из своего дома",3000);
             }
             else if(o.Action=="isPark"&&!o.Resident.isPark&&h.OpenInterface==o.Target)h.OpenInterface=string.Empty;
             return true;

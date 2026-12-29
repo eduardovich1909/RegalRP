@@ -1,3 +1,4 @@
+const {normalizeSenderId,systemSender,phoneName}=require("../../shared/phone-integrity.cjs");
 /***
  * Blacklist - [Number - int...]
  *
@@ -229,17 +230,18 @@ const defaultContacts = {
 }
 
 
-phoneData.contacts = defaultContacts;
+const freshContacts=()=>Object.fromEntries(Object.entries(defaultContacts).map(([id,value])=>[id,{...value}]));
+phoneData.contacts = freshContacts();
 
 gm.events.add(clientName + "initContacts", (json) => {
-    phoneData.contacts = defaultContacts;
+    phoneData.contacts = freshContacts();
+    global.resetPhoneNotifications?.();
 
-    json = JSON.parse(json);
-    for (let key in json) {
-        phoneData.contacts [key] = {
-            Name: json [key][0],
-            Avatar: json [key][1]
-        };
+    try { json = JSON.parse(json); } catch { return; }
+    for (const [key,value] of Object.entries(json||{})) {
+        const number=normalizeSenderId(key),name=phoneName(value?.[0]);
+        if(number===null||systemSender(number)||!name)continue;
+        phoneData.contacts[number]={Name:name,Avatar:typeof value[1]==='string'&&value[1].length<=4096?value[1]:''};
     }
 });
 
@@ -251,6 +253,8 @@ gm.events.add(clientName + "initBalckList", (json) => {
 //********************* Functions
 
 global.getContact = (number) => {
+    number=normalizeSenderId(number);
+    if(number===null)return {Name:"Неизвестный",Number:null,Avatar:null,IsAdded:false};
     let rContactData = {
         Name: number.toString(),
         Number: number,
@@ -307,6 +311,9 @@ const getContacts = () => {
 //
 
 gm.events.add(clientName + "addContact", (number, name, avatar) => {
+    number=normalizeSenderId(number);name=phoneName(name);
+    if(number===null||systemSender(number)||!name||typeof avatar!=="string"&&avatar!=null||typeof avatar==="string"&&avatar.length>4096)return;
+    avatar=avatar||"";
     if (typeof phoneData.contacts [number] !== "object") {
         phoneData.contacts [number] = {
             Name: name,
@@ -317,6 +324,9 @@ gm.events.add(clientName + "addContact", (number, name, avatar) => {
 });
 
 gm.events.add(clientName + "updateContact", (number, name, avatar) => {
+    number=normalizeSenderId(number);name=phoneName(name);
+    if(number===null||systemSender(number)||!name||typeof avatar!=="string"&&avatar!=null||typeof avatar==="string"&&avatar.length>4096)return;
+    avatar=avatar||"";
     if (typeof phoneData.contacts [number] === "object") {
         phoneData.contacts [number] = {
             Name: name,
@@ -327,6 +337,7 @@ gm.events.add(clientName + "updateContact", (number, name, avatar) => {
 });
 
 gm.events.add(clientName + "dellContact", (number) => {
+    number=normalizeSenderId(number);if(number===null||systemSender(number))return false;
     if (typeof phoneData.contacts [number] === "object") {
         delete phoneData.contacts [number];
         mp.events.callRemote(serverName + "dellContact", number);
@@ -364,6 +375,7 @@ rpc.register(rpcName + "dellBlackList", (number) => {
 });
 
 rpc.register(rpcName + "dellContact", (number) => {
+    number=normalizeSenderId(number);if(number===null||systemSender(number))return false;
     if (typeof phoneData.contacts [number] === "object") {
         delete phoneData.contacts [number];
         mp.events.callRemote(serverName + "dellContact", number);

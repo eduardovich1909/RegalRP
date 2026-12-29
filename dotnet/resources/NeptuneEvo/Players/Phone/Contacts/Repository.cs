@@ -15,10 +15,12 @@ namespace NeptuneEvo.Players.Phone.Contacts
     {
         private static readonly nLog Log = new nLog("Players.Phone.Contacts.Repository");
 
-        //
-        
+        private static bool ValidNumber(int number) => number > 0 && number <= 999_999_999 && !Enum.IsDefined(typeof(Messages.Models.DefaultNumber), number);
+        private static bool ValidContact(int number, string name, string avatar) => ValidNumber(number) && !String.IsNullOrWhiteSpace(name) && name.Length <= 16 && (avatar == null || avatar.Length <= 4096);
+
         public static void AddContact(ExtPlayer player, int number, string name, string avatar)
         {
+            if (!ValidContact(number, name, avatar)) return;
             var characterData = player.GetCharacterData();
             if (characterData == null) return;
 
@@ -45,6 +47,7 @@ namespace NeptuneEvo.Players.Phone.Contacts
         
         public static void UpdateContact(ExtPlayer player, int number, string name, string avatar)
         {
+            if (!ValidContact(number, name, avatar)) return;
             var characterData = player.GetCharacterData();
             if (characterData == null) return;
 
@@ -71,6 +74,7 @@ namespace NeptuneEvo.Players.Phone.Contacts
         
         public static void DeleteContact(ExtPlayer player, int number)
         {
+            if (!ValidNumber(number)) return;
             var characterData = player.GetCharacterData();
             if (characterData == null) return;
 

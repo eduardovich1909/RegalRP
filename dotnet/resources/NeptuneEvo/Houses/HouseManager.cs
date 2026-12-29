@@ -1744,16 +1744,7 @@ namespace NeptuneEvo.Houses
                 if(NeptuneEvo.Core.StateHousePurchase.IsHousePending(house.ID))return;
                 switch (action)
                 {
-                    case "leavehouse":
-                        {
-                            if (house.Roommates.ContainsKey(player.Name)){house.Roommates.Remove(player.Name);house.IsSave=true;}
-                            
-                            Trigger.ClientEvent(player, "deleteCheckpoint", 333);
-                            Trigger.ClientEvent(player, "deleteGarageBlip");
-                            
-                            var garage = house.GetGarageData();
-                            garage?.DeleteCarToName(player.Name);
-                        }
+                    case "leavehouse": // Only the exact typed self-resident offer can leave.
                         return;
                     case "removeall":
                         if (characterData.InsideHouseID == -1 || house.ID != characterData.InsideHouseID)
@@ -2190,113 +2181,8 @@ namespace NeptuneEvo.Houses
         #endregion
 
         #region Commands
-        public static void InviteToRoom(ExtPlayer player, ExtPlayer guest)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                var guestSessionData = guest.GetSessionData();
-                if (guestSessionData == null) return;
-
-                var house = GetHouse(player, true);
-                if (house == null || house.Type == 7)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoHome), 3000);
-                    return;
-                }
-                if ((sessionData.SellItemData.Buyer != null || sessionData.SellItemData.Seller != null) && Chars.Repository.TradeGet(player))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Недоступно в данный момент.", 3000);
-                    return;
-                }
-                if (characterData.AdminLVL != 9 && house.Roommates.Count >= MaxRoommates[house.Type])
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас в доме проживает максимальное кол-во игроков", 3000);
-                    return;
-                }
-                if (GetHouse(guest) != null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Игрок уже живет в доме", 3000);
-                    return;
-                }
-                if ((guestSessionData.SellItemData.Buyer != null || guestSessionData.SellItemData.Seller != null) && Chars.Repository.TradeGet(guest))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Недоступно в данный момент.", 3000);
-                    return;
-                }
-                sessionData.SellItemData.Seller = player;
-                sessionData.SellItemData.Seller = guest;
-
-                guestSessionData.SellItemData.Seller = player;
-                guestSessionData.SellItemData.Buyer = guest;
-                Trigger.ClientEvent(guest, "openDialog", "ROOM_INVITE", $"Игрок ({player.Value}) предложил Вам подселиться к нему");
-
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы предложили игроку ({guest.Value}) подселиться к Вам", 3000);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"InviteToRoom Exception: {e.ToString()}");
-            }
-        }
-
-        public static void acceptRoomInvite(ExtPlayer player)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                if (!player.IsCharacterData()) return;
-
-                ExtPlayer owner = sessionData.SellItemData.Seller;
-                var ownerSessionData = owner.GetSessionData();
-                if (ownerSessionData == null) return;
-                var ownerCharacterData = owner.GetCharacterData();
-                if (ownerCharacterData == null)
-                {
-                    sessionData.SellItemData = new SellItemData();
-                    return;
-                }
-                var house = GetHouse(owner, true);
-                if (house == null || house.Type == 7)
-                {
-                    ownerSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У игрока нет личного дома", 3000);
-                    return;
-                }
-                if (ownerCharacterData.AdminLVL != 9 && house.Roommates.Count >= MaxRoommates[house.Type])
-                {
-                    ownerSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"В доме проживает максимальное кол-во игроков", 3000);
-                    return;
-                }
-                if (house.Roommates.ContainsKey(player.Name))
-                {
-                    ownerSessionData.SellItemData = new SellItemData();
-                    sessionData.SellItemData = new SellItemData();
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы уже подселены в этот дом.", 3000);
-                    return;
-                }
-                if(NeptuneEvo.Core.StateHousePurchase.IsHousePending(house.ID))return;
-                house.Roommates.Add(player.Name, new ResidentData());house.IsSave=true;
-                Trigger.ClientEvent(player, "createCheckpoint", 333, 1, GarageManager.Garages[house.GarageID].Position - new Vector3(0, 0, 1.12), 1.5f, 0, 220, 220, 0);
-                Trigger.ClientEvent(player, "createGarageBlip", GarageManager.Garages[house.GarageID].Position);
-
-                Notify.Send(owner, NotifyType.Info, NotifyPosition.BottomCenter, $"Игрок ({player.Value}) подселился к Вам", 3000);
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы подселились к игроку ({owner.Value})", 3000);
-
-                ownerSessionData.SellItemData = new SellItemData();
-                sessionData.SellItemData = new SellItemData();
-            }
-            catch (Exception e)
-            {
-                Log.Write($"acceptRoomInvite Exception: {e.ToString()}");
-            }
-        }
+        public static void InviteToRoom(ExtPlayer player,ExtPlayer guest)=>Core.HouseInvite.Offer(player,guest);
+        public static void acceptRoomInvite(ExtPlayer player) { } // Old unbound dialog callback is inert.
 
         [Command(AdminCommands.createhouse)]
         public static async void CMD_CreateHouse(ExtPlayer player, int type, int price)

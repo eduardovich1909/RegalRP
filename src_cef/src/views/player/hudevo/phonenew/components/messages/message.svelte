@@ -385,7 +385,7 @@
             {/if}
 
             {#if message.Type === messageType.text}
-                <div class="message">{@html formatMessage (message.Text)}</div>
+                <div class="message" style="white-space:pre-wrap;overflow-wrap:anywhere">{@html formatMessage (message.Text)}</div>
             {:else if message.Type === messageType.map && oneElementData [messageType.map]}
                 <Map getPosition={getPosition (message.Text)} elementWidth={oneElementData [messageType.map].width} elementHeight={oneElementData [messageType.map].height} />
             {:else if message.Type === messageType.img}

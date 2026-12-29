@@ -10,7 +10,8 @@ namespace NeptuneEvo.Players.Phone
         public void notify(ExtPlayer player, int number, string text)
         {
             
-            Trigger.ClientEvent(player, "phone.notify", number, text, 10);
+            if (!NeptuneEvo.Functions.DeveloperAccess.CanUse(player)) return;
+            Trigger.ClientEvent(player, "phone.notify", number, "[Тест] " + text, 10);
         }
         [RemoteEvent("server.phone.open")]
         public void Open(ExtPlayer player)
