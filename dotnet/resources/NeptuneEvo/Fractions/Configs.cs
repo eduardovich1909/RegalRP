@@ -761,6 +761,7 @@ namespace NeptuneEvo.Fractions
                 using DataTable resultFraction = MySQL.QueryRead(cmdFraction);
                 if (resultFraction != null && resultFraction.Rows.Count > 0)
                 {
+                    using var taskDb = new ServerBD("MainDB");
                     foreach (DataRow dataRow in resultFraction.Rows)
                     {
                         int fractionId = Convert.ToInt32(dataRow["id"]);
@@ -824,7 +825,22 @@ namespace NeptuneEvo.Fractions
                             ids = NeptuneEvo.Table.Tasks.Repository.FractionTaskIds[fracId].ToList();
                             
                         fractionData.TasksData = NeptuneEvo.Table.Tasks.Repository.GetData(JsonConvert.SerializeObject(fractionData.TasksData), ids);
-                        fractionData.SaveTasksData();
+                        // Finish each startup write before loading the next faction.
+                        var tasksJson = JsonConvert.SerializeObject(fractionData.TasksData);
+                        if (!string.Equals(tasksJson, dataRow["tasksData"].ToString(), StringComparison.Ordinal))
+                        {
+                            try
+                            {
+                                taskDb.Fractions
+                                    .Where(v => v.Id == fractionData.Id)
+                                    .Set(v => v.TasksData, tasksJson)
+                                    .Update();
+                            }
+                            catch (Exception e)
+                            {
+                                Debugs.Repository.Exception(e);
+                            }
+                        }
                     }
                 }
 
