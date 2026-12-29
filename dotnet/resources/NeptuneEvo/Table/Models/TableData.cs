@@ -15,9 +15,9 @@ namespace NeptuneEvo.Table.Models
         public string Name { get; set; } 
         public int Id { get; set; }
         public virtual bool IsOpenStock { get; set; } = false;
-        public int Drugs { get; set; } = 0;
-        public int Materials { get; set; } = 0;
-        public int MedKits { get; set; } = 0; 
+        public virtual int Drugs { get; set; } = 0;
+        public virtual int Materials { get; set; } = 0;
+        public virtual int MedKits { get; set; } = 0;
         public virtual int Money { get; set; } = 0;
         public string Discord;
 

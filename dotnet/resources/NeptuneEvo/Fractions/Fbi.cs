@@ -436,6 +436,9 @@ namespace NeptuneEvo.Fractions
                 } 
                 var fractionData = player.GetFractionData();
                 if (fractionData == null || fractionData.Id != (int) Models.Fractions.FIB) return; 
+                bool resourceAction=index==5||index==6||index==12;
+                using var resourceLease=resourceAction?fractionData.Resources.TryAcquire():null;
+                if(resourceAction&&resourceLease==null)return;
                 switch (index) 
                 { 
                     case 0: 
@@ -465,12 +468,12 @@ namespace NeptuneEvo.Fractions
                             Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyHaveBronik), 3000); 
                             return; 
                         } 
-                        if (Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.BodyArmor, 1, 100.ToString()) == -1) 
+                        if (Stocks.GrantWithResources(resourceLease,$"char_{characterData.UUID}",()=>Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.BodyArmor, 1, 100.ToString())) == -1)
                         { 
                             Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000); 
                             return; 
                         } 
-                        fractionData.Materials -= Manager.matsForArmor; 
+                        if(!resourceLease.Adjust(NeptuneEvo.Database.FractionResourceKind.Materials,-(long)(Manager.matsForArmor)))throw new InvalidOperationException("Fraction material lease changed.");
                         fractionData.UpdateLabel(); 
                         GameLog.Stock(fractionData.Id, characterData.UUID, player.Name, "armor", 1, "out"); 
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.GetBronik), 3000); 
@@ -484,8 +487,8 @@ namespace NeptuneEvo.Fractions
                             return; 
                         } 
                         if (Chars.Repository.isFreeSlots(player, ItemId.HealthKit) != 0) return; 
-                        Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.HealthKit, 1); 
-                        fractionData.MedKits--; 
+                        if(Stocks.GrantWithResources(resourceLease,$"char_{characterData.UUID}",()=>Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.HealthKit, 1))==-1)return;
+                        if(!resourceLease.Adjust(NeptuneEvo.Database.FractionResourceKind.Medkits,-1))throw new InvalidOperationException("Fraction medkit lease changed.");
                         fractionData.UpdateLabel(); 
                         GameLog.Stock(fractionData.Id, characterData.UUID, player.Name, "medkit", 1, "out"); 
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.GotApteka), 3000); 
@@ -545,7 +548,7 @@ namespace NeptuneEvo.Fractions
                         else if (armorp >= 50) matstoadd = 100; 
                         else if (armorp >= 1) matstoadd = 50; 
                         else matstoadd = 0; 
-                        fractionData.Materials = fractionData.Materials + matstoadd > 300000 ? 300000 : fractionData.Materials + matstoadd; 
+                        if(!resourceLease.Set(NeptuneEvo.Database.FractionResourceKind.Materials,(int)Math.Min(300000L,(long)fractionData.Materials+matstoadd)))throw new InvalidOperationException("Fraction material lease changed.");
                         fractionData.UpdateLabel(); 
                         Chars.Repository.RemoveIndex(player, aItem.Location, aItem.Index, 1); 
                         Trigger.ClientEvent(player, "client.isArmor", false); 

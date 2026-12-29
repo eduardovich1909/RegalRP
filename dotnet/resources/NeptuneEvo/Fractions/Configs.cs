@@ -769,11 +769,10 @@ namespace NeptuneEvo.Fractions
                         if (Manager.Fractions.ContainsKey(fractionId))
                             fractionData = Manager.Fractions[fractionId];
 
-                        fractionData.Drugs = Convert.ToInt32(dataRow["drugs"]);
+                        if(!fractionData.Resources.Initialize(new NeptuneEvo.Database.FractionResourceSnapshot(Convert.ToInt32(dataRow["mats"]),Convert.ToInt32(dataRow["drugs"]),Convert.ToInt32(dataRow["medkits"]))))
+                            Log.Write($"Fraction {fractionId} resource counters invalid/uninitialized; requires reconciliation.",nLog.Type.Error);
                         if(!fractionData.Treasury.Initialize(Convert.ToInt32(dataRow["money"])))
                             Log.Write($"Fraction {fractionId} treasury already initialized; refusing snapshot reset.",nLog.Type.Error);
-                        fractionData.Materials = Convert.ToInt32(dataRow["mats"]);
-                        fractionData.MedKits = Convert.ToInt32(dataRow["medkits"]);
                         fractionData.CoalOre = Convert.ToInt32(dataRow["coalore"]);
                         fractionData.IronOre = Convert.ToInt32(dataRow["ironore"]);
                         fractionData.SulfurOre = Convert.ToInt32(dataRow["sulfurore"]);

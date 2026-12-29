@@ -2023,16 +2023,22 @@ namespace NeptuneEvo.Core
                 switch (item)
                 {
                     case "mats":
-                        if (!add) fractionData.Materials = amount;
-                        else fractionData.Materials += amount;
+                        using(var resources=fractionData.Resources.TryAcquire())
+                        {
+                            if(resources==null||!(add?resources.Adjust(NeptuneEvo.Database.FractionResourceKind.Materials,amount):resources.Set(NeptuneEvo.Database.FractionResourceKind.Materials,amount)))return;
+                        }
                         break;
                     case "drugs":
-                        if (!add) fractionData.Drugs = amount;
-                        else fractionData.Drugs += amount;
+                        using(var resources=fractionData.Resources.TryAcquire())
+                        {
+                            if(resources==null||!(add?resources.Adjust(NeptuneEvo.Database.FractionResourceKind.Drugs,amount):resources.Set(NeptuneEvo.Database.FractionResourceKind.Drugs,amount)))return;
+                        }
                         break;
                     case "medkits":
-                        if (!add) fractionData.MedKits = amount;
-                        else fractionData.MedKits += amount;
+                        using(var resources=fractionData.Resources.TryAcquire())
+                        {
+                            if(resources==null||!(add?resources.Adjust(NeptuneEvo.Database.FractionResourceKind.Medkits,amount):resources.Set(NeptuneEvo.Database.FractionResourceKind.Medkits,amount)))return;
+                        }
                         break;
                     case "money":
                         if (characterData.AdminLVL < 8)

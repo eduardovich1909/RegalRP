@@ -895,6 +895,9 @@ namespace NeptuneEvo.Fractions
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TooFarFromVidacha), 3000);
                     return;
                 }
+                bool resourceAction=listItem is string stockAction&&(stockAction=="takemed"||stockAction=="putmed");
+                using var resourceLease=resourceAction?fractionData.Resources.TryAcquire():null;
+                if(resourceAction&&resourceLease==null)return;
                 switch (listItem)
                 {
                     case "takemed":
@@ -905,14 +908,15 @@ namespace NeptuneEvo.Fractions
                             return;
                         }
                         else if (Chars.Repository.isFreeSlots(player, ItemId.HealthKit, 1) != 0) return;
-                        Chars.Repository.AddNewItem(player, $"char_{player.GetUUID()}", "inventory", ItemId.HealthKit);
+                        if(Stocks.GrantWithResources(resourceLease,$"char_{player.GetUUID()}",()=>Chars.Repository.AddNewItem(player, $"char_{player.GetUUID()}", "inventory", ItemId.HealthKit))==-1)return;
+                        if(!resourceLease.Adjust(NeptuneEvo.Database.FractionResourceKind.Medkits,-1))throw new InvalidOperationException("Fraction medkit lease changed.");
                         Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы взяли аптечку. У Вас {Chars.Repository.getCountItem($"char_{player.GetUUID()}", ItemId.HealthKit)} штук", 3000);
-                        fractionData.MedKits--;
                         fractionData.UpdateLabel();
                         GameLog.Stock(memberFractionData.Id, player.GetUUID(), player.Name, "medkit", 1, "out");
                         Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMedkits, LangFunc.GetText(LangType.Ru, DataName.GetApteka));
                         break;
                     case "putmed":
+                        if(!resourceLease.CanAdjust(NeptuneEvo.Database.FractionResourceKind.Medkits,1)||InventoryAccess.IsBlocked($"char_{player.GetUUID()}"))return;
                         ItemStruct ItemStruct = Chars.Repository.isItem(player, "inventory", ItemId.HealthKit);
                         if (ItemStruct == null)
                         {
@@ -920,8 +924,8 @@ namespace NeptuneEvo.Fractions
                             return;
                         }
                         Chars.Repository.RemoveIndex(player, ItemStruct.Location, ItemStruct.Index, 1);
+                        if(!resourceLease.Adjust(NeptuneEvo.Database.FractionResourceKind.Medkits,1))throw new InvalidOperationException("Fraction medkit lease changed.");
                         Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы положили аптечку. У Вас осталось {Chars.Repository.getCountItem($"char_{player.GetUUID()}", ItemId.HealthKit)} штук", 3000);
-                        fractionData.MedKits++;
                         fractionData.UpdateLabel();
                         GameLog.Stock(memberFractionData.Id, player.GetUUID(), player.Name, "medkit", 1, "in");
                         Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMedkits, $"Положил на склад аптечку");

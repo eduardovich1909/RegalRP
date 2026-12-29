@@ -19,6 +19,10 @@ namespace NeptuneEvo.Fractions.Models
             get=>Treasury.Balance;
             set=>throw new InvalidOperationException("Fraction money requires its treasury lease.");
         }
+        public readonly NeptuneEvo.Database.FractionResourceState Resources=new NeptuneEvo.Database.FractionResourceState();
+        public override int Materials { get=>Resources.Current.Materials; set=>throw new InvalidOperationException("Fraction resource requires its lease."); }
+        public override int Drugs { get=>Resources.Current.Drugs; set=>throw new InvalidOperationException("Fraction resource requires its lease."); }
+        public override int MedKits { get=>Resources.Current.Medkits; set=>throw new InvalidOperationException("Fraction resource requires its lease."); }
         private int stockOpen;
         private long stockEpoch;
         [JsonIgnore] public long StockEpoch=>System.Threading.Interlocked.Read(ref stockEpoch);
