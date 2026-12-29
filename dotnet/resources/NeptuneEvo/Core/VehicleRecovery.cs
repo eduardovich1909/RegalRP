@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using GTANetworkAPI;
 using NeptuneEvo.Accounts;
 using NeptuneEvo.Character;
@@ -32,6 +33,14 @@ namespace NeptuneEvo.Core
                 Remember(r.Actor,r.VehicleId);
                 var car=VehicleManager.GetVehicleToAutoId(r.VehicleId);
                 Players.Phone.Auction.Repository.BlockAsset(AuctionType.Vehicle,r.VehicleId,car);
+            }
+        }
+        internal static void RestoreEvacPending(IEnumerable<VehicleEvacReceipt> receipts)
+        {
+            foreach(var r in receipts.Where(x=>!x.Published))
+            {
+                Remember(r.Actor,r.VehicleId);
+                Players.Phone.Auction.Repository.BlockAsset(AuctionType.Vehicle,r.VehicleId,VehicleManager.GetVehicleToAutoId(r.VehicleId));
             }
         }
         private static void Error(ExtPlayer p)=>Notify.Send(p,NotifyType.Error,NotifyPosition.BottomCenter,
@@ -66,7 +75,7 @@ namespace NeptuneEvo.Core
                 v.GetVehicleLocalData() is VehicleLocalData l&&(l.Access==VehicleAccess.Personal||l.Access==VehicleAccess.Garage)&&PurchaseStore.CanonicalPlate(l.NumberPlate)==plate).ToArray();
             return live.Length==1&&ReferenceEquals(native,live[0])?native:null;
         }
-        private static VehicleRepairSnapshot Capture(ExtPlayer player,VehicleData.Models.VehicleData car,House house,Garage garage,ExtVehicle vehicle)
+        private static VehicleRepairSnapshot Capture(ExtPlayer player,VehicleData.Models.VehicleData car,House house,Garage garage,ExtVehicle vehicle,bool evac=false)
         {
             if(!Actor(player)||car==null||vehicle==null||IsPending(player.GetCharacterData().UUID,car.SqlId)||
                 !ReferenceEquals(VehicleManager.GetVehicleToAutoId(car.SqlId),car)||!ReferenceEquals(VehicleManager.GetVehicleToNumber(car.Number),car)||
@@ -75,14 +84,14 @@ namespace NeptuneEvo.Core
                 Ticket.IsVehicleTickets(car.SqlId)||Ticket.HasPendingPrivateTicket(car.SqlId)||!ReferenceEquals(ExactNative(car),vehicle))return null;
             bool air=VehicleModel.AirAutoRoom.isAirCar(car.Model);
             var local=vehicle.GetVehicleLocalData();
-            if(!VehicleManager.VehicleTank.TryGetValue(vehicle.Class,out int cap)||local.MaxPetrol!=cap||!VehicleManager.VehicleRepairPrice.TryGetValue(vehicle.Class,out int price)||price<=0||
+            if(!VehicleManager.VehicleTank.TryGetValue(vehicle.Class,out int cap)||local.MaxPetrol!=cap||!VehicleManager.VehicleRepairPrice.TryGetValue(vehicle.Class,out int repairPrice)||repairPrice<=0||
                 float.IsNaN(vehicle.Health)||float.IsInfinity(vehicle.Health)||vehicle.GetSharedData<int>("PETROL")!=local.Petrol)return null;
             int hp=vehicle.Health<=0?0:(int)Math.Min(1000,Math.Max(1,Math.Ceiling(vehicle.Health)));
-            var q=new VehicleRepairSnapshot{Actor=player.GetCharacterData().UUID,Login=player.GetAccountData().Login,Name=player.Name,Air=air,Price=price,
+            var q=new VehicleRepairSnapshot{Actor=player.GetCharacterData().UUID,Login=player.GetAccountData().Login,Name=player.Name,Air=air,Price=evac?Main.EvacCar:repairPrice,
                 NativeHealth=hp,CacheHealth=car.Health,Fuel=local.Petrol,Capacity=cap,Vehicle=new AdminClearVehicleSnapshot{Id=car.SqlId,Number=car.Number,Owner=car.Holder,Model=car.Model,KeyNum=car.KeyNum}};
             if(air)
             {
-                if(player.Dimension!=0||vehicle.Dimension!=0||player.Position.DistanceTo2D(VehicleModel.AirAutoRoom.NpcSpawnPosition)>15f)return null;
+                if(player.Dimension!=0||vehicle.Dimension!=0||player.Position.DistanceTo2D(VehicleModel.AirAutoRoom.NpcSpawnPosition)>(evac?5f:15f))return null;
             }
             else
             {
@@ -94,7 +103,7 @@ namespace NeptuneEvo.Core
                 q.HouseId=house.ID.ToString();q.HouseOwner=house.Owner;q.Roommates=JsonConvert.SerializeObject(house.Roommates);
                 q.GarageId=garage.Id;q.GarageBaseType=garage.BDType;q.GarageUpgrade=garage.Upgraded?garage.Type:-1;q.GarageSlots=JsonConvert.SerializeObject(garage.CarSlots);
             }
-            return VehicleRepairStore.Valid(q)?q:null;
+            return (evac?VehicleRepairStore.ValidAsset(q):VehicleRepairStore.Valid(q))?q:null;
         }
         private static bool Same(VehicleRepairSnapshot a,VehicleRepairSnapshot b)=>a!=null&&b!=null&&
             a.Actor==b.Actor&&a.Login==b.Login&&a.Name==b.Name&&a.Air==b.Air&&a.Price==b.Price&&a.NativeHealth==b.NativeHealth&&a.CacheHealth==b.CacheHealth&&a.Fuel==b.Fuel&&a.Capacity==b.Capacity&&
@@ -169,6 +178,172 @@ namespace NeptuneEvo.Core
                 }
             }
             catch(Exception e){Log.Write($"Repair exception: {e.GetType().Name}",nLog.Type.Error);Error(player);}
+        }
+        // Move only the exact map entry. A legacy garage exit may have local
+        // Access=Personal while its single registry entry remains under Garage.
+        internal static bool TryTransitionRegistry(ExtVehicle vehicle,VehicleLocalData local,VehicleAccess target)
+        {
+            if(vehicle==null||local==null||!vehicle.Exists||!ReferenceEquals(vehicle.GetVehicleLocalData(),local)||
+                (local.Access!=VehicleAccess.Personal&&local.Access!=VehicleAccess.Garage)||(target!=VehicleAccess.Personal&&target!=VehicleAccess.Garage))return false;
+            if(!Monitor.TryEnter(VehicleManager.PlateCacheGate))return false;
+            try
+            {
+                string plate=local.NumberPlate;
+                if(PurchaseStore.CanonicalPlate(plate)==null)return false;
+                var maps=VehicleData.LocalData.Repository.VehicleNumberToHandle;
+                if(!maps.TryGetValue(VehicleAccess.Personal,out var personal)||!maps.TryGetValue(VehicleAccess.Garage,out var garage))return false;
+                if(!VehicleEvacStore.TryMoveRegistry(personal,garage,plate,vehicle,target==VehicleAccess.Personal))return false;
+                local.Access=target;
+                return true;
+            }
+            finally{Monitor.Exit(VehicleManager.PlateCacheGate);}
+        }
+        private static bool ViewClosed(VehicleData.Models.VehicleData car)=>!Chars.InventoryAccess.IsBlocked("vehicle_"+car.SqlId)&&
+            !Chars.Repository.InventoryOtherPlayers.Any(p=>VehicleGovSaleStore.IsTrunkName(p.Key,car.SqlId,car.Number)&&(p.Value==null||p.Value.Count>0));
+        private static bool DestinationFree(ExtVehicle vehicle,Vector3 pos,uint dim)=>
+            !RAGE.Entities.Vehicles.All.OfType<ExtVehicle>().Any(v=>v.Exists&&!ReferenceEquals(v,vehicle)&&v.Dimension==dim&&v.Position.DistanceTo(pos)<2f);
+        private static float YawDifference(float a,float b)=>Math.Abs(((a-b)%360f+540f)%360f-180f);
+        private static void EvacError(ExtPlayer p)=>Notify.Send(p,NotifyType.Error,NotifyPosition.BottomCenter,
+            "Эвакуация не выполнена: проверьте доступ, штрафстоянку, свободное место и наличные.",4000);
+        internal static void Evacuate(ExtPlayer player,string number)
+        {
+            try
+            {
+                if(!Actor(player)||PurchaseStore.CanonicalPlate(number)==null)return;
+                lock(Character.Change.Repository.Gate)
+                lock(Players.Phone.Auction.Repository.AuctionGate)
+                {
+                    var car=VehicleManager.GetVehicleToNumber(number);
+                    if(car==null||car.Number!=number){EvacError(player);return;}
+                    bool air=VehicleModel.AirAutoRoom.isAirCar(car.Model);
+                    var house=air?null:HouseManager.GetHouse(player);var garage=house?.GetGarageData();
+                    if(!air&&(house==null||garage==null)){EvacError(player);return;}
+                    lock((object)house??car)
+                    lock((object)garage??car)
+                    lock(car)
+                    {
+                        var vehicle=ExactNative(car);var local=vehicle?.GetVehicleLocalData();
+                        var state=vehicle?.GetVehicleLocalStateData();
+                        var a=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();
+                        var q=Capture(player,car,house,garage,vehicle,true);
+                        if(q==null||state==null||state.Door==null||state.Door.Count!=6||local.Access!=VehicleAccess.Personal||vehicle.Dimension!=0||c.Money<q.Price){EvacError(player);return;}
+                        var source=vehicle.Position;var sourceRotation=vehicle.Rotation;
+                        Vector3 dest=null,rotation=null;int dim=0,slot=-1;VehicleEvacDestination mode;
+                        if(air)
+                        {
+                            if(VehicleModel.AirAutoRoom.IsVehicleToSpawn(source)){EvacError(player);return;}
+                            mode=VehicleEvacDestination.Air;
+                            for(int i=0;i<3;i++)
+                            {
+                                var pad=VehicleModel.AirAutoRoom.GetSpawnPosition();
+                                if(DestinationFree(vehicle,pad.Item1,0)){dest=pad.Item1;rotation=pad.Item2;break;}
+                            }
+                        }
+                        else if(garage.Type==-1||garage.Type==6)
+                        {
+                            mode=VehicleEvacDestination.Parking;dest=garage.Position+new Vector3(0,0,0.3f);rotation=garage.Rotation;
+                        }
+                        else
+                        {
+                            mode=VehicleEvacDestination.Interior;
+                            var assigned=garage.CarSlots.Where(p=>p.Value==car.SqlId).ToArray();
+                            if(assigned.Length!=1||!GarageManager.GarageTypes.TryGetValue(garage.Type,out var kind)){EvacError(player);return;}
+                            slot=assigned[0].Key;dim=garage.Dimension;
+                            if(slot<0||slot>=kind.VehiclesPositions.Count||slot>=kind.VehiclesRotations.Count||dim<=0){EvacError(player);return;}
+                            dest=kind.VehiclesPositions[slot];rotation=kind.VehiclesRotations[slot];
+                        }
+                        if(dest==null||rotation==null||!DestinationFree(vehicle,dest,(uint)dim)){EvacError(player);return;}
+                        var target=new VehicleEvacSnapshot{Asset=q,Destination=mode,Dimension=dim,Slot=slot,X=dest.X,Y=dest.Y,Z=dest.Z,Heading=rotation.Z,
+                            SourceX=source.X,SourceY=source.Y,SourceZ=source.Z,SourceDimension=0};
+                        if(!VehicleEvacStore.Valid(target)||!ViewClosed(car)){EvacError(player);return;}
+                        long epoch=car.OwnershipEpoch,houseEpoch=house?.OwnershipEpoch??0;
+                        if(!Character.Load.Events.CharacterRequests.TryEnter(c.UUID))return;
+                        try
+                        {
+                            lock(a)lock(c)
+                            {
+                                // The inverse inventory/ownership ordering exists
+                                // in other item paths; never wait for that gate.
+                                if(!Monitor.TryEnter(Chars.Repository.InventoryDragGate))return;
+                                try
+                                {
+                                    if(!Monitor.TryEnter(VehicleManager.PlateCacheGate))return;
+                                    try
+                                    {
+                                        bool Current()=>ReferenceEquals(player.GetAccountData(),a)&&ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session)&&
+                                            car.OwnershipEpoch==epoch&&(house?.OwnershipEpoch??0)==houseEpoch&&ReferenceEquals(vehicle.GetVehicleLocalData(),local)&&
+                                            ReferenceEquals(vehicle.GetVehicleLocalStateData(),state)&&local.Access==VehicleAccess.Personal&&vehicle.Dimension==0&&
+                                            vehicle.Position.DistanceTo(source)<.05f&&YawDifference(vehicle.Rotation.Z,sourceRotation.Z)<.1f&&
+                                            Same(q,Capture(player,car,house,garage,vehicle,true))&&DestinationFree(vehicle,dest,(uint)dim)&&ViewClosed(car)&&
+                                            (mode!=VehicleEvacDestination.Interior||garage.CarSlots.TryGetValue(slot,out int id)&&id==car.SqlId);
+                                        void Freeze()
+                                        {
+                                            Remember(c.UUID,car.SqlId);
+                                            if(ReferenceEquals(player.GetSessionData(),session))session.BalanceWritesOpen=false;
+                                            local.MechanicServiceBlocked=true;local.FuelDepotBlocked=true;
+                                            try{Players.Phone.Auction.Repository.BlockAsset(AuctionType.Vehicle,car.SqlId,car);}catch(Exception e){Log.Write($"Evac freeze: {e.GetType().Name}");}
+                                            Log.Write($"Evac receipt needs reconciliation: {car.SqlId}",nLog.Type.Error);
+                                        }
+                                        if(!Current()){EvacError(player);return;}
+                                        var result=NeptuneEvo.Database.Models.Money.CommitVehicleEvac(player,(db,cash)=>Current()?VehicleEvacStore.Settle(db,target,Guid.NewGuid(),cash,DateTime.UtcNow):null,out bool uncertain);
+                                        if(result==null){if(uncertain)Freeze();EvacError(player);return;}
+                                        try
+                                        {
+                                            var receipt=result.Receipt;
+                                            if(!Current()||receipt==null||receipt.Fuel!=q.Fuel||receipt.HealthAfter!=1000||receipt.Destination!=(int)mode||
+                                                receipt.Dimension!=dim||receipt.Slot!=slot||receipt.Actor!=q.Actor||receipt.VehicleId!=q.Vehicle.Id||receipt.Plate!=q.Vehicle.Number||
+                                                receipt.Price!=q.Price||receipt.CashAfter!=c.Money||receipt.DestinationPosition!=VehicleEvacStore.Vector(target.X,target.Y,target.Z)||
+                                                receipt.DestinationRotation!=VehicleEvacStore.Vector(0,0,target.Heading)||receipt.SourcePosition!=VehicleEvacStore.Vector(target.SourceX,target.SourceY,target.SourceZ))
+                                                throw new InvalidOperationException("Committed evacuation scope changed.");
+                                            // No asynchronous old entity deletion or replacement.
+                                            // Update the single exact handle and its registration.
+                                            var targetAccess=mode==VehicleEvacDestination.Interior?VehicleAccess.Garage:VehicleAccess.Personal;
+                                            if(!TryTransitionRegistry(vehicle,local,targetAccess))throw new InvalidOperationException("Evac registry transition failed.");
+                                            vehicle.EngineStatus=false;state.Engine=false;state.LeftIL=false;state.RightIL=false;
+                                            vehicle.SetSharedData("vEngine",0);vehicle.SetSharedData("vIL","0|0");
+                                            vehicle.Repair();
+                                            vehicle.Dimension = (uint)dim;
+                                            vehicle.Position = dest;
+                                            vehicle.Rotation = new Vector3(0,0,rotation.Z);
+                                            VehicleStreaming.SetLockStatus(vehicle,true);
+                                            // Old replacement created a closed, locked vehicle
+                                            // and afforded the normal 10-minute exit/tow grace.
+                                            foreach(DoorId door in Enum.GetValues(typeof(DoorId)))
+                                                VehicleStreaming.SetDoorState(vehicle,door,DoorState.DoorClosed);
+                                            local.ExitTime=DateTime.Now.AddMinutes(10);
+                                            car.Health=1000;car.Fuel=receipt.Fuel;local.IsDeath=false;local.DeathTime=DateTime.Now;
+                                            car.Position=string.IsNullOrEmpty(receipt.PositionAfter)?null:receipt.PositionAfter;
+                                            car.Rotation=string.IsNullOrEmpty(receipt.RotationAfter)?null:receipt.RotationAfter;
+                                            if(!ReferenceEquals(ExactNative(car),vehicle)||local.Access!=targetAccess||vehicle.Dimension!=(uint)dim||
+                                                (float.IsNaN(vehicle.Health)||float.IsInfinity(vehicle.Health))||vehicle.Health<999||!(vehicle.Position.DistanceTo(dest)<=.5f)||!(YawDifference(vehicle.Rotation.Z,rotation.Z)<=2f)||
+                                                vehicle.EngineStatus||state.Engine||!vehicle.Locked||!state.Locked||vehicle.GetSharedData<int>("vEngine")!=0||vehicle.GetSharedData<int>("vLock")!=1||state.Door.Any(d=>d!=(int)DoorState.DoorClosed)||vehicle.GetSharedData<string>("vDoor")!=JsonConvert.SerializeObject(state.Door)||
+                                                local.Petrol!=receipt.Fuel||vehicle.GetSharedData<int>("PETROL")!=receipt.Fuel||car.Health!=1000||car.Fuel!=receipt.Fuel||
+                                                (receipt.PositionAfter??"")!=(car.Position??"")||(receipt.RotationAfter??"")!=(car.Rotation??""))
+                                                throw new InvalidOperationException("Evac native readback failed.");
+                                            using var db=new global::Database.ServerBD("MainDB");
+                                            if(!VehicleEvacStore.MarkPublished(db,receipt))throw new InvalidOperationException("Evac acknowledgement failed.");
+                                        }
+                                        catch(Exception e){Freeze();Log.Write($"Evac publication: {e.GetType().Name}",nLog.Type.Error);EvacError(player);return;}
+                                    }
+                                    finally{Monitor.Exit(VehicleManager.PlateCacheGate);}
+                                }
+                                finally{Monitor.Exit(Chars.Repository.InventoryDragGate);}
+                            }
+                        }
+                        finally{Character.Load.Events.CharacterRequests.Exit(c.UUID);}
+                        try
+                        {
+                            if(ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session))
+                                Trigger.ClientEvent(player,"client.charStore.Money",c.Money);
+                            BattlePass.Repository.UpdateReward(player,46);
+                            GameLog.Money($"player({c.UUID})","server",q.Price,"carEvac");
+                            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,air?"Ваш вертолет эвакуирован":"Ваша машина была отогнана в гараж",3000);
+                        }
+                        catch(Exception e){Log.Write($"Evac post-commit effect: {e.GetType().Name}");}
+                    }
+                }
+            }
+            catch(Exception e){Log.Write($"Evac exception: {e.GetType().Name}",nLog.Type.Error);EvacError(player);}
         }
     }
 }

@@ -498,7 +498,8 @@ namespace NeptuneEvo.Houses
             try
             {
                 var vehicleData = VehicleManager.GetVehicleToNumber(number);
-                if (vehicleData == null) 
+                if (vehicleData == null||ReleaseBlocked||Core.VehicleRecovery.IsPending(0,vehicleData.SqlId)||
+                    Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))
                     return;
                 
                 if (VehicleModel.AirAutoRoom.isAirCar(vehicleData.Model))
@@ -515,7 +516,7 @@ namespace NeptuneEvo.Houses
                     
                     if (vehicleLocalData != null)
                     {
-                        vehicleLocalData.Access = VehicleAccess.Personal;
+                        if(!Core.VehicleRecovery.TryTransitionRegistry(vehicle,vehicleLocalData,VehicleAccess.Personal))return;
 
                         vehicle.Dimension = 0;
                         vehicle.Position = Position;

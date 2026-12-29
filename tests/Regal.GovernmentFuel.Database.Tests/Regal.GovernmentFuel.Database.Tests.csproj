@@ -71,4 +71,5 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Fractions/Models/Fractions.cs" Link="Fractions.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/GasCanStore.cs" Link="GasCanStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/VehicleRepairStore.cs" Link="VehicleRepairStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/VehicleEvacStore.cs" Link="VehicleEvacStore.cs" /></ItemGroup>
 </Project>

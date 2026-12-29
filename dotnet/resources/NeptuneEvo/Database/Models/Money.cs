@@ -1270,6 +1270,35 @@ namespace NeptuneEvo.Database.Models
             }
             finally{WriteGate.Release();}
         }
+        internal static VehicleEvacResult CommitVehicleEvac(ExtPlayer player,Func<ServerBD,int,VehicleEvacResult> commit,out bool uncertain)
+        {
+            uncertain=false;
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            bool Exact()=>account!=null&&character!=null&&session!=null&&ReferenceEquals(player.GetAccountData(),account)&&
+                ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetSessionData(),session)&&session.IsConnect&&session.BalanceWritesOpen;
+            if(!Exact()||commit==null||Core.Admin.IsServerStoping||!Monitor.IsEntered(account)||!Monitor.IsEntered(character)||
+                !account.Chars.Contains(character.UUID)||character.Money<0||character.Money>int.MaxValue||!WriteGate.Wait(2000))return null;
+            bool started=false;
+            try
+            {
+                if(!Exact())return null;
+                using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,character.UUID,character.Money)||!Exact())return null;
+                started=true;var result=commit(db,(int)character.Money);
+                if(result!=null)
+                {
+                    if(!Exact())throw new InvalidOperationException("Committed evac wallet actor changed.");
+                    character.Money=result.Receipt.CashAfter;
+                }
+                return result;
+            }
+            catch(Exception e)
+            {
+                uncertain=started;if(started&&ReferenceEquals(player.GetSessionData(),session))session.BalanceWritesOpen=false;
+                Log.Write($"Vehicle evacuation payment failed: {e.GetType().Name}",nLog.Type.Error);return null;
+            }
+            finally{WriteGate.Release();}
+        }
         internal static T CommitStationFuel<T>(ExtPlayer player,Func<ServerBD,int,T> commit,out bool uncertain) where T:ShopSaleResult
         {
             uncertain=false;

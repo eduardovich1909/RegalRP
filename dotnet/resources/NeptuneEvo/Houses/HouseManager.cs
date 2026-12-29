@@ -2355,6 +2355,7 @@ namespace NeptuneEvo.Houses
                 }
 
                 if(action=="repair"){Core.VehicleRecovery.Repair(player,number);return;}
+                if(action=="evac"){Core.VehicleRecovery.Evacuate(player,number);return;}
                 if(action!="gps"&&(Core.VehicleRecovery.IsPending(characterData.UUID,vehicleData.SqlId)||
                     Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId)))return;
                 var isAir = VehicleModel.AirAutoRoom.isAirCar(vehicleData.Model);
@@ -2456,91 +2457,6 @@ namespace NeptuneEvo.Houses
                         return;
                     case "sell":
                         Core.VehicleGovSale.Offer(player,number);
-                        return;
-                    case "evac":
-
-                        if (Ticket.IsVehicleTickets(vehicleData.SqlId))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Машина {vehicleData.Model} ({number}) была отогнана на штрафстоянку", 3000);
-                            return;
-                        }
-                        if (characterData.Money < Main.EvacCar)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Недостаточно средств (не хватает {Main.EvacCar - characterData.Money}$)", 3000);
-                            return;
-                        }
-                        
-                        if (isAir)
-                        {
-                            if (player.Position.DistanceTo2D(VehicleModel.AirAutoRoom.NpcSpawnPosition) > 5f)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы можете починить авто рядом с NPC", 3000);
-                                return;
-                            }
-                        }
-                        else
-                        {
-                            if (garage == null) return;
-                            if (!garage.InGarage(player))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы должны находиться около гаража", 3000);
-                                return;
-                            }
-
-                            if (garage.IsGarageToNumber(vehicleData.SqlId))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Эта машина стоит в гараже", 3000);
-                                return;
-                            }
-                        }
-                        vehiclePlayer = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Personal, number);
-                        if (vehiclePlayer == null) 
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Нельзя эвакуировать машину.", 3000);
-                            return;
-                        }                   
-                        if (isAir)
-                        {
-                            if (VehicleModel.AirAutoRoom.IsVehicleToSpawn (vehiclePlayer.Position))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"т/с и так стоит на парковке", 3000);
-                                return;
-                            }
-                        }
-                        vehicleLocalData = vehiclePlayer.GetVehicleLocalData();
-                        if (vehicleLocalData == null || vehicleLocalData.Occupants.Count >= 1)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Нельзя эвакуировать машину, пока в ней кто-то находится.", 3000);
-                            return;
-                        }
-                        vehicleData.Fuel = vehicleLocalData.Petrol;
-
-                        if (isAir)
-                        {
-                            VehicleStreaming.DeleteVehicle(vehiclePlayer);
-
-                            positionData = VehicleModel.AirAutoRoom.GetSpawnPosition();
-                        
-                            vehicleData.Health = 1000;
-                            vehiclePlayer = VehicleStreaming.CreateVehicle(NAPI.Util.GetHashKey(vehicleData.Model), positionData.Item1, positionData.Item2.Z, 0, 0, number, petrol: vehicleData.Fuel, acc: VehicleAccess.Personal, locked: true, dirt: vehicleData.Dirt);
-                            VehicleManager.ApplyCustomization(vehiclePlayer);
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Ваш вертолет эвакуирован", 3000);
-                        }
-                        else
-                        {
-                            
-                            if (garage.Type != -1 && garage.Type != 6) garage.SendVehicleIntoGarage(number);
-                            else
-                            {
-                                garage.DeleteCar(number, true);
-                                garage.GetVehicleFromGarage(number);
-                            }
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Ваша машина была отогнана в гараж", 3000);
-                        }
-                        
-                        MoneySystem.Wallet.Change(player, -Main.EvacCar);
-                        BattlePass.Repository.UpdateReward(player, 46);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.EvacCar, $"carEvac");
                         return;
                     /*case "evac_pos":
                         if (!player.IsCharacterData()) return;

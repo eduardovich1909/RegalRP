@@ -20,6 +20,7 @@ python3 tests/check_station_fuel_contract.py
 python3 tests/check_government_fuel_contract.py
 python3 tests/check_gascan_contract.py
 python3 tests/check_vehicle_repair_contract.py
+python3 tests/check_vehicle_evac_contract.py
 node scripts/generate-safe-zones.mjs
 node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs
 node tests/ems-heal-zone-reference.mjs
