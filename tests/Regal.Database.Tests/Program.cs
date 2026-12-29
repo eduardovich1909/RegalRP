@@ -795,6 +795,57 @@ try {
     }
     {
         using var db=new ServerBD("MainDB");
+        string first=tag+"biztax",owner=first+"_Owner",login=tag+"_biztax",fault=tag+"_biztax_fail";
+        int bank=db.InsertWithInt32Identity(new Moneys{Type=3,Holder="",Balance=200});
+        int actor=0,id=0,bizTaxLot=0;
+        try
+        {
+            db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,SelectedQuest,biz) VALUES (@name,'Owner',100,3,'','[]')",new DataParameter("name",first));
+            actor=db.Execute<int>("SELECT LAST_INSERT_ID()");id=990000+actor;
+            string list="["+id+"]";
+            db.Characters.Where(c=>c.Uuid==actor).Set(c=>c.Biz,list).Update();
+            var account=NewAccount(login,login+"@example.invalid");account.Character1=actor;account.Viplvl=2;db.Insert(account);
+            db.Insert(new Businesses{Id=id,Owner=owner,Sellprice=10000,Type=0,Products="[]",Enterpoint="{}",Unloadpoint="{}",Money=bank,Orders="[]",Tax=0.05});
+            bool Exact(int cash,int balance)=>db.Characters.Single(c=>c.Uuid==actor).Money==cash&&db.Money.Single(m=>m.Id==bank).Balance==balance;
+            AtmCashResult Settle(int amount,int cash,int reserve,bool dirty=false,string name=null,double tax=0.05,int price=10000,int vip=2,string user=null,int target=0)=>AtmCashStore.SettleBusinessTax(db,actor,target==0?id:target,bank,name??owner,user??login,"",0,price,tax,vip,amount,cash,reserve,dirty);
+            Check(AtmCashStore.TryGetBusinessTaxLimit(10000,0.05,2,out int limit)&&limit==1680&&AtmCashStore.TryPlanBusinessTax(10000,0.05,2,100,100,1640,out var planned)&&planned.Amount==40&&planned.BankAfter==1680,"business tax preserves VIP/rate and clamps reserve capacity");
+            Check(!AtmCashStore.TryGetBusinessTaxLimit(10000,double.NaN,2,out _)&&!AtmCashStore.TryGetBusinessTaxLimit(int.MaxValue,double.MaxValue,2,out _)&&!AtmCashStore.TryGetBusinessTaxLimit(10000,-1,2,out _),"business tax rejects invalid rates and overflow");
+            Check(!AtmCashStore.TryPlanBusinessTax(10000,0.05,2,101,100,200,out _)&&!AtmCashStore.TryPlanBusinessTax(10000,0.05,2,int.MinValue,100,200,out _),"business tax rejects insufficient cash and negative amount");
+            Check(Settle(30,100,200)?.BankId==bank&&Exact(70,230),"business tax debit and reserve credit commit together");
+            Check(Settle(30,100,200)==null&&Settle(30,70,200)==null&&Exact(70,230),"business tax stale wallet or reserve rejected");
+            Check(Settle(30,70,230,name:owner+"X")==null&&Settle(30,70,230,user:login+"X")==null&&Exact(70,230),"business tax rejects foreign owner or account");
+            Check(Settle(30,70,230,tax:0.04)==null&&Settle(30,70,230,price:20000)==null&&Settle(30,70,230,vip:3)==null&&Exact(70,230),"business tax rejects changed price rate or VIP quote");
+            db.Characters.Where(c=>c.Uuid==actor).Set(c=>c.Biz,"[]").Update();
+            Check(Settle(30,70,230)==null&&Exact(70,230),"business tax requires persisted character business membership");
+            db.Characters.Where(c=>c.Uuid==actor).Set(c=>c.Biz,"["+id+","+id+"]").Update();
+            Check(Settle(30,70,230)==null&&Exact(70,230),"business tax rejects duplicate list membership");
+            db.Characters.Where(c=>c.Uuid==actor).Set(c=>c.Biz,list).Update();
+            db.Insert(new Businesses{Id=id+1,Owner=owner,Sellprice=10000,Type=0,Products="[]",Enterpoint="{}",Unloadpoint="{}",Money=bank,Orders="[]",Tax=0.05});
+            Check(Settle(30,70,230)==null&&Exact(70,230),"business tax refuses shared reserve account");
+            db.Businesses.Where(b=>b.Id==id+1).Delete();
+            bizTaxLot=db.InsertWithInt32Identity(new Auctions{Type=1,ElementId=id,CreateUUID=actor,Title="tax conflict",Text="",Image="",Time=DateTime.UtcNow.AddHours(1),CreatePrice=100,LastPrice=100,BetsData="[]",EscrowHolder="Государство",IsEnd=false});
+            Check(Settle(30,70,230)==null&&Exact(70,230),"business tax refuses active auction asset");
+            db.Auctions.Where(a=>a.AutoId==bizTaxLot).Delete();bizTaxLot=0;
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON money FOR EACH ROW BEGIN IF OLD.id={bank} AND NEW.balance<>OLD.balance THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced business reserve failure'; END IF; END");
+            try{bool bizTaxFailed=false;try{Settle(30,70,230);}catch(Exception){bizTaxFailed=true;}Check(bizTaxFailed&&Exact(70,230),"business tax late reserve failure rolls wallet back");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");return AtmCashStore.SettleBusinessTax(conn,actor,id,bank,owner,login,"",0,10000,0.05,2,30,70,230,false);})));
+            Check(race.Count(x=>x!=null)==1&&Exact(40,260),"business tax concurrent identical snapshot settles once");
+            Check(Settle(10,40,255,true)?.BankAfter==265&&Exact(30,265),"business tax merges dirty reserve before new credit");
+            db.Businesses.Where(b=>b.Id==id).Set(b=>b.Owner,"Different_Owner").Update();
+            Check(Settle(10,30,265)==null&&Exact(30,265),"business tax cannot fund former owned property");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            if(bizTaxLot>0)db.Auctions.Where(a=>a.AutoId==bizTaxLot).Delete();
+            if(id>0)db.Businesses.Where(b=>b.Id==id||b.Id==id+1).Delete();
+            db.Accounts.Where(a=>a.Login==login).Delete();
+            if(actor>0)db.Characters.Where(c=>c.Uuid==actor).Delete();
+            db.Money.Where(m=>m.Id==bank).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
         int NewTradeChar(string name)
         {
             db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,SelectedQuest,biz) VALUES (@name,'Trade',100,3,'','[]')",new LinqToDB.Data.DataParameter("name",name));

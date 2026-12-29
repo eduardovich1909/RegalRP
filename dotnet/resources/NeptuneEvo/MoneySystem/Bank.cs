@@ -559,6 +559,9 @@ namespace NeptuneEvo.MoneySystem
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoBanks), 3000);
                     return;
                 }
+                var session=player.GetSessionData();
+                if(session==null)return;
+                session.ATMData.Type=-1;session.ATMData.ClearBusinessSelection();
                 Trigger.ClientEvent(player, "setatm", characterData.Bank.ToString(), player.Name, Bank.GetBalance(characterData.Bank).ToString(), "");
                 Trigger.ClientEvent(player, "openatm");
                 //Trigger.PlayAnimation(player, "amb@prop_human_atm@female@enter", "enter", 2);
@@ -574,30 +577,32 @@ namespace NeptuneEvo.MoneySystem
         {
             try
             {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                Bank.Log.Debug("Biz count : " + characterData.BizIDs.Count);
-                if (characterData.BizIDs.Count > 0)
+                var character=player.GetCharacterData();var session=player.GetSessionData();
+                if(character==null||session==null)return;
+                var atm=session.ATMData;
+                var names=new List<string>();var choices=new List<int>();
+                lock(character)
                 {
-                    List<string> _Data = new List<string>();
-                    foreach (int key in characterData.BizIDs)
+                    atm.Type=-1;atm.ClearBusinessSelection();
+                    if(character.BizIDs!=null)
                     {
-                        Business biz = BusinessManager.BizList[key];
-                        string name = BusinessManager.BusinessTypeNames[biz.Type];
-                        _Data.Add($"{name}");
+                        foreach(int id in character.BizIDs.Distinct())
+                        {
+                            if(!BusinessManager.BizList.TryGetValue(id,out var biz)||biz.Owner!=player.Name||biz.IsDeleted||biz.IsAuction||
+                                biz.Type<0||biz.Type>=BusinessManager.BusinessTypeNames.Length)continue;
+                            choices.Add(id);names.Add(BusinessManager.BusinessTypeNames[biz.Type]);
+                        }
                     }
-                    Trigger.ClientEvent(player, "atmOpenBiz", JsonConvert.SerializeObject(_Data), "");
+                    if(choices.Count>0){atm.BizChoices=choices.ToArray();atm.Type=3;}
                 }
+                if(choices.Count>0)Trigger.ClientEvent(player,"atmOpenBiz",JsonConvert.SerializeObject(names),"");
                 else
                 {
-                    Trigger.ClientEvent(player, "atmOpen", "[1,0,0]");
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoBusiness), 3000);
+                    Trigger.ClientEvent(player,"atmOpen","[1,0,0]");
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoBusiness),3000);
                 }
             }
-            catch (Exception e)
-            {
-                Bank.Log.Write($"AtmBizGen Exception: {e.ToString()}");
-            }
+            catch(Exception e){Bank.Log.Write($"AtmBizGen Exception: {e.GetType().Name}");}
         }
 
         [RemoteEvent("atmVal")]
@@ -617,6 +622,7 @@ namespace NeptuneEvo.MoneySystem
                     return;
                 }
                 int type = sessionData.ATMData.Type;
+                if(args==null||args.Length<1)return;
                 string data = Convert.ToString(args[0]);
                 int amount;
                 int myamount;
@@ -648,77 +654,14 @@ namespace NeptuneEvo.MoneySystem
                         break;
                     }
                     case 3:
-                        int bid = sessionData.ATMData.BizID;
-                        Business biz = BusinessManager.BizList[characterData.BizIDs[bid]];
-
-                        int maxMoney = 0;
-
-                        switch (accountData.VipLvl)
-                        {
-                            case 0:
-                            case 1:
-                                maxMoney = Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 7); // No-VIP / Bronze
-                                break;
-                            case 2:
-                                maxMoney = Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 14); // Silver
-                                break;
-                            case 3:
-                                maxMoney = Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 21); // Gold
-                                break;
-                            case 4: // Platinum
-                            case 5: // Media Platinum
-                                maxMoney = Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 28);
-                                break;
-                            default:
-                                maxMoney = Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 7); // Error Exception
-                                break;
-                        }
-                        myamount = Math.Abs(amount);
-                        if (myamount <= 0)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CanNotTransact), 3000);
-                            return;
-                        }
-
-                        var bankBalance = Bank.GetBalance(biz.BankID);
-                        if (bankBalance + myamount > maxMoney) 
-                            myamount = maxMoney - (int)bankBalance;
-                        
-                        if (myamount <= 0)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CanNotTransact), 3000);
-                            return;
-                        }
-                        if (!Wallet.Change(player, -myamount))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                            return;
-                        }
-                        Bank.Change(biz.BankID, +myamount);
-                        GameLog.Money($"player({characterData.UUID})", $"bank({biz.BankID})", myamount, $"atmBiz");
-                        //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SucTransact), 3000);
-                        Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.SucTransactB, myamount, (bankBalance+myamount), maxMoney), DateTime.Now);
-                        switch (accountData.VipLvl)
-                        {
-                            case 0:
-                            case 1:
-                                Trigger.ClientEvent(player, "atmOpen", $"[2,'{bankBalance}/{Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 7)}$','Сумма зачисления']");
-                                break;
-                            case 2:
-                                Trigger.ClientEvent(player, "atmOpen", $"[2,'{bankBalance}/{Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 14)}$','Сумма зачисления']");
-                                break;
-                            case 3:
-                                Trigger.ClientEvent(player, "atmOpen", $"[2,'{bankBalance}/{Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 21)}$','Сумма зачисления']");
-                                break;
-                            case 4: // Platinum
-                            case 5: // Media Platinum
-                                Trigger.ClientEvent(player, "atmOpen", $"[2,'{bankBalance}/{Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 28)}$','Сумма зачисления']");
-                                break;
-                            default:
-                                Trigger.ClientEvent(player, "atmOpen", $"[2,'{bankBalance}/{Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 7)}$','Сумма зачисления']");
-                                break;
-                        }
+                    {
+                        var result=NeptuneEvo.Database.Models.Money.CommitAtmBusinessTax(player,amount);
+                        if(result==null){Bank.BankNotify(player,Bank.BankNotifyType.PayError,"");return;}
+                        GameLog.Money($"player({characterData.UUID})",$"bank({result.BankId})",result.Amount,"atmBiz");
+                        Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.Bank,LangFunc.GetText(LangType.Ru,DataName.SucTransactB,result.Amount,result.BankAfter,result.Limit),DateTime.Now);
+                        Trigger.ClientEvent(player,"atmOpen",$"[2,'{result.BankAfter}/{result.Limit}$','Сумма зачисления']");
                         break;
+                    }
                     case 4:
                         if (!Bank.Accounts.ContainsKey(amount) || amount <= 0)
                         {
@@ -840,10 +783,12 @@ namespace NeptuneEvo.MoneySystem
                 if (accountData == null) return;
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
+                if(args==null||args.Length<2)return;
                 int type = Convert.ToInt32(args[0]);
                 int index = Convert.ToInt32(args[1]);
                 if (index == -1)
                 {
+                    sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();
                     Trigger.ClientEvent(player, "closeatm");
                     Trigger.StopAnimation(player);
                     return;
@@ -851,6 +796,7 @@ namespace NeptuneEvo.MoneySystem
                 switch (type)
                 {
                     case 1:
+                        sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();
                         switch (index)
                         {
                             case 0:
@@ -895,7 +841,6 @@ namespace NeptuneEvo.MoneySystem
                                 break;
                             case 3:
                                 AtmBizGen(player);
-                                sessionData.ATMData.Type = index;
                                 break;
                             case 4:
                                 Trigger.ClientEvent(player, "atmOpen", "[2,0,'Счет зачисления']");
@@ -907,45 +852,38 @@ namespace NeptuneEvo.MoneySystem
                         }
                         break;
                     case 2:
+                        sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();
                         Trigger.ClientEvent(player, "atmOpen", "[1,0,0]");
                         Trigger.ClientEvent(player, "setatm", characterData.Bank, player.Name, Bank.GetBalance(characterData.Bank), "");
                         break;
                     case 3:
                     {
-                        var biz = BusinessManager.BizList[characterData.BizIDs[index]];
-                        var bankBalance = Bank.GetBalance(biz.BankID);
-                        sessionData.ATMData.BizID = index;
-
-                        switch (accountData.VipLvl)
+                        var atm=sessionData.ATMData;
+                        lock(Character.Change.Repository.Gate)
+                        lock(Players.Phone.Auction.Repository.AuctionGate)
                         {
-                            case 0:
-                            case 1:
-                                Trigger.ClientEvent(player, "atmOpen",
-                                    $"[2,'{bankBalance}/{Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 7)}$','Сумма зачисления']");
-                                break;
-                            case 2:
-                                Trigger.ClientEvent(player, "atmOpen",
-                                    $"[2,'{bankBalance}/{Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 14)}$','Сумма зачисления']");
-                                break;
-                            case 3:
-                                Trigger.ClientEvent(player, "atmOpen",
-                                    $"[2,'{bankBalance}/{Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 21)}$','Сумма зачисления']");
-                                break;
-                            case 4: // Platinum
-                            case 5: // Media Platinum
-                                Trigger.ClientEvent(player, "atmOpen",
-                                    $"[2,'{bankBalance}/{Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 28)}$','Сумма зачисления']");
-                                break;
-                            default:
-                                Trigger.ClientEvent(player, "atmOpen",
-                                    $"[2,'{bankBalance}/{Convert.ToInt32(biz.SellPrice / 100 * biz.Tax * 24 * 7)}$','Сумма зачисления']");
-                                break;
+                            if(atm.Type!=3||index<0||index>=atm.BizChoices.Length)return;
+                            int id=atm.BizChoices[index];
+                            if(!BusinessManager.BizList.TryGetValue(id,out var biz))return;
+                            lock(biz)
+                            lock(accountData)
+                            lock(characterData)
+                            lock(Bank.BalanceLock)
+                            {
+                                var kind=Players.Phone.Auction.Models.AuctionType.Biz;
+                                if(!ReferenceEquals(player.GetSessionData(),sessionData)||!ReferenceEquals(player.GetCharacterData(),characterData)||
+                                    !ReferenceEquals(player.GetAccountData(),accountData)||atm.Type!=3||index>=atm.BizChoices.Length||atm.BizChoices[index]!=id||
+                                    characterData.BizIDs==null||characterData.BizIDs.Count(x=>x==id)!=1||biz.Owner!=player.Name||biz.IsDeleted||biz.IsAuction||
+                                    biz.Type<0||biz.Type>=BusinessManager.BusinessTypeNames.Length||
+                                    Players.Phone.Auction.Repository.IsAssetBlocked(kind,id)||Players.Phone.Auction.Repository.IsElement(kind,id)||
+                                    !Bank.CanResetAuctionBank(biz.BankID,3)||!Bank.Accounts.TryGetValue(biz.BankID,out var reserve)||
+                                    !NeptuneEvo.Database.AtmCashStore.TryGetBusinessTaxLimit(biz.SellPrice,biz.Tax,accountData.VipLvl,out int limit))return;
+                                atm.BizID=id;atm.BizEpoch=biz.OwnershipEpoch;atm.BizBankId=biz.BankID;atm.BizType=biz.Type;
+                                atm.BizPrice=biz.SellPrice;atm.BizRate=biz.Tax;atm.BizVip=accountData.VipLvl;
+                                Trigger.ClientEvent(player,"atmOpen",$"[2,'{reserve.Balance}/{limit}$','Сумма зачисления']");
+                                Trigger.ClientEvent(player,"setatm","Бизнес",BusinessManager.BusinessTypeNames[biz.Type],reserve.Balance,"");
+                            }
                         }
-
-                        Trigger.ClientEvent(player, "setatm",
-                            "Бизнес",
-                            BusinessManager.BusinessTypeNames[biz.Type],
-                            bankBalance, "");
                         break;
                     }
 

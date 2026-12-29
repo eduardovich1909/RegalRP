@@ -63,6 +63,49 @@ namespace NeptuneEvo.Database
             tx.Commit();plan.BankId=bankId;return plan;
         }
 
+        public static bool TryGetBusinessTaxLimit(int price,double rate,int vip,out int limit)
+        {
+            limit=0;
+            int days=vip==2?14:vip==3?21:vip==4||vip==5?28:7;
+            double capacity=price/100*rate*24*days;
+            if(price<=0||rate<0||double.IsNaN(capacity)||double.IsInfinity(capacity)||capacity>int.MaxValue||capacity<0)return false;
+            limit=Convert.ToInt32(capacity);return true;
+        }
+
+        public static bool TryPlanBusinessTax(int price,double rate,int vip,int requested,long cash,long bank,out AtmCashResult result)
+        {
+            result=null;
+            if(!TryGetBusinessTaxLimit(price,rate,vip,out var limit)||requested<=0||cash<0||cash>int.MaxValue||bank<0||bank>int.MaxValue)return false;
+            long amount=Math.Min(requested,limit-bank);
+            if(amount<=0||amount>cash)return false;
+            result=new AtmCashResult{Amount=(int)amount,CashAfter=(int)(cash-amount),BankAfter=(int)(bank+amount),Limit=limit};
+            return true;
+        }
+
+        public static AtmCashResult SettleBusinessTax(ServerBD db,int actor,int business,int bankId,string owner,string login,string bankHolder,int type,int price,double rate,int vip,int requested,int cash,int reserve,bool bankDirty)
+        {
+            if(db==null||actor<=0||business<0||bankId<=0||string.IsNullOrWhiteSpace(owner)||string.IsNullOrWhiteSpace(login)||bankHolder==null||
+                !TryPlanBusinessTax(price,rate,vip,requested,cash,reserve,out var plan))return null;
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+            var account=db.Query<global::Database.Accounts>("SELECT * FROM accounts WHERE login=@login FOR UPDATE",new DataParameter("login",login)).SingleOrDefault();
+            if(account==null||account.Login!=login||account.Viplvl!=vip||!PropertySaleRules.AccountOwns(account,actor))return null;
+            var character=db.Query<Characters>("SELECT * FROM characters WHERE uuid=@actor FOR UPDATE",new DataParameter("actor",actor)).SingleOrDefault();
+            if(character==null||character.IsDelete||character.Money!=cash||character.Firstname+"_"+character.Lastname!=owner)return null;
+            int[] ids;
+            try{ids=System.Text.Json.JsonSerializer.Deserialize<int[]>(character.Biz);}
+            catch(System.Text.Json.JsonException){return null;}catch(ArgumentNullException){return null;}
+            if(ids==null||ids.Any(x=>x<0)||ids.Distinct().Count()!=ids.Length||!ids.Contains(business))return null;
+            var property=db.Query<global::Database.Businesses>("SELECT * FROM businesses WHERE id=@business FOR UPDATE",new DataParameter("business",business)).SingleOrDefault();
+            if(property==null||property.Owner!=owner||property.Type!=type||property.Money!=bankId||property.Sellprice!=price||(property.Tax??0.026)!=rate||
+                db.Businesses.Any(b=>b.Id!=business&&b.Money==bankId)||db.Houses.Any(h=>h.Bank==bankId)||db.Characters.Any(c=>c.Bank==bankId)||
+                db.Auctions.Any(a=>a.Type==1&&a.ElementId==business&&!a.IsEnd))return null;
+            var persisted=db.Query<Moneys>("SELECT * FROM money WHERE id=@bank FOR UPDATE",new DataParameter("bank",bankId)).SingleOrDefault();
+            if(persisted==null||persisted.Type!=3||persisted.Holder!=bankHolder||persisted.Balance<0||(!bankDirty&&persisted.Balance!=reserve))return null;
+            if(db.Characters.Where(c=>c.Uuid==actor&&!c.IsDelete&&c.Money==cash).Set(c=>c.Money,plan.CashAfter).Update()!=1)return null;
+            if(db.Money.Where(m=>m.Id==bankId&&m.Type==3&&m.Holder==bankHolder&&m.Balance==persisted.Balance).Set(m=>m.Balance,plan.BankAfter).Update()!=1)return null;
+            tx.Commit();plan.BankId=bankId;return plan;
+        }
+
         public static bool CheckOwner(ServerBD db,int actor,int bankId,string holder)
         {
             if(db==null||actor<=0||bankId<=0||string.IsNullOrWhiteSpace(holder))return false;

@@ -1479,6 +1479,56 @@ namespace NeptuneEvo.Database.Models
             }
         }
 
+        internal static AtmCashResult CommitAtmBusinessTax(ExtPlayer player,int requested)
+        {
+            var account=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||c==null||session==null||requested<=0)return null;
+            var atm=session.ATMData;
+            lock(global::NeptuneEvo.Character.Change.Repository.Gate)
+            lock(global::NeptuneEvo.Players.Phone.Auction.Repository.AuctionGate)
+            {
+                int id=atm.BizID;
+                if(id<0||!Core.BusinessManager.BizList.TryGetValue(id,out var biz))return null;
+                lock(biz)
+                lock(account)
+                lock(c)
+                lock(MoneySystem.Bank.BalanceLock)
+                {
+                    int bankId=biz.BankID,actor=c.UUID,price=biz.SellPrice,vip=account.VipLvl,type=biz.Type;
+                    string owner=player.Name,login=account.Login?.ToLowerInvariant();long epoch=biz.OwnershipEpoch;double rate=biz.Tax;
+                    var kind=global::NeptuneEvo.Players.Phone.Auction.Models.AuctionType.Biz;
+                    bool Current()=>!Core.Admin.IsServerStoping&&ReferenceEquals(player.GetAccountData(),account)&&ReferenceEquals(player.GetCharacterData(),c)&&
+                        ReferenceEquals(player.GetSessionData(),session)&&ReferenceEquals(session.ATMData,atm)&&session.IsConnect&&session.BalanceWritesOpen&&!c.PurchaseProgressUncertain&&
+                        !account.PurchaseStateUncertain&&!account.ReferralVipUncertain&&c.UUID==actor&&player.Name==owner&&account.Chars.Contains(actor)&&account.VipLvl==vip&&
+                        atm.Type==3&&atm.BizID==id&&atm.BizEpoch==epoch&&atm.BizBankId==bankId&&atm.BizPrice==price&&atm.BizRate==rate&&atm.BizType==type&&atm.BizVip==vip&&
+                        c.BizIDs!=null&&c.BizIDs.Count(x=>x==id)==1&&biz.Owner==owner&&biz.IsOwner()&&!biz.IsDeleted&&!biz.IsAuction&&
+                        biz.BankID==bankId&&biz.SellPrice==price&&biz.Tax==rate&&biz.Type==type&&biz.OwnershipEpoch==epoch&&
+                        Core.BusinessManager.BizList.TryGetValue(id,out var current)&&ReferenceEquals(current,biz)&&!Core.BusinessManager.IsReleaseOwnershipBlocked(actor)&&
+                        !global::NeptuneEvo.Players.Phone.Auction.Repository.IsAssetBlocked(kind,id)&&!global::NeptuneEvo.Players.Phone.Auction.Repository.IsElement(kind,id);
+                    if(!Current()||!MoneySystem.Bank.CanResetAuctionBank(bankId,3)||!MoneySystem.Bank.Accounts.TryGetValue(bankId,out var bank)||
+                        bank.IsSaveHolder||!AtmCashStore.TryPlanBusinessTax(price,rate,vip,requested,c.Money,bank.Balance,out var plan)||!WriteGate.Wait(2000))return null;
+                    bool started=false;AtmCashResult result;
+                    void Freeze(){session.BalanceWritesOpen=false;c.PurchaseProgressUncertain=true;MoneySystem.Bank.FreezeRenameBanks(new[]{bankId});}
+                    try
+                    {
+                        using var db=new ServerBD("MainDB");
+                        if(!Current()||!FlushWalletSnapshot(db,actor,c.Money)||!Current())return null;
+                        started=true;
+                        result=AtmCashStore.SettleBusinessTax(db,actor,id,bankId,owner,login,bank.Holder,type,price,rate,vip,requested,(int)c.Money,(int)bank.Balance,bank.IsSave);
+                        if(result==null)return null;
+                        if(result.Amount!=plan.Amount||result.CashAfter!=plan.CashAfter||result.BankAfter!=plan.BankAfter||!Current())
+                            throw new InvalidOperationException("ATM business tax publication changed.");
+                        c.Money=result.CashAfter;bank.Balance=result.BankAfter;bank.IsSave=false;
+                    }
+                    catch(Exception e){if(started)Freeze();Log.Write($"ATM business tax failed: {e.GetType().Name}",nLog.Type.Error);return null;}
+                    finally{WriteGate.Release();}
+                    try{Trigger.ClientEvent(player,"client.charStore.Money",c.Money);}
+                    catch(Exception e){Log.Write($"ATM business tax notification failed: {e.GetType().Name}");}
+                    return result;
+                }
+            }
+        }
+
         private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
         {
             if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;

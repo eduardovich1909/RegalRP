@@ -90,6 +90,7 @@ python3 tests/check_vehicle_mileage_contract.py
 python3 tests/check_atm_layout_contract.py
 python3 tests/check_atm_cash_contract.py
 python3 tests/check_atm_house_tax_contract.py
+python3 tests/check_atm_business_tax_contract.py
 dotnet run --project tests/Regal.VehicleMileage.Tests/Regal.VehicleMileage.Tests.csproj
 python3 tests/check_phone_gps_contract.py
 node tests/regal-phone-gps.mjs
