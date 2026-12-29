@@ -19,6 +19,15 @@ with sync_playwright() as p:
       ]};""")
     page.goto(URL,wait_until="domcontentloaded",timeout=60000)
     page.wait_for_function("typeof window.router==='object'")
+    page.evaluate("window.FadeScreen(false,0);window.router.setHud()")
+    page.wait_for_function("typeof window.hudEnter==='function'")
+    page.evaluate("window.keysStore.updateName(9,69);window.hudEnter('PublicParkingService')")
+    prompt=page.get_by_text("Автосервис парковки",exact=True)
+    prompt.wait_for();assert prompt.count()==1
+    assert prompt.locator("..").get_by_text("E",exact=True).count()==1
+    if os.environ.get("REGAL_PARKING_PROMPT_SNAPSHOT"):
+        prompt.locator("..").screenshot(path=os.environ["REGAL_PARKING_PROMPT_SNAPSHOT"])
+    page.evaluate("window.hudEnter(-1)");prompt.wait_for(state="detached")
     def open_view():
         page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(window.__parking.scope);window.charStore.charMoney(1000);window.router.setView('PlayerPublicParking',window.__parking)")
         page.locator("#regal-public-parking").wait_for(timeout=10000)

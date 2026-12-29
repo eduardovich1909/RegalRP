@@ -26,7 +26,16 @@ namespace NeptuneEvo.Core
     public sealed class PublicParking : Script
     {
         private static readonly nLog Log=new nLog("PublicParking");
-        private static readonly Dictionary<int,PublicParkingLayout.Site> Booths=new Dictionary<int,PublicParkingLayout.Site>();
+        private sealed class Registration
+        {
+            internal readonly PublicParkingLayout.Site Site;
+            internal readonly ExtMarker Marker;
+            internal readonly ExtColShape Shape;
+            internal readonly ExtBlip Blip;
+            internal Registration(PublicParkingLayout.Site site,ExtMarker marker,ExtColShape shape,ExtBlip blip)
+            {Site=site;Marker=marker;Shape=shape;Blip=blip;}
+        }
+        private static readonly Dictionary<int,Registration> Booths=new Dictionary<int,Registration>();
         private static readonly object OfferGate=new object();
         private static readonly Dictionary<int,Menu> Menus=new Dictionary<int,Menu>();
         internal static PublicParkingLayout Layout{get;private set;}
@@ -58,16 +67,26 @@ namespace NeptuneEvo.Core
             internal Menu(ExtPlayer player,PublicParkingLayout.Site site){Player=player;Session=player.GetSessionData();Character=player.GetCharacterData();Site=site;}
         }
         internal static Vector3 Position(PublicParkingLayout.Point point)=>new Vector3(point.X,point.Y,point.Z);
-        private static bool Configured(PublicParkingLayout.Site site)=>site!=null&&Layout?.Enabled==true&&ReferenceEquals(Layout.Find(site.Id),site)&&Booths.Values.Count(s=>ReferenceEquals(s,site))==1;
+        private static Vector3 GroundMarkerPosition(PublicParkingLayout.Site site)=>Position(site.Booth)-new Vector3(0,0,.7f);
+        private static bool Live(PublicParkingLayout.Site site,out Registration registration)
+        {
+            registration=null;
+            return site!=null&&Layout?.Enabled==true&&ReferenceEquals(Layout.Find(site.Id),site)&&Booths.TryGetValue(site.Id,out registration)&&
+                ReferenceEquals(registration.Site,site)&&registration.Marker!=null&&registration.Marker.Exists&&registration.Marker.Dimension==0&&
+                registration.Marker.Position.DistanceTo(GroundMarkerPosition(site))<.2f&&registration.Shape!=null&&registration.Shape.Exists&&registration.Shape.Dimension==0&&
+                registration.Shape.Position.DistanceTo(Position(site.Booth))<.2f&&registration.Shape.ColShapeData?.ColShapeId==ColShapeEnums.PublicParkingService&&
+                registration.Shape.ColShapeData.Index==site.Id&&registration.Blip!=null&&registration.Blip.Exists;
+        }
+        private static bool Configured(PublicParkingLayout.Site site)=>Live(site,out _);
         internal static IReadOnlyList<PublicParkingLayout.Site> GpsSites()
         {
             if(Layout?.Enabled!=true)return Array.Empty<PublicParkingLayout.Site>();
-            return Booths.Where(pair=>Configured(pair.Value)&&PedSystem.Repository.PedsData.Keys.Any(p=>p.Exists&&p.Value==pair.Key&&p.Dimension==0&&
-                pair.Value.Booth.Distance(p.Position.X,p.Position.Y,p.Position.Z)<=1f)).Select(pair=>pair.Value).ToList().AsReadOnly();
+            return Booths.Values.Where(registration=>Configured(registration.Site)).Select(registration=>registration.Site).ToList().AsReadOnly();
         }
-        internal static bool AtSite(ExtPlayer player,PublicParkingLayout.Site site)=>Configured(site)&&player!=null&&player.Exists&&
+        internal static bool AtSite(ExtPlayer player,PublicParkingLayout.Site site)=>Live(site,out var registration)&&player!=null&&player.Exists&&
             player.Dimension==0&&player.GetSessionData()?.Dimension==0&&!player.IsInVehicle&&site.Booth.Distance(player.Position.X,player.Position.Y,player.Position.Z)<=3&&
-            player.GetColShapesData()?.Any(x=>x.ColShapeId==ColShapeEnums.PublicParkingService&&Booths.TryGetValue(x.Index,out var current)&&ReferenceEquals(current,site))==true;
+            CustomColShape.IsPointWithinColshape(registration.Shape,player.Position)&&
+            player.GetColShapesData()?.Any(x=>x.ColShapeId==ColShapeEnums.PublicParkingService&&x.Index==site.Id)==true;
         internal static int Fee(PublicParkingLayout.Site site)=>Configured(site)?Layout.FeeFor(site.Id,Main.EvacCar):0;
         internal static bool Current(Offer offer,ExtPlayer player,Car car,ExtVehicle vehicle)=>offer!=null&&ReferenceEquals(offer.Player,player)&&ReferenceEquals(offer.Car,car)&&
             ReferenceEquals(offer.Vehicle,vehicle)&&AtSite(player,offer.Site)&&offer.Expires>DateTime.UtcNow&&offer.Fee>0&&offer.Fee==Fee(offer.Site)&&
@@ -86,7 +105,7 @@ namespace NeptuneEvo.Core
         internal static void Initialize()
         {
             if(Layout?.Enabled==true)return;
-            var createdPeds=new List<ExtPed>();var createdBlips=new List<ExtBlip>();
+            var createdMarkers=new List<ExtMarker>();var createdShapes=new List<ExtColShape>();var createdBlips=new List<ExtBlip>();
             try
             {
                 string path=Path.Combine("settings","public-parking.json");
@@ -99,13 +118,20 @@ namespace NeptuneEvo.Core
                 // configured booth point. A partial registration cannot authorize delivery.
                 foreach(var site in layout.Sites)
                 {
-                    var ped=PedSystem.Repository.CreateQuest("s_m_m_ciasec_01",Position(site.Booth),site.Booth.Heading,questName:"publicParking_"+site.Id,
-                        colShapeEnums:ColShapeEnums.PublicParkingService,title:"~w~Автосервис парковки",isBlipVisible:false);
-                    if(ped==null||!ped.Exists||Booths.ContainsKey(ped.Value))throw new InvalidOperationException("Public parking booth registration failed.");
-                    createdPeds.Add(ped);Booths.Add(ped.Value,site);
+                    // Native flat ground ring, with the same actual 2m interaction
+                    // cylinder that previously belonged to the NPC. The site ID
+                    // is trusted config, never a client-provided ped handle.
+                    var marker=(ExtMarker)NAPI.Marker.CreateMarker(23,GroundMarkerPosition(site),new Vector3(),new Vector3(),1.8f,new Color(255,255,255,220),false,0);
+                    if(marker!=null)createdMarkers.Add(marker);
+                    if(marker==null||!marker.Exists)throw new InvalidOperationException("Public parking ground ring registration failed.");
+                    var shape=CustomColShape.CreateCylinderColShape(Position(site.Booth),2f,2f,0,ColShapeEnums.PublicParkingService,site.Id);
+                    if(shape!=null)createdShapes.Add(shape);
+                    if(shape==null||!shape.Exists||shape.ColShapeData?.ColShapeId!=ColShapeEnums.PublicParkingService||shape.ColShapeData.Index!=site.Id)
+                        throw new InvalidOperationException("Public parking interaction registration failed.");
                     var blip=(ExtBlip)NAPI.Blip.CreateBlip(267,Position(site.Booth),.6f,38,"Автосервис парковки",shortRange:true);
+                    if(blip!=null)createdBlips.Add(blip);
                     if(blip==null||!blip.Exists)throw new InvalidOperationException("Public parking map registration failed.");
-                    createdBlips.Add(blip);
+                    Booths.Add(site.Id,new Registration(site,marker,shape,blip));
                 }
                 Layout=layout;
                 Log.Write($"Public parking enabled: {Booths.Count} configured booths.");
@@ -114,7 +140,8 @@ namespace NeptuneEvo.Core
             {
                 Layout=null;Booths.Clear();
                 foreach(var blip in createdBlips)try{if(blip.Exists)blip.Delete();}catch{}
-                foreach(var ped in createdPeds)try{PedSystem.Repository.DestroyQuest(ped);}catch{}
+                foreach(var shape in createdShapes)try{CustomColShape.DeleteColShape(shape);}catch{}
+                foreach(var marker in createdMarkers)try{if(marker.Exists)marker.Delete();}catch{}
                 Log.Write($"Public parking disabled ({e.GetType().Name}).",nLog.Type.Error);
             }
         }
@@ -148,7 +175,9 @@ namespace NeptuneEvo.Core
         {
             try
             {
-                if(!Booths.TryGetValue(index,out var site)||!MenuActor(player,site)||Fee(site)<=0)return;
+                if(!Booths.TryGetValue(index,out var registration))return;
+                var site=registration.Site;
+                if(!MenuActor(player,site)||Fee(site)<=0)return;
                 lock(Character.Change.Repository.Gate)
                 lock(Players.Phone.Auction.Repository.AuctionGate)
                 {

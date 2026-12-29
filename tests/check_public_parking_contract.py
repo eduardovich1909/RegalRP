@@ -19,6 +19,15 @@ assert "point.Distance(v.Position.X,v.Position.Y,v.Position.Z)<3" in p
 assert "point.Distance(p.Position.X,p.Position.Y,p.Position.Z)<3" in p
 assert "site.Booth.Distance(player.Position.X,player.Position.Y,player.Position.Z)<=3" in p
 assert "PublicParkingService" in p and "GetColShapesData()" in p and "player.Dimension==0" in p
+assert "PedSystem.Repository.CreateQuest" not in p and "PedsData" not in p and "ExtPed" not in p, "parking must have no NPC registration"
+assert "NAPI.Marker.CreateMarker(23," in p and "GroundMarkerPosition(site)" in p, "expected a flat ground ring at the configured site"
+assert "CustomColShape.CreateCylinderColShape(Position(site.Booth),2f,2f,0,ColShapeEnums.PublicParkingService,site.Id)" in p
+assert "Marker.Exists" in p and "Shape.Exists" in p and "Shape.Dimension==0" in p and "Marker.Dimension==0" in p
+assert "CustomColShape.IsPointWithinColshape(registration.Shape,player.Position)" in p
+assert "CustomColShape.DeleteColShape(shape)" in p and "createdMarkers" in p and "marker.Delete()" in p
+hint=code("src_cef/src/views/player/hudevo/elements/enter.svelte")
+assert hint.count("PublicParkingService:")==1 and "Автосервис парковки" in hint
+
 assert "ReferenceEquals(menu.Player,player)" in p and "Menus.Remove(actor)" in p and "row.Token!=rowToken" in p
 assert "VehicleRecovery.Evacuate(player,offer.Car.Number,offer)" in p and "VehicleStreaming.CreateVehicle" not in p
 assert "VehicleEvacDestination.PublicParking" in recovery and "PublicParking.PadFree(publicPad,vehicle)" in recovery

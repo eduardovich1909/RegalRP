@@ -8,6 +8,7 @@
         Warehouse: translateText('player2', 'Открыть склад'),
         DriveSchool: translateText('player2', 'Открыть меню автошколы'),
         RentCar: translateText('player2', 'Открыть меню аренды'),
+        PublicParkingService: 'Автосервис парковки',
         Festive: translateText('player2', 'Открыть обмен Coin'),
         SaluteShop: translateText('player2', 'Открыть магазин фейерверков'),
         BlackMarket: translateText('player2', 'Открыть чёрный рынок'),
