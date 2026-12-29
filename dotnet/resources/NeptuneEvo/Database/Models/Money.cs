@@ -1431,6 +1431,54 @@ namespace NeptuneEvo.Database.Models
             return result;
         }
 
+        // House ownership changes and tax collection take the same outer gates.
+        // Never charge a wallet if the exact reserve cannot be credited.
+        internal static AtmCashResult CommitAtmHouseTax(ExtPlayer player,int requested)
+        {
+            var account=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||c==null||session==null||requested<=0)return null;
+            lock(global::NeptuneEvo.Character.Change.Repository.Gate)
+            lock(global::NeptuneEvo.Players.Phone.Auction.Repository.AuctionGate)
+            {
+                var house=global::NeptuneEvo.Houses.HouseManager.GetHouse(player,true);
+                if(house==null)return null;
+                lock(house)
+                lock(account)
+                lock(c)
+                lock(MoneySystem.Bank.BalanceLock)
+                {
+                    int bankId=house.BankID,actor=c.UUID,price=house.Price,vip=account.VipLvl,id=house.ID;
+                    string owner=player.Name;long epoch=house.OwnershipEpoch;
+                    var kind=global::NeptuneEvo.Players.Phone.Auction.Models.AuctionType.House;
+                    bool Current()=>!Core.Admin.IsServerStoping&&ReferenceEquals(player.GetAccountData(),account)&&ReferenceEquals(player.GetCharacterData(),c)&&
+                        ReferenceEquals(player.GetSessionData(),session)&&session.IsConnect&&session.BalanceWritesOpen&&!c.PurchaseProgressUncertain&&
+                        c.UUID==actor&&player.Name==owner&&account.Chars.Contains(actor)&&account.VipLvl==vip&&session.ATMData.Type==2&&
+                        house.Owner==owner&&house.BankID==bankId&&house.Price==price&&house.OwnershipEpoch==epoch&&house.StatePurchaseAvailable&&!house.IsAuction&&
+                        !global::NeptuneEvo.Players.Phone.Auction.Repository.IsAssetBlocked(kind,id)&&!global::NeptuneEvo.Players.Phone.Auction.Repository.IsElement(kind,id);
+                    if(!Current()||!MoneySystem.Bank.CanResetAuctionBank(bankId,2)||!MoneySystem.Bank.Accounts.TryGetValue(bankId,out var bank)||
+                        bank.IsSaveHolder||!AtmCashStore.TryPlanHouseTax(price,vip,requested,c.Money,bank.Balance,out var plan)||!WriteGate.Wait(2000))return null;
+                    bool started=false;AtmCashResult result;
+                    void Freeze(){session.BalanceWritesOpen=false;c.PurchaseProgressUncertain=true;MoneySystem.Bank.FreezeRenameBanks(new[]{bankId});}
+                    try
+                    {
+                        using var db=new ServerBD("MainDB");
+                        if(!Current()||!FlushWalletSnapshot(db,actor,c.Money)||!Current())return null;
+                        started=true;
+                        result=AtmCashStore.SettleHouseTax(db,actor,id,bankId,owner,bank.Holder,price,vip,requested,(int)c.Money,(int)bank.Balance,bank.IsSave);
+                        if(result==null)return null;
+                        if(result.Amount!=plan.Amount||result.CashAfter!=plan.CashAfter||result.BankAfter!=plan.BankAfter||!Current())
+                            throw new InvalidOperationException("ATM house tax publication changed.");
+                        c.Money=result.CashAfter;bank.Balance=result.BankAfter;bank.IsSave=false;
+                    }
+                    catch(Exception e){if(started)Freeze();Log.Write($"ATM house tax failed: {e.GetType().Name}",nLog.Type.Error);return null;}
+                    finally{WriteGate.Release();}
+                    try{Trigger.ClientEvent(player,"client.charStore.Money",c.Money);}
+                    catch(Exception e){Log.Write($"ATM house tax notification failed: {e.GetType().Name}");}
+                    return result;
+                }
+            }
+        }
+
         private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
         {
             if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;

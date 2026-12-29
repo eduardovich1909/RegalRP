@@ -760,6 +760,41 @@ try {
     }
     {
         using var db=new ServerBD("MainDB");
+        string first=tag+"tax",owner=first+"_Owner";
+        int bank=db.InsertWithInt32Identity(new Moneys{Type=2,Holder="",Balance=200});
+        int actor=0,id=0;string fault=tag+"_tax_fail";
+        try
+        {
+            db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,SelectedQuest,biz) VALUES (@name,'Owner',100,3,'','[]')",new DataParameter("name",first));
+            actor=db.Execute<int>("SELECT LAST_INSERT_ID()");id=980000+actor;
+            db.Insert(new Houses{Id=id.ToString(),Owner=owner,Type=2,Position="{}",Price=10000,Garage=0,Bank=bank,Roommates="{}"});
+            bool Exact(int cash,int balance)=>db.Characters.Single(c=>c.Uuid==actor).Money==cash&&db.Money.Single(m=>m.Id==bank).Balance==balance;
+            AtmCashResult Settle(int amount,int cash,int reserve,bool dirty=false,string name=null,int price=10000,int house=0)=>AtmCashStore.SettleHouseTax(db,actor,house==0?id:house,bank,name??owner,"",price,0,amount,cash,reserve,dirty);
+            Check(AtmCashStore.TryPlanHouseTax(10000,0,80,100,400,out var plan)&&plan.Amount==37&&plan.BankAfter==437&&plan.CashAfter==63,"house tax clamps to VIP reserve capacity");
+            Check(!AtmCashStore.TryPlanHouseTax(10000,0,101,100,200,out _)&&!AtmCashStore.TryPlanHouseTax(10000,0,int.MinValue,100,200,out _),"house tax insufficient cash and invalid amount rejected");
+            Check(Settle(30,100,200)?.Amount==30&&Exact(70,230),"house tax deposit persists debit and reserve together");
+            Check(Settle(30,100,200)==null&&Exact(70,230),"house tax stale payment cannot debit a second time");
+            Check(Settle(30,70,230,name:owner+"X")==null&&Exact(70,230),"house tax rejects wrong owner");
+            Check(Settle(30,70,230,price:20000)==null&&Exact(70,230),"house tax rejects stale market price");
+            Check(Settle(70,70,200)==null&&Exact(70,230),"house tax rejects stale reserve balance");
+            db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON money FOR EACH ROW BEGIN IF OLD.id={bank} AND NEW.balance<>OLD.balance THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced reserve failure'; END IF; END");
+            try{bool reserveFailed=false;try{Settle(40,70,230);}catch(Exception){reserveFailed=true;}Check(reserveFailed&&Exact(70,230),"house tax reserve failure rolls back cash");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");return AtmCashStore.SettleHouseTax(conn,actor,id,bank,owner,"",10000,0,30,70,230,false);})));
+            Check(race.Count(x=>x!=null)==1&&Exact(40,260),"house tax concurrent same snapshot settles once");
+            Check(Settle(10,40,255,true)?.BankAfter==265&&Exact(30,265),"house tax merges dirty reserve movement before charging");
+            db.Houses.Where(h=>h.Id==id.ToString()).Set(h=>h.Owner,"Different_Owner").Update();
+            Check(Settle(10,30,265)==null&&Exact(30,265),"house tax cannot credit former owner's property");
+        }
+        finally
+        {
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            if(id>0)db.Houses.Where(h=>h.Id==id.ToString()).Delete();
+            if(actor>0)db.Characters.Where(c=>c.Uuid==actor).Delete();
+            db.Money.Where(m=>m.Id==bank).Delete();
+        }
+    }
+    {
+        using var db=new ServerBD("MainDB");
         int NewTradeChar(string name)
         {
             db.Execute("INSERT INTO characters (firstname,lastname,money,lvl,SelectedQuest,biz) VALUES (@name,'Trade',100,3,'','[]')",new LinqToDB.Data.DataParameter("name",name));

@@ -639,83 +639,19 @@ namespace NeptuneEvo.MoneySystem
                         break;
                     }
                     case 2:
-                        var house = Houses.HouseManager.GetHouse(player, true);
-                        if (house == null) return;
-
-                        int maxMoney = 0;
-
-                        switch (accountData.VipLvl)
-                        {
-                            case 0:
-                            case 1:
-                                maxMoney = Convert.ToInt32(house.Price / 100 * 0.026 * 24 * 7); // No-VIP / Bronze
-                                break;
-                            case 2:
-                                maxMoney = Convert.ToInt32(house.Price / 100 * 0.026 * 24 * 14); // Silver
-                                break;
-                            case 3:
-                                maxMoney = Convert.ToInt32(house.Price / 100 * 0.026 * 24 * 21); // Gold
-                                break;  
-                            case 4: // Platinum
-                            case 5: // Media Platinum
-                                maxMoney = Convert.ToInt32(house.Price / 100 * 0.026 * 24 * 28);
-                                break;
-                            default:
-                                maxMoney = Convert.ToInt32(house.Price / 100 * 0.026 * 24 * 7); // Error Exception
-                                break;
-                        }
-
-                        myamount = Math.Abs(amount);
-                        if (myamount <= 0)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CanNotTransact), 3000);
-                            return;
-                        }
-                        var bankBalance = Bank.GetBalance(house.BankID);
-                        if (bankBalance + myamount > maxMoney)
-                            myamount = maxMoney - (int)bankBalance;
-                        if (myamount <= 0)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CanNotTransact), 3000);
-                            return;
-                        }
-                        if (!Wallet.Change(player, -myamount))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                            return;
-                        }
-                        Bank.Change(house.BankID, +myamount);
-                        GameLog.Money($"player({characterData.UUID})", $"bank({house.BankID})", myamount, $"atmHouse");
-                        //BattlePass.Repository.UpdateReward(player, 41);
-                        //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SucTransact), 3000);
-                        Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.SucTransactH, myamount, (bankBalance+myamount), maxMoney), DateTime.Now);
-
-                        switch (accountData.VipLvl)
-                        {
-                            case 0:
-                            case 1:
-                                Trigger.ClientEvent(player, "atmOpen", $"[2,'{bankBalance}/{Convert.ToInt32(house.Price / 100 * 0.026 * 24 * 7)}$','Сумма внесения наличных']");
-                                break;
-                            case 2:
-                                Trigger.ClientEvent(player, "atmOpen", $"[2,'{bankBalance}/{Convert.ToInt32(house.Price / 100 * 0.026 * 24 * 14)}$','Сумма внесения наличных']");
-                                break;
-                            case 3:
-                                Trigger.ClientEvent(player, "atmOpen", $"[2,'{bankBalance}/{Convert.ToInt32(house.Price / 100 * 0.026 * 24 * 21)}$','Сумма внесения наличных']");
-                                break;
-                            case 4: // Platinum
-                            case 5: // Media Platinum
-                                Trigger.ClientEvent(player, "atmOpen", $"[2,'{bankBalance}/{Convert.ToInt32(house.Price / 100 * 0.026 * 24 * 28)}$','Сумма внесения наличных']");
-                                break;
-                            default:
-                                Trigger.ClientEvent(player, "atmOpen", $"[2,'{bankBalance}/{Convert.ToInt32(house.Price / 100 * 0.026 * 24 * 7)}$','Сумма внесения наличных']");
-                                break;
-                        }
+                    {
+                        var result=NeptuneEvo.Database.Models.Money.CommitAtmHouseTax(player,amount);
+                        if(result==null){Bank.BankNotify(player,Bank.BankNotifyType.PayError,"");return;}
+                        GameLog.Money($"player({characterData.UUID})",$"bank({result.BankId})",result.Amount,"atmHouse");
+                        Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.Bank,LangFunc.GetText(LangType.Ru,DataName.SucTransactH,result.Amount,result.BankAfter,result.Limit),DateTime.Now);
+                        Trigger.ClientEvent(player,"atmOpen",$"[2,'{result.BankAfter}/{result.Limit}$','Сумма внесения наличных']");
                         break;
+                    }
                     case 3:
                         int bid = sessionData.ATMData.BizID;
                         Business biz = BusinessManager.BizList[characterData.BizIDs[bid]];
 
-                        maxMoney = 0;
+                        int maxMoney = 0;
 
                         switch (accountData.VipLvl)
                         {
@@ -744,7 +680,7 @@ namespace NeptuneEvo.MoneySystem
                             return;
                         }
 
-                        bankBalance = Bank.GetBalance(biz.BankID);
+                        var bankBalance = Bank.GetBalance(biz.BankID);
                         if (bankBalance + myamount > maxMoney) 
                             myamount = maxMoney - (int)bankBalance;
                         
