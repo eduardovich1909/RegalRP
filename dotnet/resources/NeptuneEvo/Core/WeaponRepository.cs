@@ -335,9 +335,14 @@ namespace NeptuneEvo.Core
                     CommandText = "SELECT * FROM `weapons`"
                 };
                 using DataTable result = MySQL.QueryRead(cmd);
-                if (result == null || result.Rows.Count == 0)
+                if (result == null)
                 {
-                    Log.Write("Table 'weapons' returns null result", nLog.Type.Warn);
+                    Log.Write("Failed to load weapon serial numbers from 'weapons'.", nLog.Type.Warn);
+                    return;
+                }
+                if (result.Rows.Count == 0)
+                {
+                    Log.Write("No weapon serial numbers registered yet.", nLog.Type.Info);
                     return;
                 }
                 lock(BusinessCatalogGate)foreach (DataRow Row in result.Rows) BusinessesLastSerial[Convert.ToInt32(Row["id"])]=Convert.ToInt32(Row["lastserial"]);
