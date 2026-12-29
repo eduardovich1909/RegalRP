@@ -11,7 +11,7 @@ money=(db/'Models/Money.cs').read_text()
 manager=(game/'Fractions/Manager.cs').read_text(encoding='utf-8-sig')
 org=(game/'Organizations/Manager.cs').read_text(encoding='utf-8-sig')
 stock=manager[manager.index('public static void inputStocks'):manager.index('public static void OnFractionCashStockExit')]
-assert stock.index('Organizations.Manager.inputStocks') < stock.index('selectedResource=="money"||amount<=0)return')
+assert stock.index('Organizations.Manager.inputStocks') < stock.index('if(where==0)return;')
 assert 'Wallet.Change(player,amount)' not in stock and 'Wallet.Change(player,-amount)' not in stock
 assert 'else if (item == "money")' not in stock
 assert 'IsPointWithinColshape(shape,p.Position)' in runtime

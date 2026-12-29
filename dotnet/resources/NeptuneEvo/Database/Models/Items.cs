@@ -84,11 +84,25 @@ namespace NeptuneEvo.Database.Models
             =>CommitBatch(db,new[]{source,target},commit);
 
         public static bool CommitBatch(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,Func<bool> commit)
+            =>CommitScopedBatch(db,snapshots,null,commit);
+        // Only the exact faction resource path supplies a whole character
+        // owner scope. Preserve ordinary batch semantics for all other paths.
+        internal static bool CommitScopedBatch(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,string strictOwner,Func<bool> commit)
         {
             WriteGate.Wait();
             try
             {
-                foreach(var current in snapshots.Where(x=>x!=null))
+                var captured=snapshots.Where(x=>x!=null).ToArray();
+                if(strictOwner!=null)
+                {
+                    if(db==null||captured.Any(x=>x.DataId!=strictOwner)||captured.Select(x=>x.AutoId).Distinct().Count()!=captured.Length)return false;
+                    var ids=captured.Select(x=>x.AutoId).ToHashSet();
+                    var persisted=db.ItemsData.Where(x=>x.DataId==strictOwner).Select(x=>x.AutoId).ToArray().ToHashSet();
+                    // A queued removal or movement can have no current owner
+                    // name on its pending record. Check persisted IDs too.
+                    if(!FactionResourceTransferStore.PendingScopeSafe(ids,persisted,strictOwner,Pending.Snapshot().Select(x=>(x.Key,x.Value.DataId))))return false;
+                }
+                foreach(var current in captured)
                 {
                     if(!Pending.TryPeek(current.AutoId,out var entry))continue;
                     var item=entry.Value;

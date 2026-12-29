@@ -23,7 +23,8 @@ namespace NeptuneEvo.Core
         private static readonly object Gate=new object();
         private static readonly Dictionary<int,ExtColShape> Shapes=new Dictionary<int,ExtColShape>();
         private static readonly HashSet<int> PendingActors=new HashSet<int>();
-        private static readonly StockMoneyIntentStore Menus=new StockMoneyIntentStore(),Drafts=new StockMoneyIntentStore();
+        private static readonly StockMenuIntentStore Menus=new StockMenuIntentStore();
+        private static readonly StockMoneyIntentStore Drafts=new StockMoneyIntentStore();
         internal static void RegisterShape(int id,ExtColShape shape)
         {
             if(shape==null)throw new InvalidOperationException("Fraction stock shape missing.");
@@ -46,27 +47,44 @@ namespace NeptuneEvo.Core
         internal static bool IsActorPending(int uuid){lock(Gate)return PendingActors.Contains(uuid);}
         internal static void FreezeActor(int uuid){lock(Gate)PendingActors.Add(uuid);}
         private static void Error(ExtPlayer p)=>Notify.Send(p,NotifyType.Error,NotifyPosition.BottomCenter,"Операция со складом не выполнена. Проверьте доступ и баланс, откройте меню заново.",4000);
-        private static StockMoneySnapshot Capture(ExtPlayer p,StockMoneyDirection direction,out FractionMemberData member,out FractionData faction,out ExtColShape shape)
+        // Generic open-stock context deliberately does not depend on cash
+        // treasury or resource-counter health; each operation checks its own scope.
+        internal static StockMenuSnapshot CaptureContext(ExtPlayer p,out FractionMemberData member,out FractionData faction,out ExtColShape shape)
         {
             shape=null;
             var auth=GovernmentFuel.CaptureFactionAuthority(p,out member,out faction);
             if(auth==null||p.Dimension!=0||p.Health<=0)return null;
-            var c=p.GetCharacterData();var s=p.GetSessionData();
-            int fractionId=faction.Id;
-            if(s.IsOrgStockActive||s.OnFracStock!=fractionId||!faction.IsOpenStock||faction.Treasury.Frozen||IsActorPending(c.UUID)||
-                s.ItemsTrade!=null||s.TradePropertyData!=null||s.SellItemData?.Seller!=null||s.SellItemData?.Buyer!=null||c.Money<0||c.Money>int.MaxValue)return null;
+            var s=p.GetSessionData();int fractionId=faction.Id;
+            if(s.IsOrgStockActive||s.OnFracStock!=fractionId||!faction.IsOpenStock||
+                s.ItemsTrade!=null||s.TradePropertyData!=null||s.SellItemData?.Seller!=null||s.SellItemData?.Buyer!=null)return null;
             lock(Gate)Shapes.TryGetValue(fractionId,out shape);
             if(shape==null||!shape.Exists||!CustomColShape.IsPointWithinColshape(shape,p.Position)||
                p.GetColShapesData()?.Any(x=>x.ColShapeId==ColShapeEnums.FractionStock&&x.Index==fractionId&&x.ListId==2)!=true)return null;
+            return new StockMenuSnapshot{Authority=auth,StockEpoch=faction.StockEpoch,Open=true};
+        }
+        private static StockMoneySnapshot Capture(ExtPlayer p,StockMoneyDirection direction,out FractionMemberData member,out FractionData faction,out ExtColShape shape)
+        {
+            var context=CaptureContext(p,out member,out faction,out shape);
+            if(context==null)return null;
+            var c=p.GetCharacterData();
+            if(faction.Treasury.Frozen||IsActorPending(c.UUID)||c.Money<0||c.Money>int.MaxValue)return null;
             if(direction==StockMoneyDirection.Take&&!p.IsFractionAccess(NeptuneEvo.Table.Models.RankToAccess.TakeMoney))return null;
-            var q=new StockMoneySnapshot{Authority=auth,Direction=direction,Cash=(int)c.Money,Treasury=faction.Money,Earned=c.EarnedMoney,StockEpoch=faction.StockEpoch,Open=true};
+            var q=new StockMoneySnapshot{Authority=context.Authority,Direction=direction,Cash=(int)c.Money,Treasury=faction.Money,Earned=c.EarnedMoney,StockEpoch=context.StockEpoch,Open=true};
             return FactionStockMoneyStore.Valid(q)?q:null;
+        }
+        internal static bool TakeMenu(ExtPlayer p,Guid token)
+        {
+            var a=p.GetAccountData();var c=p.GetCharacterData();var s=p.GetSessionData();
+            if(a==null||c==null||s==null||!System.Threading.Monitor.IsEntered(Fractions.Manager.MembershipGate))return false;
+            var menu=Menus.Take(c.UUID,token,p,a,c,s,DateTime.UtcNow);if(menu==null)return false;
+            var current=CaptureContext(p,out var m,out var f,out var shape);
+            return current!=null&&menu.Matches(current,p,a,c,s,m,f,shape,DateTime.UtcNow);
         }
         internal static void Invalidate(ExtPlayer p)
         {
             var a=p?.GetAccountData();var c=p?.GetCharacterData();var s=p?.GetSessionData();
             if(a==null||c==null||s==null)return;
-            Menus.Cancel(c.UUID,p,a,c,s);Drafts.Cancel(c.UUID,p,a,c,s);
+            Menus.Cancel(c.UUID,p,a,c,s);Drafts.Cancel(c.UUID,p,a,c,s);FactionStockResources.Cancel(p);
         }
         internal static string OpenMenu(ExtPlayer p)
         {
@@ -75,7 +93,7 @@ namespace NeptuneEvo.Core
                 Invalidate(p);
                 lock(Fractions.Manager.MembershipGate)
                 {
-                    var q=Capture(p,StockMoneyDirection.Put,out var m,out var f,out var shape);
+                    var q=CaptureContext(p,out var m,out var f,out var shape);
                     if(q==null)return "";
                     var menu=Menus.Issue(q,p,p.GetAccountData(),p.GetCharacterData(),p.GetSessionData(),m,f,shape,DateTime.UtcNow);
                     return menu?.Token.ToString("N")??"";
@@ -96,13 +114,10 @@ namespace NeptuneEvo.Core
             {
                 var a=p.GetAccountData();var c=p.GetCharacterData();var s=p.GetSessionData();
                 if(a==null||c==null||s==null||!Guid.TryParseExact(raw,"N",out var token)||(choice!=1&&choice!=2))return;
-                var menu=Menus.Take(c.UUID,token,p,a,c,s,DateTime.UtcNow);
-                if(menu==null)return;
                 lock(Fractions.Manager.MembershipGate)
                 {
-                    var current=Capture(p,StockMoneyDirection.Put,out var m,out var f,out var shape);
-                    if(current==null||!menu.Matches(current,p,a,c,s,m,f,shape,DateTime.UtcNow)){Error(p);return;}
-                    var q=Capture(p,(StockMoneyDirection)choice,out m,out f,out shape);
+                    if(!TakeMenu(p,token)){Error(p);return;}
+                    var q=Capture(p,(StockMoneyDirection)choice,out var m,out var f,out var shape);
                     if(q==null){Error(p);return;}
                     var draft=Drafts.Issue(q,p,a,c,s,m,f,shape,DateTime.UtcNow);
                     if(draft==null){Error(p);return;}

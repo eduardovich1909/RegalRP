@@ -20,7 +20,17 @@ events.stockPut(0); assert.deepEqual(calls.splice(0),[['server.fracstock.money.d
 events.openStock('{}','fraction',token);
 events.stockExit(); assert.deepEqual(calls.splice(0),[['server.fracstock.money.cancel',token]]);
 events.openStock('{}','fraction',token);
-events.stockTake(1); assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['server.fracstock.money.cancel',token],['setStock','medkits'],['input','Взять аптечки']]);
+events.stockTake(1); assert.deepEqual(calls.splice(0),[['server.fracstock.resource.draft',token,3,1]]);
+events.stockTake(1); assert.deepEqual(calls.splice(0),[]);
+events.openStock('{}','fraction',token); events.stockPut(2);
+assert.deepEqual(calls.splice(0),[['server.fracstock.resource.draft',token,2,2]]);
+events.openStock('{}','fraction',token); events.stockPut(3);
+assert.deepEqual(calls.splice(0),[['server.fracstock.resource.draft',token,1,2]]);
+events.openStock('{}','fraction',''); events.stockTake(3); assert.deepEqual(calls.splice(0),[]);
+events.openStock('{}','fraction',token); events.stockTake(4);
+assert.deepEqual(calls.splice(0),[['server.fracstock.money.cancel',token],['openWeaponStock']]);
+events.openStock('{}'); events.stockTake(1);
+assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['setStock','medkits'],['input','Взять аптечки']]);
 events.openStock('{}'); events.stockTake(0);
 assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['setStock','money'],['input','Взять деньги']]);
 events.openStock('{}'); events.stockPut(0);
