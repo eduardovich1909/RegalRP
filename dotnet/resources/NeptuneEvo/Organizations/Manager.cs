@@ -65,13 +65,10 @@ namespace NeptuneEvo.Organizations
         private static Dictionary<int, OrganizationData> Organizations = new Dictionary<int, OrganizationData>();
         public static Dictionary<int, List<OrganizationMemberData>> AllMembers = new Dictionary<int, List<OrganizationMemberData>>();
 
-        public static OrganizationData GetOrganizationData(int organizationId)
-        {
-            if (Organizations.ContainsKey(organizationId))
-                return Organizations[organizationId];
-
-            return null;
-        }
+        public static OrganizationData GetOrganizationData(int organizationId)=>NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationId)?null:GetOrganizationDataForRecovery(organizationId);
+        internal static OrganizationData GetOrganizationDataForRecovery(int organizationId)=>Organizations.TryGetValue(organizationId,out var value)?value:null;
+        internal static bool HasActiveOwner(int uuid)=>Organizations.Values.Any(o=>o.Status&&o.OwnerUUID==uuid);
+        internal static bool HasActiveName(string name)=>!string.IsNullOrWhiteSpace(name)&&Organizations.Values.Any(o=>o.Status&&string.Equals(o.Name?.Trim(),name.Trim(),StringComparison.OrdinalIgnoreCase));
 
         public static int MaxMats = 50_000;
         
@@ -277,7 +274,7 @@ namespace NeptuneEvo.Organizations
 
                 //Office register
                 //NAPI.Marker.CreateMarker(1, new Vector3(-773.945, 313.0294, 83.80606) + new Vector3(0, 0, 0.7), new Vector3(), new Vector3(), 2f, new Color(255, 255, 255, 60));
-                PedSystem.Repository.CreateQuest("ig_jackie", new Vector3(-773.945, 313.0294, 85.70606), 177.9122f, 0,"npc_org", ColShapeEnums.OrgCreate, "~y~NPC~w~ Полли\n Директор Организации", false);
+                NeptuneEvo.Core.OrganizationCreation.RegisterNpc(PedSystem.Repository.CreateQuest("ig_jackie", new Vector3(-773.945, 313.0294, 85.70606), 177.9122f, 0,"npc_org", ColShapeEnums.OrgCreate, "~y~NPC~w~ Полли\n Директор Организации", false));
                 
                 //CustomColShape.CreateCylinderColShape(new Vector3(-773.945, 313.0294, 85.70606), 2f, 1f, NAPI.GlobalDimension, ColShapeEnums.Organizations, 7);
 
@@ -366,7 +363,7 @@ namespace NeptuneEvo.Organizations
                     organizationData.Color = JsonConvert.DeserializeObject<Color>(Row["color"].ToString());
                     organizationData.Date = Convert.ToDateTime(Row["date"]);
                     
-                    CustomColShape.CreateCylinderColShape(new Vector3(-1396.274, -480.7186, 57.100), 2f, 2f, organizationData.GetDimension(), ColShapeEnums.Organizations, 4);
+                    organizationData.GarageExitShape=CustomColShape.CreateCylinderColShape(new Vector3(-1396.274, -480.7186, 57.100), 2f, 2f, organizationData.GetDimension(), ColShapeEnums.Organizations, 4);
                     
                     try
                     {
@@ -1183,7 +1180,7 @@ namespace NeptuneEvo.Organizations
         {
             foreach(var o in Organizations.Values.ToArray())
             {
-                if(o==null)continue;
+                if(o==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(o.Id))continue;
                 DrainFamilyCredits(o);
                 if(!o.Treasury.Frozen&&!o.Treasury.IsQuiet)
                     o.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,o.Id,b,c));
@@ -1199,6 +1196,7 @@ namespace NeptuneEvo.Organizations
                 {
                     try
                     {
+                        if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(organizationData.Id))continue;
                         DrainFamilyCredits(organizationData);
                         if(!organizationData.Treasury.TrySave((b,c)=>NeptuneEvo.Database.OrganizationCashStore.Save(db,organizationData.Id,b,c))&&organizationData.Treasury.Frozen)
                             Log.Write($"Family {organizationData.Id} treasury requires reconciliation.",nLog.Type.Error);
@@ -1379,182 +1377,38 @@ namespace NeptuneEvo.Organizations
             return false;
         }
         [RemoteEvent("server.org.create.buy")]
-        public static void CreateOrganization(ExtPlayer player, bool isCrime, string orgName)
+        public static void CreateOrganization(ExtPlayer player,bool isCrime,string orgName)
         {
-            try
+            // Obsolete bare remote; actual organization creation requires a typed NPC offer.
+        }
+        internal static bool PublishCommittedCreation(ExtPlayer player,NeptuneEvo.Database.OrganizationCreationReceipt receipt)
+        {
+            var c=player.GetCharacterData();var session=player.GetSessionData();
+            if(receipt==null||c==null||session==null||c.UUID!=receipt.Actor||player.Name!=receipt.Name||Organizations.ContainsKey(receipt.OrgId)||AllMembers.ContainsKey(receipt.OrgId)||
+                HasActiveOwner(c.UUID)||HasActiveName(receipt.OrganizationName)||GetOrganizationMemberData(c.UUID)!=null||player.GetOrganizationMemberData()!=null)return false;
+            var organizationData=new OrganizationData{Id=receipt.OrgId,OwnerUUID=receipt.Actor,Name=receipt.OrganizationName,Status=true,Ranks=JsonConvert.DeserializeObject<Dictionary<int,RankData>>(receipt.Ranks),
+                DefaultAccess=OrganizationDefaultAccess.ToList(),Date=receipt.Founded,Discord="",Color=new Color(),CrimeOptions=receipt.Crime};
+            if(organizationData.Ranks==null||!organizationData.Treasury.Initialize(0)||!organizationData.Resources.Initialize(new NeptuneEvo.Database.FractionResourceSnapshot(0,0,0)))return false;
+            organizationData.InitializeStock(false);
+            if(organizationData.CrimeOptions)
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (DateTime.Now < sessionData.TimingsData.NextGlobalChat)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Block10Min), 4500);
-                    return;
-                }
-                if (player.IsOrganizationMemberData()) return;
-                
-                if (characterData.AdminLVL == 1)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Недоступно для администрации.", 3000);
-                    Trigger.ClientEvent(player, "client.org.create.close");
-                    return;
-                }
-                
-                if (characterData.Warns >= 1)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Для создания семьи Вы не должны иметь предупреждений (Warns).", 3000);
-                    Trigger.ClientEvent(player, "client.org.create.close");
-                    return;
-                }
-
-                orgName = Main.BlockSymbols(Main.RainbowExploit(orgName));
-                if (orgName.Length < 3 || orgName.Length > 30)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MaxRankNameLenght), 4500);
-                    return;
-                }
-                
-                string testmsg = orgName.ToLower();
-                if (Main.ServerNumber != 0 && (testmsg.Equals("admins") || testmsg.Equals("admin") || testmsg.Equals("administrator") || testmsg.Equals("administrators"))) return;
-                if (Main.stringGlobalBlock.Any(c => testmsg.Contains(c)))
-                {
-                    sessionData.TimingsData.NextGlobalChat = DateTime.Now.AddMinutes(10);
-                    Trigger.SendToAdmins(3, "!{#636363}[A] " + LangFunc.GetText(LangType.Ru, DataName.AdminAlertFTableNews, player.Name, player.Value, orgName));
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RestrictedWordsTableNews), 15000);
-                    Trigger.ClientEvent(player, "client.org.create.close");
-                    return;
-                }
-                
-                var organizationData = Organizations.Values.FirstOrDefault(p => p.Name == orgName);
-                if (organizationData != null && organizationData.Status)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"К сожалению, семья с названием {orgName} уже существует.", 3000);
-                    return;
-                }
-                if (!MoneySystem.Wallet.Change(player, -Main.PricesSettings.CreateOrgPrice))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У Вас не хватает денег для создания семьи.", 3000);
-                    Trigger.ClientEvent(player, "client.org.create.close");
-                    return;
-                }
-                
-                Trigger.ClientEvent(player, "client.org.create.close");
-                
-                Trigger.SetTask(async () =>
-                {
-                    try
-                    {
-                        var date = DateTime.Now;
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        var id = await db.InsertWithInt32IdentityAsync(new global::Database.Organizations
-                        {
-                            OwnerUUID = characterData.UUID,
-                            Name = orgName,
-                            OfficeUP = 0,
-                            Customs = 0,
-                            Stock = 0,
-                            CrimeOptions = Convert.ToSByte(isCrime),
-                            PistolScheme = 0,
-                            PistolMk2Scheme = 0,
-                            Pistol50Scheme = 0,
-                            HeavyPistolScheme = 0,
-                            PumpShotgunScheme = 0,
-                            DoubleBarrelShotgunScheme = 0,
-                            SawnOffShotgunScheme = 0,
-                            MiniSMGScheme = 0,
-                            SMGMk2Scheme = 0,
-                            MachinePistolScheme = 0,
-                            MicroSMGScheme = 0,
-                            CombatPDWScheme = 0,
-                            CompactRifleScheme = 0,
-                            AssaultRifleScheme = 0,
-                            ArmorScheme = 0,
-                            Drugs = 0,
-                            Mats = 0,
-                            MedKits = 0,
-                            Money = 0,
-                            Weapons = "[]",
-                            IsOpen = 0,
-                            Status = 1,
-                            BlipID = -1,
-                            BlipColor = 0,
-                            BlipXYZ = JsonConvert.SerializeObject(new Vector3()),
-                            Ranks = JsonConvert.SerializeObject(OrganizationDefaultRanks),
-                            Departments = "{}",
-                            Discord = "",
-                            Salary = 0,
-                            Color = "{}",
-                            Date = date,
-                            Slogan = "",
-                            AttackingCount = "{}",
-                            ProtectingCount = "{}"
-                        });
-                        
-                        Trigger.SetMainTask(() =>
-                        {
-                            try
-                            {
-                                var organizationData = new OrganizationData
-                                {
-                                    Id = id,
-                                    OwnerUUID = characterData.UUID,
-                                    Name = orgName,
-                                    Status = true,
-                                    Ranks = OrganizationDefaultRanks.Clone(),
-                                    DefaultAccess = OrganizationDefaultAccess.ToList(),
-                                    Date = date,
-                                    Discord = "",
-                                    Color = new Color()
-                                };
-                                if(!organizationData.Treasury.Initialize(0))throw new InvalidOperationException("Family treasury creation failed.");
-                                organizationData.InitializeStock(false);
-                                if(!organizationData.Resources.Initialize(new NeptuneEvo.Database.FractionResourceSnapshot(0,0,0)))throw new InvalidOperationException("Family resources creation failed.");
-                                organizationData.CrimeOptions = isCrime;
-                                if (organizationData.CrimeOptions)
-                                {
-                                    organizationData.DefaultAccess.Add(RankToAccess.OrgCrime);
-                                    organizationData.DefaultAccess.Add(RankToAccess.InCar);
-                                    organizationData.DefaultAccess.Add(RankToAccess.Pull);
-                                    organizationData.DefaultAccess.Add(RankToAccess.Cuff);
-                                    organizationData.DefaultAccess.Add(RankToAccess.FamilyZone);
-                                    organizationData.DefaultAccess.Add(RankToAccess.IsWar);
-                                }
-
-
-                                CustomColShape.CreateCylinderColShape(new Vector3(-1396.274, -480.7186, 57.100), 2f, 2f, organizationData.GetDimension(), ColShapeEnums.Organizations, 4);
-                                organizationData.StockLabel = (ExtTextLabel) NAPI.TextLabel.CreateTextLabel(Main.StringToU16($"~y~Склад {orgName}\n~r~Не активен"), StockPositions[0], 5F, 0.5F, 0, new Color(255, 255, 255), true, organizationData.GetDimension());
-                            
-                                Organizations.Add(id, organizationData);
-                                
-                                player.AddOrganizationMemberData(id, 2);
-                   
-                                SendPlayer(player);
-                                NAPI.Chat.SendChatMessageToAll("!{#50C878}" + $"В штате была зарегистрирована новая семья - {orgName}!");
-                                
-                                EventSys.SendCoolMsg(player,"Семья", "Создание семьи", $"Поздравляем Вас с регистрацией собственной семьи - {orgName}!", "", 10000);
-                                //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Поздравляем Вас с регистрацией собственной семьи - {orgName}!", 5000);
-                                GameLog.Money($"player({characterData.UUID})", $"server", Main.PricesSettings.CreateOrgPrice, $"CreateOrg({id})");
-                            }
-                            catch (Exception e)
-                            {
-                                Debugs.Repository.Exception(e);
-                            }
-                        });
-                    }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
-                });
-                
+                organizationData.DefaultAccess.Add(RankToAccess.OrgCrime);organizationData.DefaultAccess.Add(RankToAccess.InCar);organizationData.DefaultAccess.Add(RankToAccess.Pull);
+                organizationData.DefaultAccess.Add(RankToAccess.Cuff);organizationData.DefaultAccess.Add(RankToAccess.FamilyZone);organizationData.DefaultAccess.Add(RankToAccess.IsWar);
             }
-            catch (Exception e)
-            {
-                Log.Write($"CreateOrganization Exception: {e.ToString()}");
-            }
-        }        
+            // Publish the durable row and membership, never call the legacy async INSERT helper.
+            Organizations.Add(receipt.OrgId,organizationData);
+            var member=new OrganizationMemberData{UUID=receipt.Actor,Name=receipt.Name,Id=receipt.OrgId,Rank=2,Date=receipt.Founded,LastLoginDate=receipt.Founded};
+            AllMembers.Add(receipt.OrgId,new List<OrganizationMemberData>{member});
+            organizationData.GarageExitShape=CustomColShape.CreateCylinderColShape(new Vector3(-1396.274,-480.7186,57.100),2f,2f,organizationData.GetDimension(),ColShapeEnums.Organizations,4);
+            organizationData.StockLabel=(ExtTextLabel)NAPI.TextLabel.CreateTextLabel(Main.StringToU16($"~y~Склад {organizationData.Name}\n~r~Не активен"),StockPositions[0],5F,0.5F,0,new Color(255,255,255),true,organizationData.GetDimension());
+            NeptuneEvo.Organizations.Player.Repository.Init(player);
+            if(!ReferenceEquals(player.GetOrganizationMemberData(),member)||!ReferenceEquals(player.GetOrganizationData(),organizationData)||
+                member.PlayerId!=player.Id||!player.HasSharedData("organization")||player.GetSharedData<int>("organization")!=receipt.OrgId||!player.HasSharedData("leader")||!player.GetSharedData<bool>("leader"))return false;
+            SendPlayer(player);
+            return organizationData.GarageExitShape!=null&&organizationData.GarageExitShape.Exists&&organizationData.GarageExitShape.Dimension==organizationData.GetDimension()&&organizationData.GarageExitShape.ColShapeData?.Index==4&&organizationData.StockLabel!=null&&organizationData.StockLabel.Exists&&
+                organizationData.StockLabel.Dimension==organizationData.GetDimension()&&player.Dimension==organizationData.GetDimension()&&session.Dimension==organizationData.GetDimension()&&
+                c.InsideOrganizationID==receipt.OrgId&&player.Position.DistanceTo(OrganizationTypeList[0].Item2)<=2;
+        }
 
         public static void UpdateForMembers(int orgId, OrganizationOfficeTypeUpdate type, int count, bool unload = true, bool load = true)
         {
@@ -1708,7 +1562,7 @@ namespace NeptuneEvo.Organizations
         {
             if (player.IsInVehicle) return;
             
-                Trigger.ClientEvent(player, "client.org.create.init", Main.PricesSettings.CreateOrgPrice);
+                NeptuneEvo.Core.OrganizationCreation.Open(player);
         }
         
         public static void Take(ExtPlayer player)
@@ -1716,7 +1570,9 @@ namespace NeptuneEvo.Organizations
             SendPlayer(player); // Вход в офис
         }
         
-                [Interaction(ColShapeEnums.OrgCreate)]
+        [Interaction(ColShapeEnums.OrgCreate,Out:true)]
+        public static void OnRegistrarExit(ExtPlayer player,int index)=>NeptuneEvo.Core.OrganizationCreation.Invalidate(player);
+        [Interaction(ColShapeEnums.OrgCreate)]
         public static void Open(ExtPlayer player, int index)
         {
             var sessionData = player.GetSessionData();
@@ -1798,7 +1654,7 @@ namespace NeptuneEvo.Organizations
                         if (player.IsInVehicle) return;
                         if (!player.IsOrganizationMemberData()) // Создание своей организации
                         {
-                            Trigger.ClientEvent(player, "client.org.create.init", Main.PricesSettings.CreateOrgPrice);
+                            NeptuneEvo.Core.OrganizationCreation.Open(player);
                             //Trigger.ClientEvent(player, "openDialog", "CreateOrg", $"Вы уверены, что хотите создать свою семью? Названием семьи служит Ваша фамилия, при создании за сумму {Main.PricesSettings.CreateOrgPrice}$ Вы получаете гараж на 5 т.с и офис начального уровня, а так же семейный чат (/fc /fcb).");
                         }
                         else SendPlayer(player); // Вход в офис

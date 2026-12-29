@@ -1427,6 +1427,48 @@ namespace NeptuneEvo.Database.Models
             }
         }
 
+        internal static bool CommitOrganizationCreation(ExtPlayer player,OrganizationCreationSnapshot scope,Guid operation,Func<bool> current,
+            Func<OrganizationCreationReceipt,bool> publish,Action<OrganizationCreationReceipt> freeze,out OrganizationCreationReceipt receipt)
+        {
+            receipt=null;var a=player.GetAccountData();var c=player.GetCharacterData();var s=player.GetSessionData();var q=scope?.Quote;
+            bool Exact()=>a!=null&&c!=null&&s!=null&&ReferenceEquals(player.GetAccountData(),a)&&ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),s)&&
+                s.IsConnect&&s.BalanceWritesOpen&&!a.PurchaseStateUncertain&&!c.PurchaseProgressUncertain;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(!OrganizationCreationStore.Valid(q)||c==null||q.Actor!=c.UUID||scope.Cash!=c.Money||!Current()||!Monitor.IsEntered(a)||!Monitor.IsEntered(c)||
+                !OrganizationCreationStore.TryPrice(q.Price,scope.Cash,out int next)||publish==null||freeze==null||!WriteGate.Wait(2000))return false;
+            bool started=false;
+            void FreezeActor(){Core.OrganizationCreation.RememberActor(c.UUID);c.PurchaseProgressUncertain=true;if(ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),s))s.BalanceWritesOpen=false;}
+            try
+            {
+                if(!Current())return false;using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,c.UUID,c.Money)){FreezeActor();return false;}
+                if(!Current())return false;started=true;
+                receipt=OrganizationCreationStore.Create(db,scope,operation,DateTime.Now);
+                if(receipt==null)return false;
+                var r=receipt;
+                if(r.Operation!=operation.ToString("N")||r.Actor!=q.Actor||r.Name!=q.Name||!string.Equals(r.Login,q.Login,StringComparison.OrdinalIgnoreCase)||r.OrgId<=0||r.OrganizationName!=scope.OrganizationName||
+                    r.Crime!=scope.Crime||r.Price!=q.Price||r.CashBefore!=scope.Cash||r.CashAfter!=next||r.Ranks!=scope.Ranks||r.AdminLevel!=q.AdminLevel||r.Warns!=q.Warns||r.DimensionBase!=q.DimensionBase||!Current())throw new InvalidOperationException("Committed family creation identity changed.");
+                c.Money=next;
+                if(!publish(r)||!Exact()||c.Money!=next||!OrganizationCreationStore.MarkPublished(db,r))throw new InvalidOperationException("Family creation cache/native acknowledgement failed.");
+                return true;
+            }
+            catch(Exception e)
+            {
+                if(started)
+                {
+                    FreezeActor();
+                    try
+                    {
+                        if(receipt==null){using var inspect=new ServerBD("MainDB");receipt=inspect.GetTable<OrganizationCreationReceipt>().SingleOrDefault(r=>r.Operation==operation.ToString("N")&&r.Actor==q.Actor&&!r.Published);}
+                        freeze(receipt);
+                    }
+                    catch(Exception){try{freeze(receipt);}catch(Exception){}}
+                }
+                Log.Write($"Family creation failed: {e.GetType().Name}",nLog.Type.Error);return false;
+            }
+            finally{WriteGate.Release();}
+        }
+
         internal static bool CommitStateHousePurchase(ExtPlayer player,StateHousePurchaseSnapshot scope,Guid operation,
             Func<bool> current,Func<StateHousePurchaseResult,bool> publish,Action freeze)
         {

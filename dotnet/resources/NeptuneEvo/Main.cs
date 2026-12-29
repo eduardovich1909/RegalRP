@@ -867,6 +867,7 @@ namespace NeptuneEvo
                     if(pendingEmsHealReceipts>0)Log.Write($"EMS heal receipts need reconciliation: {pendingEmsHealReceipts}.",nLog.Type.Error);
                     var pendingMayorTreasury=passiveSchema.GetTable<MayorTreasuryReceipt>().Where(r=>!r.Published).ToList();
                     Core.MayorTreasury.RestorePending(pendingMayorTreasury);
+                    Core.OrganizationCreation.RestorePending(passiveSchema);
                     Core.OrganizationCash.RestorePending(passiveSchema);
                     Core.OrganizationStockResources.RestorePending(passiveSchema);
                     Core.StateHousePurchase.RestorePending(passiveSchema);

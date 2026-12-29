@@ -52,6 +52,7 @@ namespace NeptuneEvo.Organizations.Models
             catch(Exception){System.Threading.Volatile.Write(ref stockUncertain,true);return false;}
             finally{System.Threading.Monitor.Exit(stockGate);}
         }
+        [JsonIgnore] internal ExtColShape GarageExitShape;
         public int OwnerUUID { get; set; } = -1;
         
         public byte Salary = 0;

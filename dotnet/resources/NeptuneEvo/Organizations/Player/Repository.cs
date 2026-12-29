@@ -55,6 +55,7 @@ namespace NeptuneEvo.Organizations.Player
         
         public static void AddOrganizationMemberData(this ExtPlayer player, int orgId, int rank = 0)
         {
+            if(player==null||NeptuneEvo.Core.OrganizationCreation.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(player.GetUUID()))return;
             try
             {
                 var characterData = player.GetCharacterData();
@@ -124,6 +125,7 @@ namespace NeptuneEvo.Organizations.Player
         }
         public static void RemoveOrganizationMemberData(int orgId, int uuid, bool isBdDell = true)
         {
+            if(NeptuneEvo.Core.OrganizationCreation.IsOrgPending(orgId)||NeptuneEvo.Core.OrganizationCreation.IsActorPending(uuid))return;
             try
             {
                 var memberOrganizationData = Manager.GetOrganizationMemberData(uuid, orgId);
