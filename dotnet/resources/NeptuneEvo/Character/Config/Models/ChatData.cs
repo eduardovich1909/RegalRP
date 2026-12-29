@@ -6,13 +6,21 @@ namespace NeptuneEvo.Character.Config.Models
 {
     public class ChatData
     {
-        public bool Timestamp { get; set; } = false; // 0
-        public bool ChatShadow { get; set; } = true; // 0
-        public byte Fontsize { get; set; } = 16; // 16
+        public byte HudLayoutVersion { get; set; }
+        public void UpgradeHudLayout()
+        {
+            if(HudLayoutVersion>=1)return;
+            if(!Timestamp&&ChatShadow&&Fontsize==16&&Pagesize==10&&Widthsize==100)
+            {Timestamp=true;ChatShadow=false;Fontsize=13;Pagesize=5;Widthsize=35;}
+            HudLayoutVersion=1;
+        }
+        public bool Timestamp { get; set; } = true; // 0
+        public bool ChatShadow { get; set; } = false; // 0
+        public byte Fontsize { get; set; } = 13; // 16
         public byte ChatOpacity { get; set; } = 100; // 0
         public byte Chatalpha { get; set; } = 1; // 0
-        public byte Pagesize { get; set; } = 10; // 10
-        public byte Widthsize { get; set; } = 100; // 50
+        public byte Pagesize { get; set; } = 5; // 10
+        public byte Widthsize { get; set; } = 35; // 50
         public byte Transition { get; set; } = 0; // 0
         public byte WalkStyle { get; set; } = 0; // 0
         public byte FacialEmotion { get; set; } = 0; // 0

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+assert(existsSync('src_cef/src/api/hud-chat-layout.mjs'),'compact chat and valid key helper must be implemented');
+const {legacyPromo,chatLayout,activeKey}=await import('../src_cef/src/api/hud-chat-layout.mjs');
+assert(legacyPromo('⭐ Хочешь сделать свой сервер еще лучше? Получай бесплатные обновления для этого мода и не только, заходи на сайт – !{#FFFF00}RAGEMP.PRO'));
+assert(!legacyPromo('Игрок: я видел сайт RAGEMP.PRO'));
+assert(!legacyPromo('Сервер: бесплатные обновления для игроков'));assert(!legacyPromo(null));
+assert.deepEqual(chatLayout({Timestamp:true,ChatShadow:false,Fontsize:13,Pagesize:5,Widthsize:35}),{timestamp:true,shadow:false,font:13,rows:5,width:35});
+assert.deepEqual(chatLayout({Fontsize:99,Pagesize:-7,Widthsize:NaN}),{timestamp:true,shadow:false,font:20,rows:5,width:35});
+assert.equal(activeKey(0,{0:'Нет'}),null);assert.equal(activeKey(112,{112:'F1'}),'F1');assert.equal(activeKey(4,{4:'Нет'}),null);assert.equal(activeKey(undefined,{}),null);
+console.log('PASS precise legacy promo suppression, chat layout bounds, actual assigned key labels');

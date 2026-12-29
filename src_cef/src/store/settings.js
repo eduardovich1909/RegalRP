@@ -3,12 +3,12 @@ import { writable } from 'svelte/store';
 window.settingsStore = {};
 
 export const storeSettings = writable({
-    Timestamp: false, // 0
-    ChatShadow: true,
-    Fontsize: 16, // 16
+    Timestamp: true, // compact HUD
+    ChatShadow: false,
+    Fontsize: 13, // compact HUD
     Chatalpha: 100, // 0
-    Pagesize: 10, // 10
-    Widthsize: 50, // 50
+    Pagesize: 5, // compact HUD
+    Widthsize: 35, // compact HUD
     Transition: 0, // 0
     WalkStyle: 0, // 0
     FacialEmotion: 0, // 0

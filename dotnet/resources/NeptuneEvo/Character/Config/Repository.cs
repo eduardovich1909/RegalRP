@@ -27,14 +27,15 @@ namespace NeptuneEvo.Character.Config
 
                 if (chatData != null)
                 {
-                    return JsonConvert.DeserializeObject<ChatData>(chatData.Setting);
+                    var data=JsonConvert.DeserializeObject<ChatData>(chatData.Setting)??new ChatData();
+                    data.UpgradeHudLayout();return data;
                 }
                 else
                 {
                     db.Insert(new Chatcfgs
                     {
                         Uuid = uuid,
-                        Setting = JsonConvert.SerializeObject (new ChatData()),
+                        Setting = JsonConvert.SerializeObject (new ChatData{HudLayoutVersion=1}),
                     });
                 }
             }
@@ -42,7 +43,7 @@ namespace NeptuneEvo.Character.Config
             {
                 Log.Write($"ConfigLoad Exception: {e.ToString()}");
             }
-            return new ChatData();
+            return new ChatData{HudLayoutVersion=1};
         }
         public static void Init(ExtPlayer player, ChatData chatData)
         {
@@ -82,7 +83,9 @@ namespace NeptuneEvo.Character.Config
                 if (characterData == null) 
                     return;
 
-                characterData.ChatData = JsonConvert.DeserializeObject<ChatData>(data);
+                var updated=JsonConvert.DeserializeObject<ChatData>(data);
+                if(updated==null)return;updated.HudLayoutVersion=1;
+                characterData.ChatData=updated;
 
                 player.SetSharedData("FacialClipset", characterData.ChatData.FacialEmotion);
                 player.SetSharedData("WalkStyle", characterData.ChatData.WalkStyle);

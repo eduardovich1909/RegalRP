@@ -513,14 +513,14 @@
 
     const onDefaultButton = () => {
         const DefaultAllAccess = {
-            Timestamp: false, // 0
-            ChatShadow: true,
+            Timestamp: true, // compact HUD
+            ChatShadow: false,
 			APunishments: false, // 0
-            Fontsize: 16, // 16
+            Fontsize: 13, // compact HUD
             ChatOpacity: 50, // 100
             Chatalpha: 1, // 100            
-            Pagesize: 10, // 10
-            Widthsize: 100, // 50
+            Pagesize: 5, // compact HUD
+            Widthsize: 35, // compact HUD
             Transition: 0, // 0
             WalkStyle: 0, // 0
             FacialEmotion: 0, // 0

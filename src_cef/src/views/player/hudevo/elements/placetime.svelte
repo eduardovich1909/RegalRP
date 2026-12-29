@@ -79,26 +79,6 @@
                 </CustomKey>
             </div>
         {/if}
-        {#if $isHelp}
-            <div class="playerinfo__box">
-                <CustomKey bottom={true} keyCode={$keys[30]} nonactive={isMute || $isInputToggled}>
-                    <span class="hud__icon-phone placetime__icon" class:active={$isPhone}></span>
-                    <div class="playerinfo__box_key">{keysName[$keys[30]]}</div>
-                </CustomKey>
-            </div>
-            <div class="playerinfo__box">
-                <CustomKey bottom={true} keyCode={$keys[12]} nonactive={isMute || $isInputToggled}>
-                    <span class="hud__icon-inventory placetime__icon"></span>
-                    <div class="playerinfo__box_key">{keysName[$keys[12]]}</div>
-                </CustomKey>
-            </div>
-            <div class="playerinfo__box">
-                <CustomKey bottom={true} keyCode={$keys[21]} nonactive={isMute || $isInputToggled} keyDonate={true}>
-                    <span class="hud__icon-money placetime__icon"></span>
-                    <div class="playerinfo__box_key">{keysName[$keys[21]]}</div>
-                </CustomKey>
-            </div>
-        {/if}
     </div>
     {#if greenZone}
         <div class="hudevo__greenzone" style="margin-bottom: -{SafeSone.y}px">

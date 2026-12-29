@@ -6,6 +6,8 @@
     import { format } from 'api/formatter'
     import CustomKey from './Key.svelte'
     import { isInputToggled, isHelp } from 'store/hud'
+    import { legacyPromo, chatLayout } from 'api/hud-chat-layout.mjs';
+    import '@/views/assets/fonts/regal-inter/font.sass';
     export let SafeSone;
     //
     let selectChat = 0;
@@ -91,6 +93,7 @@
     let timerId = 0;
     let noActive = false;
     const AddChatMessage = (text) => {
+        if(typeof text!=='string'||!text.trim()||legacyPromo(text))return;
         text = format("parse", text);
 
         if (Messages.length > 50) {
@@ -368,17 +371,17 @@
         return TimeStamp;
     }
 
-    let PageSize = 10;
+    let PageSize = 5;
     const UpdatePageSize = (pageSize) => {
         PageSize = pageSize;
     }
 
-    let WidthSize = 50;
+    let WidthSize = 35;
     const UpdateWidthSize = (widthSize) => {
         WidthSize = widthSize;
     }
 
-    let FontSize = 16;
+    let FontSize = 13;
     const UpdateFontSize = (fontSize) => {
         FontSize = fontSize;
         UpdateMessageHeight(fontSize);
@@ -395,12 +398,13 @@
         updateConfig: (config) => {
             config = JSON.parse(config);
 
-            ToggleTimeStamp (config["Timestamp"]);
-            UpdatePageSize (config["Pagesize"]);
-            SetChatAlpha (config["ChatOpacity"], config["Transition"]);
-            UpdateFontSize (config["Fontsize"]);
-            UpdateWidthSize (config["Widthsize"]);
-            chatShadow = config["ChatShadow"];
+            const layout=chatLayout(config);
+            ToggleTimeStamp(layout.timestamp);
+            UpdatePageSize(layout.rows);
+            SetChatAlpha(config["ChatOpacity"],config["Transition"]);
+            UpdateFontSize(layout.font);
+            UpdateWidthSize(layout.width);
+            chatShadow=layout.shadow;
         },
         toggleInput: (toggled, clearchat = false, updatelastbuffer = false, event = false) => {
             ToggleChatInput (toggled, clearchat, updatelastbuffer, event)
@@ -430,15 +434,11 @@
 <div class="hudevo__chat-block" style="height: {heightChat}px; margin-top: {SafeSone.y}px; margin-left: {SafeSone.x}px;">
     <div class="hudevo__chat" class:noactive={noActive} style="opacity: {!noActive ? 1 : 1 / 100 * Alpha}" bind:clientHeight={heightChat}>
         <div class="hudevo__chat_messages"
-            style="width: {WidthSize}%;font-size: {FontSize}px;line-height: {FontSize * 1.25}px;height: {MessageHeight * PageSize}px;transition: opacity {1 / 100 * Transition}s;overflow-y: {$isInputToggled ? 'auto' : 'hidden'};" class:scroll={(Messages.length > pagesize ? (!$isInputToggled ? false : true) : false)}>
-            {#each Messages as msgs, index}
-                <p class:oldshadow={chatShadow}>
-                    {#each msgs.parts as msgpart}
-                        <span style="color: {msgpart.color}">
-                            {@html TimeStamp ? ((msgpart.text.includes('color:')) ? '<' + msgpart.text.split('<')[1].split('>')[0] + '>' + `[${msgs.time}] ` + '</span>' : `[${msgs.time}] `) : ""}
-                            {@html msgpart.text}
-                        </span>
-                    {/each}
+            class:regal-passive-chat={!$isInputToggled} style="--regal-chat-width:{WidthSize}%;--regal-chat-font:{FontSize}px;--regal-chat-rows:{PageSize};width: {WidthSize}%;font-size: {FontSize}px;line-height: {FontSize * 1.25}px;height: {MessageHeight * PageSize}px;transition: opacity {1 / 100 * Transition}s;overflow-y: {$isInputToggled ? 'auto' : 'hidden'};" class:scroll={(Messages.length > pagesize ? (!$isInputToggled ? false : true) : false)}>
+            {#each ($isInputToggled?Messages:Messages.slice(0,PageSize).reverse()) as msgs, index}
+                <p class:oldshadow={chatShadow&&$isInputToggled}>
+                    {#if TimeStamp}<span class="regal-chat-time">{msgs.time.slice(0,5)}</span>{/if}
+                    {#each msgs.parts as msgpart}<span style="color: {msgpart.color}">{@html msgpart.text}</span>{/each}
                 </p>
             {/each}
         </div>
@@ -476,3 +476,8 @@
         {/if}
     </div>
 </div>
+<style>
+.regal-passive-chat {width:min(var(--regal-chat-width),clamp(280px,32vw,520px))!important;font-size:min(var(--regal-chat-font),clamp(11px,.76vw,14px))!important;line-height:1.35!important;height:auto!important;max-height:min(150px,calc(clamp(11px,.76vw,14px)*1.35*var(--regal-chat-rows)));flex-direction:column!important;padding-left:4px!important;}
+.regal-passive-chat p {font-family:'Regal Inter',Inter,Arial,sans-serif!important;font-weight:400!important;text-shadow:0 1px 2px #030405!important;word-break:normal!important;overflow-wrap:anywhere;line-height:1.35;margin:0;}
+.regal-chat-time {color:#bfc3ca;margin-right:8px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+</style>

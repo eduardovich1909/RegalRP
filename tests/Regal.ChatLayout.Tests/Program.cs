@@ -1,0 +1,5 @@
+using System;
+using NeptuneEvo.Character.Config.Models;
+var stock=new ChatData{Timestamp=false,ChatShadow=true,Fontsize=16,Pagesize=10,Widthsize=100,HudLayoutVersion=0,VolumeVoice=47};stock.UpgradeHudLayout();if(!stock.Timestamp||stock.ChatShadow||stock.Fontsize!=13||stock.Pagesize!=5||stock.Widthsize!=35||stock.VolumeVoice!=47||stock.HudLayoutVersion!=1)throw new Exception("Stock profile upgrade must preserve unrelated preferences");
+var custom=new ChatData{Fontsize=18,Pagesize=7,Widthsize=80,HudLayoutVersion=0};custom.UpgradeHudLayout();if(custom.Fontsize!=18||custom.Pagesize!=7||custom.Widthsize!=80)throw new Exception("Custom settings must be preserved");
+stock.Fontsize=16;stock.Pagesize=10;stock.Widthsize=100;stock.Timestamp=false;stock.ChatShadow=true;stock.UpgradeHudLayout();if(stock.Fontsize!=16||stock.Widthsize!=100)throw new Exception("Explicit later choices must not be reset");Console.WriteLine("PASS chat layout migrates only legacy stock profile once; custom and unrelated values preserved");

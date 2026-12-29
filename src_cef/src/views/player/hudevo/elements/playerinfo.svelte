@@ -40,7 +40,7 @@
 <div class="hudevo__playerinfo">
     <div class="regal-server-identity">
         <strong>REGAL RP</strong>
-        <div>{serverName}{#if serverOnline!==null} · {serverOnline} онлайн{/if}</div>
+        <div>{#if serverName && serverName.trim().toUpperCase()!=="REGAL RP"}{serverName}{#if serverOnline!==null} · {/if}{/if}{#if serverOnline!==null}{serverOnline} онлайн{/if}</div>
         <div>ID {serverPlayerId}</div>
     </div>
     <div class="hudevo__weaponbox">

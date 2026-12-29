@@ -619,7 +619,7 @@ namespace Localization
             RuText[DataName.HandshakeYou] = "Игрок ({0}) хочет пожать Вам руку. Y/N - принять/отклонить";
             RuText[DataName.YouHandshake] = "Вы предложили игроку ({0}) пожать руку.";
             RuText[DataName.CantHandshake] = "Невозможно пожать руку игроку в данный момент"; 
-            RuText[DataName.Greetings1] = "Приветствуем тебя на проекте !{{#ff3333}}REGAL RP!{{#FFF}} и от всего сердца благодарим за то, что ты сейчас с нами ❤️"; //NOT WORKING
+            RuText[DataName.Greetings1] = "Добро пожаловать в !{{#D6293E}}REGAL RP!{{#FFF}}. Помощь: F10, администрация: /report."; //NOT WORKING
             RuText[DataName.Greetings2] = "Десятки людей уже !{{#ff3333}}четыре года!{{#FFF}} ежедневно стараются для того, чтобы сделать твой день чуточку ярче.";//NOT WORKING
             RuText[DataName.Greetings3] = "Не забывай проходить Боевой пропуск и получать крутые призы!";//NOT WORKING
             RuText[DataName.Greetings4] = "Для связи с администрацией используй !{{#ff3333}}/report!{{#FFF}}. Открыть FAQ по серверу: !{{#ff3333}}F10!{{#FFF}}. Замьютить токсика - !{{#ff3333}}/pmute!{{#FFF}}.";//NOT WORKING
