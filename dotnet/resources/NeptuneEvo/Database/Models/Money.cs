@@ -1427,6 +1427,41 @@ namespace NeptuneEvo.Database.Models
             }
         }
 
+        internal static bool CommitStateHousePurchase(ExtPlayer player,StateHousePurchaseSnapshot scope,Guid operation,
+            Func<bool> current,Func<StateHousePurchaseResult,bool> publish,Action freeze)
+        {
+            var a=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();var q=scope?.Quote;
+            bool Exact()=>a!=null&&c!=null&&session!=null&&ReferenceEquals(player.GetAccountData(),a)&&ReferenceEquals(player.GetCharacterData(),c)&&
+                ReferenceEquals(player.GetSessionData(),session)&&session.IsConnect&&session.BalanceWritesOpen&&!a.PurchaseStateUncertain&&!c.PurchaseProgressUncertain;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(!StateHousePurchaseStore.Valid(q)||q.Actor!=c?.UUID||scope.Cash!=c.Money||!Current()||!Monitor.IsEntered(a)||!Monitor.IsEntered(c)||
+                !StateHousePurchaseStore.TryPrice(q.Price,scope.Cash,q.AdminLevel,out int next)||publish==null||freeze==null||!WriteGate.Wait(2000))return false;
+            bool started=false;
+            void FreezeActor(){Core.StateHousePurchase.RememberActor(c.UUID);c.PurchaseProgressUncertain=true;if(ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session))session.BalanceWritesOpen=false;}
+            try
+            {
+                if(!Current())return false;
+                using var db=new ServerBD("MainDB");
+                if(!FlushWalletSnapshot(db,c.UUID,c.Money)){FreezeActor();return false;}
+                if(!Current())return false;
+                started=true;
+                var result=StateHousePurchaseStore.Buy(db,scope,operation,VehicleModel.AirAutoRoom.isAirCar,DateTime.UtcNow);
+                if(result==null)return false;
+                var r=result.Receipt;
+                if(r==null||r.Operation!=operation.ToString("N")||r.Buyer!=q.Actor||r.Name!=q.Name||!string.Equals(r.Login,q.Login,StringComparison.OrdinalIgnoreCase)||r.HouseId!=q.HouseId||r.HouseType!=q.Type||
+                    r.Price!=q.Price||r.BankId!=q.BankId||r.ReserveBefore!=scope.ReserveBefore||r.ReserveAfter!=q.Reserve||r.CashBefore!=scope.Cash||r.CashAfter!=next||r.TargetGarageId!=q.GarageId||!Current())throw new InvalidOperationException("State property committed scope changed.");
+                c.Money=next;
+                if(!publish(result)||!Exact()||c.Money!=next||!StateHousePurchaseStore.MarkPublished(db,r))throw new InvalidOperationException("State property native/cache acknowledgement failed.");
+                return true;
+            }
+            catch(Exception e)
+            {
+                if(started){FreezeActor();try{freeze();}catch(Exception){}}
+                Log.Write($"State property purchase failed: {e.GetType().Name}",nLog.Type.Error);return false;
+            }
+            finally{WriteGate.Release();}
+        }
+
         internal static VehicleRepairResult CommitVehicleRepair(ExtPlayer player,Func<ServerBD,int,VehicleRepairResult> commit,out bool uncertain)
         {
             uncertain=false;

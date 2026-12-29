@@ -78,8 +78,8 @@ namespace NeptuneEvo.Core
         {
             lock(IntentGate){PendingBuyers.Add(q.Buyer);PendingPlates.Add(q.Plate.Trim());if(q.VehicleId>0)PendingPersonal.Add(q.VehicleId);}
         }
-        private static bool BuyerPending(int buyer){lock(IntentGate)return PendingBuyers.Contains(buyer);}
-        private static bool AssetPending(string plate,int vehicleId=0)
+        internal static bool BuyerPending(int buyer){lock(IntentGate)return PendingBuyers.Contains(buyer);}
+        internal static bool AssetPending(string plate,int vehicleId=0)
         {
             lock(IntentGate)return plate!=null&&PendingPlates.Contains(plate.Trim())||vehicleId>0&&PendingPersonal.Contains(vehicleId);
         }

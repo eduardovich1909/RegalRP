@@ -6,6 +6,8 @@ python3 tests/check_driving_exam_contract.py
 python3 tests/check_progression_contract.py
 python3 tests/check_passive_progress_contract.py
 python3 tests/check_house_sale_contract.py
+python3 tests/check_state_house_purchase_contract.py
+node tests/regal-state-house-client.mjs
 python3 tests/check_survival_contract.py
 python3 tests/check_item_catalog_contract.py
 python3 tests/check_treasury_contract.py

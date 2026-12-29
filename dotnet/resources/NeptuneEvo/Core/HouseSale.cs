@@ -143,26 +143,26 @@ namespace NeptuneEvo.Core
         }
         private static VehicleData.Models.VehicleData[] BuyerCars(string name)=>VehicleManager.Vehicles.Values
             .Where(v=>v.Holder==name).OrderBy(v=>v.SqlId).ToArray();
-        private static bool WithLocks(object[] locks,int i,Func<bool> run)
+        internal static bool WithLocks(object[] locks,int i,Func<bool> run)
         {
             if(i==locks.Length)return run();
             lock(locks[i])return WithLocks(locks,i+1,run);
         }
-        private static bool JsonEqual(string raw,object cache)=>raw!=null&&cache!=null&&JToken.DeepEquals(JToken.Parse(raw),JToken.Parse(JsonConvert.SerializeObject(cache)));
-        private static bool ExactCar(HouseSaleCar row,VehicleData.Models.VehicleData cache)=>row!=null&&cache!=null&&
+        internal static bool JsonEqual(string raw,object cache)=>raw!=null&&cache!=null&&JToken.DeepEquals(JToken.Parse(raw),JToken.Parse(JsonConvert.SerializeObject(cache)));
+        internal static bool ExactCar(HouseSaleCar row,VehicleData.Models.VehicleData cache)=>row!=null&&cache!=null&&
             ReferenceEquals(VehicleManager.GetVehicleToAutoId(row.Id),cache)&&row.Id==cache.SqlId&&row.Owner==cache.Holder&&row.Number==cache.Number&&
             row.Model==cache.Model&&row.KeyNum==cache.KeyNum&&
             (row.Position==cache.Position&&row.Rotation==cache.Rotation||
                 string.IsNullOrEmpty(row.Position)&&string.IsNullOrEmpty(cache.Position)&&string.IsNullOrEmpty(row.Rotation)&&string.IsNullOrEmpty(cache.Rotation))&&
             !Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Vehicle,row.Id)&&!Players.Phone.Auction.Repository.IsElement(AuctionType.Vehicle,row.Id);
-        private static bool MatchGarage(Garage cache,AdminClearGarageSnapshot saved)=>saved!=null&&saved.Id==cache.Id&&saved.BaseType==cache.BDType&&
+        internal static bool MatchGarage(Garage cache,AdminClearGarageSnapshot saved)=>saved!=null&&saved.Id==cache.Id&&saved.BaseType==cache.BDType&&
             saved.Upgrade==(cache.Upgraded?cache.Type:-1)&&!cache.ReleaseBlocked&&!cache.IsSave&&JsonEqual(saved.Slots,cache.CarSlots);
-        private static bool Occupied(House h,Garage g)=>NAPI.Pools.GetAllPlayers().OfType<ExtPlayer>().Any(p=>
+        internal static bool Occupied(House h,Garage g)=>NAPI.Pools.GetAllPlayers().OfType<ExtPlayer>().Any(p=>
             p.GetCharacterData() is var c&&c!=null&&(c.InsideHouseID==h.ID||c.InsideGarageID==g.Id||
                 h.Type!=7&&h.Dimension>0&&UpdateData.GetPlayerDimension(p)==(uint)h.Dimension||
                 g.Dimension>0&&UpdateData.GetPlayerDimension(p)==(uint)g.Dimension));
         private static ExtVehicle NativeGarage(string number)=>VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Garage,number);
-        private static bool SafeGarageEntity(string number,int id,ExtVehicle handle,Garage[] garages)
+        internal static bool SafeGarageEntity(string number,int id,ExtVehicle handle,Garage[] garages)
         {
             var local=handle.GetVehicleLocalData();
             return handle!=null&&handle.Exists&&ReferenceEquals(NativeGarage(number),handle)&&!VehicleStreaming.VehiclesDelele.Contains(handle)&&
@@ -174,7 +174,7 @@ namespace NeptuneEvo.Core
             VehicleStreaming.DeleteVehicle(handle);
             return NativeGarage(number)==null;
         }
-        private static bool TargetGarageScopeIsComplete(Garage garage,Dictionary<string,ExtVehicle> handles)
+        internal static bool TargetGarageScopeIsComplete(Garage garage,Dictionary<string,ExtVehicle> handles)
         {
             if(garage.Dimension<=0||garage.Type==-1||garage.Type==6)return true;
             uint dimension=(uint)garage.Dimension;

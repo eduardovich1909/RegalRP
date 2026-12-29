@@ -48,9 +48,12 @@ gm.events.add('client.garage.update', () => {//+
 
 //
 
-gm.events.add('client.houseinfo.open', (data) => {//+
+let stateHouseOffer = null;
+gm.events.add('client.houseinfo.open', (data, token) => {//+
     if (global.menuCheck()) return;
 
+    if (stateHouseOffer) mp.events.callRemote('server.house.statebuy.cancel', stateHouseOffer);
+    stateHouseOffer = typeof token === "string" && /^[a-f0-9]{32}$/i.test(token) ? token : null;
     global.menuOpen();
     gm.discord(translateText("Присматривает дом"));
     
@@ -60,13 +63,22 @@ gm.events.add('client.houseinfo.open', (data) => {//+
 });
 
 gm.events.add('client.houseinfo.close', () => {//+
+    if (stateHouseOffer) mp.events.callRemote('server.house.statebuy.cancel', stateHouseOffer);
+    stateHouseOffer = null;
     global.menuClose();
     mp.gui.emmit(`window.router.setHud()`);
 });
 
 gm.events.add('client.houseinfo.action', (action) => {//+
+    if (action === 'buy') {
+        const token = stateHouseOffer;
+        stateHouseOffer = null;
+        mp.events.call('client.houseinfo.close');
+        if (token) mp.events.callRemote('server.house.statebuy', token);
+        return;
+    }
     mp.events.call('client.houseinfo.close');
-    mp.events.callRemote('server.houseinfo.action', action);
+    if (action === 'int') mp.events.callRemote('server.houseinfo.action', action);
 });
 
 //////////////////////

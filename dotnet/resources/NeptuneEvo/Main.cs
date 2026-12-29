@@ -868,6 +868,7 @@ namespace NeptuneEvo
                     var pendingMayorTreasury=passiveSchema.GetTable<MayorTreasuryReceipt>().Where(r=>!r.Published).ToList();
                     Core.MayorTreasury.RestorePending(pendingMayorTreasury);
                     Core.OrganizationCash.RestorePending(passiveSchema);
+                    Core.StateHousePurchase.RestorePending(passiveSchema);
                     Core.FactionStockMoney.RestorePending(passiveSchema.GetTable<FactionStockMoneyReceipt>().Where(r=>!r.Published).ToList());
                     Core.FactionStockResources.RestorePending(passiveSchema.GetTable<FactionResourceTransferReceipt>().Where(r=>!r.Published).ToList());
                     Core.FactionCargo.RestorePending(passiveSchema.GetTable<FactionCargoReceipt>().Where(r=>!r.Published).ToList());

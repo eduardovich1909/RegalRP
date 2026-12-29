@@ -171,6 +171,7 @@ namespace NeptuneEvo.Houses
 
         public void DeleteCarToName(string name)
         {
+            if(NeptuneEvo.Core.StateHousePurchase.IsGaragePending(Id))return;
             var isUpdate = false;
             
             foreach(var carSlot in CarSlots.ToList())
@@ -369,6 +370,7 @@ namespace NeptuneEvo.Houses
         /// <param name="vehiclesNumber"></param>
         public void SpawnCars(List<string> vehiclesNumber, House house = null)
         {
+            if(NeptuneEvo.Core.StateHousePurchase.IsGaragePending(Id))return;
             try
             {              
                 //
@@ -406,6 +408,7 @@ namespace NeptuneEvo.Houses
         }
         public void SpawnCarToPos(string vehicleNumber, House house = null)
         {
+            if(NeptuneEvo.Core.StateHousePurchase.IsGaragePending(Id))return;
             try
             {
                 var vehicleData = VehicleManager.GetVehicleToNumber(vehicleNumber);

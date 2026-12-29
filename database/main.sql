@@ -15248,3 +15248,37 @@ CREATE TABLE IF NOT EXISTS `organization_cash_receipts` (
   CHECK ((`direction`=1 AND `money_before`>=`amount` AND `cash_after`-`cash_before`=`amount` AND `money_before`-`money_after`=`amount` AND `earned_after`>=`earned_before` AND CAST(`earned_after` AS DECIMAL(20,0))-CAST(`earned_before` AS DECIMAL(20,0))=`amount`) OR
          (`direction`=2 AND `cash_before`-`cash_after`=`amount` AND `money_after`-`money_before`=`amount` AND `earned_after`=`earned_before`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+-- Apply only to authorized stopped server or disposable DB.
+CREATE TABLE IF NOT EXISTS `state_house_purchase_receipts` (
+  `operation` char(32) NOT NULL,
+  `buyer` int NOT NULL,
+  `login` varchar(50) NOT NULL,
+  `name` varchar(50) NOT NULL,
+  `house_id` int NOT NULL,
+  `house_type` int NOT NULL,
+  `house_position` varchar(80) NOT NULL,
+  `price` int NOT NULL,
+  `bank_id` int NOT NULL,
+  `bank_holder` varchar(256) NOT NULL,
+  `reserve_before` int NOT NULL,
+  `reserve_after` int NOT NULL,
+  `cash_before` int NOT NULL,
+  `cash_after` int NOT NULL,
+  `locked_after` tinyint NOT NULL,
+  `target_garage_id` int NOT NULL,
+  `prior_house_id` int NOT NULL DEFAULT -1,
+  `prior_owner` varchar(50) NULL,
+  `prior_rooms_after` varchar(2024) NULL,
+  `garage_proof` mediumtext NOT NULL,
+  `vehicle_proof` mediumtext NOT NULL,
+  `affected_cars` mediumtext NOT NULL,
+  `published` tinyint(1) NOT NULL DEFAULT 0,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`operation`),
+  KEY `ix_state_house_buyer` (`buyer`,`published`),
+  KEY `ix_state_house_asset` (`house_id`,`published`),
+  KEY `ix_state_house_prior` (`prior_house_id`,`published`),
+  CHECK (`buyer`>0 AND `house_id`>=0 AND `house_type` BETWEEN 0 AND 9 AND `price`>=0 AND `bank_id`>0 AND `reserve_before`>=0 AND `reserve_after`>=0 AND `cash_before`>=0 AND `cash_after`>=0 AND `cash_before`-`cash_after`=`price` AND `locked_after` IN (0,1) AND `target_garage_id`>0 AND `prior_house_id`>=-1),
+  CHECK ((`prior_house_id`=-1 AND `prior_owner` IS NULL AND `prior_rooms_after` IS NULL) OR (`prior_house_id`>=0 AND `prior_house_id`<>`house_id` AND `prior_owner` IS NOT NULL AND `prior_rooms_after` IS NOT NULL)),
+  CHECK (JSON_VALID(`garage_proof`) AND JSON_VALID(`vehicle_proof`) AND JSON_VALID(`affected_cars`))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

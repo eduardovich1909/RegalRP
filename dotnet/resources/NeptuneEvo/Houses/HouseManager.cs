@@ -93,6 +93,8 @@ namespace NeptuneEvo.Houses
         private ExtTextLabel label;
         [JsonIgnore]
         private ExtColShape shape;
+        [JsonIgnore] internal ExtColShape PurchaseShape=>shape;
+        [JsonIgnore] internal bool StatePurchaseAvailable=>!ForeclosurePending;
 
         [JsonIgnore]
         private ExtColShape intshape;
@@ -568,6 +570,31 @@ namespace NeptuneEvo.Houses
             Trigger.ClientEvent(buyer,"createGarageBlip",garage.Position);
             UpdateLabel();
         }
+        // State acquisition already committed owner, reserve, cash and exact garage
+        // associations. Publish only those changes, never call legacy SetOwner again.
+        internal bool ApplyCommittedStatePurchase(ExtPlayer buyer,Garage garage,NeptuneEvo.Database.StateHousePurchaseReceipt receipt)
+        {
+            var c=buyer.GetCharacterData();var s=buyer.GetSessionData();
+            if(c==null||s==null||receipt==null||receipt.HouseId!=ID||receipt.Name!=buyer.Name||Owner!=""||Roommates.Count!=0||GetGarageData()!=garage)return false;
+            Owner=buyer.Name;OwnershipEpoch++;IsAuction=false;Locked=receipt.LockedAfter!=0;OpenInterface=string.Empty;IsSave=false;
+            if(Type!=7)
+            {
+                if(HouseManager.HouseTypeList[Type].PetPosition!=null)PetName=c.PetName;
+                HealkitTime=DateTime.MinValue;
+            }
+            Hotel.MoveOutPlayer(buyer);
+            if(c.HotelID!=-1||c.HotelLeft!=0||c.InsideHotelID!=-1||s.HotelData.Car!=null)return false;
+            Trigger.ClientEvent(buyer,"createCheckpoint",333,1,garage.Position-new Vector3(0,0,1.12),1.5f,0,220,220,0);
+            Trigger.ClientEvent(buyer,"createGarageBlip",garage.Position);
+            UpdateLabel();
+            if(Type!=7)
+            {
+                SendPlayer(buyer);
+                if(c.InsideHouseID!=ID||buyer.Dimension!=(uint)Dimension||s.Dimension!=(uint)Dimension||!PlayersInside.Contains(buyer)||
+                    buyer.Position.DistanceTo(HouseManager.HouseTypeList[Type].Position+new Vector3(0,0,1.12))>2)return false;
+            }
+            return Owner==receipt.Name&&Locked==(receipt.LockedAfter!=0)&&!IsSave&&!IsAuction&&Roommates.Count==0;
+        }
         public void SetLock(bool locked)
         {
             Locked = locked;
@@ -720,6 +747,7 @@ namespace NeptuneEvo.Houses
         {
             try
             {
+                if(NeptuneEvo.Core.StateHousePurchase.IsHousePending(ID))return;
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
                 if (!PlayersInside.Contains(player)) PlayersInside.Add(player);
@@ -1331,6 +1359,7 @@ namespace NeptuneEvo.Houses
             var sessionData = player.GetSessionData();
             if (sessionData == null) return;
             sessionData.HouseID = -1;
+            NeptuneEvo.Core.StateHousePurchase.Invalidate(player);
             Trigger.ClientEvent(player, "client.houseinfo.close");
         }
 
@@ -1593,7 +1622,7 @@ namespace NeptuneEvo.Houses
                 
                 if (house.Owner == String.Empty)
                 {
-                    houseData.Add("tax", Convert.ToInt32(house.Price / 100 * 0.026));
+                    houseData.Add("tax", NeptuneEvo.Database.StateHousePurchaseStore.TryReserve(house.Price,HouseTax,out int reserve)?reserve/2:0);
                     houseData.Add("price", house.Price);
                 }
                 else
@@ -1603,7 +1632,7 @@ namespace NeptuneEvo.Houses
                 }
                 
                 
-                Trigger.ClientEvent(player, "client.houseinfo.open", JsonConvert.SerializeObject(houseData));
+                Trigger.ClientEvent(player,"client.houseinfo.open",JsonConvert.SerializeObject(houseData),NeptuneEvo.Core.StateHousePurchase.Offer(player,house));
             }
             catch (Exception e)
             {
@@ -1626,81 +1655,11 @@ namespace NeptuneEvo.Houses
                 switch (action)
                 {
                     case "buy":
-                        if (sessionData.HouseID == -1) 
-                            return;
-
-                        var house = Houses.FirstOrDefault(h => h.ID == sessionData.HouseID);
-                        
-                        if (house == null || house.GarageID == 0) 
-                            return;
-                        
-                        if (!string.IsNullOrEmpty(house.Owner))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У недвижимости уже имеется хозяин", 3000);
-                            return;
-                        }
-                        if (house.IsAuction)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не можете зайти зайти в дом, так как он выставлен на торги на аукционе.", 7000);
-                            return;
-                        }
-                        if (Players.Phone.Auction.Repository.IsBet(characterData.UUID, AuctionType.House))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не можете приобрести недвижимость, так как ваш дом находится на аукционе.", 6000);
-                            return;
-                        }
-                        if (house.Price == 0 && characterData.AdminLVL <= 5)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Дом недоступен для покупки.", 3000);
-                            return;
-                        }
-                        if (house.Price > characterData.Money)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас не хватает средств для покупки", 3000);
-                            return;
-                        }
-                        if (Houses.Count(h => h.Owner == player.Name) >= 1)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не можете купить больше одной недвижимости", 3000);
-                            return;
-                        }
-                        /*var vehiclesCount = VehicleManager.GetVehiclesCountToPlayer(player.Name);
-                        int maxcars = GarageManager.GarageTypes[GarageManager.Garages[house.GarageID].Type].MaxCars;
-                        if (vehiclesCount > maxcars)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Недвижимость, которую Вы покупаете, имеет {maxcars} машиномест, продайте лишние машины", 3000);
-                            return;
-                        }*/
-                        Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Bank, LangFunc.GetText(LangType.Ru, DataName.BuyHouse, house.Price), DateTime.Now);
-                        //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили эту недвижимость, не забудьте внести налог за неё в банкомате", 3000);
-                       // Notify.Send(player, NotifyType.Success, NotifyPosition.Center, $"НЕ ЗАБУДЬТЕ ВНЕСТИ НАЛОГИ В БЛИЖАЙШЕМ БАНКОМАТЕ!", 8000);
-                        CheckAndKick(player);
-                        if (house.Type != 7)
-                        {
-                            house.SetLock(true);
-                            if (HouseTypeList[house.Type].PetPosition != null) house.PetName = characterData.PetName;
-                            house.SendPlayer(player);
-                            house.HealkitTime = DateTime.MinValue;
-                        }
-                        house.SetOwner(player.Name);
-                        Trigger.ClientEvent(player, "client.rieltagency.delBlip", 374, house.ID);
-                        
-                        var houseBalance = MoneySystem.Bank.Accounts[house.BankID];
-                        houseBalance.Balance = Convert.ToInt32(house.Price / 100f * HouseManager.HouseTax) * 2;
-                        houseBalance.IsSave = true;
-                        
-                        MoneySystem.Wallet.Change(player, -house.Price);
-                        //Chars.Repository.PlayerStats(player);
-                        if (house.Type == 7) GameLog.Money($"player({characterData.UUID})", $"server", house.Price, $"parkBuy({house.ID})");
-                        else GameLog.Money($"player({characterData.UUID})", $"server", house.Price, $"houseBuy({house.ID})");
-                        
-                        qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage24, 1, isUpdateHud: true);
-                        qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage24, true);
-                        return;
+                        return; // obsolete bare purchase callback; typed state offer only
                     case "int":
                         if (sessionData.HouseID == -1) return;
-                        house = Houses.FirstOrDefault(h => h.ID == sessionData.HouseID);
-                        if (house == null) return;
+                        var house = Houses.FirstOrDefault(h => h.ID == sessionData.HouseID);
+                        if (house == null||NeptuneEvo.Core.StateHousePurchase.IsHousePending(house.ID)) return;
                         if (house.Type != 7)
                         {
                             if (!string.IsNullOrEmpty(house.Owner))
@@ -1772,6 +1731,7 @@ namespace NeptuneEvo.Houses
                         return;
                     }
                 }
+                if(NeptuneEvo.Core.StateHousePurchase.IsHousePending(house.ID))return;
                 switch (action)
                 {
                     case "leavehouse":
