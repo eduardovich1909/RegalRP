@@ -6,6 +6,7 @@
     import { isInput } from '@/views/player/newauthentication/store.js';
     import { accountRedbucks } from 'store/account'
     import { format } from 'api/formatter'
+    import { selectType, settings } from './store.js';
 	//import Registration from './registration/index.svelte';
     let PagesSorted = ["News", "Chars"];
 
@@ -84,7 +85,7 @@
 </script>
 <svelte:window onkeyup={onKeyUp} />
 
-<div id="newauthentication" class="regal-characters">
+<div id="newauthentication" class="regal-characters" class:regal-editor-mode={SelectViews==="Chars" && $selectType===settings.create}>
     <header class="regal-auth-header">
         <div class="regal-auth-brand"><span class="regal-auth-wordmark"></span><span class="regal-auth-brand-divider"></span><span>ROLE PLAY</span></div>
         <nav class="regal-auth-nav" aria-label="Меню персонажей" onmouseenter={() => MouseUse(false)} onmouseleave={() => MouseUse(true)}>

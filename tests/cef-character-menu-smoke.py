@@ -1,5 +1,6 @@
 """Actual packaged character menu (F2), inventory-only route (I), with mocked native RAGE bridge."""
-import os
+import os,base64
+from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
@@ -30,6 +31,13 @@ with sync_playwright() as p:
     assert 'Preview Player' in shell.inner_text() and 'Таксист' in shell.inner_text()
     assert page.locator('.box-inventory').count()==0
     assert page.locator('.regal-character-nav.active').inner_text()=='Персонаж'
+    assert shell.locator('.regal-character-sidebar .regal-stat-tab').count()==5
+    assert 'preview_user' not in shell.inner_text()
+    shell.get_by_role('button',name='Показать логин').click()
+    assert 'preview_user' in shell.inner_text()
+    shell.get_by_role('button',name='Скрыть логин').click()
+    assert 'preview_user' not in shell.inner_text()
+
     balance=page.locator('.regal-stat-balance').nth(1)
     assert '24500' in ''.join(filter(str.isdigit,balance.locator('strong').inner_text()))
     page.evaluate('window.charStore.charBankMoney(777777)')
@@ -43,6 +51,8 @@ with sync_playwright() as p:
     page.evaluate('window.charStore.passiveXpActive(false)')
     timing.get_by_text('До +1 EXP: 1 мин. (пауза)',exact=True).wait_for()
     if os.environ.get('REGAL_CHARACTER_SNAPSHOT'):
+        fixture=Path('src_cef/src/views/games/other/images/bg.png')
+        if fixture.exists():page.evaluate("bg=>{document.documentElement.style.backgroundImage='url(data:image/png;base64,'+bg+')';document.documentElement.style.backgroundSize='cover';}",base64.b64encode(fixture.read_bytes()).decode())
         page.screenshot(path=os.environ['REGAL_CHARACTER_SNAPSHOT'])
     tab=page.get_by_role('button',name='Статистика',exact=True)
     tab.focus();page.keyboard.down('Enter');assert tab.get_attribute('aria-current')!='page'

@@ -2,7 +2,8 @@
     import { translateText } from 'lang'
     export let isSendCreator = false;
     import { executeClient } from 'api/rage'
-    import { gender, FirstName, LastName } from 'store/customization';
+    import { gender, FirstName, LastName, updateGender, updateFirstName, updateLastName } from 'store/customization';
+    import InputCustom from 'components/input/oneInput.svelte';
     import { selectIndex } from './../store.js';
     import Appearance from './elements/appearance/index.svelte';
     import Characteristics from './elements/characteristics/index.svelte';
@@ -27,6 +28,15 @@
         executeClient ("client.characters.customization.updateCam", "hat");
     }
 
+    const changeGender = async value => {
+        if ($gender === value) return;
+        const id = isSendCreator ? 0 : $selectIndex, first=$FirstName || "", last=$LastName || "";
+        await updateGender(id,value);
+        if (!isSendCreator && $selectIndex === id && $gender === value) {
+            updateFirstName(first);
+            updateLastName(last);
+        }
+    };
     const MouseUse = (toggled) => {
         executeClient ("client.camera.toggled", toggled);
     }
@@ -96,15 +106,27 @@
 {/if}
 <section class="regal-editor" aria-label="Редактор внешности" onmouseenter={() => MouseUse(false)} onmouseleave={() => MouseUse(true)}>
     <div class="regal-editor-title">
-        <div><div class="regal-auth-eyebrow">СОЗДАНИЕ ПЕРСОНАЖА</div><h2>Редактор внешности</h2></div>
+        <div><h2>Редактор внешности</h2></div>
         <span class="regal-editor-step">{elemetsId + 1} / {elemetsSettings.length}</span>
     </div>
     <div class="regal-editor-tabs">
         {#each elemetsSettings as item, index}
-            <button type="button" class:active={elemetsId === index} aria-pressed={elemetsId === index} onclick={() => onSelectCategory(index)}><span class={item.icon} aria-hidden="true"></span>{item.title === 'Комплекты одежды' ? 'Одежда' : item.title}</button>
+            <button type="button" class:active={elemetsId === index} aria-label={item.title === "Комплекты одежды" ? "Одежда" : item.title} title={item.title} aria-pressed={elemetsId === index} onclick={() => onSelectCategory(index)}><span class={item.icon} aria-hidden="true"></span><span class="regal-editor-tab-label">{item.title === 'Комплекты одежды' ? 'Одежда' : item.title}</span></button>
         {/each}
     </div>
     <div class="regal-editor-section">
+        {#if elemetsId===0}
+            <div class="regal-gender-row" aria-label="Пол персонажа">
+                <button type="button" class:active={$gender} aria-pressed={$gender} onclick={()=>changeGender(true)}>Мужчина</button>
+                <button type="button" class:active={!$gender} aria-pressed={!$gender} onclick={()=>changeGender(false)}>Женщина</button>
+            </div>
+            {#if !isSendCreator}
+                <div class="regal-editor-personal">
+                    <InputCustom cl="auth__characters_input" setValue={value=>updateFirstName(value)} value={$FirstName} placeholder="Имя" type="text" />
+                    <InputCustom cl="auth__characters_input" setValue={value=>updateLastName(value)} value={$LastName} placeholder="Фамилия" type="text" />
+                </div>
+            {/if}
+        {/if}
         <h3>{elemetsSettings[elemetsId].title}</h3>
         <p>{elemetsSettings[elemetsId].desc}</p>
         <div class="regal-editor-controls">
@@ -116,4 +138,3 @@
         <button type="button" class="regal-auth-primary" onclick={onCreate} disabled={isCreate}>{isCreate ? "Создание…" : (isSendCreator ? "Сохранить внешность" : "Создать персонажа")} <span>→</span></button>
     </footer>
 </section>
-<div class="regal-character-camera-hint"><span>Внешность в реальном времени</span><span>Изменения отображаются на персонаже</span></div>

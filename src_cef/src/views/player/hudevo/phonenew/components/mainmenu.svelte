@@ -11,14 +11,14 @@
 
     const apps=[
         {name:'Auto Plus',label:'Транспорт',key:'cars',link:'cars'},
-        {name:'Банк',key:'bank',link:'bank'},
         {name:'Радио',key:'radio',link:'radio'},
         {name:'Weazel News',key:'news',link:'news'},
         {name:'Такси',key:'taxi',link:'taxi'},
         {name:'Камера',key:'camera',link:'camera'},
-        {name:'Погода',key:'weather',link:'weather'},
         {name:'GPS',key:'maps',link:'maps'},
         {name:'Фото',label:'Галерея',key:'gallery',link:'gallery'},
+        {name:'Погода',key:'weather',link:'weather'},
+        {name:'Банк',key:'bank',link:'bank'},
         {name:'Имущество',key:'property',link:'property'},
         {name:'Механик',key:'mech',link:'mech'},
         {name:'Forbes',key:'forbes',link:'forbes'},

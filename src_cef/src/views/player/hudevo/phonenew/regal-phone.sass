@@ -106,7 +106,7 @@
         border-radius: 100px
         margin: 0 auto
     .regal-phone-home
-        background-color: #111419
+        background-color: #000
         background-position: center
         background-size: cover
         color: #fff
@@ -119,10 +119,10 @@
             display: grid
             grid-template-columns: repeat(4, minmax(0, 1fr))
             align-content: start
-            @include fluid('margin-top',14)
+            @include fluid('margin-top',17)
             @include fluid('padding-left',11)
             @include fluid('padding-right',11)
-            @include fluid('row-gap',16)
+            @include fluid('row-gap',20)
             @include fluid('column-gap',4)
             min-height: 0
             overflow-y: auto
@@ -170,14 +170,14 @@
             @include fluid('margin-bottom',9)
             @include fluid('padding',9)
             @include fluid('min-height',67)
-            background: rgba(215,218,226,.20)
-            border: 1px solid rgba(255,255,255,.18)
+            background: rgba(63,66,74,.55)
+            border: 0
             @include fluid('border-radius',22)
         > .regal-home-indicator
             @include fluid('margin-bottom',7)
     .regal-phone-lock
         color: #fff
-        background-color: #111419
+        background-color: #000
         background-position: center
         background-size: cover
         height: 100%

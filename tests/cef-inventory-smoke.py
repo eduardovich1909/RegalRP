@@ -38,6 +38,9 @@ with sync_playwright() as p:
     inv.wait_for()
     assert page.locator('.regal-character-shell').count()==0,'I must not include F2'
     assert page.locator('.box-nav').count()==0,'I must not include navigation tabs'
+    assert inv.locator('.regal-personal .regal-inv-close').count()==1
+    assert inv.locator('.regal-inv-header').count()==0
+    assert inv.locator('.regal-personal-grid').evaluate('e=>parseFloat(getComputedStyle(e).gap)')<=2
     assert inv.locator('.regal-personal-grid .box-item').count()==35
     assert inv.locator('.regal-ground-grid .box-item').count()==30
     assert inv.locator('.regal-backpack-grid .box-item').count()==20

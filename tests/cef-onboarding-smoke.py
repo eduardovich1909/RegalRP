@@ -1,5 +1,6 @@
 """Actual packaged PlayerAuthentication/PlayerCustomization routes, only native MP mocked."""
-import json, os
+import json, os,base64
+from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 url=os.environ.get('REGAL_CEF_PREVIEW_URL','http://127.0.0.1:8896/')
@@ -16,6 +17,8 @@ with sync_playwright() as p:
     def shot(name):
         if snap:
             os.makedirs(snap,exist_ok=True)
+            fixture=Path('src_cef/src/views/games/other/images/bg.png')
+            if fixture.exists():page.evaluate("bg=>{document.documentElement.style.backgroundImage='url(data:image/png;base64,'+bg+')';document.documentElement.style.backgroundSize='cover';}",base64.b64encode(fixture.read_bytes()).decode())
             page.screenshot(path=os.path.join(snap,name+'.png'))
     def calls(name):return page.evaluate("(name)=>window.__regalCalls.filter(x=>x[0]===name)",name)
     def clean():page.evaluate('window.__regalCalls=[]')
@@ -55,6 +58,9 @@ with sync_playwright() as p:
     page.evaluate("window.events.callEvent('cef.authentication.setView','Chars')")
     page.get_by_role('button',name='Artem Hayes').wait_for()
     assert page.locator('.regal-character-card').count()==3
+    cards=page.locator('.regal-character-list');assert cards.bounding_box()['y']>page.viewport_size['height']*.65
+    assert cards.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')==3
+    heights=page.locator('.regal-character-card').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().height)');assert max(heights)-min(heights)<=1,heights
     page.get_by_role('button',name='Artem Hayes').click()
     page.get_by_role('button',name='Начать игру').wait_for()
     shot('03-selection')
@@ -76,6 +82,7 @@ with sync_playwright() as p:
     page.get_by_role('textbox',name='Фамилия',exact=True).fill('Morgan')
     page.get_by_role('button',name='Женщина').click()
     page.wait_for_timeout(300)
+    assert not page.locator('.regal-auth-nav').is_visible(),'editor tabs must replace authentication nav'
     shot('05-editor')
     for tab in ['Лицо','Особенности','Одежда','Наследственность']:
         page.locator('.regal-editor-tabs').get_by_role('button',name=tab,exact=True).click()

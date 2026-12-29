@@ -31,9 +31,6 @@
 </script>
 
 <section class="regal-character-list" aria-label="Выбор персонажа" onmouseenter={() => MouseUse(false)} onmouseleave={() => MouseUse(true)}>
-    <div class="regal-auth-eyebrow">ВАШИ ПЕРСОНАЖИ</div>
-    <h2>Выбери персонажа</h2>
-    <p>{$accountLogin && $accountLogin !== -99 ? $accountLogin : 'Личный аккаунт'} · {slots.filter(s=>s.char?.Data).length} создано</p>
     {#each slots as slot (slot.index)}
         <CharacterMain charid={slot.index} char={slot.char} />
     {/each}

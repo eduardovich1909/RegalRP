@@ -8,7 +8,7 @@
   --regal-field:rgba(255,255,255,.055);
   font-family:'Regal Inter',Inter,Arial,sans-serif;
   color:var(--regal-ink);
-  background:rgba(9,10,12,.28);
+  background:rgba(9,10,12,.16);
   box-sizing:border-box;
   overflow:hidden;
 }
@@ -20,8 +20,8 @@
 #newauthentication .regal-auth-header {
  position:absolute; top:0; left:0; right:0; z-index:2;
  display:flex; align-items:center; justify-content:space-between;
- height:clamp(72px,8.5vh,96px); padding:0 clamp(26px,3vw,60px);
- border-bottom:1px solid var(--regal-edge); background:rgba(13,14,17,.60);
+ height:clamp(48px,5.6vh,64px); padding:0 clamp(18px,2vw,40px);
+ border-bottom:0; background:transparent;
 }
 #newauthentication .regal-auth-brand {display:flex;align-items:center;gap:14px;color:#dedee1;font-size:clamp(10px,.64vw,13px);letter-spacing:.12em;font-weight:700;white-space:nowrap;}
 #newauthentication .regal-auth-wordmark {display:block;width:clamp(108px,9vw,162px);height:45px;background:url('../../assets/brand/wordmark.svg') center/contain no-repeat;}
@@ -37,20 +37,20 @@
 #newauthentication .regal-auth-eyebrow,.regal-auth-eyebrow {color:#efadb5;font-size:clamp(10px,.70vw,13px);letter-spacing:.17em;font-weight:700;line-height:1.4;margin-bottom:12px;}
 #newauthentication .regal-auth-welcome h1 {font-size:clamp(32px,3.8vw,72px);line-height:1.08;letter-spacing:-.045em;font-weight:700;margin:0;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.24);}
 #newauthentication .regal-auth-welcome p {font-size:clamp(13px,1.1vw,21px);line-height:1.65;color:#dedee1;margin:18px 0 0;}
-#newauthentication .regal-auth-stage {position:absolute;display:flex;align-items:center;justify-content:flex-end;inset:clamp(72px,8.5vh,96px) 0 0;padding:24px clamp(36px,6.2vw,118px) 42px;overflow:auto;pointer-events:none;}
-#newauthentication .regal-auth-card {width:clamp(346px,27vw,510px);max-width:100%;max-height:100%;overflow:auto;pointer-events:auto;background:var(--regal-panel);border:1px solid var(--regal-edge);border-radius:8px;padding:clamp(22px,2.1vw,39px);color:var(--regal-ink);}
-#newauthentication .regal-auth-card h2,.regal-verification-card .newauthentication__popup_title {font-size:clamp(24px,1.9vw,38px);line-height:1.16;font-weight:700;letter-spacing:-.035em;margin:0 0 10px;}
+#newauthentication .regal-auth-stage {position:absolute;display:flex;align-items:center;justify-content:center;inset:clamp(48px,5.6vh,64px) 0 0;padding:20px;overflow:auto;pointer-events:none;}
+#newauthentication .regal-auth-card {width:clamp(310px,20vw,390px);max-width:100%;max-height:100%;overflow:auto;pointer-events:auto;background:var(--regal-panel);border:1px solid var(--regal-edge);border-radius:8px;padding:clamp(18px,1.3vw,25px);color:var(--regal-ink);}
+#newauthentication .regal-auth-card h2,.regal-verification-card .newauthentication__popup_title {font-size:clamp(20px,1.35vw,26px);line-height:1.16;font-weight:700;letter-spacing:-.035em;margin:0 0 10px;}
 #newauthentication .regal-auth-card > p {font-size:clamp(13px,.86vw,16px);line-height:1.55;color:var(--regal-muted);margin:0 0 24px;}
 #newauthentication .regal-auth-form {display:flex;flex-direction:column;gap:0;}
 #newauthentication .regal-field-label {display:flex;align-items:center;justify-content:space-between;font-size:clamp(11px,.73vw,14px);color:#d7d7da;font-weight:700;margin:0 0 7px;line-height:1.3;}
 #newauthentication .regal-input-language,#newauthentication .regal-optional {font-size:11px;letter-spacing:.045em;font-weight:400;color:var(--regal-muted);}
-#newauthentication .regal-auth-form .main__input {border:1px solid var(--regal-edge);background:var(--regal-field);height:clamp(43px,4.8vh,56px);width:100%;min-height:0;border-radius:5px;padding:0 14px;margin:0 0 clamp(12px,1.8vh,20px);color:#bfc0c4;}
+#newauthentication .regal-auth-form .main__input {border:1px solid var(--regal-edge);background:var(--regal-field);height:clamp(36px,4.0vh,44px);width:100%;min-height:0;border-radius:5px;padding:0 14px;margin:0 0 clamp(12px,1.8vh,20px);color:#bfc0c4;}
 #newauthentication .regal-auth-form .main__input.hover,#newauthentication .regal-auth-form .main__input:focus-within {border-color:var(--regal-accent);background:rgba(255,255,255,.09);}
 #newauthentication .regal-auth-form .main__input_icon {font-size:17px;margin-right:12px;flex-shrink:0;}
 #newauthentication .regal-auth-form .main__input_text {width:100%;min-width:0;font-size:clamp(13px,.87vw,16px);border:0;outline:0;background:transparent;color:#fff;padding:0;}
 #newauthentication .regal-auth-form .main__input_text::placeholder {color:#919198;}
 #newauthentication .regal-auth-primary,.regal-auth-primary {
- display:flex;align-items:center;justify-content:center;gap:14px;width:100%;height:clamp(46px,5.1vh,58px);border:1px solid transparent;border-radius:5px;background:#d6293e;color:white;font-size:clamp(13px,.95vw,18px);font-weight:700;padding:0 16px;transition:background .12s;
+ display:flex;align-items:center;justify-content:center;gap:14px;width:100%;height:clamp(38px,4.3vh,46px);border:1px solid transparent;border-radius:5px;background:#d6293e;color:white;font-size:clamp(12px,.8vw,15px);font-weight:700;padding:0 16px;transition:background .12s;
 }
 #newauthentication .regal-auth-primary:not(:disabled):hover,.regal-auth-primary:not(:disabled):hover {background:#e53e52;}
 #newauthentication .regal-auth-primary span {font-size:21px;}
@@ -74,7 +74,7 @@
 /* Character selection */
 #newauthentication.regal-characters .regal-auth-header .regal-currency {font-weight:700;font-size:clamp(12px,1vw,18px);color:#fff;white-space:nowrap;}
 #newauthentication .regal-currency small {font-size:12px;color:#efadb5;margin-left:4px;font-weight:700;}
-#newauthentication .newauthentification__characters {position:absolute;inset:clamp(72px,8.5vh,96px) 0 0;display:block;padding:0;width:100%;height:auto;}
+#newauthentication .newauthentification__characters {position:absolute;inset:clamp(48px,5.6vh,64px) 0 0;display:block;padding:0;width:100%;height:auto;}
 #newauthentication .regal-character-list {position:absolute;top:clamp(24px,4.1vh,52px);left:clamp(25px,3vw,60px);width:clamp(255px,21vw,390px);max-height:calc(100% - 44px);overflow:auto;padding-right:2px;z-index:1;pointer-events:auto;}
 #newauthentication .regal-character-list h2 {font-size:clamp(23px,1.75vw,34px);line-height:1.2;letter-spacing:-.04em;margin:0 0 6px;}
 #newauthentication .regal-character-list > p {font-size:clamp(12px,.83vw,15px);color:#d0d0d4;margin:0 0 22px;}
@@ -190,3 +190,62 @@
 #newauthentication .regal-editor-section .auth__customization_father {background-image:url('./images/father.png');}
 #newauthentication .regal-editor-section .auth__customization_mother {background-image:url('./images/mother.png');}
 #newauthentication .regal-editor-section .auth__customization_father span,#newauthentication .regal-editor-section .auth__customization_mother span {position:absolute;left:0;right:0;bottom:0;padding:7px 4px;color:#fff;text-align:center;background:rgba(15,16,19,.9);font-size:11px;line-height:1.3;}
+
+/* The character scene, not a marketing dashboard, dominates this flow.
+   Fletcher: sozdanie_personazha screenshots 5enb4nwfx01tnuq2/j2p55urfdhaffpxm. */
+#newauthentication .regal-character-list {
+  top:auto;left:50%;bottom:3vh;transform:translateX(-50%);width:min(790px,72vw);max-height:24vh;
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:stretch;padding:0;overflow:auto;
+}
+#newauthentication .regal-character-card {margin:0;border-radius:4px;background:rgba(15,16,19,.83);border-color:rgba(255,255,255,.07);}
+#newauthentication .regal-character-card.active{background:rgba(20,21,24,.94);border-color:rgba(214,41,62,.7);}
+#newauthentication .regal-character-card-main {min-height:clamp(85px,10.5vh,112px);padding:10px 12px;}
+#newauthentication .regal-character-card-main strong{font-size:clamp(12px,.8vw,16px);text-transform:uppercase;white-space:normal;}
+#newauthentication .regal-character-card-main small{font-size:9px;letter-spacing:0;}
+#newauthentication .regal-character-card-main em{font-size:11px;}
+#newauthentication .regal-character-card-funds{display:flex;flex-direction:column;gap:3px;color:#d4d4d6;font-size:10px;margin-top:6px;}
+#newauthentication .regal-character-card-detail {padding:5px 9px;border-top:1px solid rgba(255,255,255,.08);}
+#newauthentication .regal-character-delete {padding:4px 7px;border-color:transparent;font-size:10px;color:#b9afb0;}
+#newauthentication .regal-character-level{font-size:24px;}
+#newauthentication .regal-character-details {left:50%;right:auto;transform:translateX(-50%);bottom:19vh;width:clamp(190px,15vw,260px);padding:8px;max-height:50%;border:0;background:rgba(10,11,13,.75);}
+#newauthentication .regal-character-details.regal-character-blocked{width:min(480px,75vw);}
+#newauthentication .regal-spawn-stage {top:50%;left:50%;right:auto;transform:translate(-50%,-55%);width:clamp(310px,24vw,425px);background:rgba(18,19,21,.94);padding:16px;border-radius:5px;}
+#newauthentication .regal-spawn-stage h2 {font-size:22px;}
+#newauthentication .regal-spawn-card {min-height:48px;padding:8px;gap:9px;}
+#newauthentication .regal-spawn-icon {width:30px;height:30px;font-size:18px;}
+#newauthentication .regal-spawn-card strong{font-size:13px;}
+#newauthentication .regal-editor {width:clamp(285px,23vw,410px);right:3.3vw;top:10vh;bottom:auto;max-height:75vh;padding:14px;background:rgba(18,19,21,.91);border-radius:5px;overflow:visible;}
+#newauthentication .regal-editor h2 {font-size:clamp(16px,1.2vw,23px);}
+#newauthentication .regal-editor-tabs{position:fixed;top:2vh;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:9px;margin:0;}
+#newauthentication .regal-editor-tabs button{position:relative;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;padding:0;border:0;background:rgba(20,21,23,.82);color:white;}
+#newauthentication .regal-editor-tabs button.active{background:#d6293e;}
+#newauthentication .regal-editor-tabs .regal-editor-tab-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+#newauthentication.regal-editor-mode .regal-auth-nav{visibility:hidden;pointer-events:none;}
+#newauthentication .regal-editor-section{max-height:56vh;overflow:auto;}
+#newauthentication .regal-editor-section h3{font-size:14px;margin:8px 0;}
+#newauthentication .regal-editor-section>p{font-size:11px;margin:0 0 8px;line-height:1.35;}
+#newauthentication .regal-editor-section .auth__customization_element {min-height:36px;margin-bottom:3px;padding:5px 7px;border-radius:3px;font-size:12px;}
+#newauthentication .regal-editor-personal {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;}
+#newauthentication .regal-editor-personal .auth__characters_input {min-width:0;width:100%;height:34px;background:#28292c;border:1px solid rgba(255,255,255,.1);border-radius:3px;color:#fff;padding:0 8px;font:inherit;}
+#newauthentication .regal-editor-footer{padding-top:8px;margin-top:7px;gap:4px;}
+@media (max-aspect-ratio: 5/4){#newauthentication .regal-character-list{width:63vw;bottom:2vh;}#newauthentication .regal-editor{right:1.8vw;width:clamp(270px,28vw,370px);max-height:65vh;top:9vh;}#newauthentication .regal-editor-section{max-height:47vh;}#newauthentication .regal-character-details{bottom:19vh;}}
+
+/* Header controls must remain legible on a bright native scene, and must not intercept editor tabs. */
+#newauthentication .regal-auth-header{pointer-events:none;}
+#newauthentication .regal-auth-header .regal-auth-nav{pointer-events:auto;background:rgba(13,14,17,.83);padding:4px;border-radius:4px;gap:4px;}
+#newauthentication .regal-auth-nav button {font-size:clamp(11px,.75vw,14px);padding:8px 11px;color:#e3e3e5;}
+#newauthentication .regal-auth-nav button.active{background:#292a2e;box-shadow:inset 0 -2px #d6293e;}
+#newauthentication .regal-auth-nav .regal-key{padding:0 6px;}
+#newauthentication .regal-auth-brand,#newauthentication .regal-currency,#newauthentication .regal-auth-server{background:rgba(13,14,17,.70);padding:4px 10px;border-radius:4px;}
+#newauthentication .regal-auth-brand .regal-auth-wordmark{height:30px;}
+#newauthentication .regal-character-card{display:flex;flex-direction:column;min-height:clamp(112px,13.3vh,145px);}
+#newauthentication .regal-character-card-main{flex:1;}
+#newauthentication .regal-character-free .regal-character-card-main{flex-direction:column-reverse;justify-content:center;text-align:center;gap:8px;}
+#newauthentication .regal-character-free .regal-character-card-main>div:first-child{flex:0;}
+#newauthentication .regal-character-free .regal-character-card-main small{display:none;}
+#newauthentication .regal-character-free .regal-character-card-symbol{width:28px;height:28px;background:transparent;border:none;color:#b9b9be;font-size:23px;}
+#newauthentication .regal-character-free .regal-character-card-main strong{font-size:clamp(12px,.75vw,15px);}
+#newauthentication .regal-character-free .regal-slot-price{color:#efadb5;font-weight:700;}
+#newauthentication .regal-character-details[style] {left:calc(50% + (min(790px,72vw) / 3) * var(--slot-offset));}
+#newauthentication .regal-editor-tabs{z-index:5;}
+@media (max-aspect-ratio:5/4){#newauthentication .regal-character-details[style]{left:calc(50% + (63vw / 3) * var(--slot-offset));}}

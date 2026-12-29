@@ -3,7 +3,7 @@
     import { tick } from 'svelte';
     import { translateText } from 'lang'
     export let visible;
-    import { charGender, charMoney, charSurvivalNeeds } from 'store/chars'
+    import { charGender, charMoney, charSurvivalNeeds, charName } from 'store/chars'
     import hungerIcon from '../../../hudevo/images/regal-hunger.svg';
     import thirstIcon from '../../../hudevo/images/regal-thirst.svg';
     import './regal-inventory.css';
@@ -2055,10 +2055,6 @@
     </div>
     {/if}
     
-    <header class="regal-inv-header">
-        <div class="regal-inv-title"><h1>Инвентарь</h1><span>Предметы и экипировка</span></div>
-        <button class="regal-inv-close" aria-label="Закрыть инвентарь" onclick={() => executeClient("client.inventory.Close")}>×</button>
-    </header>
     <div class="regal-inv-columns" class:trade-active={tradeInfo.Active}>
         {#if !tradeInfo.Active}
         <div class="regal-inv-left">
@@ -2175,7 +2171,7 @@
         {/if}
         <section class="regal-panel regal-character" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
             <div class="regal-panel-head">
-                <div><h2>Персонаж</h2><p>Экипировка</p></div>
+                <div><h2>{$charName || "Персонаж"}</h2></div>
             </div>
             <div class="regal-equip-top" onmouseup={setAccessories}>
                 {#each equipment.top as [key,label]}{@render equipmentSlot(key,label)}{/each}
@@ -2216,8 +2212,8 @@
         </section>
         <section class="regal-panel regal-personal" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
             <div class="regal-panel-head">
-                <div><h2>Инвентарь</h2><p>Личные предметы</p></div>
-                <span class="regal-storage-count">{occupied(ItemsData.inventory)}<i>/</i>{ItemsData.inventory.length}</span>
+                <h2>Инвентарь</h2>
+                <div class="regal-personal-actions"><span class="regal-storage-count">{occupied(ItemsData.inventory)}<i>/</i>{ItemsData.inventory.length}</span><button class="regal-inv-close" aria-label="Закрыть инвентарь" title="Закрыть" onclick={() => executeClient("client.inventory.Close")}>×</button></div>
             </div>
             <div class="regal-slot-grid regal-personal-grid" aria-label="Личные предметы">
                 {#each ItemsData.inventory as item,index}

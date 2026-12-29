@@ -13,7 +13,7 @@
     {#if app === 'cars'}
         <span class="auto-logo">A<span>+</span></span>
     {:else if app === 'bank'}
-        <span class="news-logo">FLEECA<br/>BANK</span>
+        <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16 3 3 10v3h26v-3L16 3ZM6 15h4v11H6zm8 0h4v11h-4zm8 0h4v11h-4zM3 27h26v3H3z"/></svg>
     {:else if app === 'news'}
         <span class="news-logo">WEAZEL<br/>NEWS</span>
     {:else}

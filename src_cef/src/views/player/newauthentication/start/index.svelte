@@ -93,13 +93,6 @@
         </nav>
         <div class="regal-auth-server"><span></span> REGAL ROLE PLAY</div>
     </header>
-    {#if SelectViews !== 'News'}
-        <aside class="regal-auth-welcome">
-            <div class="regal-auth-eyebrow">LOS SANTOS · SAN ANDREAS</div>
-            <h1>Твоя история<br />начинается здесь.</h1>
-            <p>Открытый мир. Свой путь.<br />Создай жизнь своего персонажа.</p>
-        </aside>
-    {/if}
     <svelte:component this={Views[SelectViews]} OnSelectViews={OnSelectViews} />
     {#if $isSend}
         <div class="newauthentication__popup regal-verification">
@@ -115,5 +108,5 @@
             </section>
         </div>
     {/if}
-    <footer class="regal-auth-footer">REGAL RP <span>·</span> Играй свою историю</footer>
+
 </div>

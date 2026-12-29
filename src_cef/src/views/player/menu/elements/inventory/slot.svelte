@@ -60,7 +60,7 @@
         {@render itemContent()}
     </div>
 {:else}
-    <div class="box-item gray {defaultStyle}" class:active={item.active} class:anim={item.anim} class:noAnim={!item.anim} class:noUse={!item?.use} class:hover={item?.hover} onmousedown={onSlotMouseDown} onmouseup={onSlotMouseUp} onmouseenter={onSlotMouseEnter} onmouseleave={onSlotMouseLeave}>
+    <div class="box-item gray {defaultStyle}" class:active={item.active} class:anim={item.anim} class:noAnim={!item.anim} class:noUse={!item?.use} class:hover={item?.hover} title={defaultName || undefined} onmousedown={onSlotMouseDown} onmouseup={onSlotMouseUp} onmouseenter={onSlotMouseEnter} onmouseleave={onSlotMouseLeave}>
         <!-- {#if index != -1}<div class="id">{index}</div>{/if} -->
         {#if defaultIcon != undefined}<span class="{defaultIcon} icon"></span>{/if}
         {#if defaultName != undefined}<div class="box-item-name">{defaultName} </div>{/if}

@@ -128,7 +128,7 @@ with sync_playwright() as p:
  locked=cards.nth(2).locator('.regal-character-card-main')
  for control in [first,create,locked]:
   assert control.evaluate("e=>e.tagName==='BUTTON' && e.tabIndex>=0 && !e.disabled && !e.querySelector('button,input,[role=button]')"),'card selection must be independent and keyboard reachable'
- assert cards.nth(1).locator('input').count()==0,'inactive creation fields remain in keyboard navigation'
+ assert cards.nth(1).locator('input').count()==0 and page.locator('.regal-editor input').count()==0,'inactive creation fields remain in keyboard navigation'
  page.evaluate("window.__regalCalls=[]")
  delete=cards.nth(0).locator('.regal-character-delete')
  delete.focus(); page.keyboard.press('Enter')
@@ -137,9 +137,10 @@ with sync_playwright() as p:
  assert delete.evaluate('e=>document.activeElement===e'),'confirmation lost keyboard focus'
  create.focus(); page.keyboard.press('Space')
  assert create.get_attribute('aria-pressed')=='true'
- gender=cards.nth(1).get_by_role('button',name='Женщина',exact=True)
+ gender=page.locator('.regal-editor').get_by_role('button',name='Женщина',exact=True)
  gender.focus(); page.keyboard.press('Enter')
  assert gender.get_attribute('aria-pressed')=='true'
+ assert cards.nth(1).locator('input').count()==0,'personal data fields must be in editor, not card'
  first.focus(); page.keyboard.press('Space')
  assert first.get_attribute('aria-pressed')=='true'
  cards.nth(0).get_by_role('button',name='Удалить',exact=True).wait_for(timeout=5000)

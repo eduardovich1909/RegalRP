@@ -1,5 +1,6 @@
 <script>
     import { experiencePercent } from 'api/progression.mjs';
+    import { format } from 'api/formatter';
     import { selectChar, selectType, selectIndex, settings } from './../store.js';
     import { updateIndex } from 'store/customization';
     import moment from 'moment';
@@ -38,6 +39,7 @@
         <div>
             <small>Персонаж {charid + 1} · #{charData.UUID}</small>
             <strong>{charData.FirstName} {charData.LastName}</strong>
+            <div class="regal-character-card-funds"><span>♧ $ {format("money",charData.Money)}</span><span>▣ $ {format("money",charData.BankMoney)}</span></div>
             <div class="regal-character-progress" aria-label={"Прогресс уровня " + Math.round(progress) + "%"}><span style={"width:"+progress+"%"}></span></div>
         </div>
         <div class="regal-character-level">{charData.LVL}<small>УРОВЕНЬ</small></div>
@@ -45,7 +47,7 @@
     {#if $selectIndex === charid && charid <= 2}
         <div class="regal-character-card-detail regal-character-danger">
             {#if charData.DeleteData === "-"}
-                <span>{isDell ? "Подтвердите удаление" : "Управление персонажем"}</span>
+                <span>{isDell ? "Подтвердите удаление" : ""}</span>
                 <button type="button" class="regal-character-delete" onclick={onDell}>{isDell ? "Подтвердить" : "Удалить"}</button>
             {:else}
                 <span>Удаление через {moment.utc($elapsed).format("DD") - 1} д. {moment.utc($elapsed).format("HH")} ч.</span>

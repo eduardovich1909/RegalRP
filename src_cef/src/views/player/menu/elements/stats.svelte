@@ -12,8 +12,8 @@
     import vipinfo from 'json/vipinfo.js';
 
     export let visible;
-    const tabs = ['Основное', 'Статистика', 'Имущество', 'Навыки', 'Лицензии'];
-    let selectedTab = 'Основное';
+    export let selectedTab = 'Основное';
+    let showLogin = false;
     let LicId = 0;
     $: isOther = Boolean($otherStatsData?.Name);
     // Always consume the real game stores, including live bank/cash and XP updates.
@@ -95,31 +95,27 @@
                 {#if minutes !== null}<small>До +1 EXP: {minutes} мин.{$passiveXpActive === false ? ' (пауза)' : ''}</small>{/if}
             </div>
         </div>
-        <div class="regal-stat-tabs" role="navigation" aria-label="Разделы профиля">
-            {#each tabs as tab}
-                <button class="regal-stat-tab" class:active={selectedTab === tab} aria-current={selectedTab===tab?'page':undefined} type="button" on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>selectedTab=tab}>{tab}</button>
-            {/each}
-        </div>
         {#if selectedTab === 'Основное'}
             <div class="regal-stat-balance-grid">
                 <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Наличные</div><strong>{money(cash)}</strong><small>На руках</small></article>
                 <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Банковский счёт</div><strong>{money(bankBalance)}</strong><small>Счёт #{valueOrDash(data.Bank)}</small></article>
                 <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Время в игре сегодня</div><strong>{duration(data.TodayTime)}</strong><small>Фактический онлайн</small></article>
             </div>
-            <div class="regal-stat-grid">
-                <article class="regal-stat-card"><h3>Личная информация</h3><dl class="regal-stat-rows">
-                    {#each profileRows as [name,val]}<div><dt>{name}</dt><dd>{valueOrDash(val)}</dd></div>{/each}
-                </dl></article>
-                <div class="regal-stat-stack">
-                    <article class="regal-stat-card"><h3>Аккаунт</h3><dl class="regal-stat-rows">
-                        {#each accountRows as [name,val]}<div><dt>{name}</dt><dd>{valueOrDash(val)}</dd></div>{/each}
-                    </dl></article>
-                    <article class="regal-stat-card"><h3>Имущество</h3><dl class="regal-stat-rows">
-                        <div><dt>Недвижимость</dt><dd>{hasHome ? '#'+data.houseId : 'Нет'}</dd></div>
-                        <div><dt>Бизнес</dt><dd>{hasBusiness ? '#'+data.BizId : 'Нет'}</dd></div>
-                        {#if hasHome}<div><dt>Гаражных мест</dt><dd>{valueOrDash(data.maxcars)}</dd></div>{/if}
-                    </dl></article>
-                </div>
+            <div class="regal-stat-tiles" aria-label="Данные персонажа">
+                {#each profileRows as [name,val]}
+                    <article class="regal-stat-card regal-stat-tile">
+                        <span class="regal-stat-label">{name}</span><strong>{valueOrDash(val)}</strong>
+                    </article>
+                {/each}
+                {#each accountRows as [name,val]}
+                    <article class="regal-stat-card regal-stat-tile">
+                        <span class="regal-stat-label">{name}</span>
+                        {#if name === 'Логин'}<div class="regal-stat-private"><strong>{showLogin ? valueOrDash(val) : '••••••••'}</strong><button type="button" aria-label={showLogin?'Скрыть логин':'Показать логин'} on:click={()=>showLogin=!showLogin}>{showLogin?'Скрыть':'Показать'}</button></div>{:else}<strong>{valueOrDash(val)}</strong>{/if}
+                    </article>
+                {/each}
+                <article class="regal-stat-card regal-stat-tile"><span class="regal-stat-label">Недвижимость</span><strong>{hasHome ? '#'+data.houseId : 'Нет'}</strong></article>
+                <article class="regal-stat-card regal-stat-tile"><span class="regal-stat-label">Бизнес</span><strong>{hasBusiness ? '#'+data.BizId : 'Нет'}</strong></article>
+                {#if hasHome}<article class="regal-stat-card regal-stat-tile"><span class="regal-stat-label">Гаражных мест</span><strong>{valueOrDash(data.maxcars)}</strong></article>{/if}
             </div>
         {:else if selectedTab === 'Статистика'}
             <div class="regal-stat-grid">

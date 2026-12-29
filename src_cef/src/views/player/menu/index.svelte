@@ -37,6 +37,8 @@
     ];
 
     let selectView = 'Stats';
+    let profileTab = 'Основное';
+    const profileTabs = ['Основное', 'Статистика', 'Имущество', 'Навыки', 'Лицензии'];
     let wasVisible = false;
     let isFocusInput = false;
     let timeQE = 0;
@@ -60,6 +62,7 @@
         timeQE = Date.now() + 250;
         if (!visible) {
             selectView = 'Stats';
+            profileTab = 'Основное';
             isFocusInput = false;
             onInputBlur();
         }
@@ -88,11 +91,10 @@
     {#if visible && !inventoryVisible}
         <section class="regal-character-shell" aria-label="Меню персонажа">
             <aside class="regal-character-sidebar">
-                <div class="regal-character-brand">
-                    <div class="regal-character-wordmark">REGAL<span> RP</span></div>
-                    <div class="regal-character-caption">Меню игрока</div>
+                <div class="regal-character-player">
+                    <span class="gamemenu-stats" aria-hidden="true"></span>
+                    <div><strong>{$charName || 'Персонаж'}</strong><small>Уровень {$charLVL}</small></div>
                 </div>
-                <div class="regal-character-side-label">ИГРОВОЕ МЕНЮ</div>
                 <nav aria-label="Разделы персонажа">
                     {#each availablePages as page (page.id)}
                         <button class="regal-character-nav" class:active={selectView === page.id}
@@ -101,25 +103,23 @@
                             <span class={page.icon} aria-hidden="true"></span>
                             <span>{page.label}</span>
                         </button>
+                        {#if page.id === 'Stats' && selectView === 'Stats'}
+                            <div class="regal-character-subnav" role="navigation" aria-label="Разделы профиля">
+                                {#each profileTabs as tab}
+                                    <button type="button" class="regal-stat-tab" class:active={profileTab===tab} aria-current={profileTab===tab?'page':undefined} on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>profileTab=tab}>{tab}</button>
+                                {/each}
+                            </div>
+                        {/if}
                     {/each}
                 </nav>
                 <div class="regal-character-side-footer">
-                    <div class="regal-character-player">
-                        <span class="gamemenu-stats" aria-hidden="true"></span>
-                        <div>
-                            <strong>{$charName || 'Персонаж'}</strong>
-                            <small>Уровень {$charLVL}</small>
-                        </div>
-                    </div>
                     <div class="regal-character-keys"><kbd>Q</kbd><kbd>E</kbd><span>Переключение</span></div>
                 </div>
             </aside>
             <main class="regal-character-main">
                 <header class="regal-character-header">
                     <div>
-                        <div class="regal-character-eyebrow">REGAL RP / {currentPage.label.toUpperCase()}</div>
-                        <h1>{currentPage.label}</h1>
-                        <p>{currentPage.detail}</p>
+                        <h1>{selectView === "Stats" ? profileTab : currentPage.label}</h1>
                     </div>
                     <div class="regal-character-header-right">
                         <div class="regal-character-clock">
@@ -131,7 +131,7 @@
                     </div>
                 </header>
                 <div class="regal-character-content" class:regal-character-legacy={selectView !== 'Stats'}>
-                    <svelte:component this={Views[selectView]} {visible} {selectView} />
+                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
                 </div>
             </main>
         </section>

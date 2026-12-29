@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {readFileSync as read} from 'node:fs';
+const inv=read('src_cef/src/views/player/menu/elements/inventory/inventory.svelte','utf8');
+const menu=read('src_cef/src/views/player/menu/index.svelte','utf8');
+const auth=read('src_cef/src/views/player/newauthentication/start/index.svelte','utf8');
+assert(!inv.includes('Предметы и экипировка'),'Reject oversized redundant inventory header');
+assert(/regal-personal[\s\S]*regal-inv-close/.test(inv),'Inventory close belongs to personal grid header');
+assert(/regal-character-sidebar[\s\S]*regal-stat-tab[\s\S]*regal-character-main/.test(menu),'Profile navigation belongs within the player sidebar');
+assert(!auth.includes('Твоя история'),'Reject marketing copy in the login scene');
+console.log('PASS REGAL reference-based menu architecture');
