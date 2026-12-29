@@ -221,6 +221,44 @@ with sync_playwright() as p:
  context.wait_for(state='detached',timeout=10000)
  assert slot.evaluate('e=>document.activeElement===e')
  print('PASS mouse context opens and closes, keyboard Escape returns focus')
+ # Check all approved images decode in the actual client preview. The skipped
+ # IDs keep the previous neutral fallback; the actual inventory slots must use
+ # category art only when there is no more specific local variant.
+ import json
+ from pathlib import Path
+ catalog=json.loads((Path(__file__).parent/'inventory-icon-catalog.json').read_text())
+ result=page.evaluate("""async ({approved, skipped})=>{
+   const checks=[];
+   for(let start=0;start<approved.length;start+=20){
+     checks.push(...await Promise.all(approved.slice(start,start+20).map(id=>new Promise(resolve=>{
+       const expected='cloud/inventoryItems/items/'+id+'.png';
+       const url=window.regalAssets.image(expected);
+       const img=new Image();
+       img.onload=()=>resolve(url===expected&&img.naturalWidth===512&&img.naturalHeight===512);
+       img.onerror=()=>resolve(false);
+       img.src=url;
+     }))));
+   }
+   return {approved:checks.filter(Boolean).length, skipped:skipped.filter(id=>
+       window.regalAssets.image('cloud/inventoryItems/items/'+id+'.png')==='cloud/fallback/image.svg').length};
+ }""",{'approved':list(catalog['approved']),'skipped':list(catalog['skipped'])})
+ assert result=={'approved':250,'skipped':70},result
+ page.evaluate("""window.events.callEvent('cef.inventory.InitData',JSON.stringify({inventory:[
+    {Index:0,ItemId:2,Count:1,SqlId:125,Data:''},
+    {Index:1,ItemId:-5,Count:1,SqlId:126,Data:'40_0_true'},
+    {Index:2,ItemId:220,Count:1,SqlId:127,Data:'sultan'},
+    {Index:3,ItemId:100,Count:1,SqlId:128,Data:''}
+ ]}));""")
+ page.wait_for_function("""()=>{
+   const p=[...document.querySelectorAll('.box-player .box-item .item-png')].map(e=>e.style.backgroundImage);
+   return p.some(x=>x.includes('inventoryItems/items/2.png'))&&
+     p.some(x=>x.includes('inventoryItems/items/-5.png'))&&
+     p.some(x=>x.includes('inventoryItems/items/220.png'))&&
+     p.some(x=>x.includes('cloud/fallback/image.svg'));
+ }""",timeout=10000)
+ print('PASS all 250 approved PNGs decoded by Chromium, 70 omitted IDs preserved the existing fallback')
+ print('PASS live inventory slot paths: gas can, generic clothing, generic car voucher and unchanged omitted icon')
+
  page.evaluate("window.router.setHud()")
  page.wait_for_timeout(200)
  # Menu and clothing controls must be reachable and act once on key release.

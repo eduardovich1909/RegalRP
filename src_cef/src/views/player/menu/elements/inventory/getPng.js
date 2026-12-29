@@ -69,80 +69,38 @@ export const isPng = (url) => {
     return /^((ftp|http|https):\/\/)?(www\.)?([A-Za-zА-Яа-я0-9]{1}[A-Za-zА-Яа-я0-9\-]*\.?)*\.{1}[A-Za-zА-Яа-я0-9-]{2,8}(\/([\w#!:.?+=&%@!\-\/])*)?/.test(url);
 }
 
+// Specific clothing/vehicle art takes priority when actually packaged. The
+// approved inventory pack has category previews for these items, not every
+// drawable/texture or vehicle model. Missing variants therefore use the matching
+// generic ID without inventing exact clothing or changing unknown-item fallback.
+const clothingFolders = {
+    [ItemId.Mask]: "masks", [ItemId.Glasses]: "glasses",
+    [ItemId.Ears]: "ears", [ItemId.Jewelry]: "accessories",
+    [ItemId.Bracelets]: "bracelets", [ItemId.Hat]: "hats",
+    [ItemId.Leg]: "legs", [ItemId.Feet]: "shoes",
+    [ItemId.Top]: "tops", [ItemId.Undershit]: "undershit",
+    [ItemId.Watches]: "watches", [ItemId.Bag]: "bags",
+    [ItemId.Gloves]: "gloves",
+};
+
 export const getPng = (localItem, iconInfo) => {
-    try {
-        if (localItem.ItemId !== ItemId.BodyArmor && iconInfo.functionType === ItemType.Clothes) {
-            let pngDirectory = "inventoryItems/clothes";
-            
-            let dataParse;
-            if (localItem.Data.split("_").length) 
-                dataParse = localItem.Data.split("_");
-    
-            
-            let drawableId = 0;
-            let textureId = 0;
-
-            if (dataParse[0] != undefined)
-                drawableId = Number (dataParse[0]);
-
-            if (dataParse[1] != undefined)
-                textureId = Number (dataParse[1]);
-
-            if (Bool (dataParse[2])) 
-                pngDirectory += "/male"
-            else 
-                pngDirectory += "/female"
-            
-            switch (localItem.ItemId) {
-                case ItemId.Mask:
-                    pngDirectory += "/masks"
-                    break;
-                case ItemId.Glasses:
-                    pngDirectory += "/glasses"
-                    break;                 
-                case ItemId.Ears:
-                    pngDirectory += "/ears"
-                    break;
-                case ItemId.Jewelry:
-                    pngDirectory += "/accessories"
-                    break;                   
-                case ItemId.Bracelets:
-                    pngDirectory += "/bracelets"
-                    break;
-                case ItemId.Hat:
-                    pngDirectory += "/hats"
-                    break;
-                case ItemId.Leg:
-                    pngDirectory += "/legs"
-                    break;
-                case ItemId.Feet:
-                    pngDirectory += "/shoes"
-                    break;  
-                case ItemId.Top:
-                    pngDirectory += "/tops"
-                    break;
-                case ItemId.Undershit:
-                    pngDirectory += "/undershit"
-                    break;
-                case ItemId.Watches:
-                    pngDirectory += "/watches"
-                    break;                    
-                case ItemId.Bag:
-                    pngDirectory += "/bags"
-                    break;
-                case ItemId.Gloves:
-                    pngDirectory += "/gloves"
-                    break;
-            }
-            pngDirectory += `/${drawableId}_${textureId}`
-            return document.cloud + pngDirectory + '.png';
-        } else if (localItem.ItemId === ItemId.CarCoupon) {
-            return document.cloud + "inventoryItems/vehicle" + `/${localItem.Data.toLowerCase()}.png`;
+    const id = localItem?.ItemId;
+    const generic = `inventoryItems/items/${id}.png`;
+    const has = (path) => Boolean(window.regalAssets?.has(path));
+    const data = typeof localItem?.Data === "string" ? localItem.Data : "";
+    let variant = "";
+    if (id !== ItemId.BodyArmor && iconInfo?.functionType === ItemType.Clothes) {
+        const [drawable = "", texture = "", gender = ""] = data.split("_");
+        const folder = clothingFolders[id];
+        if (folder && /^\d+$/.test(drawable) && /^\d+$/.test(texture)) {
+            const sex = Bool(gender) ? "male" : "female";
+            variant = `inventoryItems/clothes/${sex}/${folder}/${Number(drawable)}_${Number(texture)}.png`;
         }
-        return document.cloud + "inventoryItems/items" + `/${localItem.ItemId}.png`;
+    } else if (id === ItemId.CarCoupon && /^[a-z0-9_]+$/i.test(data)) {
+        variant = `inventoryItems/vehicle/${data.toLowerCase()}.png`;
     }
-    catch (e) 
-    {
-        console.log("asdas - " + e.toString())
-    }
-}
+    // Existing exact variant wins; otherwise the local manifest/neutral resource
+    // resolver handles any missing ID (including the 70 intentionally unmodified).
+    if (variant && (has(variant) || !has(generic))) return document.cloud + variant;
+    return document.cloud + generic;
+};

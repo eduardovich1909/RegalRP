@@ -24,18 +24,18 @@
     }
 
     const configImages = [
-        { name: 'Сим-карта', url: 'inventoryItems/items/sm-icon-sim.png' },
+        { name: 'Сим-карта', url: 'inventoryItems/items/271.png' },
         { name: 'Рабочий топор', url: 'inventoryItems/items/244.png' },
         { name: 'Обычная кирка', url: 'inventoryItems/items/234.png' },
         { name: 'Усиленная кирка', url: 'inventoryItems/items/235.png' },
         { name: 'Профессиональная кирка', url: 'inventoryItems/items/236.png' },
-        { name: 'Сумка', url: 'inventoryItems/clothes/male/bags/40_0.png' },
+        { name: 'Сумка', url: 'inventoryItems/items/-5.png' },
         { name: 'Сумка с дрелью', url: 'inventoryItems/items/15.png' },
         { name: 'Стяжки', url: 'inventoryItems/items/18.png' },
         { name: 'Мешок', url: 'inventoryItems/items/17.png' },
         { name: 'Бронежилет', url: 'inventoryItems/items/-9.png' },
         { name: 'Отмычка для замков', url: 'inventoryItems/items/11.png' },
-        { name: 'Военная отмычка', url: 'inventoryItems/items/16-war.png' },
+        { name: 'Военная отмычка', url: 'inventoryItems/items/16.png' },
         { name: 'Радиоперехватчик', url: 'inventoryItems/items/279.png' },
         { name: 'QR-код', url: 'inventoryItems/items/270.png' },
         { name: 'Услуга по отмыву денег', url: 'inventoryItems/items/otmyv.png' },

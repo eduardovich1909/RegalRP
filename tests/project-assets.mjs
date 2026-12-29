@@ -58,3 +58,5 @@ audioContext.play2DRadio(JSON.stringify({url:"cloud/radio/station-1.ogg",volume:
 check(FakeAudio.instances.at(-1).url==="../cloud/radio/station-1.ogg","Authorized packaged radio");
 audioContext.stop2DRadio();check(FakeAudio.instances.at(-1).paused,"Radio stop");
 console.log(count+" local asset, packaged build and sound bridge checks passed");
+
+await import("./regal-inventory-icons.mjs");
