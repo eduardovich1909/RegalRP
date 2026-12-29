@@ -60,3 +60,5 @@ audioContext.stop2DRadio();check(FakeAudio.instances.at(-1).paused,"Radio stop")
 console.log(count+" local asset, packaged build and sound bridge checks passed");
 
 await import("./regal-inventory-icons.mjs");
+
+await import("./regal-vehicle-art.mjs");
