@@ -865,6 +865,9 @@ namespace NeptuneEvo
                     if(pendingStationFuelReceipts.Count>0)Log.Write($"Station fuel receipts need reconciliation: {pendingStationFuelReceipts.Count}.",nLog.Type.Error);
                     int pendingEmsHealReceipts=passiveSchema.GetTable<EmsHealReceipt>().Count(r=>!r.Published);
                     if(pendingEmsHealReceipts>0)Log.Write($"EMS heal receipts need reconciliation: {pendingEmsHealReceipts}.",nLog.Type.Error);
+                    var pendingRepair=passiveSchema.GetTable<VehicleRepairReceipt>().Where(r=>!r.Published).ToList();
+                    Core.VehicleRecovery.RestorePending(pendingRepair);
+                    if(pendingRepair.Count>0)Log.Write($"Vehicle repair receipts need reconciliation: {pendingRepair.Count}.",nLog.Type.Error);
                     var pendingGasCan=passiveSchema.GetTable<GasCanReceipt>().Where(r=>!r.Published).ToList();
                     Core.StationFuel.RestoreGasCanPending(pendingGasCan);
                     if(pendingGasCan.Count>0)Log.Write($"Gas can receipts need reconciliation: {pendingGasCan.Count}.",nLog.Type.Error);

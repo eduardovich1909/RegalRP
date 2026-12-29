@@ -67,7 +67,7 @@ namespace NeptuneEvo.Database
             if(db.Execute<int>("SELECT COUNT(*) FROM vehicles WHERE UPPER(TRIM(number))=@plate",new DataParameter("plate",normalized))!=0||
                 db.Execute<int>("SELECT COUNT(*) FROM orgvehicles WHERE UPPER(TRIM(number))=@plate",new DataParameter("plate",normalized))!=0||
                 db.GetTable<GovernmentStationFuelReceipt>().Any(r=>r.Operation==token)||HasPending(db,q.Buyer,q.Plate)||
-                StationFuelStore.HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||GasCanStore.HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||
+                StationFuelStore.HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||GasCanStore.HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||VehicleRepairStore.HasPending(db,q.Buyer,q.VehicleId,q.Plate)||
                 db.GetTable<MechanicServiceReceipt>().Any(r=>!r.Published&&(r.Buyer==q.Buyer||r.Seller==q.Buyer||r.Plate.ToUpper().Trim()==normalized)))return null;
             var fleet=db.Fractionvehicles.Where(v=>v.Number.ToUpper().Trim()==normalized);
             if(fleet.Set(v=>v.Rank,v=>v.Rank).Update()!=1)return null;

@@ -2354,6 +2354,9 @@ namespace NeptuneEvo.Houses
                     return;
                 }
 
+                if(action=="repair"){Core.VehicleRecovery.Repair(player,number);return;}
+                if(action!="gps"&&(Core.VehicleRecovery.IsPending(characterData.UUID,vehicleData.SqlId)||
+                    Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId)))return;
                 var isAir = VehicleModel.AirAutoRoom.isAirCar(vehicleData.Model);
                 
                 Garage garage = null;
@@ -2453,41 +2456,6 @@ namespace NeptuneEvo.Houses
                         return;
                     case "sell":
                         Core.VehicleGovSale.Offer(player,number);
-                        return;
-                    case "repair":
-                        if (isAir && player.Position.DistanceTo2D(VehicleModel.AirAutoRoom.NpcSpawnPosition) > 15f)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы можете починить авто рядом с NPC", 3000);
-                            return;
-                        }
-                        if (Ticket.IsVehicleTickets(vehicleData.SqlId))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Машина {vehicleData.Model} ({number}) была отогнана на штрафстоянку", 3000);
-                            return;
-                        }
-                        
-                        vehiclePlayer = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Personal, number);
-                        if (vehiclePlayer == null) return;
-                        
-                        if (vehiclePlayer.Health > 0 && vehicleData.Health > 0)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Машина {vehicleData.Model} ({number}) не нуждается в восстановлении", 3000);
-                            return;
-                        }
-
-                        
-                        int vClass = NAPI.Vehicle.GetVehicleClass(NAPI.Util.VehicleNameToModel(vehicleData.Model));
-                        if (!MoneySystem.Wallet.Change(player, -VehicleManager.VehicleRepairPrice[vClass]))
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                            return;
-                        }
-                        //vData.Items = new List<nItem>();
-                        //Chars.Repository.RemoveAll(VehicleManager.GetVehicleToInventory(number));
-                        GameLog.Money($"player({characterData.UUID})", $"server", VehicleManager.VehicleRepairPrice[vClass], $"carRepair({vehicleData.Model}, {number})");
-                        vehiclePlayer.Repair();
-                        vehicleData.Health = 1000;
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы восстановили {vehicleData.Model} ({number})", 3000);
                         return;
                     case "evac":
 

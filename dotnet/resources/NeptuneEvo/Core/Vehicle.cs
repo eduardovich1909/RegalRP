@@ -307,7 +307,7 @@ namespace NeptuneEvo.Core
                         continue;
                     }*/
                     var vehicleLocalData = vehicle.GetVehicleLocalData();
-                    if (vehicleLocalData != null)
+                    if (vehicleLocalData != null&&!vehicleLocalData.MechanicServiceBlocked&&!vehicleLocalData.FuelDepotBlocked)
                     {
                         vehicleLocalData.IsDeath = true;
                         vehicleLocalData.DeathTime = Main.ServerNumber == 0 ? DateTime.Now : DateTime.Now.AddMinutes(10);
@@ -339,6 +339,7 @@ namespace NeptuneEvo.Core
                     var vehicleLocalData = vehicle.GetVehicleLocalData();
                     if (vehicleLocalData != null)
                     {
+                        if(vehicleLocalData.MechanicServiceBlocked||vehicleLocalData.FuelDepotBlocked)continue;
                         if (vehicle.Health > 0 && vehicleLocalData.IsDeath)
                         {
                             vehicleLocalData.IsDeath = false;

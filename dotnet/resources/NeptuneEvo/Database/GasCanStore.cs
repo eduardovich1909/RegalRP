@@ -78,7 +78,7 @@ namespace NeptuneEvo.Database
             if(c.Firstname+"_"+c.Lastname!=q.Name||(c.Demorgan??0)>0||db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==q.ActorUuid||r.Second==q.ActorUuid)))return null;
             if(PurchaseStore.CanonicalPlate(q.Plate)!=null&&!PurchaseStore.AcquirePlateMutex(db,q.Plate))return null;
             if(db.GetTable<GasCanReceipt>().Any(r=>r.Operation==token)||HasPending(db,q.ActorUuid,q.Target,q.VehicleId,q.OrgId,q.Plate)||
-                StationFuelStore.HasPending(db,q.ActorUuid,q.Target,q.VehicleId,q.OrgId,q.Plate)||GovernmentStationFuelStore.HasPending(db,q.ActorUuid,q.Plate)||
+                VehicleRepairStore.HasPending(db,q.ActorUuid,q.VehicleId,q.Plate)||StationFuelStore.HasPending(db,q.ActorUuid,q.Target,q.VehicleId,q.OrgId,q.Plate)||GovernmentStationFuelStore.HasPending(db,q.ActorUuid,q.Plate)||
                 db.GetTable<MechanicServiceReceipt>().Any(r=>!r.Published&&(r.Buyer==q.ActorUuid||r.Seller==q.ActorUuid||
                     q.VehicleId>0&&r.VehicleId==q.VehicleId||r.Plate.ToUpper().Trim()==normalized)))return null;
             int personal=db.Execute<int>("SELECT COUNT(*) FROM vehicles WHERE UPPER(TRIM(number))=@plate",new DataParameter("plate",normalized));

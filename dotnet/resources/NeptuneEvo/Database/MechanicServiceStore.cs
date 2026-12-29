@@ -129,6 +129,7 @@ namespace NeptuneEvo.Database
             // captured actor while the prior payment remains unreconciled.
             if(db.GetTable<MechanicServiceReceipt>().Any(r=>r.Operation==token||!r.Published&&
                 (r.Buyer==q.Buyer||r.Buyer==q.Seller||r.Seller==q.Buyer||r.Seller==q.Seller))||
+                VehicleRepairStore.HasPending(db,q.Buyer,q.VehicleId,q.Plate)||VehicleRepairStore.HasPending(db,q.Seller,q.VehicleId,q.Plate)||
                 GasCanStore.HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||GasCanStore.HasPending(db,q.Seller,q.Target,q.VehicleId,q.OrgId,q.Plate)||
                 db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==q.Buyer||r.Second==q.Buyer||r.First==q.Seller||r.Second==q.Seller)))return null;
             string normalized=q.Plate.Trim().ToUpperInvariant();
@@ -155,7 +156,8 @@ namespace NeptuneEvo.Database
             else if((PurchaseStore.CanonicalPlate(q.Plate)!=null&&!PurchaseStore.AcquirePlateMutex(db,q.Plate))||PersonalCount()!=0||OrgCount()!=0)return null;
             // Repeat pending checks after exact asset/plate locks: another
             // occupant's gas can or station operation may have committed while waiting.
-            if(GasCanStore.HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||GasCanStore.HasPending(db,q.Seller,q.Target,q.VehicleId,q.OrgId,q.Plate)||
+            if(VehicleRepairStore.HasPending(db,q.Buyer,q.VehicleId,q.Plate)||VehicleRepairStore.HasPending(db,q.Seller,q.VehicleId,q.Plate)||
+                GasCanStore.HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||GasCanStore.HasPending(db,q.Seller,q.Target,q.VehicleId,q.OrgId,q.Plate)||
                 StationFuelStore.HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||StationFuelStore.HasPending(db,q.Seller,q.Target,q.VehicleId,q.OrgId,q.Plate)||
                 GovernmentStationFuelStore.HasPending(db,q.Buyer,q.Plate)||GovernmentStationFuelStore.HasPending(db,q.Seller,q.Plate)||
                 db.GetTable<MechanicServiceReceipt>().Any(r=>!r.Published&&(q.VehicleId>0&&r.VehicleId==q.VehicleId||r.Plate.ToUpper().Trim()==normalized)))return null;

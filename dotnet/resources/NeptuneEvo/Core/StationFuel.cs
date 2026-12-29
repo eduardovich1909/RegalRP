@@ -128,7 +128,7 @@ namespace NeptuneEvo.Core
         {
             if(player==null||!player.Exists)return false;
             var a=player.GetAccountData();var c=player.GetCharacterData();var s=player.GetSessionData();
-            return a!=null&&c!=null&&s!=null&&!BuyerPending(c.UUID)&&s.IsConnect&&s.BalanceWritesOpen&&a.Chars.Contains(c.UUID)&&c.IsSpawned&&c.IsAlive&&!s.DeathData.InDeath&&!s.DeathData.IsDying&&!s.CuffedData.Cuffed&&
+            return a!=null&&c!=null&&s!=null&&!BuyerPending(c.UUID)&&!VehicleRecovery.IsPending(c.UUID,0)&&s.IsConnect&&s.BalanceWritesOpen&&a.Chars.Contains(c.UUID)&&c.IsSpawned&&c.IsAlive&&!s.DeathData.InDeath&&!s.DeathData.IsDying&&!s.CuffedData.Cuffed&&
                 !s.CreatorData.Inside&&c.DemorganTime<=0&&ReferenceEquals(Main.GetPlayerByUUID(c.UUID),player)&&Main.PlayerUUIDs.TryGetValue(player.Name,out int uuid)&&uuid==c.UUID&&player.Name==s.Name&&
                 !a.PurchaseStateUncertain&&!c.PurchaseProgressUncertain&&!Players.Disconnect.Repository.SavingAccounts.IsActive(a.Login.ToLowerInvariant())&&!Admin.IsServerStoping&&
                 s.ItemsTrade==null&&s.TradePropertyData==null&&s.SellItemData?.Seller==null&&s.SellItemData?.Buyer==null&&!VehicleSale.HasPending(c.UUID)&&!BusinessSale.Intents.HasPending(c.UUID,DateTime.UtcNow);
@@ -151,7 +151,7 @@ namespace NeptuneEvo.Core
                 if(personal==null||!ReferenceEquals(VehicleManager.GetVehicleToAutoId(personal.SqlId),personal)||personal.Number!=plate||
                     personal.Health<=0||vehicle.Model!=NAPI.Util.GetHashKey(personal.Model)||!VehicleManager.CanPublishPlates((personal,personal.Number,personal.Number))||
                     Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Vehicle,personal.SqlId)||Players.Phone.Auction.Repository.IsElement(AuctionType.Vehicle,personal.SqlId))return null;
-                if(AssetPending(plate,personal.SqlId))
+                if(AssetPending(plate,personal.SqlId)||VehicleRecovery.IsPending(0,personal.SqlId))
                 {local.MechanicServiceBlocked=true;local.FuelDepotBlocked=true;return null;}
                 scope.Personal=personal;
             }

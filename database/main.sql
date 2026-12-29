@@ -14937,3 +14937,29 @@ CREATE TABLE IF NOT EXISTS `gas_can_receipts` (
          (`target`=1 AND `vehicle_id`>0 AND `org_id`=0 AND `persisted_fuel_before`>=0) OR
          (`target`=2 AND `vehicle_id`=0 AND `org_id`>0 AND `persisted_fuel_before`>=0))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Apply only to an authorized stopped server or disposable test database.
+CREATE TABLE IF NOT EXISTS `vehicle_repair_receipts` (
+  `operation` char(32) NOT NULL,
+  `actor` int(11) NOT NULL,
+  `vehicle_id` int(11) NOT NULL,
+  `plate` varchar(32) NOT NULL,
+  `owner` varchar(65) NOT NULL,
+  `model` varchar(64) NOT NULL,
+  `price` int(11) NOT NULL CHECK (`price`>0),
+  `cash_before` int(11) NOT NULL,
+  `cash_after` int(11) NOT NULL,
+  `native_health_before` int(11) NOT NULL,
+  `cache_health_before` int(11) NOT NULL,
+  `db_health_before` int(11) NOT NULL,
+  `health_after` int(11) NOT NULL,
+  `fuel` int(11) NOT NULL,
+  `published` tinyint(1) NOT NULL DEFAULT 0,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`operation`),
+  KEY `idx_vehicle_repair_actor` (`actor`,`published`),
+  KEY `idx_vehicle_repair_asset` (`vehicle_id`,`published`),
+  CHECK (`actor`>0 AND `vehicle_id`>0 AND `cash_after`>=0 AND `cash_before`-`cash_after`=`price`),
+  CHECK (`native_health_before`>=0 AND `cache_health_before`>=0 AND (`native_health_before`=0 OR `cache_health_before`=0) AND `health_after`=1000),
+  CHECK (`fuel` BETWEEN 0 AND 500)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

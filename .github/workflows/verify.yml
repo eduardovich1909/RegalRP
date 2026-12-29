@@ -109,3 +109,5 @@ jobs:
       - run: dotnet run --project tests/Regal.GovernmentFuel.Database.Tests/Regal.GovernmentFuel.Database.Tests.csproj
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_gas_can_receipts.sql
       - run: dotnet run --project tests/Regal.GasCan.Database.Tests/Regal.GasCan.Database.Tests.csproj
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_vehicle_repair_receipts.sql
+      - run: dotnet run --project tests/Regal.VehicleRepair.Database.Tests/Regal.VehicleRepair.Database.Tests.csproj
