@@ -1,268 +1,337 @@
-@import @/views/assets/css/main.sass
-
 #arenda-page
-    width: 100%
-    height: 100%
-    color: white
-    font-family: 'UniNeue', Tahoma, Arial
-    @include fluid("font-size", 16)
+    position: absolute
+    inset: 0
     display: flex
     align-items: center
     justify-content: center
-    font-style: normal
-    font-weight: bold
-    .arenda
-        @include fluid("width", 1052)
-        @include fluid("height", 856)
-        @include fluid("border-radius", 6)
-        background: rgba(1,22,39,0.8)
+    box-sizing: border-box
+    padding: clamp(20px, 3vw, 48px)
+    font-family: 'Regal Inter', Inter, Arial, sans-serif
+    font-size: 16px
+    font-weight: 400
+    color: #fff
+    pointer-events: none
+
+    .rent-panel, .rent-detail
+        pointer-events: auto
+        box-sizing: border-box
+        border: 1px solid rgba(255,255,255,.15)
+        border-radius: 10px
+        background: rgba(14,16,20,.72)
+        text-shadow: 0 1px 3px rgba(0,0,0,.48)
+        max-width: 100%
+        max-height: 100%
+        min-height: 0
+
+    .rent-panel
         display: flex
         flex-direction: column
-        @include fluid("padding-bottom", 45)
+        width: min(960px, 63vw, 100%)
+        padding: 20px 24px 16px
+        gap: 16px
+        &[hidden]
+            display: none
 
-        &.nonactive
-            user-select: none
-            filter: blur(1px)
+    .rent-header
+        display: flex
+        flex: 0 0 auto
+        align-items: flex-start
+        justify-content: space-between
+        gap: 16px
+        min-width: 0
+        > div
+            min-width: 0
+        h1
+            margin: 0
+            color: #fff
+            font-size: clamp(22px, 1.56vw, 30px)
+            font-weight: 700
+            line-height: 1.2
+            overflow-wrap: anywhere
+        p
+            margin: 7px 0 0
+            color: #E1E3E5
+            font-size: 15px
+            line-height: 1.45
+            max-width: 760px
 
-        .arenda-header
-            box-sizing: border-box
-            @include fluid("padding-top", 27)
-            @include fluid("padding-right", 56)
-            @include fluid("padding-left", 56)
-            @include fluid("padding-bottom", 46)
-            width: 100%
-            @include fluid("height", 190)
-            background: rgba(1,22,39,0.8)
-            @include fluid("border-top-left-radius", 6)
-            @include fluid("border-top-right-radius", 6)
-            @include fluid("border-bottom-left-radius", 0)
-            @include fluid("border-bottom-right-radius", 0)
-            display: flex
-            justify-content: space-between
-            align-items: center
-            @include fluid("margin-bottom", 10)
+    .rent-close
+        flex: 0 0 auto
+        display: inline-flex
+        align-items: center
+        gap: 6px
+        margin: 0
+        padding: 6px 0
+        border: 0
+        background: transparent
+        color: #E1E3E5
+        font-family: inherit
+        font-size: 14px
+        font-weight: 400
+        cursor: pointer
+        text-shadow: inherit
+        white-space: nowrap
+        kbd
+            color: #fff
+            font-family: inherit
+            font-size: 12px
+            background: rgba(255,255,255,.12)
+            border: 1px solid rgba(255,255,255,.20)
+            border-radius: 3px
+            padding: 3px 6px
+        &:hover
+            color: #fff
 
-            .arenda-header__text
-                @include fluid("max-width", 637)
-        
-                .arenda-header__title
-                    @include fluid("font-size", 24)
-                    @include fluid("line-height", 32)
-                    @include fluid("margin-bottom", 8)
+    .rent-grid
+        display: grid
+        grid-template-columns: repeat(3, minmax(0, 1fr))
+        gap: 12px
+        align-content: start
+        min-height: 0
+        overflow-y: auto
+        overflow-x: hidden
+        padding-right: 3px
+        // The header remains visible even while larger rental fleets scroll.
+        scrollbar-width: thin
+        scrollbar-color: rgba(255,255,255,.40) transparent
 
-                .arenda-header__main-text
-                    @include fluid("line-height", 22)
-                    color: #595E6C
-                
-            .arendaicon-off
-                color: #595E6C
-                @include fluid("font-size", 73)
+    .rent-grid::-webkit-scrollbar, .rent-detail::-webkit-scrollbar
+        width: 4px
+    .rent-grid::-webkit-scrollbar-thumb, .rent-detail::-webkit-scrollbar-thumb
+        border-radius: 4px
+        background: rgba(255,255,255,.38)
 
-        .arenda-main
-            width: 100%
-            @include fluid("height", 620)
-            box-sizing: border-box
-            @include fluid("padding-right", 56)
-            @include fluid("padding-left", 56)
-            display: grid
-            grid-template-columns: repeat(3, 1fr)
-            grid-template-rows: repeat(2, 1fr)
-            @include fluid("gap", 20)
-            overflow-y: auto
-            overflow-x: hidden
+    .rent-card
+        box-sizing: border-box
+        display: flex
+        flex-direction: column
+        gap: 6px
+        min-width: 0
+        padding: 13px 14px 12px
+        border: 1px solid rgba(255,255,255,.14)
+        border-radius: 6px
+        background: rgba(10,12,15,.42)
 
-            .arenda-main__element
-                @include fluid("width", 300)
-                @include fluid("height", 300)
-                background: rgba(1,22,39,0.8)
-                @include fluid("border-radius", 6)
-                border: 1px solid transparent
-                border-image: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 100%)
-                border-image-slice: 1
-                display: flex
-                flex-direction: column
-                align-items: center
-                @include fluid("padding-top", 11)
-                @include fluid("padding-bottom", 9)
-                @include fluid("padding-left", 22)
-                @include fluid("padding-right", 22)
-                box-sizing: border-box
+    .rent-card__header, .rent-detail__identity
+        display: flex
+        justify-content: space-between
+        align-items: flex-start
+        gap: 8px
+        min-width: 0
 
-                .arenda-main__title
-                    @include fluid("font-size", 24)
-                    @include fluid("line-height", 32)
-                    @include fluid("margin-bottom", 8)
-                
-                .arenda-main__price
-                    color: #34D387
-                    @include fluid("font-size", 14)
-                    @include fluid("line-height", 19)
-                    display: flex
-                    align-items: center
+    .rent-card__header
+        min-height: 46px
 
-                    .arendaicon-money
-                        @include fluid("margin-right", 6)
-                        @include fluid("font-size", 20)
+    .rent-card__identity
+        min-width: 0
+        h2
+            margin: 0
+            font-weight: 700
+            font-size: clamp(17px, 1.04vw, 20px)
+            line-height: 1.25
+            overflow-wrap: anywhere
+        span
+            display: block
+            color: #D0D2D6
+            font-size: 12px
+            line-height: 1.35
+            margin-top: 4px
+            overflow-wrap: anywhere
 
-                .arenda-main__img
-                    @include fluid("height", 170)
-                    width: 100%
-                    background-image: url('../images/car.png')
-                    background-size: contain
-                    background-position: center
-                    background-repeat: no-repeat
-                
-                .arenda-main__button
-                    @include fluid("width", 250)
-                    @include fluid("height", 50)
-                    @include fluid("border", 1, "solid #3A3E4E")
-                    box-sizing: border-box
-                    @include fluid("border-radius", 6)
-                    display: flex
-                    align-items: center
-                    justify-content: center
-                    @include fluid("font-size", 20)
-                    @include fluid("line-height", 27)
-                    cursor: pointer
-                    transition: all 0.4s ease
-                    @include fluid("margin-top", 6)
-                    &:hover
-                        transition: all 0.4s ease
-                        background: #3A3E4E
+    .rent-brand-logo
+        flex: 0 0 auto
+        width: 38px
+        height: 38px
+        object-fit: contain
+        display: block
+        pointer-events: none
 
-            &::-webkit-scrollbar 
-                @include fluid("width", 3)
-            /* Track */
-            &::-webkit-scrollbar-track 
-                background: #3a4a68 
-                @include fluid("border-radius", 10)
-            /* Handle */
-            &::-webkit-scrollbar-thumb 
-                background: white
-                @include fluid("border-radius", 10)
-    
-    .props-arenda
-        position: absolute
-        width: 100%
-        height: 100%
+    .rent-card__image, .rent-detail__image
         display: flex
         align-items: center
         justify-content: center
-        
-        .arenda-customize
-            position: relative
-            @include fluid("width", 400)
-            //@include fluid("height", 630)
-            height: fit-content
-            background: #121317
-            @include fluid("border", 3, "solid #474A56")
-            box-sizing: border-box
-            @include fluid("border-radius", 6)
-            display: flex
-            flex-direction: column
-            align-items: center
-            @include fluid("padding-top", 27)
-            @include fluid("padding-right", 68)
-            @include fluid("padding-left", 68)
-            @include fluid("padding-bottom", 23)
+        min-width: 0
+        background: transparent
 
-            .arenda-customize__title
-                @include fluid("font-size", 26)
-                @include fluid("line-height", 35)
-                @include fluid("margin-bottom", 6)
-            
-            .arenda-customize__subtitle
-                @include fluid("font-size", 20)
-                @include fluid("line-height", 27)
-                @include fluid("margin-bottom", 13)
-                color: #D33437
+    .rent-card__image
+        height: clamp(90px, 5.52vw, 106px)
+        flex: 0 0 auto
 
-            .arenda-customize__img
-                @include fluid("height", 223)
-                width: 100%
-                background-image: url('../images/car.png')
-                background-size: contain
-                background-position: center
-                background-repeat: no-repeat
-                border: 1px solid transparent
-                border-image: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 100%)
-                border-image-slice: 1
-                @include fluid("margin-bottom", 17)
+    .rent-photo
+        display: block
+        width: 100%
+        height: 100%
+        object-fit: contain
+        pointer-events: none
+        filter: drop-shadow(0 4px 5px rgba(0,0,0,.32))
 
-            .arenda-customize__paragraph
-                @include fluid("font-size", 18)
-                @include fluid("line-height", 24)
-                @include fluid("margin-bottom", 13)
-                align-self: flex-start
-            
-            .arenda-customize__rangeslider
-                width: 100%
-                @include fluid("margin-bottom", 8)
-                .rangeslider
-                    @include fluid("height", 2)
-                    background: #24262D
-                    
-                .rangeslider__fill
-                    background: #D33437
+    .rent-empty-photo
+        color: #D0D2D6
+        font-size: 13px
+        text-align: center
 
-                .rangeslider__handle 
-                    border: none
-                    background: #D33437
-                    @include fluid("top", 1)
-                    @include fluid("width", 10)
-                    @include fluid("height", 10)
-                    box-shadow: 0 0 28px rgba(211,52,55,0.25), 0 0 10px rgba(211,52,55,0.25)
+    .rent-card__footer
+        display: grid
+        grid-template-columns: minmax(0, 1fr) minmax(104px, 1fr)
+        align-items: center
+        gap: 8px
+        margin-top: auto
 
-            .arenda-customize__input-description
-                display: flex
-                justify-content: space-between
-                width: 100%
-                @include fluid("font-size", 18)
-                @include fluid("line-height", 24)
-                @include fluid("margin-bottom", 17)
-                
-                .arenda-customize_gray
-                    color: #3F424B
-            .adrenda-customize__radio-buttons
-                width: 100%
-                display: flex
-                justify-content: space-between
-                @include fluid("margin-bottom", 24)
-        
-                .color
-                    position: relative
-                    @include fluid("width", 21)
-                    @include fluid("height", 21)
-                    border-radius: 50%
-                    cursor: pointer
-                    box-sizing: border-box
+    .rent-price
+        font-size: 16px
+        line-height: 1.25
+        font-weight: 700
+        white-space: nowrap
+        span
+            font-size: 12px
+            font-weight: 400
+            color: #D6D7DA
 
-                    &.active
-                        @include fluid("border", 2, "solid rgba(255,255,255,0.6)")
-        
-            .arenda-customize__button
-                @include fluid("width", 250)
-                @include fluid("height", 50)
-                @include fluid("border", 1, "solid #3A3E4E")
-                box-sizing: border-box
-                @include fluid("border-radius", 6)
-                display: flex
-                align-items: center
-                justify-content: center
-                @include fluid("font-size", 20)
-                @include fluid("line-height", 27)
-                cursor: pointer
-                transition: all 0.4s ease
-                @include fluid("margin-bottom", 14)
-                &:hover
-                    transition: all 0.4s ease
-                    background: #3A3E4E
-                
-                .arenda-customize__money
-                    color: #34D387
-                    @include fluid("margin-left", 5)
-            
-            .arenda-customize__exit
-                @include fluid("font-size", 14)
-                @include fluid("line-height", 19)
-                cursor: pointer
+    .rent-card__button, .rent-buy
+        appearance: none
+        border: 2px solid transparent
+        border-radius: 4px
+        background: rgba(255,255,255,.96)
+        color: #13161A
+        font-family: inherit
+        font-weight: 700
+        cursor: pointer
+        text-shadow: none
+        min-width: 0
+        &:hover
+            background: #fff
+            border-color: #D6293E
+
+    .rent-card__button
+        min-height: 36px
+        padding: 6px 8px
+        font-size: 14px
+        line-height: 1.25
+        white-space: normal
+
+    .rent-empty
+        grid-column: 1 / -1
+        padding: 48px 0
+        text-align: center
+        color: #D6D7DA
+
+    .rent-detail
+        display: flex
+        flex-direction: column
+        width: min(492px, 100%)
+        padding: 22px 24px 24px
+        gap: 14px
+        overflow: auto
+        background: rgba(14,16,20,.78)
+        .rent-header h1
+            font-size: 25px
+        .rent-card__identity h2
+            font-size: 23px
+        .rent-card__identity span
+            font-size: 14px
+        .rent-brand-logo
+            width: 50px
+            height: 50px
+
+    .rent-detail__image
+        height: 172px
+        flex: 0 0 auto
+
+    .rent-duration, .rent-color
+        flex: 0 0 auto
+        min-width: 0
+
+    .rent-detail__label
+        display: flex
+        justify-content: space-between
+        align-items: baseline
+        gap: 8px
+        font-size: 15px
+        font-weight: 700
+        line-height: 1.35
+
+    .rent-duration input
+        display: block
+        width: 100%
+        margin: 10px 0 4px
+        accent-color: #D6293E
+        cursor: pointer
+
+    .rent-range-labels
+        display: flex
+        justify-content: space-between
+        gap: 8px
+        color: #D0D2D6
+        font-size: 12px
+        line-height: 1.35
+
+    .rent-color__list
+        display: flex
+        flex-wrap: wrap
+        gap: 8px
+        margin-top: 10px
+
+    .rent-color__button
+        appearance: none
+        display: block
+        flex: 0 0 auto
+        width: 34px
+        height: 34px
+        border: 1px solid rgba(255,255,255,.26)
+        border-radius: 4px
+        cursor: pointer
+        &.active
+            border: 2px solid #D6293E
+            outline: 1px solid rgba(255,255,255,.7)
+
+    .rent-buy
+        display: flex
+        align-items: center
+        justify-content: space-between
+        gap: 12px
+        flex: 0 0 auto
+        margin-top: 2px
+        min-height: 52px
+        padding: 10px 16px
+        font-size: 17px
+        .rent-total
+            font-size: 18px
+            white-space: nowrap
+
+    button:focus-visible, input:focus-visible
+        outline: 2px solid #D6293E
+        outline-offset: 2px
+
+@media (max-width: 1160px)
+    #arenda-page
+        .rent-grid
+            grid-template-columns: repeat(2, minmax(0, 1fr))
+        .rent-panel
+            width: min(720px, 100%)
+
+@media (max-width: 560px)
+    #arenda-page
+        padding: 10px
+        .rent-panel, .rent-detail
+            padding: 14px
+        .rent-grid
+            grid-template-columns: minmax(0, 1fr)
+        .rent-header
+            gap: 8px
+        .rent-close
+            font-size: 12px
+
+@media (max-height: 720px)
+    #arenda-page
+        padding-top: 18px
+        padding-bottom: 18px
+        .rent-panel
+            gap: 12px
+            padding: 14px 18px
+        .rent-card__image
+            height: 90px
+        .rent-detail
+            gap: 10px
+            padding: 16px 20px
+        .rent-detail__image
+            height: 130px

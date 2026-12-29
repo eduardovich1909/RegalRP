@@ -1,0 +1,87 @@
+"""Rental CEF smoke: actual Svelte route with mocked client bridge."""
+import os
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+
+URL=os.environ.get("REGAL_CEF_PREVIEW_URL","http://127.0.0.1:8888/")
+assert urlparse(URL).hostname in ("127.0.0.1","localhost")
+items=[
+    {"Id":101,"Model":"Faggio","Price":150,"IsJob":False},
+    {"Id":102,"Model":"Sanchez","Price":350,"IsJob":False},
+    {"Id":103,"Model":"Hexer","Price":400,"IsJob":False},
+    {"Id":104,"Model":"bati2","Price":500,"IsJob":False},
+    {"Id":105,"Model":"daemon2","Price":500,"IsJob":True},
+    {"Id":106,"Model":"bagger","Price":666,"IsJob":False},
+]
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.environ.get("REGAL_CHROMIUM_PATH","/usr/bin/chromium"),headless=True,args=["--no-sandbox","--disable-dev-shm-usage","--disable-gpu"])
+    page=browser.new_page(viewport={"width":1920,"height":1080})
+    errors=[]
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.route("**/*",lambda route:route.continue_() if route.request.url.startswith(URL) or route.request.url.startswith("data:") else route.abort())
+    page.add_init_script("""window.name='regal-preview';window.__regalCalls=[];window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>window.__regalCalls.push(args),invoke:()=>{}};""")
+    page.goto(URL,wait_until="domcontentloaded",timeout=60000)
+    page.wait_for_function("typeof window.router==='object'")
+    page.evaluate("""items=>{window.FadeScreen(false,0);window.charStore.charMoney(100000);window.charStore.charLVL(1);window.accountStore.accountVip(0);window.__regalCalls=[];window.router.setView('PlayerRentCar',JSON.stringify(items));}""",items)
+    root=page.locator("#arenda-page");root.wait_for()
+    assert root.locator(".arendaicon-off").count()==0,"old decorative power icon remains"
+    cards=root.locator(".rent-card");assert cards.count()==6
+    names=["Faggio Sport","Sanchez (livery)","Hexer","Bati 801RR","Daemon Custom","Bagger"]
+    for i,name in enumerate(names):
+        assert cards.nth(i).get_by_text(name,exact=True).count()==1
+    page.wait_for_function("Array.from(document.querySelectorAll('.rent-card .rent-photo')).length===6&&Array.from(document.querySelectorAll('.rent-card .rent-photo')).every(i=>i.complete&&i.naturalWidth>0)")
+    page.wait_for_function("Array.from(document.querySelectorAll('.rent-card .rent-brand-logo')).length===6&&Array.from(document.querySelectorAll('.rent-card .rent-brand-logo')).every(i=>i.complete&&i.naturalWidth>0)")
+    assert len(set(cards.locator(".rent-photo").evaluate_all("items=>items.map(i=>i.src)")))==6
+    print("PASS six exact model photos, manufacturers and no power icon")
+    open1=cards.nth(0).get_by_role("button",name="Арендовать",exact=True)
+    open1.focus();page.keyboard.press("Enter")
+    detail=root.locator(".rent-detail");detail.wait_for()
+    slider=detail.get_by_role("slider",name="Срок аренды")
+    slider.focus();page.keyboard.press("End")
+    assert slider.input_value()=="8"
+    detail.get_by_role("button",name="Цвет 3",exact=True).click()
+    page.keyboard.press("Escape");detail.wait_for(state="detached")
+    assert open1.evaluate("e=>document.activeElement===e"),"focus not restored"
+    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rentcar.exit').length")==0
+    job=cards.nth(4).get_by_role("button",name="Арендовать",exact=True)
+    job.click();detail.wait_for();assert detail.get_by_role("slider").count()==0
+    detail.get_by_role("button",name="Арендовать сейчас").click()
+    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rentcar.buy')")==[["client.rentcar.buy",105,0,1]],"stale hours/color on job rental"
+    print("PASS Escape back, focus restored, exact server ID, job 1h reset")
+    page.keyboard.press("Escape");detail.wait_for(state="detached")
+    page.evaluate("window.charStore.charLVL(3);window.accountStore.accountVip(1);window.charStore.charMoney(100000);window.__regalCalls=[]")
+    open1.click();detail.wait_for()
+    slider=detail.get_by_role("slider",name="Срок аренды");slider.focus();page.keyboard.press("ArrowRight")
+    assert slider.input_value()=="2"
+    assert "428" in detail.locator(".rent-total").inner_text(),"VIP/level price formula changed"
+    detail.get_by_role("button",name="Цвет 4",exact=True).click()
+    page.evaluate("window.charStore.charMoney(0)")
+    detail.get_by_role("button",name="Арендовать сейчас").click()
+    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rentcar.buy').length")==0,"insufficient funds bypass"
+    page.evaluate("window.charStore.charMoney(100000)")
+    detail.get_by_role("button",name="Арендовать сейчас").focus();page.keyboard.press("Enter")
+    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rentcar.buy')")==[["client.rentcar.buy",101,3,2]]
+    page.keyboard.press("Escape");detail.wait_for(state="detached")
+    page.keyboard.press("Escape")
+    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rentcar.exit')")==[["client.rentcar.exit"]]
+    print("PASS exact rate/total, money check, native keyboard purchase and exit")
+    # Unknown and malformed artwork should be explicit, not an unrelated vehicle.
+    page.evaluate("""()=>{window.router.setView('PlayerRentCar',JSON.stringify([{Id:900,Model:'unlisted_model',Price:1,IsJob:false}]));}""")
+    assert root.locator(".rent-card").count()==1
+    assert root.get_by_text("Изображение отсутствует",exact=True).count()==1
+    assert root.locator(".rent-photo").count()==0
+    page.evaluate("window.router.setView('PlayerRentCar','not-json')")
+    assert root.get_by_text("Нет доступного транспорта",exact=True).count()==1
+    page.evaluate("items=>window.router.setView('PlayerRentCar',JSON.stringify([...items,...items.map(x=>({...x,Id:x.Id+100}))]))",items)
+    for w,h in [(1920,1080),(1280,1019),(1280,720),(1024,576),(800,600)]:
+        page.set_viewport_size({"width":w,"height":h})
+        panel=root.locator(".rent-panel");box=panel.bounding_box()
+        assert box and box["x"]>=0 and box["y"]>=0 and box["x"]+box["width"]<=w+1 and box["y"]+box["height"]<=h+1,(w,h,box)
+        assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        grid=root.locator(".rent-grid");grid.hover()
+        if grid.evaluate("e=>e.scrollHeight>e.clientHeight"):
+            page.mouse.wheel(0,1200);page.wait_for_timeout(120)
+            assert grid.evaluate("e=>e.scrollTop>0")
+        print(f"PASS rental responsive {w}×{h}")
+    assert not errors,errors
+    browser.close()
