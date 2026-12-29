@@ -5113,6 +5113,46 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         #endregion
 
         #region Использование
+        private static void ConsumeGasCan(ExtPlayer player,string location,int slot,InventoryItemData observed)
+        {
+            var c=player.GetCharacterData();var session=player.GetSessionData();
+            if(c==null||session==null||observed==null||observed.ItemId!=ItemId.GasCan||observed.SqlId<=0||observed.Count<=0||
+                (location!="inventory"&&location!="fastSlots")||!InventoryAccess.CanRead(player,location,slot))return;
+            if(!player.IsInVehicle)
+            {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.MustInCar),3000);ItemsClose(player,true);return;}
+            var vehicle=player.Vehicle as ExtVehicle;var local=vehicle?.GetVehicleLocalData();
+            if(local!=null&&local.MaxPetrol>0&&local.Petrol==local.MaxPetrol)
+            {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.FullFuel),3000);ItemsClose(player,true);return;}
+            string name="char_"+c.UUID;int id=observed.SqlId,count=observed.Count;string data=observed.Data;
+            GasCanReceipt receipt=null;
+            lock(InventoryDragGate)
+            {
+                if(!ReferenceEquals(player.GetCharacterData(),c)||!ReferenceEquals(player.GetSessionData(),session))return;
+                var current=ReadCommittedCacheSlot(name,location,slot);
+                bool Same(InventoryItemData i)=>i!=null&&i.SqlId==id&&i.ItemId==ItemId.GasCan&&i.Count==count&&string.Equals(i.Data??"",data??"",StringComparison.Ordinal);
+                if(!Same(current))return;
+                var source=InventoryRow(name,location,slot,current);
+                receipt=StationFuel.ConsumeGasCan(player,source,()=>ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session)&&
+                    ReferenceEquals(player.Vehicle,vehicle)&&InventoryAccess.CanRead(player,location,slot)&&Same(ReadCommittedCacheSlot(name,location,slot)),
+                    after=>
+                    {
+                        PublishBatchSlot(player,new InventorySlotChange{Before=source,After=after},current.Price,false);
+                        var actual=ReadCommittedCacheSlot(name,location,slot);
+                        if(after==null?actual.ItemId!=ItemId.Debug:actual.SqlId!=after.AutoId||actual.ItemId!=ItemId.GasCan||actual.Count!=after.ItemCount||
+                            !string.Equals(actual.Data??"",after.ItemData??"",StringComparison.Ordinal))throw new InvalidOperationException("Gas can cache publication changed.");
+                    });
+            }
+            if(receipt==null||!ReferenceEquals(player.GetCharacterData(),c)||!ReferenceEquals(player.GetSessionData(),session)||!session.IsConnect)return;
+            try
+            {
+                BattlePass.Repository.UpdateReward(player,42);
+                Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.YouUsed,ItemsInfo[ItemId.GasCan].Name),3000);
+                GameLog.Items($"usedItem({id})",name,(int)ItemId.GasCan,1,data);
+                ItemsClose(player,true);
+            }
+            catch(Exception e){Log.Write($"Gas can post-commit effect: {e.GetType().Name}");}
+        }
+
         private static void ConsumeSurvivalItem(ExtPlayer player,string location,int slot,InventoryItemData observed)
         {
             var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
@@ -5291,6 +5331,11 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     return;
                 }
 
+                if(Item.ItemId==ItemId.GasCan)
+                {
+                    ConsumeGasCan(player,ArrayName,Index,Item);
+                    return;
+                }
                 // Food/drink uses the same inventory entry point, but effects are
                 // emitted only after the exact item and needs commit together.
                 if (NeptuneEvo.Character.SurvivalRules.Classify((int)Item.ItemId) != NeptuneEvo.Character.SurvivalFoodKind.None)
@@ -5600,28 +5645,6 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                             Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.DrugsTooMany), 3000);
                             return;
                         }
-                        break;
-                    case ItemId.GasCan:
-                        if (!player.IsInVehicle)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustInCar), 3000);
-                            ItemsClose(player, true);
-                            return;
-                        }
-                        var veh=player.Vehicle as ExtVehicle;
-                        var vehicleLocalData=veh?.GetVehicleLocalData();
-                        if(vehicleLocalData==null||vehicleLocalData.MechanicServiceBlocked||vehicleLocalData.FuelDepotBlocked||
-                            vehicleLocalData.Petrol<0||!VehicleManager.VehicleTank.TryGetValue(veh.Class,out int cap))return;
-                        int fuel=vehicleLocalData.Petrol;
-                        if(fuel>=cap)
-                        {
-                            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.FullFuel),3000);
-                            ItemsClose(player,true);return;
-                        }
-                        // Follow-up will couple exact inventory consumption to durable fuel.
-                        // For now the old canister path must not alter a retired/frozen or wrong asset.
-                        if(!StationFuel.TrySetVehicleFuel(veh,vehicleLocalData,fuel,Math.Min(cap,fuel+15)))return;
-                        BattlePass.Repository.UpdateReward(player,42);
                         break;
                     case ItemId.HealthKit:
                         if (DateTime.Now > sessionData.TimingsData.NextMedKit)

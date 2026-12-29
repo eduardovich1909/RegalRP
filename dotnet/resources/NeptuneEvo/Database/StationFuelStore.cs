@@ -88,7 +88,7 @@ namespace NeptuneEvo.Database
             if(PurchaseStore.CanonicalPlate(q.Plate)!=null&&!PurchaseStore.AcquirePlateMutex(db,q.Plate))return null;
             int personalCount=db.Execute<int>("SELECT COUNT(*) FROM vehicles WHERE UPPER(TRIM(number))=@plate",new DataParameter("plate",normalized));
             int orgCount=db.Execute<int>("SELECT COUNT(*) FROM orgvehicles WHERE UPPER(TRIM(number))=@plate",new DataParameter("plate",normalized));
-            if(db.GetTable<StationFuelReceipt>().Any(r=>r.Operation==token)||HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||GovernmentStationFuelStore.HasPending(db,q.Buyer,q.Plate)||
+            if(db.GetTable<StationFuelReceipt>().Any(r=>r.Operation==token)||HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||GovernmentStationFuelStore.HasPending(db,q.Buyer,q.Plate)||GasCanStore.HasPending(db,q.Buyer,q.Target,q.VehicleId,q.OrgId,q.Plate)||
                 db.GetTable<MechanicServiceReceipt>().Any(r=>!r.Published&&(r.Buyer==q.Buyer||r.Seller==q.Buyer||
                     (q.VehicleId>0&&r.VehicleId==q.VehicleId)||r.Plate.ToUpper().Trim()==normalized)))return null;
             int fuelAfter=q.Fuel+liters,persistedBefore=-1;

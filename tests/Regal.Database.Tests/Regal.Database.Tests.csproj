@@ -62,4 +62,13 @@
     <Compile Include="../../dotnet/resources/NeptuneEvo/Database/LicenseSnapshotStore.cs" Link="LicenseSnapshotStore.cs" />
 </ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Character/ProgressionRules.cs" Link="ProgressionRules.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/StationFuelStore.cs" Link="StationFuelStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/GovernmentStationFuelStore.cs" Link="GovernmentStationFuelStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/FuelBudgetState.cs" Link="FuelBudgetState.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/GasCanStore.cs" Link="GasCanStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/FractionTreasuryState.cs" Link="FractionTreasuryState.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/PaidLicenseStore.cs" Link="PaidLicenseStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/OrgVehicleGovSaleStore.cs" Link="OrgVehicleGovSaleStore.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Table/Models/RankToAccess.cs" Link="RankToAccess.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Fractions/Models/Fractions.cs" Link="Fractions.cs" /></ItemGroup>
 </Project>

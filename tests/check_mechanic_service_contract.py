@@ -30,7 +30,7 @@ assert 'lock(organizationData)' in save and 'lock(asset)' in save and '.UpdateAs
 assert 'FreezeExact' in save
 station=read('Core/StationFuel.cs')
 assert 'local.MechanicServiceBlocked||local.FuelDepotBlocked' in station
-assert 'StationFuel.TrySetVehicleFuel' in read('Chars/Repository.cs') and 'vehicleLocalData.MechanicServiceBlocked||vehicleLocalData.FuelDepotBlocked' in read('Chars/Repository.cs')
+assert 'StationFuel.ConsumeGasCan' in read('Chars/Repository.cs') and 'GasCanStore.HasPending' in read('Database/MechanicServiceStore.cs')
 assert 'StationFuelStore.HasPending' in method
 assert '!v.VehicleLocalData.MechanicServiceBlocked' in main
 print('Mechanic typed service, wallet receipt, exact native-persistent scope and legacy callback contract passed.')

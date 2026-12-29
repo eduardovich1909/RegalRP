@@ -53,6 +53,27 @@ namespace NeptuneEvo.Core
                     PendingBuyers.Add(receipt.Buyer);PendingPlates.Add(receipt.Plate.Trim());
                 }
         }
+        internal static void RestoreGasCanPending(IEnumerable<GasCanReceipt> receipts)
+        {
+            lock(IntentGate)
+                foreach(var r in receipts)
+                {
+                    if(r.Published)continue;
+                    PendingBuyers.Add(r.Actor);PendingPlates.Add(r.Plate.Trim());
+                    if(r.VehicleId>0)PendingPersonal.Add(r.VehicleId);
+                    Chars.InventoryAccess.Block("char_"+r.Actor);
+                }
+        }
+        internal static void RestoreMechanicPending(IEnumerable<MechanicServiceReceipt> receipts)
+        {
+            lock(IntentGate)
+                foreach(var r in receipts)
+                {
+                    if(r.Published)continue;
+                    PendingBuyers.Add(r.Buyer);PendingBuyers.Add(r.Seller);PendingPlates.Add(r.Plate.Trim());
+                    if(r.VehicleId>0)PendingPersonal.Add(r.VehicleId);
+                }
+        }
         private static void RememberPending(StationFuelSnapshot q)
         {
             lock(IntentGate){PendingBuyers.Add(q.Buyer);PendingPlates.Add(q.Plate.Trim());if(q.VehicleId>0)PendingPersonal.Add(q.VehicleId);}
@@ -175,6 +196,89 @@ namespace NeptuneEvo.Core
                 finally{Monitor.Exit(scope.Asset);}
             }
             finally{Monitor.Exit(outer);}
+        }
+        // Called from the inventory entry point holding InventoryDragGate.
+        // Acquire the outer asset gates non-blockingly: legacy sale/rename paths
+        // can own one of these before trying the inventory gate.
+        internal static GasCanReceipt ConsumeGasCan(ExtPlayer player,global::Database.ItemsData source,Func<bool> itemCurrent,Action<global::Database.ItemsData> publishItem)
+        {
+            if(!Monitor.IsEntered(Chars.Repository.InventoryDragGate)||!Actor(player)||player.Health<=0||!player.IsInVehicle||source==null||itemCurrent==null||publishItem==null)return null;
+            var a=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();
+            var vehicle=player.Vehicle as ExtVehicle;var local=vehicle?.GetVehicleLocalData();
+            if(vehicle==null||vehicle.Dimension!=player.Dimension)return null;
+            var changeGate=Character.Change.Repository.Gate;var auctionGate=Players.Phone.Auction.Repository.AuctionGate;
+            if(!Monitor.TryEnter(changeGate))return null;
+            try
+            {
+                if(!Monitor.TryEnter(auctionGate))return null;
+                try
+                {
+                    var asset=CaptureVehicle(vehicle,local,false);
+                    if(asset==null||string.IsNullOrWhiteSpace(asset.Plate)||
+                        !ReferenceEquals(VehicleData.LocalData.Repository.GetVehicleToNumber(asset.Access,asset.Plate),vehicle))return null;
+                    var q=new GasCanSnapshot{ActorUuid=c.UUID,Login=a.Login,Name=player.Name,Source=source,Target=asset.Kind,
+                        Plate=asset.Plate,Model=vehicle.Model.ToString(System.Globalization.CultureInfo.InvariantCulture),Fuel=local.Petrol,MaxFuel=local.MaxPetrol};
+                    if(asset.Personal!=null){q.VehicleId=asset.Personal.SqlId;q.VehicleOwner=asset.Personal.Holder;q.Model=asset.Personal.Model;q.KeyNum=asset.Personal.KeyNum;}
+                    if(asset.OrgAsset!=null){q.OrgId=asset.Org.Id;q.OrgSlot=asset.OrgAsset.garageId;q.OrgRank=asset.OrgAsset.rank;q.Model=asset.OrgAsset.model;}
+                    if(!GasCanStore.Valid(q)||!GasCanStore.TryQuote(q.Fuel,q.MaxFuel,out int next))return null;
+                    long epoch=asset.Epoch;
+                    object outer=(object)asset.Org??asset.Asset;
+                    if(!Monitor.TryEnter(outer))return null;
+                    try
+                    {
+                        if(!Monitor.TryEnter(asset.Asset))return null;
+                        try
+                        {
+                            if(!Character.Load.Events.CharacterRequests.TryEnter(c.UUID))return null;
+                            try
+                            {
+                                lock(a)lock(c)lock(Chars.WarehouseCache.Gate("char_"+c.UUID))
+                                {
+                                    bool Current()=>Actor(player)&&player.Health>0&&ReferenceEquals(player.GetAccountData(),a)&&ReferenceEquals(player.GetCharacterData(),c)&&
+                                        ReferenceEquals(player.GetSessionData(),session)&&player.IsInVehicle&&ReferenceEquals(player.Vehicle,vehicle)&&vehicle.Dimension==player.Dimension&&
+                                        local.Petrol==q.Fuel&&local.MaxPetrol==q.MaxFuel&&asset.Epoch==epoch&&SameAsset(asset,CaptureVehicle(vehicle,local,false))&&
+                                        ReferenceEquals(VehicleData.LocalData.Repository.GetVehicleToNumber(asset.Access,asset.Plate),vehicle)&&itemCurrent();
+                                    void Freeze()
+                                    {
+                                        lock(IntentGate){PendingBuyers.Add(c.UUID);PendingPlates.Add(q.Plate.Trim());if(q.VehicleId>0)PendingPersonal.Add(q.VehicleId);}
+                                        Chars.InventoryAccess.Block("char_"+c.UUID);local.MechanicServiceBlocked=true;local.FuelDepotBlocked=true;
+                                        if(asset.Org!=null)OrgVehicleGovSale.FreezeExact(asset.Org.Id,q.Plate);
+                                        if(asset.Personal!=null)try{Players.Phone.Auction.Repository.BlockAsset(AuctionType.Vehicle,asset.Personal.SqlId,asset.Personal);}catch(Exception e){Log.Write($"Gas can asset freeze: {e.GetType().Name}");}
+                                        Log.Write($"Gas can requires reconciliation: {q.Plate}",nLog.Type.Error);
+                                    }
+                                    if(!Current())return null;
+                                    bool started=false;
+                                    try
+                                    {
+                                        using var db=new global::Database.ServerBD("MainDB");
+                                        GasCanResult result=null;
+                                        var op=Guid.NewGuid();
+                                        bool committed=NeptuneEvo.Database.Models.Items.CommitBatch(db,new[]{source},()=>
+                                        {
+                                            if(!Current())return false;
+                                            started=true;result=GasCanStore.Consume(db,q,op,DateTime.UtcNow);return result!=null;
+                                        });
+                                        if(!committed)return null;
+                                        if(!Current()||result?.Receipt==null||result.Receipt.FuelAfter!=next)throw new InvalidOperationException("Committed gas can scope changed.");
+                                        publishItem(result.AfterItem);
+                                        PublishFuel(asset,next);
+                                        if(!vehicle.Exists||!ReferenceEquals(vehicle.GetVehicleLocalData(),local)||local.Petrol!=next||vehicle.GetSharedData<int>("PETROL")!=next||
+                                            (asset.Personal!=null&&asset.Personal.Fuel!=next)||(asset.OrgAsset!=null&&asset.OrgAsset.petrol!=next)||
+                                            !GasCanStore.MarkPublished(db,result.Receipt))throw new InvalidOperationException("Gas can publication unconfirmed.");
+                                        return result.Receipt;
+                                    }
+                                    catch(Exception e){if(started)Freeze();Log.Write($"Gas can settlement: {e.GetType().Name}",nLog.Type.Error);return null;}
+                                }
+                            }
+                            finally{Character.Load.Events.CharacterRequests.Exit(c.UUID);}
+                        }
+                        finally{Monitor.Exit(asset.Asset);}
+                    }
+                    finally{Monitor.Exit(outer);}
+                }
+                finally{Monitor.Exit(auctionGate);}
+            }
+            finally{Monitor.Exit(changeGate);}
         }
         private static Scope Capture(ExtPlayer player)
         {

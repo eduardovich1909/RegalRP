@@ -15,7 +15,7 @@ assert 'BusinessShopStore.PrepareFuel' in store and 'db.Insert' in store
 assert 'GetTable<StationFuelReceipt>()' in read('Main.cs') and 'StationFuel.RestorePending' in read('Main.cs')
 assert 'if(requested==99999)' in runtime and 'RememberPending(q)' in runtime
 assert 'callback.StartsWith("FuelLimitDraft:",StringComparison.Ordinal)' in read('Main.cs') and 'if(callback.StartsWith("fuelcontrol_",StringComparison.Ordinal))return;' in read('Main.cs')
-assert 'StationFuel.TrySetVehicleFuel' in read('Core/Vehicle.cs') and 'StationFuel.TrySetVehicleFuel' in read('Chars/Repository.cs')
+assert 'StationFuel.TrySetVehicleFuel' in read('Core/Vehicle.cs') and 'StationFuel.ConsumeGasCan' in read('Chars/Repository.cs') and 'Items.CommitBatch' in runtime
 root=src.parents[2]
 native=(root/'src_client/vehicle/petrol.js').read_text();cef=(root/'src_cef/src/views/player/gasStation/index.svelte').read_text()
 assert "callRemote('petrol.buy'" in native and "callRemote('petrol'," not in native
