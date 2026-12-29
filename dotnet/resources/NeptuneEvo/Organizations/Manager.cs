@@ -1560,6 +1560,7 @@ namespace NeptuneEvo.Organizations
                 };
                 
                 string json = JsonConvert.SerializeObject(counter);
+                NeptuneEvo.Core.FactionStockMoney.Invalidate(player);
                 Trigger.ClientEvent(player, "openStock", json);
                 sessionData.IsOrgStockActive = true;
             }

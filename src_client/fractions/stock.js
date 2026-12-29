@@ -1,8 +1,27 @@
 // STOCK //!
-gm.events.add('openStock', (data) => {
+let factionStock = false;
+let factionCashToken = null;
+function cancelFactionCashMenu() {
+    if (!factionCashToken) return;
+    const token = factionCashToken;
+    factionCashToken = null;
+    mp.events.callRemote("server.fracstock.money.cancel", token);
+}
+function chooseFactionCash(direction) {
+    if (!factionStock) return false;
+    const token = factionCashToken;
+    factionCashToken = null;
+    if (token) mp.events.callRemote("server.fracstock.money.draft", token, direction);
+    // A missing/used faction token must never fall through to org/legacy cash.
+    return true;
+}
+gm.events.add('openStock', (data, mode, token) => {
 	try 
 	{
 		if (global.menuCheck()) return;
+        cancelFactionCashMenu();
+        factionStock = mode === "fraction";
+        factionCashToken = factionStock && typeof token === "string" && /^[a-f0-9]{32}$/i.test(token) ? token : null;
 		mp.gui.emmit(`window.router.setView("FractionsStock", '${data}');`);
 		gm.discord(translateText("На фракционном складе"));
 		global.menuOpen();
@@ -16,6 +35,7 @@ gm.events.add('openStock', (data) => {
 gm.events.add('closeStock', () => {
 	try 
 	{
+        cancelFactionCashMenu();
 		global.menuClose();
 		mp.gui.emmit(`window.router.setHud()`);
 	}
@@ -31,8 +51,10 @@ gm.events.add('stockTake', (index) => {
 		global.menuClose();
 		mp.gui.emmit(`window.router.setHud()`);
 
+		if (index !== 0) cancelFactionCashMenu();
 		switch (index) {
 			case 0: //cash
+                if (chooseFactionCash(1)) break;
 				mp.events.callRemote('setStock', "money");
 				global.input.set(translateText("Взять деньги"), translateText("Введите кол-во денег"), 10, "take_stock");
 				break;
@@ -65,12 +87,14 @@ gm.events.add('stockPut', (index) => {
 		global.menuClose();
 		mp.gui.emmit(`window.router.setHud()`);
 
+		if (index !== 0) cancelFactionCashMenu();
 		switch (index) {
 			case 3: //mats
 				mp.events.callRemote('setStock', "mats");
 				global.input.set(translateText("Положить маты"), translateText("Введите кол-во матов"), 10, "put_stock");
 				break;
 			case 0: //cash
+                if (chooseFactionCash(2)) break;
 				mp.events.callRemote('setStock', "money");
 				global.input.set(translateText("Положить деньги"), translateText("Введите кол-во денег"), 10, "put_stock");
 				break;
@@ -96,6 +120,7 @@ gm.events.add('stockPut', (index) => {
 gm.events.add('stockExit', () => {
 	try 
 	{
+        cancelFactionCashMenu();
 		global.menuClose();
 		mp.gui.emmit(`window.router.setHud()`);
 	}

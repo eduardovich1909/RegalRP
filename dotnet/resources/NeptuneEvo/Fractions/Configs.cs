@@ -812,7 +812,7 @@ namespace NeptuneEvo.Fractions
                             Manager.Fractions.Add(fractionId, fractionData);
                         }
 
-                        CustomColShape.CreateCylinderColShape(Stocks.stockCoords[fractionId], 1, 2, 0, ColShapeEnums.FractionStock, fractionId, 2); // stock colshape
+                        NeptuneEvo.Core.FactionStockMoney.RegisterShape(fractionId,CustomColShape.CreateCylinderColShape(Stocks.stockCoords[fractionId], 1, 2, 0, ColShapeEnums.FractionStock, fractionId, 2)); // stock colshape
                         NAPI.Marker.CreateMarker(1, Stocks.stockCoords[fractionId] - new Vector3(0, 0, 0.7), new Vector3(), new Vector3(), 1f, new Color(255, 255, 255, 220));
                         NAPI.TextLabel.CreateTextLabel(Main.StringToU16($"~w~Склад ~r~{Manager.GetName(fractionId)}"), new Vector3(Stocks.stockCoords[fractionId].X, Stocks.stockCoords[fractionId].Y, Stocks.stockCoords[fractionId].Z + 0.6), 5F, 0.5F, 0, new Color(255, 255, 255));
 

@@ -127,6 +127,7 @@ namespace NeptuneEvo.Database
                 var rows=db.Fractions.Where(f=>f.Id==id);if(rows.Set(f=>f.Id,f=>f.Id).Update()!=1)return TicketPaymentStatus.Rejected;
                 var row=rows.Single();if(id==s.FractionId)sellerFaction=row;if(id==City)city=row;
             }
+            if(FractionTreasuryStore.HasPendingCashStock(db,City,s.Payer)||FractionTreasuryStore.HasPendingCashStock(db,City,s.Officer))return TicketPaymentStatus.Rejected;
             if(sellerFaction==null||city==null||!OrgVehicleGovSaleStore.JsonEqual(sellerFaction.Departments,s.Departments))return TicketPaymentStatus.Rejected;
             var expectedRanks=PaidLicenseStore.RankMap(s.RankAccess);var rankRows=db.Fractionranks.Where(r=>r.Fraction==s.FractionId);
             if(expectedRanks==null||rankRows.Set(r=>r.Access,r=>r.Access).Update()!=expectedRanks.Count)return TicketPaymentStatus.Rejected;

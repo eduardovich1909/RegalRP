@@ -127,17 +127,20 @@ namespace NeptuneEvo.Database
             if(!OrgVehicleGovSaleStore.JsonEqual(raw,raw))return false;
             try{using var d=JsonDocument.Parse(raw);return d.RootElement.ValueKind==kind;}catch(JsonException){return false;}catch(ArgumentNullException){return false;}
         }
-        public static bool ValidAuthority(FuelAuthoritySnapshot a)=>a!=null&&a.Uuid>0&&IsGovernment(a.FractionId)&&a.Rank>=0&&a.Rank<=byte.MaxValue&&a.DepartmentId>=0&&a.DepartmentRank>=0&&
+        public static bool ValidAuthority(FuelAuthoritySnapshot a)=>ValidFactionAuthority(a)&&IsGovernment(a.FractionId);
+        internal static bool ValidFactionAuthority(FuelAuthoritySnapshot a)=>a!=null&&a.Uuid>0&&a.FractionId>=1&&a.FractionId<=18&&a.Rank>=0&&a.Rank<=byte.MaxValue&&a.DepartmentId>=0&&a.DepartmentRank>=0&&
             !string.IsNullOrWhiteSpace(a.Login)&&!string.IsNullOrWhiteSpace(a.Name)&&a.Joined!=DateTime.MinValue&&
             JsonKind(a.Access,JsonValueKind.Array)&&JsonKind(a.Lock,JsonValueKind.Array)&&JsonKind(a.Departments,JsonValueKind.Object)&&
             PaidLicenseStore.RankMap(a.RankAccess)?.ContainsKey(a.Rank)==true;
         private static long Second(DateTime d)=>d.Ticks/TimeSpan.TicksPerSecond;
-        public static bool SameAuthority(FuelAuthoritySnapshot a,FuelAuthoritySnapshot b)=>ValidAuthority(a)&&ValidAuthority(b)&&
+        public static bool SameAuthority(FuelAuthoritySnapshot a,FuelAuthoritySnapshot b)=>ValidAuthority(a)&&ValidAuthority(b)&&SameFactionAuthority(a,b);
+        internal static bool SameFactionAuthority(FuelAuthoritySnapshot a,FuelAuthoritySnapshot b)=>ValidFactionAuthority(a)&&ValidFactionAuthority(b)&&
             a.Uuid==b.Uuid&&a.FractionId==b.FractionId&&a.Rank==b.Rank&&a.DepartmentId==b.DepartmentId&&a.DepartmentRank==b.DepartmentRank&&a.Login==b.Login&&a.Name==b.Name&&Second(a.Joined)==Second(b.Joined)&&
             OrgVehicleGovSaleStore.JsonEqual(a.Access,b.Access)&&OrgVehicleGovSaleStore.JsonEqual(a.Lock,b.Lock)&&OrgVehicleGovSaleStore.JsonEqual(a.RankAccess,b.RankAccess)&&OrgVehicleGovSaleStore.JsonEqual(a.Departments,b.Departments);
-        internal static bool LockAuthority(ServerBD db,FuelAuthoritySnapshot a,bool leader)
+        internal static bool LockAuthority(ServerBD db,FuelAuthoritySnapshot a,bool leader)=>ValidAuthority(a)&&(!leader||a.FractionId==6)&&LockFactionAuthority(db,a,leader);
+        internal static bool LockFactionAuthority(ServerBD db,FuelAuthoritySnapshot a,bool leader=false)
         {
-            if(!ValidAuthority(a)||(leader&&a.FractionId!=6))return false;
+            if(!ValidFactionAuthority(a))return false;
             var exact=PurchaseStore.ExactAccount(db,a.Login);
             if(exact==null)return false;
             var acc=db.Accounts.Where(x=>x.Login==exact);

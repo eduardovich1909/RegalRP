@@ -77,6 +77,7 @@ namespace NeptuneEvo.Database
             if(!FuelBudgetStore.LockExpected(db,auth.FractionId,expected)){reloadRequired=true;return null;}
             var city=db.Fractions.Where(f=>f.Id==6);
             if(city.Set(f=>f.Id,f=>f.Id).Update()!=1||city.Single().Money!=treasuryBaseline){reloadRequired=true;return null;}
+            if(FractionTreasuryStore.HasPendingCashStock(db,6,q.Buyer))return null;
             var next=new FuelBudgetSnapshot(budget.Limit,budget.Left-total,budget.DayKey);
             int treasuryAfter=treasuryCurrent-total;
             if(!FuelBudgetStore.WriteLocked(db,auth.FractionId,expected,next)||!FractionTreasuryStore.Save(db,6,treasuryBaseline,treasuryAfter))

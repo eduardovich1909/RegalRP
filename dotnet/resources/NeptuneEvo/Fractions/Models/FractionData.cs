@@ -19,6 +19,18 @@ namespace NeptuneEvo.Fractions.Models
             get=>Treasury.Balance;
             set=>throw new InvalidOperationException("Fraction money requires its treasury lease.");
         }
+        private int stockOpen;
+        private long stockEpoch;
+        [JsonIgnore] public long StockEpoch=>System.Threading.Interlocked.Read(ref stockEpoch);
+        public override bool IsOpenStock
+        {
+            get=>System.Threading.Volatile.Read(ref stockOpen)!=0;
+            set
+            {
+                int next=value?1:0;
+                if(System.Threading.Interlocked.Exchange(ref stockOpen,next)!=next)System.Threading.Interlocked.Increment(ref stockEpoch);
+            }
+        }
         public int CoalOre { get; set; }
         public int IronOre { get; set; }
         public int SulfurOre { get; set; }

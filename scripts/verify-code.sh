@@ -9,6 +9,8 @@ python3 tests/check_house_sale_contract.py
 python3 tests/check_survival_contract.py
 python3 tests/check_item_catalog_contract.py
 python3 tests/check_treasury_contract.py
+python3 tests/check_faction_stock_money_contract.py
+node tests/regal-faction-stock-money-client.mjs
 python3 tests/check_paid_license_contract.py
 python3 tests/check_fuel_depot_contract.py
 python3 tests/check_mechanic_service_contract.py

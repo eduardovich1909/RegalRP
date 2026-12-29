@@ -77,6 +77,24 @@ namespace NeptuneEvo.Core
                 RankAccess=JsonConvert.SerializeObject(faction.Ranks.ToDictionary(p=>p.Key,p=>p.Value.Access)),Departments=JsonConvert.SerializeObject(faction.Departments),Joined=member.Date};
             return FuelBudgetStore.ValidAuthority(authority)?authority:null;
         }
+        internal static FuelAuthoritySnapshot CaptureFactionAuthority(ExtPlayer player,out FractionMemberData member,out FractionData faction)
+        {
+            member=null;faction=null;
+            if(player==null||!player.Exists||!Monitor.IsEntered(Fractions.Manager.MembershipGate)||Admin.IsServerStoping)return null;
+            var a=player.GetAccountData();var c=player.GetCharacterData();var s=player.GetSessionData();
+            if(a==null||c==null||s==null||!s.IsConnect||!s.BalanceWritesOpen||!c.IsSpawned||!c.IsAlive||s.DeathData.IsDying||s.DeathData.InDeath||
+                s.CuffedData.Cuffed||s.CreatorData.Inside||c.DemorganTime>0||!a.Chars.Contains(c.UUID)||a.PurchaseStateUncertain||c.PurchaseProgressUncertain||
+                !ReferenceEquals(Main.GetPlayerByUUID(c.UUID),player)||!Main.PlayerUUIDs.TryGetValue(player.Name,out int uuid)||uuid!=c.UUID||player.Name!=s.Name||
+                Players.Disconnect.Repository.SavingAccounts.IsActive(a.Login.ToLowerInvariant()))return null;
+            member=player.GetFractionMemberData();faction=player.GetFractionData();
+            if(member==null||faction==null||member.Id!=faction.Id||member.UUID!=c.UUID||member.Name!=player.Name||
+                Fractions.Manager.IsMembershipBlocked(c.UUID)||!ReferenceEquals(Fractions.Manager.GetFractionMemberData(c.UUID,member.Id),member)||
+                Fractions.Manager.MembershipsFor(c.UUID,player.Name).Length!=1)return null;
+            var authority=new FuelAuthoritySnapshot{Uuid=c.UUID,Login=a.Login,Name=player.Name,FractionId=member.Id,Rank=member.Rank,
+                DepartmentId=member.DepartmentId,DepartmentRank=member.DepartmentRank,Access=JsonConvert.SerializeObject(member.Access),Lock=JsonConvert.SerializeObject(member.Lock),
+                RankAccess=JsonConvert.SerializeObject(faction.Ranks.ToDictionary(p=>p.Key,p=>p.Value.Access)),Departments=JsonConvert.SerializeObject(faction.Departments),Joined=member.Date};
+            return FuelBudgetStore.ValidFactionAuthority(authority)?authority:null;
+        }
         private static bool IsEditable(int id)=>id==6||id==7||id==8||id==9||id==14||id==15;
         private static void Error(ExtPlayer player)=>Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,
             "Лимит не изменён: откройте меню заново и проверьте полномочия.",4000);

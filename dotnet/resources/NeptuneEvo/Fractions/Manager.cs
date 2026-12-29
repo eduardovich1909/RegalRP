@@ -2367,6 +2367,7 @@ namespace NeptuneEvo.Fractions
                 }
                 if (where == 0)
                 {
+                    if(sessionData.SelectData.SelectedStock=="money")return;
                     switch (action)
                     {
                         case "put_stock":
@@ -2398,11 +2399,6 @@ namespace NeptuneEvo.Fractions
                                 //playerHave = (dItem == null) ? 0 : dItem.Item.Count;
                                 playerHave = Chars.Repository.getCountToLacationItem($"char_{characterData.UUID}", "inventory", ItemId.Drugs);
                             }
-                            else if (item == "money")
-                            {
-                                stockContains = fractionData.Money;
-                                playerHave = (int)characterData.Money;
-                            }
                             else if (item == "medkits")
                             {
                                 stockContains = fractionData.MedKits;
@@ -2431,15 +2427,6 @@ namespace NeptuneEvo.Fractions
                                 Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", ItemId.Drugs, amount);
                                 Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeDrugs, LangFunc.GetText(LangType.Ru, DataName.TakenDrugs, amount));
                                 Manager.sendFractionMessage(fractionData.Id, LangFunc.GetText(LangType.Ru, DataName.FGetDurgs, player.Name, player.Value, amount), true);
-                            }
-                            else if (item == "money")
-                            {
-                                using var treasury=fractionData.Treasury.TryAcquire();
-                                if(amount<=0||treasury==null||!treasury.CanAdjust(amount)||!MoneySystem.Wallet.Change(player,-amount))return;
-                                treasury.Adjust(amount);
-                                GameLog.Money($"player({characterData.UUID})", $"frac({fractionData.Id})", amount, $"putStock");
-                                Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMoney, LangFunc.GetText(LangType.Ru, DataName.TakenMoney, MoneySystem.Wallet.Format(amount)));
-                                Manager.sendFractionMessage(fractionData.Id, LangFunc.GetText(LangType.Ru, DataName.FGetMoney, player.Name, player.Value, MoneySystem.Wallet.Format(amount)), true);
                             }
                             else if (item == "medkits")
                             {
@@ -2478,12 +2465,6 @@ namespace NeptuneEvo.Fractions
                                     return;
                                 }
                             }
-                            else if (item == "money")
-                            {
-                                if (!player.IsFractionAccess(RankToAccess.TakeMoney)) return;
-                                stockContains = fractionData.Money;
-                                playerHave = (int)characterData.Money;
-                            }
                             else if (item == "medkits")
                             {
                                 if (!player.IsFractionAccess(RankToAccess.TakeMedkits)) return;
@@ -2512,16 +2493,6 @@ namespace NeptuneEvo.Fractions
                                 Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Drugs, amount);
                                 Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeDrugs, LangFunc.GetText(LangType.Ru, DataName.TakeNarko, amount));
                                 Manager.sendFractionMessage(fractionData.Id, LangFunc.GetText(LangType.Ru, DataName.FTakenDrugs, player.Name, player.Value, amount), true);
-                            }
-                            else if (item == "money")
-                            {
-                                using var treasury=fractionData.Treasury.TryAcquire();
-                                if(amount<=0||treasury==null||treasury.Current<amount||!treasury.CanAdjust(-(long)amount)||
-                                    !MoneySystem.Wallet.Change(player,amount))return;
-                                treasury.Adjust(-(long)amount);
-                                GameLog.Money($"frac({fractionData.Id})", $"player({characterData.UUID})", amount, $"takeStock");
-                                Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMoney, LangFunc.GetText(LangType.Ru, DataName.TakeMoney, MoneySystem.Wallet.Format(amount)));
-                                Manager.sendFractionMessage(fractionData.Id, LangFunc.GetText(LangType.Ru, DataName.FTakenMoney, player.Name, player.Value, MoneySystem.Wallet.Format(amount)), true);
                             }
                             else if (item == "medkits")
                             {
@@ -2749,6 +2720,11 @@ namespace NeptuneEvo.Fractions
             {
                 Manager.Log.Write($"inputStocks Exception: {e.ToString()}");
             }
+        }
+        [Interaction(ColShapeEnums.FractionStock, Out: true)]
+        public static void OnFractionCashStockExit(ExtPlayer player,int fractionId,int list)
+        {
+            if(list==2) NeptuneEvo.Core.FactionStockMoney.Invalidate(player);
         }
         [Interaction(ColShapeEnums.FractionStock)]
         public static void OnFractionStock(ExtPlayer player, int fractionId, int list)
@@ -3116,8 +3092,8 @@ namespace NeptuneEvo.Fractions
                 
                 string json = JsonConvert.SerializeObject(counter);
                 Manager.Log.Debug(json);
-                Trigger.ClientEvent(player, "openStock", json);
                 sessionData.IsOrgStockActive = false;
+                Trigger.ClientEvent(player, "openStock", json,"fraction",NeptuneEvo.Core.FactionStockMoney.OpenMenu(player));
             }
             catch (Exception e)
             {

@@ -1205,6 +1205,63 @@ namespace NeptuneEvo.Database.Models
             }
             finally{WriteGate.Release();}
         }
+        internal static StockMoneyStatus CommitFactionStockMoney(ExtPlayer player,StockMoneySnapshot quote,Guid operation,int amount,
+            FractionTreasuryState.Lease treasury,Func<bool> current,out FactionStockMoneyReceipt receipt)
+        {
+            receipt=null;
+            var account=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();
+            bool Exact()=>account!=null&&c!=null&&session!=null&&treasury!=null&&ReferenceEquals(player.GetAccountData(),account)&&
+                ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session)&&session.IsConnect&&session.BalanceWritesOpen&&!c.PurchaseProgressUncertain;
+            bool Current()=>Exact()&&current!=null&&current()&&!Core.Admin.IsServerStoping;
+            if(!FactionStockMoneyStore.Valid(quote)||!Current()||!Monitor.IsEntered(account)||!Monitor.IsEntered(c)||c.UUID!=quote.Authority.Uuid||
+                !FactionStockMoneyStore.TryTransfer(quote.Direction,amount,quote.Cash,quote.Treasury,quote.Earned,out int cashAfter,out int treasuryAfter,out ulong earnedAfter)||
+                !WriteGate.Wait(2000))return StockMoneyStatus.Rejected;
+            void FreezeActor()
+            {
+                Core.FactionStockMoney.FreezeActor(c.UUID);
+                c.PurchaseProgressUncertain=true;
+                if(ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session))session.BalanceWritesOpen=false;
+            }
+            bool started=false;
+            try
+            {
+                if(!Current())return StockMoneyStatus.Rejected;
+                using var db=new ServerBD("MainDB");
+                if(!FactionStockMoneyStore.CheckWalletActor(db,quote.Authority))return StockMoneyStatus.Rejected;
+                if(FactionStockMoneyStore.HasPending(db,quote.Authority.FractionId,c.UUID))
+                {
+                    if(db.GetTable<FactionStockMoneyReceipt>().Any(r=>!r.Published&&r.Actor==c.UUID))FreezeActor();
+                    if(db.GetTable<FactionStockMoneyReceipt>().Any(r=>!r.Published&&r.FractionId==quote.Authority.FractionId))treasury.Freeze();
+                    return StockMoneyStatus.ReloadRequired;
+                }
+                started=true;
+                if(!FlushWalletSnapshot(db,c.UUID,c.Money)){FreezeActor();return StockMoneyStatus.ReloadRequired;}
+                if(!Current())return StockMoneyStatus.Rejected;
+                int baseline=treasury.Persisted,live=treasury.Current;
+                var status=FactionStockMoneyStore.Settle(db,quote,operation,amount,baseline,DateTime.UtcNow,out receipt);
+                if(status==StockMoneyStatus.Applied)
+                {
+                    if(receipt==null||receipt.Operation!=operation.ToString("N")||receipt.Actor!=c.UUID||receipt.FractionId!=quote.Authority.FractionId||
+                        receipt.Direction!=(int)quote.Direction||receipt.Amount!=amount||receipt.StockEpoch!=quote.StockEpoch||receipt.CashBefore!=quote.Cash||receipt.CashAfter!=cashAfter||
+                        receipt.EarnedBefore!=quote.Earned||receipt.EarnedAfter!=earnedAfter||receipt.TreasuryPersistedBefore!=baseline||receipt.TreasuryBefore!=live||
+                        receipt.TreasuryAfter!=treasuryAfter||!Current()||!treasury.PublishCommitted(baseline,live,treasuryAfter))throw new InvalidOperationException("Faction cash stock publication changed.");
+                    c.Money=cashAfter;c.EarnedMoney=earnedAfter;
+                    if(!Exact()||c.Money!=cashAfter||c.EarnedMoney!=earnedAfter||treasury.Current!=treasuryAfter||treasury.Persisted!=treasuryAfter||
+                        !FactionStockMoneyStore.MarkPublished(db,receipt))throw new InvalidOperationException("Faction cash stock acknowledgement failed.");
+                }
+                else if(status==StockMoneyStatus.TreasuryConflict)treasury.Freeze();
+                else if(status==StockMoneyStatus.ReloadRequired)FreezeActor();
+                return status;
+            }
+            catch(Exception e)
+            {
+                if(started){treasury.Freeze();FreezeActor();}
+                Log.Write($"Faction cash stock failed: {e.GetType().Name}",nLog.Type.Error);
+                return started?StockMoneyStatus.ReloadRequired:StockMoneyStatus.Rejected;
+            }
+            finally{WriteGate.Release();}
+        }
+
         private static bool FlushWalletSnapshot(ServerBD db,int uuid,long expected)
         {
             if(!MoneyUpdateList.TryPeek(uuid,out var entry))return true;

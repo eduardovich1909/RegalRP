@@ -245,6 +245,7 @@ namespace NeptuneEvo.Database
                 if(rows.Set(f=>f.Id,f=>f.Id).Update()!=1)return PaidLicenseStatus.Rejected;
                 var row=rows.Single();if(id==s.FractionId)sellerFaction=row;if(id==City)city=row;
             }
+            if(FractionTreasuryStore.HasPendingCashStock(db,City,s.Buyer)||FractionTreasuryStore.HasPendingCashStock(db,City,s.Seller))return PaidLicenseStatus.Rejected;
             if(sellerFaction==null||city==null||!OrgVehicleGovSaleStore.JsonEqual(sellerFaction.Departments,s.Departments))return PaidLicenseStatus.Rejected;
             var expectedRanks=RankMap(s.RankAccess);
             var rankRows=db.Fractionranks.Where(r=>r.Fraction==s.FractionId);

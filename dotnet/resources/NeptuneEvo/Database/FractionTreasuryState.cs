@@ -3,6 +3,7 @@ using System.Threading;
 using System.Linq;
 using global::Database;
 using LinqToDB;
+using LinqToDB.Data;
 
 namespace NeptuneEvo.Database
 {
@@ -111,6 +112,12 @@ namespace NeptuneEvo.Database
 
     public static class FractionTreasuryStore
     {
+        // A pending committed stock transfer freezes the affected treasury or actor.
+        // FOR UPDATE is intentional for callers using repeatable-read inventory transactions.
+        public static bool HasPendingCashStock(ServerBD db,int fractionId,int actor)=>db==null||
+            db.Query<string>("SELECT operation FROM fraction_stock_money_receipts WHERE published=0 AND (fraction_id=@fraction OR actor=@actor) FOR UPDATE",
+                new DataParameter("fraction",fractionId),new DataParameter("actor",actor)).Any();
+
         // Atomic single SQL statement: an old full-money snapshot cannot overwrite
         // a newer durable balance. Caller holds the exact treasury lease.
         public static bool Save(ServerBD db,int fractionId,int baseline,int next)=>

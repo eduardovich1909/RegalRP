@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const events = {}, calls=[];
+const state={menuCheck:()=>false,menuOpen:()=>{},menuClose:()=>{},input:{set:(...a)=>calls.push(['input', ...a])}};
+vm.runInNewContext(fs.readFileSync('src_client/fractions/stock.js','utf8'),{
+ gm:{events:{add:(name,callback)=>events[name]=callback},discord:()=>{}},
+ mp:{gui:{emmit:()=>{}},events:{callRemote:(...a)=>calls.push(a)}},
+ global:state,translateText:s=>s
+});
+const token='0123456789abcdef0123456789abcdef';
+events.openStock('{}','fraction',token);
+events.stockTake(0);
+assert.deepEqual(calls.splice(0),[['server.fracstock.money.draft',token,1]]);
+events.stockTake(0); assert.deepEqual(calls.splice(0),[]);
+events.openStock('{}','fraction','');
+events.stockPut(0); assert.deepEqual(calls.splice(0),[]);
+events.openStock('{}','fraction',token);
+events.stockPut(0); assert.deepEqual(calls.splice(0),[['server.fracstock.money.draft',token,2]]);
+events.openStock('{}','fraction',token);
+events.stockExit(); assert.deepEqual(calls.splice(0),[['server.fracstock.money.cancel',token]]);
+events.openStock('{}','fraction',token);
+events.stockTake(1); assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['server.fracstock.money.cancel',token],['setStock','medkits'],['input','Взять аптечки']]);
+events.openStock('{}'); events.stockTake(0);
+assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['setStock','money'],['input','Взять деньги']]);
+events.openStock('{}'); events.stockPut(0);
+assert.deepEqual(calls.splice(0).map(c=>c.slice(0,2)),[['setStock','money'],['input','Положить деньги']]);
+console.log('Faction stock client bridge: passed');

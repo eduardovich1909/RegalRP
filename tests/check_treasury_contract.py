@@ -50,7 +50,10 @@ for name in ['giveGunLic','giveParamedicLic']:
     ordered('Fractions/FractionCommands.cs',f'public static void {name}','PaidLicenseSale.Offer')
 ordered('Core/PaidLicenseSale.cs','internal static void Confirm','Treasury.TryAcquire','CommitPaidLicense')
 ordered('Database/Models/Money.cs','internal static PaidLicenseStatus CommitPaidLicense','treasury.CanAdjust','WriteGate.Wait','PaidLicenseStore.Commit','treasury.PublishCommitted')
-assert manager.count('using var treasury=fractionData.Treasury.TryAcquire()')==2
+assert 'using var treasury=fractionData.Treasury.TryAcquire()' not in manager
+assert 'if(sessionData.SelectData.SelectedStock=="money")return;' in manager
+ordered('Core/FactionStockMoney.cs','internal static void DraftInput','Treasury.TryAcquire','CommitFactionStockMoney')
+ordered('Database/Models/Money.cs','internal static StockMoneyStatus CommitFactionStockMoney','WriteGate.Wait','FlushWalletSnapshot','FactionStockMoneyStore.Settle','treasury.PublishCommitted','FactionStockMoneyStore.MarkPublished')
 assert 'using(var treasury=fractionData.Treasury.TryAcquire())' in read('Core/Commands.cs')
 assert 'treasury.Adjust(GangForPoint)' in read('Main.cs')
 admin=read('Core/Admin.cs')

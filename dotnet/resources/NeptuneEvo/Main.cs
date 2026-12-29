@@ -867,6 +867,7 @@ namespace NeptuneEvo
                     if(pendingEmsHealReceipts>0)Log.Write($"EMS heal receipts need reconciliation: {pendingEmsHealReceipts}.",nLog.Type.Error);
                     var pendingMayorTreasury=passiveSchema.GetTable<MayorTreasuryReceipt>().Where(r=>!r.Published).ToList();
                     Core.MayorTreasury.RestorePending(pendingMayorTreasury);
+                    Core.FactionStockMoney.RestorePending(passiveSchema.GetTable<FactionStockMoneyReceipt>().Where(r=>!r.Published).ToList());
                     var pendingEvac=passiveSchema.GetTable<VehicleEvacReceipt>().Where(r=>!r.Published).ToList();
                     Core.VehicleRecovery.RestoreEvacPending(pendingEvac);
                     if(pendingEvac.Count>0)Log.Write($"Vehicle evacuation receipts need reconciliation: {pendingEvac.Count}.",nLog.Type.Error);
@@ -1560,6 +1561,7 @@ namespace NeptuneEvo
                 if(callback.StartsWith("TicketDraft:",StringComparison.Ordinal)){Core.TicketPayment.DraftInput(player,callback,text);return;}
                 if(callback=="player_ticketsum"||callback=="player_ticketreason")return;
                 if(callback.StartsWith("FuelLimitDraft:",StringComparison.Ordinal)){Core.GovernmentFuel.DraftInput(player,callback,text);return;}
+                if(callback.StartsWith("FactionStockMoneyDraft:",StringComparison.Ordinal)){Core.FactionStockMoney.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("MayorTreasuryDraft:",StringComparison.Ordinal)){Core.MayorTreasury.DraftInput(player,callback,text);return;}
                 if(callback=="mayor_take"||callback=="mayor_put")return;
                 if(callback.StartsWith("fuelcontrol_",StringComparison.Ordinal))return;

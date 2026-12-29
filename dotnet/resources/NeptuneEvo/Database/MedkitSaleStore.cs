@@ -154,6 +154,7 @@ namespace NeptuneEvo.Database
                 var rows=db.Fractions.Where(f=>f.Id==id);if(rows.Set(f=>f.Id,f=>f.Id).Update()!=1)return false;
                 var row=db.Query<global::Database.Fractions>("SELECT * FROM fractions WHERE id=@id FOR UPDATE",new DataParameter("id",id)).Single();if(id==s.FractionId)sellerFaction=row;if(id==City)city=row;
             }
+            if(FractionTreasuryStore.HasPendingCashStock(db,City,s.Buyer)||FractionTreasuryStore.HasPendingCashStock(db,City,s.Medic))return false;
             if(sellerFaction==null||city==null||!OrgVehicleGovSaleStore.JsonEqual(sellerFaction.Departments,s.Departments))return false;
             var expectedRanks=PaidLicenseStore.RankMap(s.RankAccess);var rankRows=db.Fractionranks.Where(r=>r.Fraction==s.FractionId);
             if(expectedRanks==null||rankRows.Set(r=>r.Access,r=>r.Access).Update()!=expectedRanks.Count)return false;

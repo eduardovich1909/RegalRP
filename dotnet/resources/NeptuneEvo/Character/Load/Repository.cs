@@ -168,6 +168,11 @@ namespace NeptuneEvo.Character.Load
                         characterData.BizIDs = new List<int>();
                     }
 
+                    if (NeptuneEvo.Core.FactionStockMoney.IsActorPending(uuid))
+                    {
+                        characterData.PurchaseProgressUncertain=true;
+                        sessionData.BalanceWritesOpen=false;
+                    }
                     if (!NeptuneEvo.Character.PassiveProgressRules.ValidRemainder(characterData.PassiveXpMilliseconds))
                     {
                         characterData.PurchaseProgressUncertain = true;

@@ -104,7 +104,7 @@ namespace NeptuneEvo.Database
         public static MayorTreasuryStatus PrepareBank(ServerBD db,int actor,int id,string holder,int expected,bool dirty)
         {
             if(db==null||actor<=0||id<=0||expected<0||string.IsNullOrWhiteSpace(holder))return MayorTreasuryStatus.Rejected;
-            if(HasPending(db))return MayorTreasuryStatus.ReloadRequired;
+            if(HasPending(db)||FractionTreasuryStore.HasPendingCashStock(db,City,actor))return MayorTreasuryStatus.ReloadRequired;
             var owners=db.Characters.Where(c=>!c.IsDelete&&c.Bank==id).ToArray();
             if(owners.Length!=1||owners[0].Uuid!=actor||owners[0].Firstname+"_"+owners[0].Lastname!=holder)return MayorTreasuryStatus.ReloadRequired;
             var rows=db.Money.Where(m=>m.Id==id&&m.Type==1&&m.Holder==holder);
@@ -128,6 +128,7 @@ namespace NeptuneEvo.Database
             if(db.GetTable<MayorTreasuryReceipt>().Any(r=>r.Operation==token||!r.Published))return MayorTreasuryStatus.Rejected;
             var city=db.Fractions.Where(f=>f.Id==City);
             if(city.Set(f=>f.Id,f=>f.Id).Update()!=1||city.Single().Money!=treasuryBaseline)return MayorTreasuryStatus.ReloadRequired;
+            if(FractionTreasuryStore.HasPendingCashStock(db,City,q.Authority.Uuid))return MayorTreasuryStatus.Rejected;
             var bank=db.Money.Where(m=>m.Id==q.BankId&&m.Type==1&&m.Holder==q.Authority.Name);
             if(bank.Set(m=>m.Balance,m=>m.Balance).Update()!=1)return MayorTreasuryStatus.Rejected;
             var b=bank.Single();
