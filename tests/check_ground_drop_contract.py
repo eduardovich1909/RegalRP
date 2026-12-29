@@ -14,9 +14,9 @@ events=(game/'Chars/Events.cs').read_text(encoding='utf-8-sig')
 assert 'server.gamemenu.inventory.drop' in events and 'Repository.ItemsDropToIndex(player, ArrayName, Index, true' in events
 assert 'server.dropeditor.finish' in events
 whole=chars[chars.index('public static void ItemsDropToIndex'):chars.index('public static bool ItemsDrop(')]
-assert whole.index('DropOrdinary(')<whole.index('if (!ItemsDrop(')
+assert whole.index('DropOrdinaryFromLocation(')<whole.index('if (!ItemsDrop(')
 stack=chars[chars.index('public static void ItemStack('):chars.index('public static void ItemsToput(')]
-assert stack.index('DropOrdinary(')<stack.index('ItemsDrop(player,item)')
+assert stack.index('DropOrdinaryFromLocation(')<stack.index('ItemsDrop(player,item)')
 runtime=chars[chars.index('private static bool CommitGround('):chars.index('internal static bool DropOrdinary(')]
 for marker in ['CharacterRequests.TryEnter','InventoryDragGate','CommitScopedBatch','CaptureGroundActor','settle(db,scope)','PublishBatchSlot','publish(result)','GroundDropStore.MarkPublished','FreezeSettlement']:
     assert marker in runtime,marker
@@ -27,7 +27,7 @@ assert 'Inventory.Drop.Repository.RecoverStartup()' in chars and 'StartsWith("gr
 assert 'FrozenIdentities.ContainsKey' in items and 'FreezeIdentities' in items
 assert 'dropItem.ItemId != ItemId.Hookah' in drop
 print("Ground drop runtime entrypoint and recovery contract passed")
-assert 'ArrayName=="inventory"&&IsOrdinaryGroundKind(Item.ItemId)' in whole, 'invalid ordinary SQL identity/price must reject rather than fall through to legacy drop'
-assert 'ArrayName=="inventory"&&IsOrdinaryGroundKind(item.ItemId)' in stack
+assert '(ArrayName=="inventory"||ArrayName=="backpack")&&IsOrdinaryGroundKind(Item.ItemId)' in whole, 'invalid ordinary SQL identity/price must reject rather than fall through to legacy drop'
+assert '(ArrayName=="inventory"||ArrayName=="backpack")&&IsOrdinaryGroundKind(item.ItemId)' in stack
 remove=drop[drop.index('private static bool RemovePersistent'):drop.index('internal static void RecoverStartup')]
 assert 'RemovalMatches' in remove and 'if(obj.Exists)obj.Delete();' in remove, 'expiry must settle even if its registered native entity is already absent'

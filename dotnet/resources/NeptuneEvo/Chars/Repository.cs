@@ -3184,6 +3184,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                         else if (!ItemsData[locationName][ItemStruct.Location].ContainsKey(ItemStruct.Index)) continue;
 
                         InventoryItemData item = ItemsData[locationName][ItemStruct.Location][ItemStruct.Index];
+                        if(item.ItemId==ItemId.Bag&&Inventory.Drop.Repository.IsBackpackFrozen(item.SqlId))continue;
                         if (item.SqlId == ItemStruct.Item.SqlId)
                         {
                             if (ItemStruct.Item.Count == item.Count)
@@ -3285,6 +3286,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 if(Inventory.Drop.Repository.IsOwnerFrozen(locationName)||locationName?.StartsWith("vehicle_",StringComparison.Ordinal)==true&&InventoryAccess.IsBlocked(locationName))return;
                 if (ItemsData.ContainsKey(locationName))
                 {
+                    if(ItemsData[locationName].Values.SelectMany(x=>x.Values).Any(x=>x.ItemId==ItemId.Bag&&Inventory.Drop.Repository.IsBackpackFrozen(x.SqlId)))return;
                     foreach (var _ItemsData in ItemsData[locationName].Values)
                     {
                         foreach (InventoryItemData itemData in _ItemsData.Values)
@@ -3348,6 +3350,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             try
             {
                 if(!player.IsCharacterData()||Item==null||Item.ItemId==ItemId.Debug||Item.Count<=0||
+                    Item.ItemId==ItemId.Bag&&Inventory.Drop.Repository.IsBackpackFrozen(Item.SqlId)||
                     !ItemsInfo.TryGetValue(Item.ItemId,out var definition)||definition.Stack<=0||MaxSlots<=0||MaxSlots>32768||
                     InventoryAccess.IsBlocked(locationName))return -1;
                 if(Item.SqlId==0)return AddNewItem(player,locationName,Location,Item.ItemId,Item.Count,Item.Data,true,MaxSlots,price:Item.Price,addInWarehouse:isWarehouse);
@@ -4787,6 +4790,12 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 if (sessionData == null) return;
                 string locationName = GetLocationName(player, Location);
                 if(Inventory.Drop.Repository.IsOwnerFrozen(locationName)||Inventory.Drop.Repository.IsActorFrozen(characterData.UUID))return;
+                if(item?.ItemId==ItemId.Bag&&Inventory.Drop.Repository.IsBackpackFrozen(item.SqlId))return;
+                if(Location=="accessories"&&SlotId==8)
+                {
+                    var equipped=GetItemData(player,"accessories",8);
+                    if(equipped.ItemId==ItemId.Bag&&Inventory.Drop.Repository.IsBackpackFrozen(equipped.SqlId))return;
+                }
                 if (Location == "other") Location = locationName.Split('_')[0];
 
                 if (locationName != null)
@@ -7427,6 +7436,8 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                                 if(db.GetTable<GroundDropReceipt>().Any(x=>!x.Published&&x.Actor==c.UUID))
                                 {
                                     Inventory.Drop.Repository.FreezeActor(c.UUID,scope.Select(x=>x.AutoId));
+                                    foreach(var pending in db.GetTable<GroundDropReceipt>().Where(x=>!x.Published&&x.Actor==c.UUID&&x.BackpackBagId>0).ToArray())
+                                        Inventory.Drop.Repository.FreezePendingBackpack(db,pending);
                                     s.BalanceWritesOpen=false;
                                 }
                                 if(db.GetTable<GroundDropReceipt>().Any(x=>!x.Published&&x.DropId==dropId))
@@ -7469,6 +7480,121 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 finally{Character.Load.Events.CharacterRequests.Exit(c.UUID);}
             }
         }
+        private static ItemsData CaptureGroundBackpackBag(ExtPlayer p)
+        {
+            if(p?.GetCharacterData()==null||!InventoryAccess.CanRead(p,"accessories",8))return null;
+            var bag=GetItemData(p,"accessories",8);
+            return bag.ItemId==ItemId.Bag&&bag.SqlId>0&&bag.Count==1&&bag.Price==0&&!Inventory.Drop.Repository.IsBackpackFrozen(bag.SqlId)?
+                InventoryRow("char_"+p.GetUUID(),"accessories",8,bag):null;
+        }
+        private static IReadOnlyList<ItemsData> CaptureGroundBackpack(ExtPlayer p,ItemsData bag,int capacity)
+        {
+            if(!Monitor.IsEntered(InventoryDragGate)||bag==null||!FactionResourceTransferStore.Equal(bag,CaptureGroundBackpackBag(p))||
+                capacity!=GetMaxSlots(p,"backpack")||capacity<=0||capacity>32768)return null;
+            string owner=GroundDropStore.BackpackOwner(bag.AutoId);
+            if(owner!=GetLocationName(p,"backpack")||InventoryAccess.IsBlocked(owner))return null;
+            AddInventoryArray(owner,"backpack");
+            if(!ItemsData.TryGetValue(owner,out var locations))return null;
+            var rows=new List<ItemsData>();
+            foreach(var location in locations)
+                foreach(var pair in location.Value)
+                {
+                    var item=pair.Value;if(item==null)return null;
+                    if(item.ItemId==ItemId.Debug)continue;
+                    if(location.Key!="backpack"||pair.Key<0||pair.Key>=capacity||pair.Key>short.MaxValue||
+                        item.SqlId<=0||item.Count<=0||item.Price!=0||!InventoryAccess.CanRead(p,"backpack",pair.Key))return null;
+                    rows.Add(InventoryRow(owner,"backpack",pair.Key,item));
+                }
+            return GroundDropStore.ValidBackpackScope(bag.AutoId,capacity,rows)?rows:null;
+        }
+        private static bool DropOrdinaryBackpack(ExtPlayer p,int slot,InventoryItemData observed,int amount,GroundPosition pos)
+        {
+            if(!GroundActorAvailable(p)||!IsOrdinaryGroundItem(observed)||amount<=0||amount>observed.Count||
+                observed.Count>ItemsInfo[observed.ItemId].Stack||!InventoryAccess.CanDrop(p,"backpack",slot))return false;
+            var a=p.GetAccountData();var c=p.GetCharacterData();var s=p.GetSessionData();
+            var selectedBag=CaptureGroundBackpackBag(p);if(selectedBag==null)return false;
+            string backpackOwner=GroundDropStore.BackpackOwner(selectedBag.AutoId);
+            if(backpackOwner!=GetLocationName(p,"backpack"))return false;
+            var selected=InventoryRow(backpackOwner,"backpack",slot,observed);
+            var op=Guid.NewGuid();string dropId=op.ToString("N");
+            lock(InventoryDragGate)
+            {
+                if(!Character.Load.Events.CharacterRequests.TryEnter(c.UUID))return false;
+                try
+                {
+                    lock(a)lock(c)lock(WarehouseCache.Gate("char_"+c.UUID))
+                    {
+                        int capacity=GetMaxSlots(p,"backpack");string owner="char_"+c.UUID;
+                        bool Current()=>ReferenceEquals(p.GetAccountData(),a)&&ReferenceEquals(p.GetCharacterData(),c)&&ReferenceEquals(p.GetSessionData(),s)&&
+                            GroundActorAvailable(p)&&InventoryAccess.CanDrop(p,"backpack",slot)&&FactionResourceTransferStore.Equal(selectedBag,CaptureGroundBackpackBag(p))&&
+                            GetLocationName(p,"backpack")==backpackOwner&&GetMaxSlots(p,"backpack")==capacity&&pos.Near(GroundActorPosition(p),8);
+                        if(!Current())return false;
+                        var actorScope=CaptureGroundActor(p);var backpackScope=CaptureGroundBackpack(p,selectedBag,capacity);
+                        if(!GroundDropStore.ValidBackpackBinding(c.UUID,selectedBag,actorScope,capacity,backpackScope)||
+                            !backpackScope.Any(x=>FactionResourceTransferStore.Equal(x,selected)))return false;
+                        bool committing=false;GroundDropResult settled=null;
+                        void FreezeSettlement()
+                        {
+                            Inventory.Drop.Repository.FreezeActor(c.UUID,actorScope.Select(x=>x.AutoId));
+                            Inventory.Drop.Repository.FreezeBackpack(selectedBag.AutoId,backpackScope.Select(x=>x.AutoId).Concat(new[]{settled?.Receipt?.ItemSqlId??0}));
+                            Inventory.Drop.Repository.Freeze(dropId);
+                            if(ReferenceEquals(p.GetSessionData(),s))s.BalanceWritesOpen=false;
+                        }
+                        try
+                        {
+                            using var db=new ServerBD("MainDB");
+                            if(GroundDropStore.HasPending(db,c.UUID,dropId,selectedBag.AutoId))
+                            {
+                                var receipts=db.GetTable<GroundDropReceipt>().Where(x=>!x.Published&&(x.Actor==c.UUID||x.BackpackBagId==selectedBag.AutoId||x.DropId==dropId)).ToArray();
+                                foreach(var pending in receipts)
+                                {
+                                    if(pending.Actor==c.UUID)
+                                    {Inventory.Drop.Repository.FreezeActor(c.UUID,actorScope.Select(x=>x.AutoId));s.BalanceWritesOpen=false;}
+                                    Inventory.Drop.Repository.FreezePendingBackpack(db,pending);
+                                    if(pending.DropId==dropId)Inventory.Drop.Repository.Freeze(dropId);
+                                }
+                                return false;
+                            }
+                            return Database.Models.Items.CommitBackpackBatch(db,actorScope.Concat(backpackScope),c.UUID,selectedBag.AutoId,()=>
+                            {
+                                if(!Current()||!FactionResourceTransferStore.EqualScope(actorScope,CaptureGroundActor(p))||
+                                    !FactionResourceTransferStore.EqualScope(backpackScope,CaptureGroundBackpack(p,selectedBag,capacity)))return false;
+                                committing=true;
+                                try
+                                {
+                                    settled=GroundDropStore.DropBackpack(db,c.UUID,a.Login,p.Name,op,selectedBag,actorScope,capacity,backpackScope,
+                                        selected,amount,ItemsInfo[observed.ItemId].Stack,pos,GroundActorPosition(p),DateTime.UtcNow);
+                                    if(settled==null){committing=false;return false;}
+                                    var receipt=settled.Receipt;
+                                    if(receipt==null||receipt.Operation!=dropId||receipt.DropId!=dropId||receipt.Actor!=c.UUID||receipt.Direction!=1||
+                                        receipt.BackpackBagId!=selectedBag.AutoId||receipt.BackpackOwner!=backpackOwner||receipt.BackpackCapacity!=capacity||
+                                        receipt.Amount!=amount||receipt.Remaining!=amount||receipt.ActorHash!=FactionResourceTransferStore.ScopeHash(actorScope)||
+                                        receipt.BackpackBeforeHash!=FactionResourceTransferStore.ScopeHash(backpackScope)||
+                                        receipt.BackpackAfterHash!=FactionResourceTransferStore.ScopeHash(settled.BackpackAfter)||!Current())
+                                        throw new InvalidOperationException("Backpack ground settlement identity changed.");
+                                    foreach(var change in settled.Changes.Where(x=>x.Slot.DataId==backpackOwner))
+                                        PublishBatchSlot(p,change,0,true);
+                                    if(!Current()||!FactionResourceTransferStore.EqualScope(actorScope,CaptureGroundActor(p))||
+                                        !FactionResourceTransferStore.EqualScope(settled.BackpackAfter,CaptureGroundBackpack(p,selectedBag,capacity))||
+                                        !Inventory.Drop.Repository.PublishNew(settled)||!GroundDropStore.MarkPublished(db,receipt))
+                                        throw new InvalidOperationException("Backpack ground publication failed.");
+                                    return true;
+                                }
+                                catch{FreezeSettlement();throw;}
+                            });
+                        }
+                        catch(Exception e)
+                        {
+                            if(committing)FreezeSettlement();
+                            Log.Write($"Backpack ground settlement failed: {e.GetType().Name}",nLog.Type.Error);return false;
+                        }
+                    }
+                }
+                finally{Character.Load.Events.CharacterRequests.Exit(c.UUID);}
+            }
+        }
+        private static bool DropOrdinaryFromLocation(ExtPlayer p,string location,int slot,InventoryItemData observed,int amount,GroundPosition pos)
+            =>location=="inventory"?DropOrdinary(p,slot,observed,amount,pos):location=="backpack"&&DropOrdinaryBackpack(p,slot,observed,amount,pos);
         internal static bool DropOrdinary(ExtPlayer p,int slot,InventoryItemData observed,int amount,GroundPosition pos)
         {
             if(!IsOrdinaryGroundItem(observed)||amount<=0||amount>observed.Count||!InventoryAccess.CanDrop(p,"inventory",slot)||observed.Count>ItemsInfo[observed.ItemId].Stack)return false;
@@ -7519,9 +7645,9 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 if (sessionData == null) return;
                 InventoryItemData Item = GetItemData(player, ArrayName, Index);
                 if (Item.ItemId == ItemId.Debug || Item.ItemId == ItemId.GasCan) return;
-                if(me&&ArrayName=="inventory"&&IsOrdinaryGroundKind(Item.ItemId))
+                if(me&&(ArrayName=="inventory"||ArrayName=="backpack")&&IsOrdinaryGroundKind(Item.ItemId))
                 {
-                    if(DropOrdinary(player,Index,Item,Item.Count,OrdinaryGroundPosition(player,Item,posZ)))
+                    if(DropOrdinaryFromLocation(player,ArrayName,Index,Item,Item.Count,OrdinaryGroundPosition(player,Item,posZ)))
                     {
                         sessionData.TimingsData.NextDropItem=DateTime.Now.AddMilliseconds(150);
                         Commands.RPChat("sme",player,$"выбросил"+(player.GetCharacterData().Gender?"":"а")+$" {ItemsInfo[Item.ItemId].Name}");
@@ -7705,9 +7831,9 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 if (Item.ItemId == ItemId.Debug || Item.ItemId == ItemId.GasCan) return;
                 var editorPosition=new GroundPosition(posX,posY,posZ,rotX,rotY,rotZ,UpdateData.GetPlayerDimension(player));
                 if(!InventoryAccess.CanDrop(player,arrayName,index)||!editorPosition.Near(GroundActorPosition(player),8)||DateTime.Now<sessionData.TimingsData.NextDropItem)return;
-                if(arrayName=="inventory"&&IsOrdinaryGroundKind(Item.ItemId))
+                if((arrayName=="inventory"||arrayName=="backpack")&&IsOrdinaryGroundKind(Item.ItemId))
                 {
-                    if(DropOrdinary(player,index,Item,Item.Count,editorPosition))
+                    if(DropOrdinaryFromLocation(player,arrayName,index,Item,Item.Count,editorPosition))
                     {
                         sessionData.TimingsData.NextDropItem=DateTime.Now.AddMilliseconds(150);
                         Commands.RPChat("sme",player,$"поставил"+(characterData.Gender?"":"а")+$" {ItemsInfo[Item.ItemId].Name}");
@@ -8550,9 +8676,9 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 if(Id==1)
                 {
                     if(player.IsInVehicle||DateTime.Now<session.TimingsData.NextDropItem)return;
-                    if(ArrayName=="inventory"&&IsOrdinaryGroundKind(item.ItemId))
+                    if((ArrayName=="inventory"||ArrayName=="backpack")&&IsOrdinaryGroundKind(item.ItemId))
                     {
-                        if(DropOrdinary(player,Index,item,Value,OrdinaryGroundPosition(player,item,-1f)))
+                        if(DropOrdinaryFromLocation(player,ArrayName,Index,item,Value,OrdinaryGroundPosition(player,item,-1f)))
                         {
                             session.TimingsData.NextDropItem=DateTime.Now.AddMilliseconds(150);
                             Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.SuccDrop,info.Name),3000);

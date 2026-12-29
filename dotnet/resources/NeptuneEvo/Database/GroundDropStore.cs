@@ -8,7 +8,7 @@ using LinqToDB.Mapping;
 
 namespace NeptuneEvo.Database
 {
-    // Public ordinary inventory drops only. Owner-locked props, robbery bags,
+    // Public ordinary inventory/backpack drops only. Owner-locked props, robbery bags,
     // equipped items and virtual/synthetic grants require their own lifecycle.
     public readonly struct GroundPosition
     {
@@ -50,6 +50,11 @@ namespace NeptuneEvo.Database
         [Column("amount")] public int Amount{get;set;}
         [Column("remaining")] public int Remaining{get;set;}
         [Column("actor_hash")] public string ActorHash{get;set;}
+        [Column("backpack_bag_id")] public int BackpackBagId{get;set;}
+        [Column("backpack_owner")] public string BackpackOwner{get;set;}
+        [Column("backpack_capacity")] public int BackpackCapacity{get;set;}
+        [Column("backpack_before_hash")] public string BackpackBeforeHash{get;set;}
+        [Column("backpack_after_hash")] public string BackpackAfterHash{get;set;}
         [Column("published")] public bool Published{get;set;}
         [Column("created")] public DateTime Created{get;set;}
     }
@@ -60,6 +65,7 @@ namespace NeptuneEvo.Database
         public ItemsData Item;
         public IReadOnlyList<InventorySlotChange> Changes;
         public IReadOnlyList<ItemsData> ActorAfter;
+        public IReadOnlyList<ItemsData> BackpackAfter;
     }
     public static class GroundDropStore
     {
@@ -75,26 +81,55 @@ namespace NeptuneEvo.Database
             a.X==b.X&&a.Y==b.Y&&a.Z==b.Z&&a.Rx==b.Rx&&a.Ry==b.Ry&&a.Rz==b.Rz&&a.Dimension==b.Dimension&&a.Expires==b.Expires;
         private static ItemsData Copy(ItemsData x)=>FactionResourceTransferStore.Copy(x);
         private static bool Scope(int actor,IReadOnlyList<ItemsData> rows)=>FactionResourceTransferStore.ValidScopeFor(actor,rows);
+        public const short OrdinaryBackpack=-5;
+        public static string BackpackOwner(int bagId)=>bagId>0?"backpack_"+bagId:null;
+        public static bool ValidBackpackScope(int bagId,int capacity,IReadOnlyList<ItemsData> rows)
+        {
+            string owner=BackpackOwner(bagId);
+            return owner!=null&&capacity>0&&capacity<=32768&&rows!=null&&rows.Count<=capacity&&
+                rows.All(x=>x!=null&&x.AutoId>0&&x.DataId==owner&&x.Location=="backpack"&&x.SlotId.HasValue&&x.SlotId>=0&&x.SlotId<capacity&&
+                    x.ItemId.HasValue&&x.ItemId!=0&&x.ItemCount>0&&(x.ItemData?.Length??0)<=46)&&
+                rows.Select(x=>x.AutoId).Distinct().Count()==rows.Count&&rows.Select(x=>x.SlotId).Distinct().Count()==rows.Count;
+        }
+        public static bool ValidBackpackBinding(int actor,ItemsData bag,IReadOnlyList<ItemsData> actorRows,int capacity,IReadOnlyList<ItemsData> backpackRows)
+            =>Scope(actor,actorRows)&&bag!=null&&bag.AutoId>0&&bag.DataId=="char_"+actor&&bag.Location=="accessories"&&bag.SlotId==8&&
+                bag.ItemId==OrdinaryBackpack&&bag.ItemCount==1&&actorRows.Any(x=>FactionResourceTransferStore.Equal(x,bag))&&
+                ValidBackpackScope(bag.AutoId,capacity,backpackRows)&&!actorRows.Select(x=>x.AutoId).Intersect(backpackRows.Select(x=>x.AutoId)).Any();
+        internal static string[] OwnerVariants(string owner)
+        {
+            if(string.IsNullOrEmpty(owner))return Array.Empty<string>();
+            string kind=owner.StartsWith("char_",StringComparison.Ordinal)?"char":owner.StartsWith("backpack_",StringComparison.Ordinal)?"backpack":null;
+            return kind==null?new[]{owner}:Enumerable.Range(0,1<<kind.Length).Select(mask=>
+                new string(kind.Select((ch,i)=>(mask&(1<<i))==0?ch:char.ToUpperInvariant(ch)).ToArray())+owner.Substring(kind.Length)).ToArray();
+        }
+        // Exact two-owner pending scope used while the shared queue gate
+        // is held. A row already moved between these two scopes may appear
+        // under its previous persisted owner, so captured IDs are compared
+        // globally; the actual queued row is checked again by Items.
+        public static bool PendingBackpackScopesSafe(int actor,int bagId,IEnumerable<int> captured,IEnumerable<int> persistedActor,
+            IEnumerable<int> persistedBackpack,IEnumerable<(int Id,string Owner)> pending)
+        {
+            if(actor<=0||bagId<=0||captured==null||persistedActor==null||persistedBackpack==null||pending==null)return false;
+            var ids=captured.ToArray();var exact=ids.ToHashSet();
+            if(ids.Any(x=>x<=0)||exact.Count!=ids.Length)return false;
+            var previous=persistedActor.Concat(persistedBackpack).ToHashSet();
+            var owners=OwnerVariants("char_"+actor).Concat(OwnerVariants(BackpackOwner(bagId))).ToHashSet(StringComparer.Ordinal);
+            return !pending.Any(x=>!exact.Contains(x.Id)&&(previous.Contains(x.Id)||x.Owner!=null&&owners.Contains(x.Owner)));
+        }
         private static ItemsData[] ScopeRows(ServerBD db,string owner,bool locked)
         {
-            // data_id uses a binary, indexed collation. Enumerate the 16
-            // historical char-prefix aliases; a ground owner is generated
-            // only by this store and is a case-sensitive 128-bit identifier.
-            if(owner.StartsWith("char_",StringComparison.Ordinal))
-            {
-                var variants=Enumerable.Range(0,16).Select(mask=>
-                {
-                    string prefix=new string("char".Select((ch,i)=>(mask&(1<<i))==0?ch:char.ToUpperInvariant(ch)).ToArray());
-                    return new DataParameter("o"+mask,prefix+owner.Substring(4));
-                }).ToArray();
-                return db.Query<ItemsData>("SELECT * FROM items_data WHERE data_id IN ("+string.Join(",",variants.Select(x=>"@"+x.Name))+")"+(locked?" FOR UPDATE":""),variants).ToArray();
-            }
-            return db.Query<ItemsData>("SELECT * FROM items_data WHERE data_id=@owner"+(locked?" FOR UPDATE":""),new DataParameter("owner",owner)).ToArray();
+            // Binary indexed owner lookup; reject casing aliases without
+            // locking/scanning the whole items table. Backpack prefix has
+            // 8 letters (256 variants), and the exact numeric bag ID is fixed.
+            var variants=OwnerVariants(owner).Select((value,i)=>new DataParameter("o"+i,value)).ToArray();
+            if(variants.Length==0)return Array.Empty<ItemsData>();
+            return db.Query<ItemsData>("SELECT * FROM items_data WHERE data_id IN ("+string.Join(",",variants.Select(x=>"@"+x.Name))+")"+(locked?" FOR UPDATE":""),variants).ToArray();
         }
         private static ItemsData[] LockedScope(ServerBD db,string owner)=>ScopeRows(db,owner,true);
         private static GroundDropRow LockedGround(ServerBD db,string id)
             =>db.Query<GroundDropRow>("SELECT * FROM ground_drops WHERE id=@id FOR UPDATE",new DataParameter("id",id)).SingleOrDefault();
-        public static bool HasPending(ServerBD db,int actor,string id)=>db.GetTable<GroundDropReceipt>().Any(r=>!r.Published&&(actor>0&&r.Actor==actor||r.DropId==id));
+        public static bool HasPending(ServerBD db,int actor,string id,int backpackBagId=0)=>db.GetTable<GroundDropReceipt>()
+            .Any(r=>!r.Published&&(actor>0&&r.Actor==actor||r.DropId==id||backpackBagId>0&&r.BackpackBagId==backpackBagId));
         private static bool LockActor(ServerBD db,int actor,string login,string name,IReadOnlyList<ItemsData> scope)
         {
             if(actor<=0||string.IsNullOrWhiteSpace(login)||string.IsNullOrWhiteSpace(name)||!Scope(actor,scope))return false;
@@ -105,9 +140,9 @@ namespace NeptuneEvo.Database
                 !db.Query<InventoryTradeRow>("SELECT * FROM inventory_trades WHERE state=0 AND (first_uuid=@id OR second_uuid=@id) FOR UPDATE",new DataParameter("id",actor)).Any()&&
                 FactionResourceTransferStore.EqualScope(scope,LockedScope(db,"char_"+actor));
         }
-        private static bool OperationAvailable(ServerBD db,string operation,int actor,string id)
-            =>!db.Query<GroundDropReceipt>("SELECT * FROM ground_drop_receipts WHERE operation=@op OR (published=0 AND (drop_id=@id OR actor=@actor)) FOR UPDATE",
-                new DataParameter("op",operation),new DataParameter("id",id),new DataParameter("actor",actor)).Any()&&
+        private static bool OperationAvailable(ServerBD db,string operation,int actor,string id,int bagId=0)
+            =>!db.Query<GroundDropReceipt>("SELECT * FROM ground_drop_receipts WHERE operation=@op OR (published=0 AND (drop_id=@id OR actor=@actor OR (@bag>0 AND backpack_bag_id=@bag))) FOR UPDATE",
+                new DataParameter("op",operation),new DataParameter("id",id),new DataParameter("actor",actor),new DataParameter("bag",bagId)).Any()&&
                 !VirtualBagStore.HasPending(db,actor)&&!PublicSafeStore.HasPending(db,actor,0);
         private static ItemsData[] ActorAfter(string owner,IReadOnlyList<ItemsData> scope,IReadOnlyList<InventorySlotChange> changes)
         {
@@ -136,6 +171,37 @@ namespace NeptuneEvo.Database
                 return db.Insert(d)==1&&db.Insert(receipt)==1;
             });
             return ok?new GroundDropResult{Receipt=receipt,Ground=d,Item=Copy(ground),Changes=changes,ActorAfter=after}:null;
+        }
+        // Separate source scope: the actual equipped ordinary bag SQL ID
+        // owns this backpack. The generic conserved move is unchanged.
+        public static GroundDropResult DropBackpack(ServerBD db,int actor,string login,string name,Guid operation,ItemsData equippedBag,
+            IReadOnlyList<ItemsData> actorScope,int capacity,IReadOnlyList<ItemsData> backpackScope,ItemsData source,int amount,int stackLimit,
+            GroundPosition position,GroundPosition actorPosition,DateTime now)
+        {
+            if(db==null||operation==Guid.Empty||!ValidBackpackBinding(actor,equippedBag,actorScope,capacity,backpackScope)||
+                source==null||source.DataId!=BackpackOwner(equippedBag.AutoId)||source.Location!="backpack"||
+                source.ItemId<=0||source.ItemId==2||source.ItemId==12||source.ItemId==15||source.ItemId==19||source.ItemId==41||
+                !backpackScope.Any(x=>FactionResourceTransferStore.Equal(x,source))||amount<=0||amount>source.ItemCount||
+                stackLimit<=1||source.ItemCount>stackLimit||!position.Near(actorPosition,8))return null;
+            string id=operation.ToString("N"),owner=Owner(id),backpackOwner=source.DataId;
+            var remaining=amount==source.ItemCount?null:Copy(source);if(remaining!=null)remaining.ItemCount-=amount;
+            var ground=new ItemsData{AutoId=remaining==null?source.AutoId:0,DataId=owner,Location="drop",SlotId=0,ItemId=source.ItemId,ItemCount=amount,ItemData=source.ItemData};
+            var changes=new[]{new InventorySlotChange{Before=Copy(source),After=remaining},new InventorySlotChange{After=ground}};
+            var d=new GroundDropRow{Id=id,Creator=actor,X=position.X,Y=position.Y,Z=position.Z,Rx=position.Rx,Ry=position.Ry,Rz=position.Rz,Dimension=position.Dimension,Expires=Stamp(now.AddMinutes(360))};
+            GroundDropReceipt receipt=null;ItemsData[] after=null;
+            var actorAfter=actorScope.Select(Copy).ToArray();
+            bool ok=InventoryBatchStore.Apply(db,changes,preflight:()=>LockActor(db,actor,login,name,actorScope)&&
+                OperationAvailable(db,id,actor,id,equippedBag.AutoId)&&
+                FactionResourceTransferStore.EqualScope(backpackScope,LockedScope(db,backpackOwner))&&
+                LockedGround(db,id)==null&&LockedScope(db,owner).Length==0,sideEffect:()=>
+            {
+                d.ItemSqlId=ground.AutoId;after=ActorAfter(backpackOwner,backpackScope,changes);
+                receipt=Receipt(id,id,actor,1,ground,amount,amount,actorAfter,now);
+                receipt.BackpackBagId=equippedBag.AutoId;receipt.BackpackOwner=backpackOwner;receipt.BackpackCapacity=capacity;
+                receipt.BackpackBeforeHash=FactionResourceTransferStore.ScopeHash(backpackScope);receipt.BackpackAfterHash=FactionResourceTransferStore.ScopeHash(after);
+                return db.Insert(d)==1&&db.Insert(receipt)==1;
+            });
+            return ok?new GroundDropResult{Receipt=receipt,Ground=d,Item=Copy(ground),Changes=changes,ActorAfter=actorAfter,BackpackAfter=after}:null;
         }
         public static bool TryPickupPlan(int actor,IReadOnlyList<ItemsData> scope,ItemsData item,int stack,int carryLimit,out InventorySlotChange[] changes)
         {
@@ -207,10 +273,14 @@ namespace NeptuneEvo.Database
             var actual=db.GetTable<GroundDropReceipt>().SingleOrDefault(x=>x.Operation==r.Operation);
             if(actual==null||actual.Published||actual.DropId!=r.DropId||actual.Actor!=r.Actor||actual.Direction!=r.Direction||
                 actual.ItemSqlId!=r.ItemSqlId||actual.ItemId!=r.ItemId||actual.ItemData!=r.ItemData||actual.Amount!=r.Amount||
-                actual.Remaining!=r.Remaining||actual.ActorHash!=r.ActorHash||actual.Created!=r.Created)return false;
+                actual.Remaining!=r.Remaining||actual.ActorHash!=r.ActorHash||actual.Created!=r.Created||
+                actual.BackpackBagId!=r.BackpackBagId||actual.BackpackOwner!=r.BackpackOwner||actual.BackpackCapacity!=r.BackpackCapacity||
+                actual.BackpackBeforeHash!=r.BackpackBeforeHash||actual.BackpackAfterHash!=r.BackpackAfterHash)return false;
             return db.GetTable<GroundDropReceipt>()
                 .Where(x=>x.Operation==r.Operation&&x.DropId==r.DropId&&x.Actor==r.Actor&&x.Direction==r.Direction&&x.ItemSqlId==r.ItemSqlId&&
-                    x.ItemId==r.ItemId&&x.ItemData==r.ItemData&&x.Amount==r.Amount&&x.Remaining==r.Remaining&&x.ActorHash==r.ActorHash&&!x.Published)
+                    x.ItemId==r.ItemId&&x.ItemData==r.ItemData&&x.Amount==r.Amount&&x.Remaining==r.Remaining&&x.ActorHash==r.ActorHash&&x.Created==r.Created&&
+                    x.BackpackBagId==r.BackpackBagId&&x.BackpackOwner==r.BackpackOwner&&x.BackpackCapacity==r.BackpackCapacity&&
+                    x.BackpackBeforeHash==r.BackpackBeforeHash&&x.BackpackAfterHash==r.BackpackAfterHash&&!x.Published)
                 .Set(x=>x.Published,true).Update()==1;
         }
         public static ItemsData ReadGround(ServerBD db,GroundDropRow d)
@@ -232,7 +302,16 @@ namespace NeptuneEvo.Database
                 var item=ReadGround(db,d);
                 if(item==null||item.ItemId!=r.ItemId||item.ItemCount!=r.Remaining||(item.ItemData??"")!=r.ItemData)return false;
             }
-            return r.Actor==0||FactionResourceTransferStore.ScopeHash(ScopeRows(db,"char_"+r.Actor,false))==r.ActorHash;
+            bool backpack=r.BackpackBagId>0;
+            if(!backpack&&(r.BackpackBagId!=0||r.BackpackOwner!=null||r.BackpackCapacity!=0||r.BackpackBeforeHash!=null||r.BackpackAfterHash!=null))return false;
+            if(r.Actor==0)return !backpack;
+            var actorRows=ScopeRows(db,"char_"+r.Actor,false);
+            if(FactionResourceTransferStore.ScopeHash(actorRows)!=r.ActorHash)return false;
+            if(!backpack)return true;
+            if(r.Direction!=1||r.BackpackOwner!=BackpackOwner(r.BackpackBagId)||r.BackpackBeforeHash?.Length!=64||r.BackpackAfterHash?.Length!=64)return false;
+            var bag=actorRows.SingleOrDefault(x=>x.AutoId==r.BackpackBagId);
+            var rows=ScopeRows(db,r.BackpackOwner,false);
+            return ValidBackpackBinding(r.Actor,bag,actorRows,r.BackpackCapacity,rows)&&FactionResourceTransferStore.ScopeHash(rows)==r.BackpackAfterHash;
         }
     }
 }

@@ -27,9 +27,32 @@ namespace NeptuneEvo.Inventory.Drop
 
         private static readonly ConcurrentDictionary<string,byte> Frozen=new ConcurrentDictionary<string,byte>();
         private static readonly ConcurrentDictionary<int,byte> FrozenActors=new ConcurrentDictionary<int,byte>();
+        private static readonly ConcurrentDictionary<int,byte> FrozenBackpacks=new ConcurrentDictionary<int,byte>();
         internal static bool IsActorFrozen(int uuid)=>uuid>0&&FrozenActors.ContainsKey(uuid);
-        internal static bool IsOwnerFrozen(string owner)=>owner!=null&&owner.StartsWith("char_",StringComparison.Ordinal)&&
-            int.TryParse(owner.Substring(5),out int uuid)&&IsActorFrozen(uuid);
+        internal static bool IsBackpackFrozen(int bagId)=>bagId>0&&FrozenBackpacks.ContainsKey(bagId);
+        internal static bool IsOwnerFrozen(string owner)=>owner!=null&&(
+            owner.StartsWith("char_",StringComparison.Ordinal)&&int.TryParse(owner.Substring(5),out int uuid)&&IsActorFrozen(uuid)||
+            owner.StartsWith("backpack_",StringComparison.OrdinalIgnoreCase)&&int.TryParse(owner.Substring(9),out int bagId)&&IsBackpackFrozen(bagId));
+        internal static void FreezeBackpack(int bagId,IEnumerable<int> ids)
+        {
+            if(bagId<=0)return;
+            FrozenBackpacks.TryAdd(bagId,0);InventoryAccess.Block(GroundDropStore.BackpackOwner(bagId));
+            Database.Models.Items.FreezeIdentities((ids??Enumerable.Empty<int>()).Concat(new[]{bagId}));
+        }
+        internal static void FreezePendingBackpack(global::Database.ServerBD db,GroundDropReceipt receipt)
+        {
+            if(receipt==null||receipt.BackpackBagId<=0)return;
+            var owner=GroundDropStore.BackpackOwner(receipt.BackpackBagId);
+            // Freeze the canonical owner immediately; even if a DB read
+            // fails, the actual bag identity remains inaccessible.
+            FreezeBackpack(receipt.BackpackBagId,new[]{receipt.ItemSqlId});
+            try
+            {
+                var aliases=GroundDropStore.OwnerVariants(owner);
+                FreezeBackpack(receipt.BackpackBagId,db.ItemsData.Where(x=>aliases.Contains(x.DataId)).Select(x=>x.AutoId).ToArray());
+            }
+            catch(Exception e){Log.Write($"Backpack ground scope needs reconciliation: {e.GetType().Name}",nLog.Type.Error);}
+        }
         internal static void FreezeActor(int uuid,IEnumerable<int> ids)
         {
             if(uuid<=0)return;
@@ -150,6 +173,7 @@ namespace NeptuneEvo.Inventory.Drop
                 catch(Exception e)
                 {
                     Freeze(receipt.DropId);
+                    FreezePendingBackpack(db,receipt);
                     if(receipt.Actor>0)FreezeActor(receipt.Actor,db.ItemsData.Where(x=>x.DataId=="char_"+receipt.Actor).Select(x=>x.AutoId).ToArray().Concat(new[]{receipt.ItemSqlId}));
                     Log.Write($"Ground receipt needs reconciliation: {e.GetType().Name}",nLog.Type.Error);
                 }
@@ -190,7 +214,8 @@ namespace NeptuneEvo.Inventory.Drop
             try
             {
                 var characterData = player.GetCharacterData();
-                if (characterData == null||IsActorFrozen(characterData.UUID)||item==null||item.Count<=0||item.ItemId==ItemId.Debug)
+                if (characterData == null||IsActorFrozen(characterData.UUID)||item==null||item.Count<=0||item.ItemId==ItemId.Debug||
+                    item.ItemId==ItemId.Bag&&IsBackpackFrozen(item.SqlId))
                     return false;
                 
                 var itemInfo = Chars.Repository.ItemsInfo[item.ItemId];

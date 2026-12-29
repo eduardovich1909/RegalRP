@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Chars.Models;
@@ -27,6 +27,11 @@ namespace NeptuneEvo.Chars
             if(s==null||c==null||Inventory.Drop.Repository.IsActorFrozen(c.UUID)||!s.IsConnect||!s.BalanceWritesOpen||s.DeathData.InDeath||s.CuffedData.Cuffed||s.CreatorData.Inside||
                 !InventoryMoveRules.IsLocation(location))return false;
             if(Blocked.ContainsKey(Repository.GetLocationName(player,location)??""))return false;
+            if(location=="accessories"&&slot==8)
+            {
+                var equipped=Repository.GetItemData(player,"accessories",8);
+                if(equipped.ItemId==ItemId.Bag&&Inventory.Drop.Repository.IsBackpackFrozen(equipped.SqlId))return false;
+            }
             if(location=="backpack")
             {
                 var bag=Repository.GetItemData(player,"accessories",8);

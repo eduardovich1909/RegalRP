@@ -93,16 +93,30 @@ namespace NeptuneEvo.Database.Models
 
         public static bool CommitBatch(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,Func<bool> commit)
             =>CommitScopedBatch(db,snapshots,null,commit);
-        // Only the exact faction resource path supplies a whole character
-        // owner scope. Preserve ordinary batch semantics for all other paths.
+        // Existing single-owner semantics are unchanged. The ordinary
+        // backpack-ground path has its own exact two-owner scope.
         internal static bool CommitScopedBatch(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,string strictOwner,Func<bool> commit)
+            =>CommitBatchInternal(db,snapshots,strictOwner,null,commit);
+        internal static bool CommitBackpackBatch(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,int actor,int bagId,Func<bool> commit)
+            =>actor>0&&bagId>0&&CommitBatchInternal(db,snapshots,null,(actor,bagId),commit);
+        private static bool CommitBatchInternal(ServerBD db,System.Collections.Generic.IEnumerable<ItemsData> snapshots,string strictOwner,(int Actor,int BagId)? backpack,Func<bool> commit)
         {
             WriteGate.Wait();
             try
             {
                 var captured=snapshots.Where(x=>x!=null).ToArray();
                 if(captured.Any(x=>FrozenIdentities.ContainsKey(x.AutoId)))return false;
-                if(strictOwner!=null)
+                if(backpack.HasValue)
+                {
+                    var pair=backpack.Value;string characterOwner="char_"+pair.Actor,backpackOwner=GroundDropStore.BackpackOwner(pair.BagId);
+                    if(db==null||captured.Any(x=>x.DataId!=characterOwner&&x.DataId!=backpackOwner))return false;
+                    var actorNames=GroundDropStore.OwnerVariants(characterOwner);var bagNames=GroundDropStore.OwnerVariants(backpackOwner);
+                    var persistedActor=db.ItemsData.Where(x=>actorNames.Contains(x.DataId)).Select(x=>x.AutoId).ToArray();
+                    var persistedBag=db.ItemsData.Where(x=>bagNames.Contains(x.DataId)).Select(x=>x.AutoId).ToArray();
+                    if(!GroundDropStore.PendingBackpackScopesSafe(pair.Actor,pair.BagId,captured.Select(x=>x.AutoId),persistedActor,persistedBag,
+                        Pending.Snapshot().Select(x=>(x.Key,x.Value.DataId))))return false;
+                }
+                else if(strictOwner!=null)
                 {
                     if(db==null||captured.Any(x=>x.DataId!=strictOwner)||captured.Select(x=>x.AutoId).Distinct().Count()!=captured.Length)return false;
                     var ids=captured.Select(x=>x.AutoId).ToHashSet();

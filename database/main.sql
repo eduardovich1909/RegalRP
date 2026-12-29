@@ -15211,3 +15211,11 @@ CREATE TABLE IF NOT EXISTS public_safe_loot_receipts (
   AND bag_before>=0 AND bag_after<=10000 AND bag_after-bag_before=amount
   AND ((moved_sql_id=0 AND moved_slot=-1) OR (moved_sql_id>0 AND moved_slot BETWEEN 0 AND 34)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+-- Existing ordinary character/expiry receipts have no backpack scope.
+ALTER TABLE ground_drop_receipts
+ ADD COLUMN IF NOT EXISTS backpack_bag_id INT NOT NULL DEFAULT 0,
+ ADD COLUMN IF NOT EXISTS backpack_owner VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+ ADD COLUMN IF NOT EXISTS backpack_capacity INT NOT NULL DEFAULT 0,
+ ADD COLUMN IF NOT EXISTS backpack_before_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ ADD COLUMN IF NOT EXISTS backpack_after_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL;
+CREATE INDEX IF NOT EXISTS ix_ground_receipt_backpack ON ground_drop_receipts(backpack_bag_id,published);
