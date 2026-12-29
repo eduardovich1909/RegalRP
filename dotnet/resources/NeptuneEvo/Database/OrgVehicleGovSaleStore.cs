@@ -227,7 +227,7 @@ namespace NeptuneEvo.Database
                 DepartmentId=member.DepartmentId.Value,DepartmentRank=member.DepartmentRank.Value,Access=member.Access,Lock=member.@lock,
                 Ranks=EffectiveRanks(org.Ranks),Departments=org.Departments}))return null;
 
-            if(!PurchaseStore.AcquirePlateMutex(db,plate)||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||PurchaseStore.CountPlateVehicles(db,plate)!=0||
+            if(!PurchaseStore.AcquirePlateMutex(db,plate)||db.Execute<int>("SELECT COUNT(*) FROM org_evac_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND UPPER(TRIM(plate))=@plate",new LinqToDB.Data.DataParameter("plate",plate))!=0||PurchaseStore.CountPlateVehicles(db,plate)!=0||
                 PurchaseStore.CountPlateItems(db,plate)!=0||
                 db.Execute<int>("SELECT COUNT(*) FROM orgvehicles WHERE UPPER(TRIM(number))=@plate",new DataParameter("plate",plate))!=1)return null;
             // No PK on orgvehicles either. Never delete on number alone.

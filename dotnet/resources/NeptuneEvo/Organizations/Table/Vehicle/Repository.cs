@@ -37,10 +37,11 @@ namespace NeptuneEvo.Organizations.Table.Vehicle
             {
                 if(NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,v.Key))continue;
                 var model = v.Value.model;
-                var vehicle = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.OrganizationGarage, v.Key);
+                var vehicle = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Organization, v.Key);
+                bool parked=vehicle==null||vehicle.GetVehicleLocalData()?.Access!=VehicleAccess.Organization;
 
                 var vehicleData = NeptuneEvo.Table.Repository.GetVehicles(memberOrganizationData.Rank, model, v.Key,
-                    v.Value.rank, Ticket.IsVehicleTickets(v.Key, VehicleTicketType.Organization), vehicle == null);
+                    v.Value.rank, Ticket.IsVehicleTickets(v.Key, VehicleTicketType.Organization), parked);
                 
                 if (vehicleData == null)
                     continue;
@@ -51,7 +52,7 @@ namespace NeptuneEvo.Organizations.Table.Vehicle
             var isVehicleUpdateRank = player.IsOrganizationAccess(RankToAccess.SetVehicleRank, false);
             var isSellVehicle = player.IsOrganizationAccess(RankToAccess.OrgSellCar, false);
 
-            Trigger.ClientEvent(player, "client.org.main.vehicles", isVehicleUpdateRank, JsonConvert.SerializeObject(vehiclesList), isSellVehicle);
+            Trigger.ClientEvent(player, "client.org.main.vehicles", isVehicleUpdateRank, JsonConvert.SerializeObject(vehiclesList), isSellVehicle,NeptuneEvo.Core.OrgEvacuation.IssueOffers(player));
         }
         
         public static void UpdateRank(ExtPlayer player, string number, int rank)
@@ -121,68 +122,7 @@ namespace NeptuneEvo.Organizations.Table.Vehicle
                 Debugs.Repository.Exception(e);
             }
         }
-        public static void Evacuation(ExtPlayer player, string number)
-        {
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                var memberOrganizationData = player.GetOrganizationMemberData();
-                if (memberOrganizationData == null) 
-                    return;
-                
-                var organizationData = Organizations.Manager.GetOrganizationData(memberOrganizationData.Id);
-                if (organizationData == null) 
-                    return;
-                
-                if(NeptuneEvo.Core.OrgVehicleGovSale.IsBlocked(organizationData.Id,number)||!organizationData.Vehicles.ContainsKey(number))return;
-                var vehicle = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Organization, number);
-                var vehicleLocalData = vehicle.GetVehicleLocalData();
-                if (vehicleLocalData == null) return;
-                
-                if (vehicleLocalData.Fraction == memberOrganizationData.Id && memberOrganizationData.Rank >= vehicleLocalData.MinRank)
-                {
-                    if (characterData.Money < 20)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoneyNeed, 20 - characterData.Money), 3000);
-                        return;
-                    }
-                    if (vehicleLocalData.Occupants.Count >= 1)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarUsed), 3000);
-                        return;
-                    }
-                    if (vehicleLocalData.Access == VehicleAccess.OrganizationGarage)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarNoNeedEvac), 3000);
-                        return;
-                    }
-                    if (Ticket.IsVehicleTickets(number, VehicleTicketType.Organization))
-                        return;
-                    
-                    var petrol = vehicleLocalData.Petrol;
-                    var dirt = 0f;
-                    
-                    var vehicleStateData = vehicle.GetVehicleLocalStateData();
-                    if (vehicleStateData != null)
-                        dirt = vehicleStateData.Dirt;
-                    
-                    VehicleStreaming.DeleteVehicle(vehicle);
-                    var organizationVehicle = organizationData.Vehicles[number];
-
-                    vehicle = VehicleStreaming.CreateVehicle(NAPI.Util.GetHashKey(organizationVehicle.model), Manager.GaragePositions[organizationVehicle.garageId], Manager.GarageRotations[organizationVehicle.garageId], 0, 0, number, dimension: organizationData.GetDimension(), locked: true, acc: VehicleAccess.OrganizationGarage, fr: organizationData.Id, minrank: organizationVehicle.rank, petrol: petrol, dirt: dirt);
-                    VehicleManager.OrgApplyCustomization(vehicle, organizationVehicle.customization);
-                    MoneySystem.Wallet.Change(player, -20);
-                    GameLog.Money($"player({characterData.UUID})", $"server", 20, $"orgCarEvac");
-                    Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarOtognana), 3000);
-                    GetVehicles(player);
-                }
-            }
-            catch (Exception e)
-            {
-                Debugs.Repository.Exception(e);
-            }
-        }
+        public static void Evacuation(ExtPlayer player,string number) { } // Obsolete bare paid action.
         public static void Gps(ExtPlayer player, string number)
         {
             try

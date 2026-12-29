@@ -1711,6 +1711,7 @@ namespace NeptuneEvo.Organizations
                 
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
+                if(vehicleLocalData.Access!=VehicleAccess.OrganizationGarage||vehicle.Dimension!=organizationData.GetDimension()||!ReferenceEquals(player.Vehicle,vehicle)||player.VehicleSeat!=(int)VehicleSeat.Driver||!NeptuneEvo.Core.OrgEvacuation.TryTransitionRegistry(vehicle,vehicleLocalData,VehicleAccess.Organization))return;
                 characterData.InsideOrganizationID = -1;
                 
                 if (Step++ >= 16) 
@@ -1720,7 +1721,7 @@ namespace NeptuneEvo.Organizations
                 vehicle.Position = OutsideGarage[Step] + new Vector3(0, 0, 0.3);
                 vehicle.Rotation = new Vector3(0, 0, 180f);
                 var organizationVehicle = organizationData.Vehicles[vehicle.NumberPlate];
-                vehicleLocalData.Access = VehicleAccess.Organization;
+
 
                 VehicleManager.OrgApplyCustomization(vehicle, organizationVehicle.customization);
 

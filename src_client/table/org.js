@@ -440,7 +440,10 @@ gm.events.add(clientName + "vehiclesLoad", () => {
     mp.events.callRemote(serverName + "vehiclesLoad");
 });
 
-gm.events.add(clientName + "vehicles", (isVehicleUpdateRank, _vehicles, isSellVehicle) => {
+let evacuationTokens=Object.create(null);
+gm.events.add(clientName + "vehicles", (isVehicleUpdateRank, _vehicles, isSellVehicle,offers) => {
+    evacuationTokens=Object.create(null);
+    try{const parsed=JSON.parse(offers||"{}");for(const [plate,token] of Object.entries(parsed))if(typeof token==="string"&&/^[a-f0-9]{32}$/i.test(token))evacuationTokens[plate]=token;}catch{}
 
     _vehicles = table.getVehicles(_vehicles);
 
@@ -458,7 +461,8 @@ gm.events.add(clientName + "evacuation", (number) => {
     if (!global.antiFlood("table.evacuation", 500))
         return;
 
-    mp.events.callRemote(serverName + "evacuation", number);
+    const token=evacuationTokens[number];delete evacuationTokens[number];
+    if(token)mp.events.callRemote(serverName+"evacuation.confirm",number,token);
 });
 
 gm.events.add(clientName + "gps", (number) => {

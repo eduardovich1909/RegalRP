@@ -869,6 +869,7 @@ namespace NeptuneEvo
                     passiveSchema.GetTable<GarageUpgradeReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<FurnitureTradeReceipt>().Take(1).ToList();
                     passiveSchema.GetTable<FurnitureCraftReceipt>().Take(1).ToList();
+                    passiveSchema.GetTable<OrgEvacReceipt>().Take(1).ToList();
                     var pendingStationFuelReceipts=passiveSchema.GetTable<StationFuelReceipt>().Where(r=>!r.Published).ToList();
                     Core.StationFuel.RestorePending(pendingStationFuelReceipts);
                     var pendingGovernmentFuel=passiveSchema.GetTable<GovernmentStationFuelReceipt>().Where(r=>!r.Published).ToList();
@@ -889,6 +890,7 @@ namespace NeptuneEvo
                     Core.HouseUpgrade.RestorePending(passiveSchema);
                     Core.GarageUpgrade.RestorePending(passiveSchema);
                     Core.FurnitureTrade.RestorePending(passiveSchema);
+                    Core.OrgEvacuation.RestorePending(passiveSchema);
                     Core.PersonalShowroom.RestorePending(passiveSchema);
                     Core.StateBusinessPurchase.RestorePending(passiveSchema);
                     Core.OrganizationCash.RestorePending(passiveSchema);
