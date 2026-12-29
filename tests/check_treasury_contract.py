@@ -24,8 +24,9 @@ def ordered(rel,part,*markers):
     at=start
     for marker in markers:
         at=text.index(marker,at)+len(marker)
-ordered('Main.cs','case "mayor_take":','Treasury.TryAcquire','CanAdjust','Bank.Change','treasury.Adjust')
-ordered('Main.cs','case "mayor_put":','Treasury.TryAcquire','CanAdjust','Bank.Change','treasury.Adjust')
+assert 'if(callback=="mayor_take"||callback=="mayor_put")return;' in read('Main.cs')
+ordered('Core/MayorTreasury.cs','internal static void DraftInput','Monitor.TryEnter(Bank.BalanceLock)','city.Treasury.TryAcquire','treasury.CanAdjust','Bank.PrepareMayorBalance','MayorTreasuryStore.Settle','Bank.PublishMayorBalance','treasury.PublishCommitted','MayorTreasuryStore.MarkPublished')
+ordered('Database/MayorTreasuryStore.cs','public static MayorTreasuryStatus Settle','FuelBudgetStore.LockAuthority','bank.Where(m=>m.Balance==q.BankBefore)','FractionTreasuryStore.Save','db.Insert(r)')
 ordered('Main.cs','if (!ServerSettings.IsBusinessTax) break;','cityTreasury','mafiaTreasury','CanAdjust','CollectBusinessTax','cityTreasury.Adjust')
 ordered('Main.cs','if (!ServerSettings.IsHouseTax) break;','cityTreasury','CanAdjust','CollectHouseTax','cityTreasury.Adjust')
 # The legacy bare callback is inert. Government fuel spends quota and CITY

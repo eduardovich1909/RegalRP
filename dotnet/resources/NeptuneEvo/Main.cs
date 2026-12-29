@@ -865,6 +865,8 @@ namespace NeptuneEvo
                     if(pendingStationFuelReceipts.Count>0)Log.Write($"Station fuel receipts need reconciliation: {pendingStationFuelReceipts.Count}.",nLog.Type.Error);
                     int pendingEmsHealReceipts=passiveSchema.GetTable<EmsHealReceipt>().Count(r=>!r.Published);
                     if(pendingEmsHealReceipts>0)Log.Write($"EMS heal receipts need reconciliation: {pendingEmsHealReceipts}.",nLog.Type.Error);
+                    var pendingMayorTreasury=passiveSchema.GetTable<MayorTreasuryReceipt>().Where(r=>!r.Published).ToList();
+                    Core.MayorTreasury.RestorePending(pendingMayorTreasury);
                     var pendingEvac=passiveSchema.GetTable<VehicleEvacReceipt>().Where(r=>!r.Published).ToList();
                     Core.VehicleRecovery.RestoreEvacPending(pendingEvac);
                     if(pendingEvac.Count>0)Log.Write($"Vehicle evacuation receipts need reconciliation: {pendingEvac.Count}.",nLog.Type.Error);
@@ -1558,6 +1560,8 @@ namespace NeptuneEvo
                 if(callback.StartsWith("TicketDraft:",StringComparison.Ordinal)){Core.TicketPayment.DraftInput(player,callback,text);return;}
                 if(callback=="player_ticketsum"||callback=="player_ticketreason")return;
                 if(callback.StartsWith("FuelLimitDraft:",StringComparison.Ordinal)){Core.GovernmentFuel.DraftInput(player,callback,text);return;}
+                if(callback.StartsWith("MayorTreasuryDraft:",StringComparison.Ordinal)){Core.MayorTreasury.DraftInput(player,callback,text);return;}
+                if(callback=="mayor_take"||callback=="mayor_put")return;
                 if(callback.StartsWith("fuelcontrol_",StringComparison.Ordinal))return;
                 if (IHaveDemorgan(player, true))
                 {
@@ -1578,7 +1582,6 @@ namespace NeptuneEvo
                     return;
                 }
 
-                FractionData fractionData;
                 int limit;
                 switch (callback)
                 {
@@ -1618,64 +1621,6 @@ namespace NeptuneEvo
                         }
                         Gangs.BuyDrugs(player, limit);
                         return;
-                    case "mayor_take":
-                        if (!player.IsFractionLeader((int) Fractions.Models.Fractions.CITY)) return;
-                        limit = 0;
-                        if (text.Contains('.')) text = text.Replace(".", null);
-                        if (!int.TryParse(text, out limit) || limit <= 0)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                            return;
-                        }
-                        if (limit > Cityhall.canGetMoney)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoCityhallGov, Cityhall.canGetMoney), 3000);
-                            return;
-                        }
-                        
-                        fractionData = Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
-                        if (fractionData == null)
-                            return;
-                        
-                        using(var treasury=fractionData.Treasury.TryAcquire())
-                        {
-                            if(treasury==null||treasury.Current<limit||!treasury.CanAdjust(-(long)limit))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoneyGov), 3000);
-                                return;
-                            }
-                            if(!MoneySystem.Bank.Change(characterData.Bank,limit))return;
-                            treasury.Adjust(-(long)limit);
-                        }
-                        GameLog.Money($"frac(6)", $"bank({characterData.Bank})", limit, "treasureTake");
-                        return;
-                    case "mayor_put":
-                        if (!player.IsFractionLeader((int) Fractions.Models.Fractions.CITY)) return;
-                        limit = 0;
-                        if (text.Contains('.')) text = text.Replace(".", null);
-                        if (!int.TryParse(text, out limit) || limit <= 0)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                            return;
-                        }
-                        
-                        fractionData = Manager.GetFractionData((int)Fractions.Models.Fractions.CITY);
-                        if (fractionData == null)
-                            return;
-                        
-                        using(var treasury=fractionData.Treasury.TryAcquire())
-                        {
-                            if(treasury==null||!treasury.CanAdjust(limit))return;
-                            if (!MoneySystem.Bank.Change(characterData.Bank, -limit))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMoney), 3000);
-                                return;
-                            }
-                            treasury.Adjust(limit);
-                        }
-                        GameLog.Money($"bank({characterData.Bank})", $"frac(6)", limit, "treasurePut");
-                        return;
-      
                     case "loadmats":
                     case "unloadmats":
                     case "loaddrugs":
@@ -4205,7 +4150,7 @@ namespace NeptuneEvo
         {
             try
             {
-                if (!player.IsFractionLeader((int) Fractions.Models.Fractions.CITY)) return;
+                if(!Core.MayorTreasury.CanOpen(player))return;
 
                 var fractionData = player.GetFractionData();
                 if (fractionData == null)
@@ -4242,10 +4187,10 @@ namespace NeptuneEvo
                 switch (listItem)
                 {
                     case "take":
-                        Trigger.ClientEvent(player, "openInput", "Получить деньги из казны", "Количество", 6, "mayor_take");
+                        Core.MayorTreasury.StartDraft(player,MayorTreasuryDirection.Take);
                         return;
                     case "put":
-                        Trigger.ClientEvent(player, "openInput", "Положить деньги в казну", "Количество", 6, "mayor_put");
+                        Core.MayorTreasury.StartDraft(player,MayorTreasuryDirection.Put);
                         return;
                     case "fuelcontrol":
                         OpenFuelcontrolMenu(player);

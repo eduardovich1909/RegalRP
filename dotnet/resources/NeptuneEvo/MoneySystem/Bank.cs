@@ -59,7 +59,7 @@ namespace NeptuneEvo.MoneySystem
                     data.ID = Convert.ToInt32(bank.Id);
                     data.Type = Convert.ToInt32(bank.Type);
                     data.Holder = bank.Holder;
-                    data.Balance = Convert.ToInt64(bank.Balance);
+                    data.InitializeLoadedBalance(Convert.ToInt64(bank.Balance));
                     Accounts.TryAdd(data.ID, data);
                 }
             }
@@ -115,6 +115,37 @@ namespace NeptuneEvo.MoneySystem
                     throw new InvalidOperationException("Committed shop bank requires reconciliation.");
                 bank.Balance=balance;bank.IsSave=bank.IsSaveHolder;
             }
+        }
+
+        // Exact existing personal bank. The previous queued balance (if any)
+        // is a separate, already-authorized action, flushed under the same
+        // bank lock with holder/type/current-row predicates before settlement.
+        internal static bool PrepareMayorBalance(ServerBD db,Data bank,int actor,string owner,int expected,long delta,out bool reloadRequired)
+        {
+            reloadRequired=false;
+            if(!System.Threading.Monitor.IsEntered(BalanceLock)||db==null||bank==null||actor<=0||expected<0||
+                FrozenPayoutBanks.Contains(bank.ID)||!Accounts.TryGetValue(bank.ID,out var current)||!ReferenceEquals(bank,current)||
+                bank.Type!=1||bank.Holder!=owner||bank.Balance!=expected||!BalanceRules.TryChange(bank.Balance,delta,out _))return false;
+            var status=NeptuneEvo.Database.MayorTreasuryStore.PrepareBank(db,actor,bank.ID,owner,expected,bank.IsSave);
+            reloadRequired=status==NeptuneEvo.Database.MayorTreasuryStatus.ReloadRequired;
+            if(status!=NeptuneEvo.Database.MayorTreasuryStatus.Applied)return false;
+            bank.IsSave=false;bank.IsSaveHolder=false;return true;
+        }
+        internal static bool PublishMayorBalance(Data bank,string owner,int expected,int after)
+        {
+            if(!System.Threading.Monitor.IsEntered(BalanceLock)||bank==null||after<0||
+                FrozenPayoutBanks.Contains(bank.ID)||!Accounts.TryGetValue(bank.ID,out var current)||!ReferenceEquals(current,bank)||
+                bank.Type!=1||bank.Holder!=owner||bank.Balance!=expected)return false;
+            bank.Balance=after;bank.IsSave=bank.IsSaveHolder;
+            return bank.Balance==after;
+        }
+        internal static void NotifyMayorBalance(Data bank,string owner,long amount)
+        {
+            lock(BalanceLock)
+            {
+                if(bank==null||bank.Holder!=owner||!Accounts.TryGetValue(bank.ID,out var current)||!ReferenceEquals(current,bank))return;
+            }
+            NotifyBalance(bank,amount);
         }
 
         internal static bool CanCredit(int bankId,int amount)
@@ -418,6 +449,10 @@ namespace NeptuneEvo.MoneySystem
             public int Type { get; set; }
             public string Holder { get; set; }
             private long balance;
+            // Initialization reads a fresh durable value into a new cache
+            // object even when a startup receipt already froze that bank ID.
+            // The normal writable Balance setter still rejects frozen IDs.
+            internal void InitializeLoadedBalance(long value){lock(BalanceLock)balance=value;}
             public long Balance { get { lock (BalanceLock) return balance; } set { lock (BalanceLock) { if(FrozenPayoutBanks.Contains(ID))throw new InvalidOperationException("Bank requires reconciliation."); balance = value; } } }
             public bool IsSave { get; set; }
             public bool IsSaveHolder { get; set; }
