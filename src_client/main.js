@@ -200,6 +200,11 @@ mp.keys.bind(global.Keys.VK_F1, true, function () {
 
 global.binderFunctions.interactionPressed = () => {// E key
 	if (!global.loggedin || global.chatActive || global.editing || new Date().getTime() - global.lastCheck < 1000 || (global.menuCheck () && !global.isSartMetro)) return;
+    if (global.isEnter === "PublicParkingService" || (!global.isEnter && typeof global.regalPublicParkingNearby === "function" && global.regalPublicParkingNearby())) {
+        mp.events.callRemote('server.publicParking.openNearby');
+        global.lastCheck = new Date().getTime();
+        return;
+    }
 	if (global.selectFestive != undefined && global.selectFestive != -1 && global.selectFestive.fId != undefined && !global.localplayer.vehicle) 
 	{
 		if (global.ANTIANIM) return;

@@ -58,6 +58,7 @@ namespace NeptuneEvo.Database
             public float X{get;} public float Y{get;} public float Z{get;} public float Heading{get;}
             internal Point(float x,float y,float z,float heading){X=x;Y=y;Z=z;Heading=heading;}
             public double Distance(float x,float y,float z)=>Math.Sqrt(Math.Pow((double)X-x,2)+Math.Pow((double)Y-y,2)+Math.Pow((double)Z-z,2));
+            public bool ContainsInteraction(float x,float y,float z)=>Math.Pow((double)X-x,2)+Math.Pow((double)Y-y,2)<=4&&Math.Abs((double)Z-z)<=1.5;
         }
         public sealed class Pad
         {

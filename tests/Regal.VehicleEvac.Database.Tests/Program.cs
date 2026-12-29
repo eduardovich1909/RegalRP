@@ -15,6 +15,9 @@ garageMap.Clear();Check(!VehicleEvacStore.TryMoveRegistry(personal,garageMap,"PL
 const string ownerParkingJson="""{"enabled":true,"useEvacuationFee":false,"sites":[{"id":1,"name":"Городской автосервис парковки","x":103.262474,"y":-1074.3889,"z":29.192327,"heading":330.939991,"maxPadDistance":60,"fee":100,"pads":[{"id":1,"x":162.27756,"y":-1081.1498,"z":28.585945,"heading":0.82167935}]}]}""";
 bool RejectLayout(string json){try{PublicParkingLayout.Parse(json);return false;}catch(ArgumentException){return true;}}
 var ownerLayout=PublicParkingLayout.Parse(ownerParkingJson);var ownerSite=ownerLayout.Find(1);var ownerPad=ownerSite.Pads.Single().Position;
+var qPoint=ownerSite.Booth;
+Check(qPoint.ContainsInteraction(qPoint.X,qPoint.Y,qPoint.Z)&&qPoint.ContainsInteraction(qPoint.X+1.9f,qPoint.Y,qPoint.Z-1.2f),"exact booth server geometry accepts standing player and terrain offset");
+Check(!qPoint.ContainsInteraction(qPoint.X+2.01f,qPoint.Y,qPoint.Z)&&!qPoint.ContainsInteraction(qPoint.X,qPoint.Y,qPoint.Z+1.51f)&&!qPoint.ContainsInteraction(qPoint.X,qPoint.Y,float.NaN),"booth geometry rejects distant, wrong elevation and nonfinite positions");
 var configDirectory=new DirectoryInfo(Directory.GetCurrentDirectory());
 while(configDirectory!=null&&!File.Exists(Path.Combine(configDirectory.FullName,"settings","public-parking.json")))configDirectory=configDirectory.Parent;
 Check(configDirectory!=null,"owner configuration is present in installation package");

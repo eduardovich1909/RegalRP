@@ -385,6 +385,7 @@ require('./vehicle/radiosync.js');
 require('./vehicle/vehiclesync.js');
 require('./vehicle/rentcar.js');
 require('./vehicle/publicParking.js');
+require('./vehicle/publicParkingWorld.js');
 require('./vehicle/drone.js');
 require('./vehicle/flatbed.js');
 require('./vehicle/ticket.js');

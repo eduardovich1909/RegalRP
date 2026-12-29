@@ -17,13 +17,16 @@ assert 59.4 < math.dist([site[k] for k in "xyz"],[pad[k] for k in "xyz"]) < site
 assert "distance>maxPadDistance" in store and "distance<5" in store and "Math.Abs(pos.Z-booth.Z)>3" in store
 assert "point.Distance(v.Position.X,v.Position.Y,v.Position.Z)<3" in p
 assert "point.Distance(p.Position.X,p.Position.Y,p.Position.Z)<3" in p
-assert "site.Booth.Distance(player.Position.X,player.Position.Y,player.Position.Z)<=3" in p
-assert "PublicParkingService" in p and "GetColShapesData()" in p and "player.Dimension==0" in p
+assert "site.Booth.ContainsInteraction(player.Position.X,player.Position.Y,player.Position.Z)" in p
+assert "PublicParkingService" in p and "player.Dimension==0" in p and "!player.IsInVehicle" in p
 assert "PedSystem.Repository.CreateQuest" not in p and "PedsData" not in p and "ExtPed" not in p, "parking must have no NPC registration"
-assert "NAPI.Marker.CreateMarker(23," in p and "GroundMarkerPosition(site)" in p, "expected a flat ground ring at the configured site"
+assert "NAPI.Marker.CreateMarker(1," in p and "new Color(0,155,220,0)" in p, "native registration must not duplicate client terrain marker"
 assert "CustomColShape.CreateCylinderColShape(Position(site.Booth),2f,2f,0,ColShapeEnums.PublicParkingService,site.Id)" in p
 assert "Marker.Exists" in p and "Shape.Exists" in p and "Shape.Dimension==0" in p and "Marker.Dimension==0" in p
-assert "CustomColShape.IsPointWithinColshape(registration.Shape,player.Position)" in p
+assert "server.publicParking.openNearby" in p and "FirstOrDefault(s=>AtSite(player,s))" in p and "Open(player,site.Id)" in p
+assert "GetColShapesData()" not in p and "IsPointWithinColshape" not in p
+assert "Fee(site)<=0" in p and "MenuActor(player,site)" in p
+assert "Math.Pow((double)X-x,2)+Math.Pow((double)Y-y,2)<=4&&Math.Abs((double)Z-z)<=1.5" in store
 assert "CustomColShape.DeleteColShape(shape)" in p and "createdMarkers" in p and "marker.Delete()" in p
 hint=code("src_cef/src/views/player/hudevo/elements/enter.svelte")
 assert hint.count("PublicParkingService:")==1 and "Автосервис парковки" in hint

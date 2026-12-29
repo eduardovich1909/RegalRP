@@ -75,8 +75,8 @@ namespace NeptuneEvo.Core
             registration=null;
             return site!=null&&Layout?.Enabled==true&&ReferenceEquals(Layout.Find(site.Id),site)&&Booths.TryGetValue(site.Id,out registration)&&
                 ReferenceEquals(registration.Site,site)&&registration.Marker!=null&&registration.Marker.Exists&&registration.Marker.Dimension==0&&
-                registration.Marker.Position.DistanceTo(GroundMarkerPosition(site))<.2f&&registration.Shape!=null&&registration.Shape.Exists&&registration.Shape.Dimension==0&&
-                registration.Shape.Position.DistanceTo(Position(site.Booth))<.2f&&registration.Shape.ColShapeData?.ColShapeId==ColShapeEnums.PublicParkingService&&
+                registration.Shape!=null&&registration.Shape.Exists&&registration.Shape.Dimension==0&&
+                registration.Shape.ColShapeData?.ColShapeId==ColShapeEnums.PublicParkingService&&
                 registration.Shape.ColShapeData.Index==site.Id&&registration.Blip!=null&&registration.Blip.Exists;
         }
         private static bool Configured(PublicParkingLayout.Site site)=>Live(site,out _);
@@ -85,10 +85,25 @@ namespace NeptuneEvo.Core
             if(Layout?.Enabled!=true)return Array.Empty<PublicParkingLayout.Site>();
             return Booths.Values.Where(registration=>Configured(registration.Site)).Select(registration=>registration.Site).ToList().AsReadOnly();
         }
-        internal static bool AtSite(ExtPlayer player,PublicParkingLayout.Site site)=>Live(site,out var registration)&&player!=null&&player.Exists&&
-            player.Dimension==0&&player.GetSessionData()?.Dimension==0&&!player.IsInVehicle&&site.Booth.Distance(player.Position.X,player.Position.Y,player.Position.Z)<=3&&
-            CustomColShape.IsPointWithinColshape(registration.Shape,player.Position)&&
-            player.GetColShapesData()?.Any(x=>x.ColShapeId==ColShapeEnums.PublicParkingService&&x.Index==site.Id)==true;
+        // The configured booth and the server's own player coordinates are authoritative.
+        // Native enter/exit membership is a UI hint, not a second inconsistent geometry test.
+        internal static bool AtSite(ExtPlayer player,PublicParkingLayout.Site site)=>Live(site,out _)&&player!=null&&player.Exists&&
+            player.Dimension==0&&player.GetSessionData()?.Dimension==0&&!player.IsInVehicle&&
+            site.Booth.ContainsInteraction(player.Position.X,player.Position.Y,player.Position.Z);
+        [RemoteEvent("server.publicParking.sites")]
+        public static void RequestWorldSites(ExtPlayer player)
+        {
+            if(player?.GetSessionData()?.IsConnect!=true||player.GetCharacterData()?.IsSpawned!=true)return;
+            Trigger.ClientEvent(player,"client.publicParking.sites",JsonConvert.SerializeObject(GpsSites().Select(s=>new{id=s.Id,x=s.Booth.X,y=s.Booth.Y,z=s.Booth.Z})));
+        }
+        [RemoteEvent("server.publicParking.openNearby")]
+        public static void OpenNearby(ExtPlayer player)
+        {
+            if(player?.GetSessionData()?.IsConnect!=true)return;
+            var site=Booths.Values.Select(r=>r.Site).FirstOrDefault(s=>AtSite(player,s));
+            if(site==null){Error(player);return;}
+            Open(player,site.Id);
+        }
         internal static int Fee(PublicParkingLayout.Site site)=>Configured(site)?Layout.FeeFor(site.Id,Main.EvacCar):0;
         internal static bool Current(Offer offer,ExtPlayer player,Car car,ExtVehicle vehicle)=>offer!=null&&ReferenceEquals(offer.Player,player)&&ReferenceEquals(offer.Car,car)&&
             ReferenceEquals(offer.Vehicle,vehicle)&&AtSite(player,offer.Site)&&offer.Expires>DateTime.UtcNow&&offer.Fee>0&&offer.Fee==Fee(offer.Site)&&
@@ -127,10 +142,9 @@ namespace NeptuneEvo.Core
                 // configured booth point. A partial registration cannot authorize delivery.
                 foreach(var site in layout.Sites)
                 {
-                    // Native flat ground ring, with the same actual 2m interaction
-                    // cylinder that previously belonged to the NPC. The site ID
-                    // is trusted config, never a client-provided ped handle.
-                    var marker=(ExtMarker)NAPI.Marker.CreateMarker(23,GroundMarkerPosition(site),new Vector3(),new Vector3(),1.8f,new Color(255,255,255,220),false,0);
+                    // Invisible native registration; the client draws the cyan cylinder only
+                    // once the actual terrain has streamed. This does not affect authorization.
+                    var marker=(ExtMarker)NAPI.Marker.CreateMarker(1,GroundMarkerPosition(site),new Vector3(),new Vector3(),1f,new Color(0,155,220,0),false,0);
                     if(marker!=null)createdMarkers.Add(marker);
                     if(marker==null||!marker.Exists)throw new InvalidOperationException("Public parking ground ring registration failed.");
                     var shape=CustomColShape.CreateCylinderColShape(Position(site.Booth),2f,2f,0,ColShapeEnums.PublicParkingService,site.Id);
@@ -187,11 +201,11 @@ namespace NeptuneEvo.Core
             {
                 if(!Booths.TryGetValue(index,out var registration))return;
                 var site=registration.Site;
-                if(!MenuActor(player,site)||Fee(site)<=0)return;
+                if(!MenuActor(player,site)||Fee(site)<=0){Error(player);return;}
                 lock(Character.Change.Repository.Gate)
                 lock(Players.Phone.Auction.Repository.AuctionGate)
                 {
-                    if(!MenuActor(player,site))return;
+                    if(!MenuActor(player,site)){Error(player);return;}
                     var menu=new Menu(player,site);
                     var rows=new List<object>();
                     int free=site.Pads.Count(p=>PadFree(p));
