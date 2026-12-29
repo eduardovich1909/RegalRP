@@ -815,7 +815,7 @@ namespace NeptuneEvo.Fractions
                         NAPI.Marker.CreateMarker(1, Stocks.stockCoords[fractionId] - new Vector3(0, 0, 0.7), new Vector3(), new Vector3(), 1f, new Color(255, 255, 255, 220));
                         NAPI.TextLabel.CreateTextLabel(Main.StringToU16($"~w~Склад ~r~{Manager.GetName(fractionId)}"), new Vector3(Stocks.stockCoords[fractionId].X, Stocks.stockCoords[fractionId].Y, Stocks.stockCoords[fractionId].Z + 0.6), 5F, 0.5F, 0, new Color(255, 255, 255));
 
-                        CustomColShape.CreateCylinderColShape(Stocks.matsCoords[fractionId], 3, 5, 0, ColShapeEnums.FractionStock, fractionId, 1); // garage colshape
+                        NeptuneEvo.Core.FactionCargo.RegisterShape(fractionId,CustomColShape.CreateCylinderColShape(Stocks.matsCoords[fractionId], 3, 5, 0, ColShapeEnums.FractionStock, fractionId, 1)); // garage colshape
                         NAPI.Marker.CreateMarker(1, Stocks.matsCoords[fractionId], new Vector3(), new Vector3(), 3f, new Color(155, 0, 0));
                         
                         var ids = new List<TableTaskId>();
@@ -1045,6 +1045,8 @@ namespace NeptuneEvo.Fractions
                 if (vehicleLocalData != null)
                 {
                     var number = vehicle.NumberPlate;
+                    if(NeptuneEvo.Core.FactionCargo.IsBlocked(number))return;
+                    NeptuneEvo.Core.FactionCargo.InvalidateVehicle(vehicle);
                     var fractionId = vehicleLocalData.Fraction;
                     var fractionData = Manager.GetFractionData(fractionId);
                     if (fractionData == null)

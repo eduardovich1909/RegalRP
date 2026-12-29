@@ -254,7 +254,7 @@ namespace NeptuneEvo.Database
             // Exact account, character, membership, rank/departments and
             // fraction row locked before any inventory read or mutation.
             if(!FuelBudgetStore.LockFactionAuthority(db,q.Authority))return ResourceTransferStatus.Rejected;
-            if(db.GetTable<FactionResourceTransferReceipt>().Any(r=>r.Operation==token)||HasPending(db,actor,fid)||
+            if(db.GetTable<FactionResourceTransferReceipt>().Any(r=>r.Operation==token)||HasPending(db,actor,fid)||FactionCargoStore.HasPendingForStock(db,fid)||
                 db.GetTable<InventoryTradeRow>().Any(r=>r.State==0&&(r.First==actor||r.Second==actor)))return ResourceTransferStatus.Rejected;
             if(FractionResourceStore.Read(db,fid)!=baseline)return ResourceTransferStatus.StockConflict;
             var actual=ScopeLocked(db,owner);

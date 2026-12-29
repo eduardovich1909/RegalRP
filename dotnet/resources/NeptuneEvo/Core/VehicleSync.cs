@@ -53,6 +53,7 @@ namespace NeptuneEvo.Core
             try
             {
                 var vehicleLocalData = vehicle.GetVehicleLocalData();
+                if(vehicleLocalData?.Access==VehicleAccess.Fraction&&FactionCargo.IsBlocked(vehicleLocalData.NumberPlate))return;
 
                 if (vehicleLocalData != null)
                 {
@@ -80,6 +81,8 @@ namespace NeptuneEvo.Core
                 if (vehicle == null) 
                     return;
                 
+                if(vehicle.GetVehicleLocalData()?.Access==VehicleAccess.Fraction&&FactionCargo.IsBlocked(vehicle.NumberPlate))return;
+                FactionCargo.InvalidateVehicle(vehicle);
                 if (!VehiclesDelele.Contains(vehicle))
                     VehiclesDelele.Add(vehicle);
 
@@ -112,6 +115,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                if(Main.IsReady&&acc==VehicleAccess.Fraction&&FactionCargo.IsBlocked(numberPlate))return null;
                 var veh = (ExtVehicle) NAPI.Vehicle.CreateVehicle(model, pos, rot, color1, color2, numberPlate, alpha, locked, engine, dimension);
 
                 if (veh == null || !veh.Exists) return null;

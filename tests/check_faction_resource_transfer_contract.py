@@ -3,7 +3,7 @@ r=Path(__file__).resolve().parents[1]
 game=r/'dotnet/resources/NeptuneEvo'
 manager=(game/'Fractions/Manager.cs').read_text(encoding='utf-8-sig')
 old=manager[manager.index('public static void inputStocks'):manager.index('public static void OnFractionCashStockExit')]
-assert old.index('Organizations.Manager.inputStocks')<old.index('if(where==0)return;')<old.index('case "load_mats":')
+assert old.index('if(where!=0)return;')<old.index('Organizations.Manager.inputStocks') and 'case "load_mats":' not in old
 assert 'case "put_stock":' not in old and 'case "take_stock":' not in old
 m=(game/'Core/FactionStockMoney.cs').read_text()
 ctx=m[m.index('internal static StockMenuSnapshot CaptureContext'):m.index('private static StockMoneySnapshot Capture')]

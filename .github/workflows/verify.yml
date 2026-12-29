@@ -122,3 +122,6 @@ jobs:
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_faction_resource_transfer_receipts.sql
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_faction_resource_transfer_receipts.sql
       - run: dotnet run --project tests/Regal.FactionResourceTransfer.Database.Tests/Regal.FactionResourceTransfer.Database.Tests.csproj
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_fraction_cargo_transfer_receipts.sql
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_fraction_cargo_transfer_receipts.sql
+      - run: dotnet run --project tests/Regal.FactionCargo.Database.Tests/Regal.FactionCargo.Database.Tests.csproj

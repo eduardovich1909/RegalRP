@@ -92,15 +92,19 @@ namespace NeptuneEvo.Fractions
                     .Where(v => v.VehicleLocalData.Access == VehicleAccess.Fraction && v.VehicleLocalData.Fraction == fractionData.Id)
                     .ToList();
 
+                bool cargoSkipped=false;int respawned=0;
                 foreach (var vehicle in vehiclesLocalData)
                 {
                     var vehicleLocalData = vehicle.GetVehicleLocalData();
                     if (vehicleLocalData != null)
                     {
                         if (vehicleLocalData.Occupants.Count >= 1) continue;
-                        Admin.RespawnFractionCar(vehicle);
+                        if(NeptuneEvo.Core.FactionCargo.IsBlocked(vehicleLocalData.NumberPlate)){cargoSkipped=true;continue;}
+                        Admin.RespawnFractionCar(vehicle);respawned++;
                     }
                 }
+                if(cargoSkipped)Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Транспорт с незавершённой перевозкой не отправлен на спавн.",4000);
+                if(cargoSkipped&&respawned==0)return;
                 GameLog.FracLog(fractionData.Id, characterData.UUID, -1, player.Name, "-1", "respawnCars");
                 Main.NextCarRespawn[fractionData.Id] = DateTime.Now.AddMinutes(30);
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RespawnFractionVehs), 3000);

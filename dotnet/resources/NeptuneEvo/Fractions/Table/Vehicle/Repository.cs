@@ -112,7 +112,7 @@ namespace NeptuneEvo.Fractions.Table.Vehicle
                 
                 var vehicle = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Fraction, number);
                 var vehicleLocalData = vehicle.GetVehicleLocalData();
-                if (vehicleLocalData == null) return;
+                if (vehicleLocalData == null||NeptuneEvo.Core.FactionCargo.IsBlocked(vehicleLocalData.NumberPlate)) return;
                 
                 if (vehicleLocalData.Fraction == memberFractionData.Id && memberFractionData.Rank >= vehicleLocalData.MinRank)
                 {

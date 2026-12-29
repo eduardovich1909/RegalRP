@@ -856,6 +856,7 @@ namespace NeptuneEvo.Core
                     switch (localData.Access)
                     {
                         case VehicleAccess.Fraction:
+                            if(FactionCargo.IsBlocked(vehicleAdmin.NumberPlate))continue;
                             Admin.RespawnFractionCar(vehicleAdmin);
                             countToSpawn++;
                             continue;
@@ -916,6 +917,7 @@ namespace NeptuneEvo.Core
                     switch (vehicleLocalData.Access)
                     {
                         case VehicleAccess.Fraction:
+                            if(FactionCargo.IsBlocked(vehicle.NumberPlate))return;
                             Admin.RespawnFractionCar(vehicle);
                             break;
                         case VehicleAccess.DeliveryGang:
@@ -955,6 +957,7 @@ namespace NeptuneEvo.Core
                         switch (vehicleLocalData.Access)
                         {
                             case VehicleAccess.Fraction:
+                                if(FactionCargo.IsBlocked(veh.NumberPlate))return;
                                 Admin.RespawnFractionCar(veh);
                                 break;
                             default:
@@ -2750,6 +2753,8 @@ namespace NeptuneEvo.Core
                         }
 
                         string number = vehicle.NumberPlate;
+                        if(FactionCargo.IsBlocked(number))return;
+                        FactionCargo.InvalidateVehicle(vehicle);
                         FractionVehicleData oldtuple = fractionData.Vehicles[number];
                         string oldvehhash = oldtuple.model;
                         Vector3 oldvehpos = oldtuple.position;
@@ -2907,6 +2912,8 @@ namespace NeptuneEvo.Core
                     if (vehicleLocalData.Access == VehicleAccess.Fraction)
                     {
                         var number = vehicle.NumberPlate;
+                        if(FactionCargo.IsBlocked(number))return;
+                        FactionCargo.InvalidateVehicle(vehicle);
                         var fractionData = Manager.GetFractionData(vehicleLocalData.Fraction);
                         if (fractionData == null)
                             return;
@@ -2953,6 +2960,8 @@ namespace NeptuneEvo.Core
                     if (vehicleLocalData.Access == VehicleAccess.Fraction)
                     {
                         var number = vehicle.NumberPlate;
+                        if(FactionCargo.IsBlocked(number))return;
+                        FactionCargo.InvalidateVehicle(vehicle);
                         var fractionData = Manager.GetFractionData(vehicleLocalData.Fraction);
                         if (fractionData == null)
                             return;

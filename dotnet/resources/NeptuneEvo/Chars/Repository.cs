@@ -2942,6 +2942,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         {
             try
             {
+                if(locationName?.StartsWith("vehicle_",StringComparison.Ordinal)==true&&InventoryAccess.IsBlocked(locationName))return;
                 if (player != null && !player.IsCharacterData()) return;
 
                 AddInventoryArray(locationName, Location);
@@ -3275,6 +3276,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         {
             try
             {
+                if(locationName?.StartsWith("vehicle_",StringComparison.Ordinal)==true&&InventoryAccess.IsBlocked(locationName))return;
                 if (ItemsData.ContainsKey(locationName))
                 {
                     foreach (var _ItemsData in ItemsData[locationName].Values)
@@ -3418,6 +3420,97 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 else UpdatePlayerItemData(player,slot.DataId,slot.Location,slot.SlotId.Value,item,info);
             }
             ItemsOtherUpdate(player,slot.DataId,slot.Location,slot.SlotId.Value,item);
+        }
+
+        internal static IReadOnlyList<ItemsData> CaptureFactionCargoInventory(string plate,int slots)
+        {
+            if(!Monitor.IsEntered(InventoryDragGate)||!FactionCargoStore.ValidPlate(plate)||FactionCargo.IsBlocked(plate)||slots<=0)return null;
+            string owner=FactionCargoStore.Owner(plate);
+            AddInventoryArray(owner,"vehicle");
+            if(!ItemsData.TryGetValue(owner,out var locations))return null;
+            foreach(var kind in new[]{FractionResourceKind.Materials,FractionResourceKind.Drugs,FractionResourceKind.Medkits})
+                if(!ItemsInfo.TryGetValue((ItemId)FactionResourceTransferStore.Item(kind),out var info)||info.Stack!=FactionResourceTransferStore.CarryLimit(kind))return null;
+            var rows=new List<ItemsData>();
+            foreach(var location in locations)
+            foreach(var pair in location.Value)
+            {
+                var item=pair.Value;if(item==null)return null;if(item.ItemId==ItemId.Debug)continue;
+                if(location.Key!="vehicle"||pair.Key<0||pair.Key>=slots||item.SqlId<=0||item.Count<=0||
+                    (item.ItemId==ItemId.Material||item.ItemId==ItemId.Drugs||item.ItemId==ItemId.HealthKit)&&item.Price!=0)return null;
+                rows.Add(InventoryRow(owner,location.Key,pair.Key,item));
+            }
+            return FactionCargoStore.ValidScope(owner,slots,rows)?rows:null;
+        }
+        internal static CargoStatus CommitFactionCargoTransfer(ExtPlayer player,CargoSnapshot q,Guid token,int amount,FractionResourceState.Lease lease,
+            IReadOnlyList<ItemsData> snapshots,Func<bool> current,Func<bool> nativeCurrent,out CargoResult result)
+        {
+            result=null;
+            var a=player?.GetAccountData();var c=player?.GetCharacterData();var s=player?.GetSessionData();
+            bool Exact()=>a!=null&&c!=null&&s!=null&&ReferenceEquals(player.GetAccountData(),a)&&ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),s)&&s.IsConnect&&s.BalanceWritesOpen;
+            bool Current()=>Exact()&&current!=null&&current()&&!Admin.IsServerStoping;
+            if(q==null||lease==null||!Current()||nativeCurrent==null||!Monitor.IsEntered(InventoryDragGate)||!Monitor.IsEntered(a)||!Monitor.IsEntered(c)||
+                c.UUID!=q.Authority.Uuid||!FactionCargoStore.TryPlan(q,amount,snapshots,out var planned))return CargoStatus.Rejected;
+            string owner=FactionCargoStore.Owner(q.Plate);
+            if(!Monitor.IsEntered(WarehouseCache.Gate(owner))||FactionCargo.IsBlocked(q.Plate))return CargoStatus.Rejected;
+            bool flushing=false,settling=false;
+            try
+            {
+                using var db=new ServerBD("MainDB");
+                if(FactionCargoStore.HasPending(db,c.UUID,q.TargetFraction,q.Plate))
+                {
+                    string plate=q.Plate.Trim().ToUpperInvariant();
+                    var pending=db.GetTable<FactionCargoReceipt>().Where(x=>!x.Published&&(x.Actor==c.UUID||x.TargetFraction==q.TargetFraction||x.Plate.ToUpper().Trim()==plate)).ToArray();
+                    foreach(var r in pending)FactionCargo.FreezeScope(r.Plate,r.Actor);
+                    if(pending.Any(r=>r.TargetFraction==q.TargetFraction))lease.Freeze();
+                    return CargoStatus.ReloadRequired;
+                }
+                var baseline=lease.Persisted;var live=lease.Current;
+                CargoStatus status=CargoStatus.Rejected;CargoResult committed=null;
+                flushing=true;
+                bool applied=Database.Models.Items.CommitScopedBatch(db,snapshots,owner,()=>
+                {
+                    if(!Current())return false;
+                    settling=true;
+                    try
+                    {
+                        status=FactionCargoStore.Settle(db,q,token,amount,baseline,snapshots,DateTime.UtcNow,out committed);
+                        if(status!=CargoStatus.Applied)return false;
+                        var r=committed?.Receipt;var plan=committed?.Plan;
+                        if(r==null||plan==null||r.Operation!=token.ToString("N")||r.Actor!=c.UUID||r.TargetFraction!=q.TargetFraction||r.FleetFraction!=q.FleetFraction||r.FleetId<=0||
+                            r.Plate!=q.Plate||r.Model!=q.Model||r.FleetRank!=q.FleetRank||r.Kind!=(int)q.Kind||r.Direction!=(int)q.Direction||r.Amount!=amount||r.StockEpoch!=q.StockEpoch||
+                            r.BeforeHash!=FactionResourceTransferStore.ScopeHash(snapshots)||r.AfterHash!=FactionResourceTransferStore.ScopeHash(committed.After)||
+                            r.MaterialsBaseline!=baseline.Materials||r.DrugsBaseline!=baseline.Drugs||r.MedkitsBaseline!=baseline.Medkits||
+                            r.MaterialsBefore!=live.Materials||r.DrugsBefore!=live.Drugs||r.MedkitsBefore!=live.Medkits||
+                            planned.StockAfter!=plan.StockAfter||planned.CargoBefore!=plan.CargoBefore||planned.CargoAfter!=plan.CargoAfter||
+                            r.MaterialsAfter!=plan.StockAfter.Materials||r.DrugsAfter!=plan.StockAfter.Drugs||r.MedkitsAfter!=plan.StockAfter.Medkits||
+                            r.CargoBefore!=plan.CargoBefore||r.CargoAfter!=plan.CargoAfter||!Current()||
+                            !lease.PublishCommitted(baseline,live,plan.StockAfter))throw new InvalidOperationException("Cargo native context or committed state changed.");
+                        // Shared item persistence writer gate remains held until
+                        // exact cache publication and native identity readback.
+                        foreach(var change in plan.Changes)PublishBatchSlot(null,change,0,false);
+                        var confirmed=CaptureFactionCargoInventory(q.Plate,q.Slots);
+                        if(!Exact()||!nativeCurrent()||confirmed==null||!FactionResourceTransferStore.EqualScope(confirmed,committed.After)||
+                            FactionResourceTransferStore.ScopeHash(confirmed)!=r.AfterHash||lease.Current!=plan.StockAfter||lease.Persisted!=plan.StockAfter||
+                            !FactionCargoStore.MarkPublished(db,r))throw new InvalidOperationException("Cargo publication acknowledgement failed.");
+                        return true;
+                    }
+                    catch{FactionCargo.FreezeScope(q.Plate,c.UUID);lease.Freeze();throw;}
+                });
+                if(!applied)
+                {
+                    if(status==CargoStatus.StockConflict)lease.Freeze();
+                    if(status==CargoStatus.ReloadRequired)FactionCargo.FreezeScope(q.Plate,c.UUID);
+                    return status;
+                }
+                result=committed;return CargoStatus.Applied;
+            }
+            catch(Exception e)
+            {
+                if(flushing)FactionCargo.FreezeScope(q.Plate,c.UUID);
+                if(settling)lease.Freeze();
+                Log.Write($"Faction cargo settlement failed: {e.GetType().Name}",nLog.Type.Error);
+                return flushing?CargoStatus.ReloadRequired:CargoStatus.Rejected;
+            }
         }
 
         // Exact complete character cache scope, including non-inventory

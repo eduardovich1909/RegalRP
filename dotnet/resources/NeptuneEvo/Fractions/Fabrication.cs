@@ -387,6 +387,7 @@ namespace NeptuneEvo.Fractions
                     return;
                 }
                 int club = index;
+                if(NeptuneEvo.Core.FactionCargo.IsBlocked(player.Vehicle.NumberPlate))return;
                 int matCount = Chars.Repository.getCountItem(VehicleManager.GetVehicleToInventory(player.Vehicle.NumberPlate), ItemId.Material);
                 if (matCount == 0)
                 {

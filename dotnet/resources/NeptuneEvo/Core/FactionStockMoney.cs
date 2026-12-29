@@ -84,7 +84,7 @@ namespace NeptuneEvo.Core
         {
             var a=p?.GetAccountData();var c=p?.GetCharacterData();var s=p?.GetSessionData();
             if(a==null||c==null||s==null)return;
-            Menus.Cancel(c.UUID,p,a,c,s);Drafts.Cancel(c.UUID,p,a,c,s);FactionStockResources.Cancel(p);
+            Menus.Cancel(c.UUID,p,a,c,s);Drafts.Cancel(c.UUID,p,a,c,s);FactionStockResources.Cancel(p);FactionCargo.Invalidate(p);
         }
         internal static string OpenMenu(ExtPlayer p)
         {

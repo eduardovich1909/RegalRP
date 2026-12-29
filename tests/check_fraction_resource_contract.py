@@ -18,9 +18,9 @@ assert 'Resources.Initialize' in (root/'Fractions/Configs.cs').read_text(encodin
 assert 'resources.TrySave' in manager and 'fractionData.Resources.TrySave' in manager
 assert 'virtual int Materials' in (root/'Table/Models/TableData.cs').read_text(encoding='utf-8-sig')
 assert 'Fraction resource requires its lease.' in data
-assert 'stockFractionData.Resources.TryAcquire()' in manager
-for kind in ['Materials','Drugs','Medkits']:
-    assert 'vehicleStockLease.Adjust(NeptuneEvo.Database.FractionResourceKind.'+kind in manager
+assert 'stockFractionData.Resources.TryAcquire()' not in manager
+assert 'Resources.TryAcquire()' in (root/'Core/FactionCargo.cs').read_text()
+assert 'FractionResourceStore.Save' in (root/'Database/FactionCargoStore.cs').read_text()
 grant=manager[manager.index('internal static int GrantWithResources'):manager.index('public static bool TreasuriesQuiet')]
 assert 'InventoryAccess.IsBlocked(inventory)' in grant and '.GuardGrant(' in grant
 state=(root/'Database/FractionResourceState.cs').read_text()

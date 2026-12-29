@@ -869,6 +869,7 @@ namespace NeptuneEvo
                     Core.MayorTreasury.RestorePending(pendingMayorTreasury);
                     Core.FactionStockMoney.RestorePending(passiveSchema.GetTable<FactionStockMoneyReceipt>().Where(r=>!r.Published).ToList());
                     Core.FactionStockResources.RestorePending(passiveSchema.GetTable<FactionResourceTransferReceipt>().Where(r=>!r.Published).ToList());
+                    Core.FactionCargo.RestorePending(passiveSchema.GetTable<FactionCargoReceipt>().Where(r=>!r.Published).ToList());
                     var pendingEvac=passiveSchema.GetTable<VehicleEvacReceipt>().Where(r=>!r.Published).ToList();
                     Core.VehicleRecovery.RestoreEvacPending(pendingEvac);
                     if(pendingEvac.Count>0)Log.Write($"Vehicle evacuation receipts need reconciliation: {pendingEvac.Count}.",nLog.Type.Error);
@@ -1562,6 +1563,7 @@ namespace NeptuneEvo
                 if(callback.StartsWith("TicketDraft:",StringComparison.Ordinal)){Core.TicketPayment.DraftInput(player,callback,text);return;}
                 if(callback=="player_ticketsum"||callback=="player_ticketreason")return;
                 if(callback.StartsWith("FuelLimitDraft:",StringComparison.Ordinal)){Core.GovernmentFuel.DraftInput(player,callback,text);return;}
+                if(callback.StartsWith("FactionCargoDraft:",StringComparison.Ordinal)){Core.FactionCargo.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("FactionStockResourceDraft:",StringComparison.Ordinal)){Core.FactionStockResources.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("FactionStockMoneyDraft:",StringComparison.Ordinal)){Core.FactionStockMoney.DraftInput(player,callback,text);return;}
                 if(callback.StartsWith("MayorTreasuryDraft:",StringComparison.Ordinal)){Core.MayorTreasury.DraftInput(player,callback,text);return;}
@@ -1631,8 +1633,7 @@ namespace NeptuneEvo
                     case "unloaddrugs":
                     case "loadmedkits":
                     case "unloadmedkits":
-                        Stocks.fracgarage(player, callback, text);
-                        break;
+                        return; // Obsolete untyped faction cargo callbacks are inert.
                     case "player_givemoney":
                         Selecting.playerTransferMoney(player, text);
                         return;

@@ -3362,6 +3362,7 @@ namespace NeptuneEvo.Core
             try
             {
                 var vehicleLocalData = vehicle.GetVehicleLocalData();
+                if(vehicleLocalData!=null&&FactionCargo.IsBlocked(vehicleLocalData.NumberPlate))return;
                 if (vehicleLocalData != null)
                 {
                     if (vehicleLocalData.LoaderMats != null)

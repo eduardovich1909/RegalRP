@@ -388,6 +388,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                FactionCargo.Invalidate(player);
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
                 if (vehicle == CasinoVeh || characterData.DemorganTime >= 1) Trigger.StopAnimation(player);
@@ -403,6 +404,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                FactionCargo.Invalidate(player);
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) return;
                 var characterData = player.GetCharacterData();
@@ -564,6 +566,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                FactionCargo.Invalidate(player);
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) return;
                 
@@ -594,6 +597,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                FactionCargo.Invalidate(player);
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) return;
                 var vehicleLocalData = vehicle.GetVehicleLocalData();
@@ -651,6 +655,7 @@ namespace NeptuneEvo.Core
         {
             try
             {
+                FactionCargo.Invalidate(player);
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) return;
                 var characterData = player.GetCharacterData();
@@ -1939,6 +1944,7 @@ namespace NeptuneEvo.Core
                     switch (vehicleLocalData.Access)
                     {
                         case VehicleAccess.Fraction:
+                            if(FactionCargo.IsBlocked(vehicle.NumberPlate))return;
                             Chars.Repository.RemoveAll(GetVehicleToInventory(vehicle.NumberPlate));
                             if (!isTicket) 
                                 Admin.RespawnFractionCar(vehicle);

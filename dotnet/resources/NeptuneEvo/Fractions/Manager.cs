@@ -2322,249 +2322,22 @@ namespace NeptuneEvo.Fractions
         };
         public static int GetMaxStock(int id)=>NeptuneEvo.Database.FactionResourceTransferStore.MaterialLimit(id);
 
-        public static void inputStocks(ExtPlayer player, int where, string action, int amount)
+        public static void inputStocks(ExtPlayer player,int where,string action,int amount)
         {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                var fractionData = player.GetFractionData();
-                var memberOrganizationData = player.GetOrganizationMemberData();
-                if (fractionData == null || (memberOrganizationData != null && sessionData.IsOrgStockActive))
-                {
-                    if (where == 0) Organizations.Manager.inputStocks(player, action, amount);
-                    return;
-                }
-                // Faction personal stock money and resources now require their
-                // exact typed server menu/draft; legacy bare callbacks are inert.
-                if(where==0)return;
-                else
-                {
-                    if (!player.IsInVehicle)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustInCar), 3000);
-                        return;
-                    }
-                    var vehicle = (ExtVehicle) player.Vehicle;
-                    var vehicleLocalData = vehicle.GetVehicleLocalData();
-                    if (vehicleLocalData != null)
-                    {
-                        if (!vehicleLocalData.CanMats && !vehicleLocalData.CanDrugs && !vehicleLocalData.CanMedKits)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarCantMoving), 3000);
-                            return;
-                        }
-                        var fractionId = sessionData.OnFracStock;
-                        var stockFractionData = Manager.GetFractionData(fractionId);
-                        if (stockFractionData == null)
-                            return;
-                        
-                        if(amount<=0)return;
-                        string vehicleStockOwner=VehicleManager.GetVehicleToInventory(vehicle.NumberPlate);
-                        if(InventoryAccess.IsBlocked(vehicleStockOwner))return;
-                        using var vehicleStockLease=stockFractionData.Resources.TryAcquire();
-                        if(vehicleStockLease==null)return;
-                        var resourceKind=action.EndsWith("_mats",StringComparison.Ordinal)?NeptuneEvo.Database.FractionResourceKind.Materials:action.EndsWith("_drugs",StringComparison.Ordinal)?NeptuneEvo.Database.FractionResourceKind.Drugs:action.EndsWith("_medkits",StringComparison.Ordinal)?NeptuneEvo.Database.FractionResourceKind.Medkits:0;
-                        if(resourceKind==0||!(action.StartsWith("load_",StringComparison.Ordinal)||action.StartsWith("unload_",StringComparison.Ordinal))||
-                            !vehicleStockLease.CanAdjust(resourceKind,action.StartsWith("load_",StringComparison.Ordinal)?-(long)amount:(long)amount))return;
-                        switch (action)
-                        {
-                            case "load_mats":
-                                if (!vehicleLocalData.CanMats) return;
-                                if (fractionId != (int) Models.Fractions.ARMY && fractionData.Id != fractionId)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ClubNotInFraction, Manager.GetName(sessionData.OnFracStock)), 3000);
-                                    return;
-                                }
-                                if (fractionId != (int) Models.Fractions.ARMY && !player.IsFractionAccess(RankToAccess.TakeStock)) return;
-                                if (vehicle.Model == (uint)VehicleHash.Cargobob)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ThisVehNoMatsHere), 3000);
-                                    return;
-                                }
-                                if (stockFractionData.Materials < amount)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SkaldNoMats), 3000);
-                                    return;
-                                }
-                                int maxMats = (Stocks.maxMats.ContainsKey(vehicle.Model)) ? Stocks.maxMats[vehicle.Model] : 600;
-                                int curmats = Chars.Repository.getCountItem(VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), ItemId.Material);
-                                if ((long)curmats + amount > maxMats)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.LimitOnlyMats, maxMats - curmats), 3000);
-                                    return;
-                                }
-                                if(Stocks.GrantWithResources(vehicleStockLease,vehicleStockOwner,()=>Chars.Repository.AddNewItem(null, vehicleStockOwner, "vehicle", ItemId.Material, amount, MaxSlots: vMain.GetMaxSlots(vehicle.Model)))==-1)return;
-                                if(!vehicleStockLease.Adjust(NeptuneEvo.Database.FractionResourceKind.Materials,-(long)amount))throw new InvalidOperationException("Fraction resource lease changed.");
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouLoadedMat), 3000);
-                                stockFractionData.UpdateLabel();
-                                GameLog.Stock(fractionData.Id, characterData.UUID, player.Name, "mats", amount, "out");
-                                Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMedkits, LangFunc.GetText(LangType.Ru, DataName.ZagruzilMatsSoSklad, Manager.GetName(fractionId), amount));
-                                return;
-                            case "unload_mats":
-                                int count = Chars.Repository.getCountToLacationItem(VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), "vehicle", ItemId.Material);
-                                if (count < amount)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.InCarMats, count), 3000);
-                                    return;
-                                }
-                                int maxstock = GetMaxStock(fractionData.Id);
-                                if ((long)stockFractionData.Materials + amount > maxstock)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.WarehouseTooMuch), 3000);
-                                    return;
-                                }
-                                if (vehicle.Model == (uint)VehicleHash.Cargobob && fractionId != (int) Models.Fractions.ARMY)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.OnlyZankudo), 3000);
-                                    return;
-                                }
-                                Chars.Repository.Remove(null, VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), "vehicle", ItemId.Material, amount);
-                                if(!vehicleStockLease.Adjust(NeptuneEvo.Database.FractionResourceKind.Materials,+(long)amount))throw new InvalidOperationException("Fraction resource lease changed.");
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouLoadedMats), 3000);
-                                stockFractionData.UpdateLabel();
-                                GameLog.Stock(fractionData.Id, characterData.UUID, player.Name, "mats", amount, "in");
-                                Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMedkits, LangFunc.GetText(LangType.Ru, DataName.LoadedMats, Manager.GetName(fractionId), amount));
-                                player.AddTableScore(TableTaskId.Item16);
-                                return;
-                            case "load_drugs":
-                                if (!vehicleLocalData.CanDrugs) return;
-                                if (fractionData.Id != fractionId)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ClubNotInFraction, Manager.GetName(sessionData.OnFracStock)), 3000);
-                                    return;
-                                }
-                                if (!player.IsFractionAccess(RankToAccess.TakeStock)) return;
-                                if (stockFractionData.Drugs < amount)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ErrorNarkoSklad), 3000);
-                                    return;
-                                }
-                                count = Chars.Repository.getCountItem(VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), ItemId.Drugs);
-                                if (count >= (vMain.GetMaxSlots(vehicle.Model) * Chars.Repository.ItemsInfo[ItemId.Drugs].Stack))
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarMaxDrugs), 3000);
-                                    return;
-                                }
-                                else if (((long)count + amount) > (vMain.GetMaxSlots(vehicle.Model) * Chars.Repository.ItemsInfo[ItemId.Drugs].Stack))
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.InCarSpace, (vMain.GetMaxSlots(vehicle.Model) * Chars.Repository.ItemsInfo[ItemId.Drugs].Stack) - count), 3000);
-                                    return;
-                                }
-                                if(Stocks.GrantWithResources(vehicleStockLease,vehicleStockOwner,()=>Chars.Repository.AddNewItem(null, vehicleStockOwner, "vehicle", ItemId.Drugs, amount, MaxSlots: vMain.GetMaxSlots(vehicle.Model)))==-1)return;
-                                if(!vehicleStockLease.Adjust(NeptuneEvo.Database.FractionResourceKind.Drugs,-(long)amount))throw new InvalidOperationException("Fraction resource lease changed.");
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.LoadDrugs), 3000);
-                                stockFractionData.UpdateLabel();
-                                GameLog.Stock(fractionData.Id, characterData.UUID, player.Name, "drugs", amount, "out");
-                                Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeDrugs, LangFunc.GetText(LangType.Ru, DataName.LloadedDrugs, Manager.GetName(fractionId), amount));
-                                return;
-                            case "unload_drugs":
-                                count = Chars.Repository.getCountToLacationItem(VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), "vehicle", ItemId.Drugs);
-                                if (count < amount)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehNoDrugs), 3000);
-                                    return;
-                                }
-                                if ((long)stockFractionData.Drugs + amount > 10000)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NarkoWarehouseTooMuch), 3000);
-                                    return;
-                                }
-                                Chars.Repository.Remove(null, VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), "vehicle", ItemId.Drugs, amount);
-                                if(!vehicleStockLease.Adjust(NeptuneEvo.Database.FractionResourceKind.Drugs,+(long)amount))throw new InvalidOperationException("Fraction resource lease changed.");
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.UnloadedDrugs), 3000);
-                                stockFractionData.UpdateLabel();
-                                GameLog.Stock(fractionData.Id, characterData.UUID, player.Name, "drugs", amount, "in");
-                                Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeDrugs, LangFunc.GetText(LangType.Ru, DataName.LoadedDrugs, Manager.GetName(fractionId), amount));
-                                player.AddTableScore(TableTaskId.Item33);
-                                return;
-                            case "load_medkits":
-                                if (!vehicleLocalData.CanMedKits) return;
-                                if (fractionData.Id != fractionId)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ClubNotInFraction, Manager.GetName(sessionData.OnFracStock)), 3000);
-                                    return;
-                                }
-                                if (!sessionData.WorkData.OnDuty)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustWorkDay), 3000);
-                                    return;
-                                }
-                                if (stockFractionData.MedKits < amount)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ErrorAptekasSklad), 3000);
-                                    return;
-                                }
-                                if ((Chars.Repository.getCountItem(VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), ItemId.HealthKit) + amount) > vMain.GetMaxSlots(vehicle.Model))
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ErrorMedAmount), 3000);
-                                    return;
-                                }
-                                /*if (Chars.Repository.isFreeSlots(player, VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), "vehicle", ItemId.HealthKit, amount) != 0)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.ErrorMedAmount), 3000);
-                                    return;
-                                }*/
-                                if(Stocks.GrantWithResources(vehicleStockLease,vehicleStockOwner,()=>Chars.Repository.AddNewItem(null, vehicleStockOwner, "vehicle", ItemId.HealthKit, amount, MaxSlots: vMain.GetMaxSlots(vehicle.Model)))==-1)return;
-                                if(!vehicleStockLease.Adjust(NeptuneEvo.Database.FractionResourceKind.Medkits,-(long)amount))throw new InvalidOperationException("Fraction resource lease changed.");
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.LoadAptekas), 3000);
-                                fractionData.UpdateLabel();
-                                GameLog.Stock(fractionData.Id, characterData.UUID, player.Name, "medkits", amount, "out");
-                                Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMedkits, LangFunc.GetText(LangType.Ru, DataName.LoadedAptekasFromSklad, Manager.GetName(fractionId), amount));
-                                return;
-                            case "unload_medkits":
-                                if (!sessionData.WorkData.OnDuty)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustWorkDay), 3000);
-                                    return;
-                                }
-                                if (Chars.Repository.getCountToLacationItem(VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), "vehicle", ItemId.HealthKit) < amount)
-                                {
-                                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehNoMedkits), 3000);
-                                    return;
-                                }
-                                if (fractionId == 8)
-                                {
-                                    if ((long)stockFractionData.MedKits + amount > 1500)
-                                    {
-                                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SkladNoApteka), 3000);
-                                        return;
-                                    }
-                                }
-                                else
-                                {
-                                    if ((long)stockFractionData.MedKits + amount > 1000)
-                                    {
-                                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SkladNoApteka), 3000);
-                                        return;
-                                    }
-                                }
-                                Chars.Repository.Remove(null, VehicleManager.GetVehicleToInventory(vehicle.NumberPlate), "vehicle", ItemId.HealthKit, amount);
-                                if(!vehicleStockLease.Adjust(NeptuneEvo.Database.FractionResourceKind.Medkits,+(long)amount))throw new InvalidOperationException("Fraction resource lease changed.");
-                                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.UnloadedAptekas), 3000);
-                                player.AddTableScore(TableTaskId.Item22);
-                                stockFractionData.UpdateLabel();
-                                GameLog.Stock(fractionData.Id, characterData.UUID, player.Name, "medkits", amount, "in");
-                                Fractions.Table.Logs.Repository.AddLogs(player, FractionLogsType.TakeMedkits, LangFunc.GetText(LangType.Ru, DataName.LoadedAptekas, Manager.GetName(fractionId), amount));
-                                return;
-                            default:
-                                // Not supposed to end up here. 
-                                break;
-                        }
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Manager.Log.Write($"inputStocks Exception: {e.ToString()}");
-            }
+            // Only the legacy organization menu retains this callback.
+            // Faction personal stock and cargo require exact typed drafts.
+            if(where!=0)return;
+            var session=player.GetSessionData();
+            if(session==null||player.GetCharacterData()==null)return;
+            var fraction=player.GetFractionData();var organization=player.GetOrganizationMemberData();
+            if(fraction==null||organization!=null&&session.IsOrgStockActive)
+                Organizations.Manager.inputStocks(player,action,amount);
         }
         [Interaction(ColShapeEnums.FractionStock, Out: true)]
         public static void OnFractionCashStockExit(ExtPlayer player,int fractionId,int list)
         {
             if(list==2) NeptuneEvo.Core.FactionStockMoney.Invalidate(player);
+            if(list==1) NeptuneEvo.Core.FactionCargo.Invalidate(player);
         }
         [Interaction(ColShapeEnums.FractionStock)]
         public static void OnFractionStock(ExtPlayer player, int fractionId, int list)
@@ -2755,7 +2528,10 @@ namespace NeptuneEvo.Fractions
                 var vehicleLocalData = vehicle.GetVehicleLocalData();
                 if (vehicleLocalData != null)
                 {
-                    Trigger.ClientEvent(player, "matsOpen", !vehicleLocalData.CanDrugs, vehicleLocalData.CanMedKits);
+                    sessionData.IsOrgStockActive=false;
+                    string token=NeptuneEvo.Core.FactionCargo.OpenMenu(player);
+                    if(string.IsNullOrEmpty(token))return;
+                    Trigger.ClientEvent(player, "matsOpen", !vehicleLocalData.CanDrugs, vehicleLocalData.CanMedKits,token);
 
                     // временное решение разгрузки ресурсов для армии:
 
@@ -2827,97 +2603,6 @@ namespace NeptuneEvo.Fractions
                 Manager.Log.Write($"OpenFracGarageMenu Exception: {e.ToString()}");
             }
         }
-        public static void fracgarage(ExtPlayer player, string eventName, string data)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) 
-                    return;
-                
-                var characterData = player.GetCharacterData();
-                if (characterData == null) 
-                    return;
-                
-                int amount = 0;
-                if (!int.TryParse(data, out amount))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                    return;
-                }
-                if (amount < 1)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VvedireCorrect), 3000);
-                    return;
-                }
-                if (!player.IsInVehicle)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MustInCar), 3000);
-                    return;
-                }
-                var vehicle = (ExtVehicle) player.Vehicle;
-                var vehicleLocalData = vehicle.GetVehicleLocalData();
-                if (vehicleLocalData != null)
-                {
-                    if (!vehicleLocalData.CanMats && !vehicleLocalData.CanDrugs && !vehicleLocalData.CanMedKits)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarCantMoving), 3000);
-                        return;
-                    }
-                    switch (eventName)
-                    {
-                        case "loadmats":
-                            if (!vehicleLocalData.CanMats)
-                            {
-                                return;
-                            }
-                            if (sessionData.OnFracStock != (int) Models.Fractions.ARMY && player.GetFractionId() != sessionData.OnFracStock)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не состоите в {Manager.GetName(sessionData.OnFracStock)}", 3000);
-                                return;
-                            }
-                            inputStocks(player, 1, "load_mats", amount);
-                            return;
-                        case "unloadmats":
-                            inputStocks(player, 1, "unload_mats", amount);
-                            return;
-                        case "loaddrugs":
-                            if (!vehicleLocalData.CanDrugs)
-                            {
-                                return;
-                            }
-                            if (player.GetFractionId() != sessionData.OnFracStock)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не состоите в {Manager.GetName(sessionData.OnFracStock)}", 3000);
-                                return;
-                            }
-                            inputStocks(player, 1, "load_drugs", amount);
-                            return;
-                        case "unloaddrugs":
-                            inputStocks(player, 1, "unload_drugs", amount);
-                            return;
-                        case "loadmedkits":
-                            if (!vehicleLocalData.CanMedKits)
-                            {
-                                return;
-                            }
-                            inputStocks(player, 1, "load_medkits", amount);
-                            return;
-                        case "unloadmedkits":
-                            inputStocks(player, 1, "unload_medkits", amount);
-                            return;
-                        default:
-                            // Not supposed to end up here. 
-                            break;
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Manager.Log.Write($"fracgarage Exception: {e.ToString()}");
-            }
-        }
-
         public static void OpenFracStockMenu(ExtPlayer player)
         {
             try

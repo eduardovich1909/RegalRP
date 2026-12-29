@@ -485,6 +485,7 @@ namespace NeptuneEvo.Fractions
             var vehicleStateData = vehicleTicket.GetVehicleLocalStateData();
             if (vehicleLocalData == null)
                 return;
+            if(isEvac&&vehicleLocalData.Access==VehicleAccess.Fraction&&NeptuneEvo.Core.FactionCargo.IsBlocked(vehicleLocalData.NumberPlate))return;
             
             if(vehicleLocalData.Access==VehicleAccess.Fraction&&IsProtectedFactionVehicle(player,vehicleTicket,vehicleLocalData.Fraction))
             {
