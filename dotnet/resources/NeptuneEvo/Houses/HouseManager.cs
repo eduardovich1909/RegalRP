@@ -375,46 +375,32 @@ namespace NeptuneEvo.Houses
                 } 
             });
         }
-        public void DestroyFurniture(int id)
+        internal bool HasFurnitureAbsent(int id)
+        {
+            lock(Objects)
+            {
+                if(Objects.Values.Contains(id))return false;
+                return !FurnitureManager.HouseFurnitures.TryGetValue(ID,out var entries)||!entries.TryGetValue(id,out var item)||item.obj==null||!item.obj.Exists;
+            }
+        }
+        public bool DestroyFurniture(int id)
         {
             try
             {
-                if (Objects.Count >= 1)
+                lock(Objects)
                 {
-                    //var obj = Objects.Where(o => o.Value == id).FirstOrDefault().Key;
-                    int entityid = Objects.FirstOrDefault(o => o.Value == id).Key;
-                    /*if (obj != null)
-                    {
-                        myid = -1;
-                    }
-                    lock (Objects)
-                    {
-                        foreach (KeyValuePair<int, int> obj in Objects)
-                        {
-                            if (obj.Value == id)
-                            {
-                                myid = obj.Key;
-                                break;
-                            }
-                        }
-                    }*/
-                    if (entityid >= 0)
-                    {
-                        Selecting.ObjData odata = Selecting.FindObjectByID(entityid);
-                        if (odata != null)
-                        {
-                            Selecting.Objects.TryRemove(entityid, out _);
-                            if (odata.entity != null && odata.entity.Exists) odata.entity.Delete();
-                        }
-                        Objects.Remove(entityid);
-                    }
-                    else Log.Write($"Can not destroy furniture with ID {id} in house {ID}");
+                    var matches=Objects.Where(x=>x.Value==id).ToArray();
+                    if(matches.Length==0)return HasFurnitureAbsent(id);
+                    if(matches.Length!=1||!FurnitureManager.HouseFurnitures.TryGetValue(ID,out var data)||!data.TryGetValue(id,out var f))return false;
+                    int entityid=matches[0].Key;var o=Selecting.FindObjectByID(entityid);
+                    if(o==null||o.Id!=id||!ReferenceEquals(o.entity,f.obj)||o.entity==null||o.entity.Dimension!=(uint)Dimension)return false;
+                    if(o.entity.Exists)o.entity.Delete();
+                    if(o.entity.Exists)return false;
+                    Selecting.Objects.TryRemove(entityid,out _);Objects.Remove(entityid);
+                    return HasFurnitureAbsent(id);
                 }
             }
-            catch (Exception e)
-            {
-                Log.Write($"DestroyFurniture Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"DestroyFurniture Exception: {e.GetType().Name}");return false;}
         }
         public void Create()
         {
@@ -1833,13 +1819,18 @@ namespace NeptuneEvo.Houses
                 }
                 
                 Trigger.ClientEvent(player, "client.furniture.open", 
-                    JsonConvert.SerializeObject(houseFurnitures));
+                    JsonConvert.SerializeObject(houseFurnitures),NeptuneEvo.Core.FurnitureTrade.IssueShop(player));
                 
             }
             catch (Exception e)
             {
                 Log.Write($"OpenFurniture Exception: {e.ToString()}");
             }
+        }
+        internal static void FurniturePurchaseRewards(ExtPlayer player)
+        {
+            qMain.UpdateQuestsStage(player,Zdobich.QuestName,(int)zdobich_quests.Stage25,1,isUpdateHud:true);
+            qMain.UpdateQuestsComplete(player,Zdobich.QuestName,(int)zdobich_quests.Stage25,true);
         }
         [RemoteEvent("server.house.furniture.buy")]
         private void OnHouseFurnitureBuy(ExtPlayer player, string name)
@@ -1864,6 +1855,7 @@ namespace NeptuneEvo.Houses
         {
             try
             {
+                if(type!=1)return; // Legacy craft only; typed cash route owns payment.
                 var characterData = player.GetCharacterData();
                 if (characterData == null) 
                     return;
@@ -1885,6 +1877,7 @@ namespace NeptuneEvo.Houses
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы должны находиться у себя дома для этого действия", 3000);
                     return;
                 }
+                if (StateHousePurchase.IsHousePending(house.ID)||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,house.ID))return;
                 if (!FurnitureManager.HouseFurnitures.ContainsKey(house.ID))
                     return;
                 
@@ -1906,15 +1899,7 @@ namespace NeptuneEvo.Houses
                         return;
                     }
 
-                    if (type == 0)
-                    {
-                        int money = furnitureData.Value.Price;
-                        if (UpdateData.CanIChange(player, money, true) != 255) return;
-                        MoneySystem.Wallet.Change(player, -money);
-                        GameLog.Money($"player({characterData.UUID})", "server", money, $"buyFurn({house.ID} | {name})");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы успешно купили {name}", 3000);
-                    }
-                    else
+                    // The existing barter is retained pending its own exact item-consumption transaction.
                     {
                         foreach (var itemData in furnitureData.Value.Items)
                         {
@@ -1952,6 +1937,7 @@ namespace NeptuneEvo.Houses
         {
             try
             {
+                if(type!=1)return; // Bare resale is obsolete; type1 edits remain.
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) 
                     return;
@@ -1971,12 +1957,14 @@ namespace NeptuneEvo.Houses
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас нет дома", 3000);
                     return;
                 }
-                if (house.ID != characterData.InsideHouseID)
+                if (!house.HasExactInterior(player)||StateHousePurchase.IsHousePending(house.ID)||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.House,house.ID))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы должны находиться у себя дома для этого действия", 3000);
                     return;
                 }
                 
+                lock(house)
+                {
                 if (!FurnitureManager.HouseFurnitures.ContainsKey(house.ID))
                     return;
                 
@@ -1998,52 +1986,11 @@ namespace NeptuneEvo.Houses
 
                 switch (type)
                 {
-                    case 0:
-                        if (furniture.IsSet)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Уберите мебель перед продажей.", 3000);
-                            return;
-                        }
-
-                        if (FurnitureManager.NameModels.ContainsKey(furniture.Name))
-                        {
-                            int price = Convert.ToInt32(FurnitureManager.NameModels[furniture.Name].Price * 0.75);
-                            GameLog.Money($"player({characterData.UUID})", "server", price, $"sellFurn({house.ID} | {furniture.Name})");
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы успешно продали {furniture.Name} за {MoneySystem.Wallet.Format(price)}$", 3000);
-                            MoneySystem.Wallet.Change(player, price);
-                            house.DestroyFurniture(furniture.Id);
-                            houseFurniture.Remove(id);
-                            
-                            if(FurnitureManager.NameModels[furniture.Name].Type.Equals("Хранилища")) 
-                                Chars.Repository.RemoveAll($"furniture_{house.ID}_{id}");
-                            
-                            house.IsFurnitureSave = true;
-                            // if (price >= 1000000)
-                            //     Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {player.Name}({player.Value}) продал {furniture.Name} за {MoneySystem.Wallet.Format(price)}$", 1, "#FF0000");
-                            //
-                            // if (price >= 10000 && sessionData.LastSellOperationSum == price)
-                            // {
-                            //     Admin.AdminsLog(1, $"[ВНИМАНИЕ] Игрок {player.Name}({player.Value}) два раза подряд получил по {price}$ от продажи {furniture.Name}", 1, "#FF0000");
-                            //     sessionData.LastSellOperationSum = 0;
-                            // }
-                            // else
-                            // {
-                            //     sessionData.LastSellOperationSum = price;
-                            // }
-                        }
-                        break;
                     case 1:
                         if (furniture.IsSet)
                         {
-                            if (Chars.Repository.ItemsData.ContainsKey($"furniture_{house.ID}_{id}") && Chars.Repository.ItemsData[$"furniture_{house.ID}_{id}"].ContainsKey("furniture") && Chars.Repository.ItemsData[$"furniture_{house.ID}_{id}"]["furniture"].Count != 0)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Нельзя убрать мебель пока в ней есть предметы.", 3000);
-                                return;
-                            }
-
-                            house.DestroyFurniture(furniture.Id);
-                            furniture.IsSet = false;
-                            house.IsFurnitureSave = true;
+                            if(!NeptuneEvo.Core.FurnitureTrade.PutAway(player,house,furniture))
+                                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Нельзя убрать мебель, пока хранилище не пусто или занято.",3000);
                         }
                         else
                         {
@@ -2054,9 +2001,12 @@ namespace NeptuneEvo.Houses
                             }
                             sessionData.HouseData.Editing = true;
                             sessionData.HouseData.EditID = furniture.Id;
+                            sessionData.HouseData.EditHouseID=house.ID;
+                            sessionData.HouseData.EditOwnershipEpoch=house.OwnershipEpoch;
                             Trigger.ClientEvent(player, "startEditing", furniture.Model);
                         }
                         break;
+                }
                 }
             }
             catch (Exception e)

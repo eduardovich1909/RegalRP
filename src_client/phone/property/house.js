@@ -13,17 +13,19 @@ let houseData = {};
 let garagesData = {};
 let houseFurnitures = [];
 let paidFlagTokens=Object.create(null);
+let furnitureTokens=Object.create(null);
 
 let isCloseRemote = false;
 
-gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _houseData, housePos, _garagesData, _houseFurnitures, upgradeOffers, garageOffer) => {
+gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _houseData, housePos, _garagesData, _houseFurnitures, upgradeOffers, garageOffer, furnitureOffers) => {
     menuAccess = JSON.parse(_menuAccess)
     residentsData = JSON.parse(_residentsData);
     houseData = JSON.parse(_houseData);
     garagesData = JSON.parse(_garagesData);
     houseFurnitures = JSON.parse(_houseFurnitures);
     mp.events.call("client.garage.upgrade.offer",garageOffer);
-    paidFlagTokens=Object.create(null);
+    paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);
+    try{const offers=JSON.parse(furnitureOffers||"{}");for(const [key,value] of Object.entries(offers))if((key==="shop"||/^(0|[1-9][0-9]*)$/.test(key))&&typeof value==="string"&&/^[a-f0-9]{32}$/i.test(value))furnitureTokens[key]=value;}catch{}
     try{const offers=JSON.parse(upgradeOffers||"{}");for(const action of ["1","2"])if(typeof offers[action]==="string"&&/^[a-f0-9]{32}$/i.test(offers[action]))paidFlagTokens[action]=offers[action];}catch{}
 
 
@@ -80,7 +82,8 @@ gm.events.add(clientName + "fUse", (id, type) => {//+
     if (type)
         mp.events.call('client.phone.close');
 
-    mp.events.callRemote('server.house.furniture.use', id, type);
+    if(type===0){const token=furnitureTokens[id];furnitureTokens=Object.create(null);if(token)mp.events.callRemote('server.furniture.sell.confirm',token,id);}
+    else if(type===1)mp.events.callRemote('server.house.furniture.use',id,type);
     gm.discord(translateText("Пользуется мебелью"));
 });
 
@@ -101,7 +104,7 @@ gm.events.add(clientName + "fBuy", (name) => {//+
     mp.events.call('client.phone.close');
     const action=name==="Домашняя аптечка"?1:name==="Сигнализация"?2:0;
     if(action){const token=paidFlagTokens[action];paidFlagTokens=Object.create(null);if(token)mp.events.callRemote('server.house.upgrade.confirm',action,token);}
-    else mp.events.callRemote('server.house.furniture.buy', name);
+    else {const token=furnitureTokens.shop;furnitureTokens=Object.create(null);if(token)mp.events.callRemote('server.furniture.cash.confirm',token,name);}
     gm.discord(translateText("Покупает мебель в дом"));
 });
 

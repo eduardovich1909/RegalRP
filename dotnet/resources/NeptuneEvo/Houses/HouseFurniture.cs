@@ -456,12 +456,17 @@ namespace NeptuneEvo.Houses
                 if (!player.IsCharacterData()) return;
                 if (!sessionData.HouseData.Editing) return;
                 sessionData.HouseData.Editing = false;
+                int editId=sessionData.HouseData.EditID,editHouse=sessionData.HouseData.EditHouseID;long editEpoch=sessionData.HouseData.EditOwnershipEpoch;
+                sessionData.HouseData.EditID=-1;sessionData.HouseData.EditHouseID=-1;sessionData.HouseData.EditOwnershipEpoch=-1;
                 var house = HouseManager.GetHouse(player, true);
                 if (house == null)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoHome), 3000);
                     return;
                 }
+                if(house.ID!=editHouse||house.OwnershipEpoch!=editEpoch||!house.HasExactInterior(player)||StateHousePurchase.IsHousePending(house.ID)||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.House,house.ID)||new[]{X,Y,Z,XX,YY,ZZ}.Any(v=>float.IsNaN(v)||float.IsInfinity(v)))return;
+                lock(house)
+                {
                 Vector3 pos = new Vector3(X, Y, Z);
                 if (player.Position.DistanceTo(pos) >= 6f)
                 {
@@ -483,7 +488,7 @@ namespace NeptuneEvo.Houses
                         return;
                     }
                 }
-                int id = sessionData.HouseData.EditID;
+                int id=editId;if(!furnitures.TryGetValue(id,out var editing)||editing.IsSet||!house.HasFurnitureAbsent(id))return;
                 furnitures[id].IsSet = true;
                 Vector3 rot = new Vector3(XX, YY, ZZ);
                 furnitures[id].Position = pos;
@@ -491,6 +496,7 @@ namespace NeptuneEvo.Houses
                 house.DestroyFurnitures();
                 house.CreateAllFurnitures();
                 house.IsFurnitureSave = true;
+                }
             }
             catch (Exception e)
             {

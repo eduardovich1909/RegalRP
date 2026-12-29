@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 
 const events={},calls=[],noop=()=>{};
 vm.runInNewContext(fs.readFileSync('src_client/phone/property/house.js','utf8'),{gm:{events:{add:(n,f)=>events[n]=f},discord:noop},rpc:{register:noop},mp:{gui:{emmit:noop},events:{callRemote:(...x)=>calls.push(x),call:noop}},global:{getAreaName:()=>''},translateText:x=>x});
 const med='0123456789abcdef0123456789abcdef',alarm='0123456789abcdef0123456789abcdee',next='0123456789abcdef0123456789abcded';
-const init=map=>events['client.phone.house.init']('[]','[]','{}','{}','{}','{}','[]',JSON.stringify(map));
+const init=(map,furniture={})=>events['client.phone.house.init']('[]','[]','{}','{}','{}','{}','[]',JSON.stringify(map),null,JSON.stringify(furniture));
 const buy=name=>events['client.phone.house.fBuy'](name);
 init({1:med,2:alarm});buy('Домашняя аптечка');buy('Домашняя аптечка');buy('Сигнализация');assert.deepEqual(calls.splice(0),[['server.house.upgrade.confirm',1,med]]);
 init({2:alarm});init({2:next});buy('Сигнализация');assert.deepEqual(calls.splice(0),[['server.house.upgrade.confirm',2,next]]);
 init({1:'bad'});buy('Домашняя аптечка');buy('Сигнализация');assert.deepEqual(calls.splice(0),[]);
-buy('Шкаф');assert.deepEqual(calls.splice(0),[['server.house.furniture.buy','Шкаф']]);
+init({}, {shop:med});buy('Шкаф');assert.deepEqual(calls.splice(0),[['server.furniture.cash.confirm',med,'Шкаф']]);
 console.log('Owned home actual phone flags: distinct exact one-use actions, stale/missing token rejection, ordinary furniture unaffected.');
