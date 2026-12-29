@@ -81,4 +81,5 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/VirtualBagStore.cs" Link="VirtualBagStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Character/EmsHealRules.cs" Link="EmsHealRules.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Database/EmsHealStore.cs" Link="EmsHealStore.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Character/SurvivalRules.cs" Link="SurvivalRules.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Character/PassiveProgressRules.cs" Link="PassiveProgressRules.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Database/SurvivalStore.cs" Link="SurvivalStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Character/SafeZoneGeometry.cs" Link="SafeZoneGeometry.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Character/SafeZoneGeometry.Generated.cs" Link="SafeZoneGeometry.Generated.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/PublicSafeStore.cs" Link="PublicSafeStore.cs" /></ItemGroup>
 </Project>

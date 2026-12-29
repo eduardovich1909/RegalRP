@@ -131,3 +131,6 @@ jobs:
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_virtual_bag_redemptions.sql
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_virtual_bag_redemptions.sql
       - run: dotnet run --project tests/Regal.VirtualBag.Database.Tests/Regal.VirtualBag.Database.Tests.csproj
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_public_safe_attempts.sql
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -P "$REGAL_DB_PORT" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/migrations/20261229_public_safe_attempts.sql
+      - run: dotnet run --project tests/Regal.PublicSafe.Database.Tests/Regal.PublicSafe.Database.Tests.csproj

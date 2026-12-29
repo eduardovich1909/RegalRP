@@ -62,10 +62,10 @@
         tick();
 
         if(rot == value) {
-            executeClient ("dial", 'call', true);
+            executeClient ("dial", 'call', true, rot);
             hide();
         } else {
-            executeClient ("dial", 'call', false);
+            executeClient ("dial", 'call', false, rot);
         }
     }
 

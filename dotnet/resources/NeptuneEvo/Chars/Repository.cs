@@ -2790,6 +2790,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             OnSaveJsonItemsInfo();
             Inventory.Drop.Repository.RecoverStartup();
             Core.VirtualBagRedemption.RecoverStartup();
+            Core.PublicSafeCycle.RecoverStartup();
             using(var db=new ServerBD("MainDB"))
                 Log.Write($"Recovered abandoned trade items: {TradeStore.RecoverAbandoned(db)}");
             
@@ -7170,6 +7171,74 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             var item=GetItemData(p,"accessories",VirtualBagStore.AccessorySlot);
             return item.Price==0?InventoryRow("char_"+p.GetUUID(),"accessories",VirtualBagStore.AccessorySlot,item):null;
         }
+        internal static ItemsData CapturePublicSafeSource(ExtPlayer p)
+        {
+            if(!Monitor.IsEntered(InventoryDragGate)||p?.GetCharacterData()==null)return null;
+            for(int slot=0;slot<MaxSlotsInventory;slot++)
+            {
+                if(!InventoryAccess.CanRead(p,"inventory",slot))continue;
+                var item=GetItemData(p,"inventory",slot);
+                if(item.ItemId==ItemId.Lockpick&&item.SqlId>0&&item.Count>0&&item.Count<=PublicSafeStore.Stack&&item.Price==0)
+                    return InventoryRow("char_"+p.GetUUID(),"inventory",slot,item);
+            }
+            return null;
+        }
+        internal static bool CommitPublicSafeAttempt(ExtPlayer p,SafeAttemptSnapshot q,Guid operation,bool opened,int loot,Func<bool> current,
+            Func<SafeAttemptReceipt,bool> publish,out SafeAttemptReceipt receipt)
+        {
+            receipt=null;
+            var a=p?.GetAccountData();var c=p?.GetCharacterData();var s=p?.GetSessionData();
+            bool Exact()=>a!=null&&c!=null&&s!=null&&ReferenceEquals(p.GetAccountData(),a)&&ReferenceEquals(p.GetCharacterData(),c)&&
+                ReferenceEquals(p.GetSessionData(),s)&&s.IsConnect&&s.BalanceWritesOpen;
+            bool Current()=>Exact()&&current!=null&&current()&&!Admin.IsServerStoping;
+            if(q==null||!Current()||!Monitor.IsEntered(InventoryDragGate)||!Monitor.IsEntered(Fractions.Manager.MembershipGate)||!Monitor.IsEntered(a)||!Monitor.IsEntered(c)||
+                c.UUID!=q.Authority.Uuid||!Monitor.IsEntered(WarehouseCache.Gate("char_"+c.UUID)))return false;
+            var scope=CaptureOwnedInventoryScope(p);if(!PublicSafeStore.ValidScope(q,scope))return false;
+            string owner="char_"+c.UUID;SafeAttemptReceipt committed=null;bool started=false;
+            void Freeze()
+            {
+                Core.PublicSafeCycle.FreezeSafe(q.Config.Id);Core.PublicSafeCycle.FreezeActor(c.UUID,scope.Select(x=>x.AutoId));
+                if(ReferenceEquals(p.GetSessionData(),s))s.BalanceWritesOpen=false;
+            }
+            try
+            {
+                using var db=new ServerBD("MainDB");
+                if(PublicSafeStore.HasPending(db,c.UUID,q.Config.Id))
+                {
+                    if(db.GetTable<SafeAttemptReceipt>().Any(x=>!x.Published&&x.Actor==c.UUID))
+                    {Core.PublicSafeCycle.FreezeActor(c.UUID,scope.Select(x=>x.AutoId));s.BalanceWritesOpen=false;}
+                    if(db.GetTable<SafeAttemptReceipt>().Any(x=>!x.Published&&x.SafeId==q.Config.Id))Core.PublicSafeCycle.FreezeSafe(q.Config.Id);
+                    return false;
+                }
+                bool applied=Database.Models.Items.CommitScopedBatch(db,scope,owner,()=>
+                {
+                    if(!Current()||!FactionResourceTransferStore.EqualScope(scope,CaptureOwnedInventoryScope(p)))return false;
+                    started=true;
+                    try
+                    {
+                        committed=PublicSafeStore.Settle(db,q,operation,scope,opened,loot,DateTime.UtcNow);
+                        if(committed==null){started=false;return false;}
+                        int left=q.Source.ItemCount.Value-1;
+                        var next=left==0?null:FactionResourceTransferStore.Copy(q.Source);if(next!=null)next.ItemCount=left;
+                        var expected=scope.Where(x=>x.AutoId!=q.Source.AutoId).Select(FactionResourceTransferStore.Copy).ToList();if(next!=null)expected.Add(next);
+                        if(committed.Operation!=operation.ToString("N")||committed.Actor!=c.UUID||committed.SafeId!=q.Config.Id||committed.ConfigHash!=PublicSafeStore.ConfigHash(q.Config)||
+                            committed.SourceSqlId!=q.Source.AutoId||committed.SourceBefore!=q.Source.ItemCount||committed.SourceAfter!=left||committed.SourceData!=q.Source.ItemData||
+                            committed.Opened!=opened||committed.Loot!=loot||committed.ScopeBefore!=FactionResourceTransferStore.ScopeHash(scope)||
+                            committed.ScopeAfter!=FactionResourceTransferStore.ScopeHash(expected)||!Current())
+                            throw new InvalidOperationException("Public safe attempt receipt changed.");
+                        PublishBatchSlot(p,new InventorySlotChange{Before=q.Source,After=next},0,true);
+                        if(!Exact()||!FactionResourceTransferStore.EqualScope(CaptureOwnedInventoryScope(p),expected)||publish==null||!publish(committed)||
+                            !PublicSafeStore.MarkPublished(db,committed))throw new InvalidOperationException("Public safe publication failed.");
+                        return true;
+                    }
+                    catch{Freeze();throw;}
+                });
+                if(!applied)return false;
+                receipt=committed;return true;
+            }
+            catch(Exception e){if(started)Freeze();Log.Write($"Public safe exact attempt failed: {e.GetType().Name}",nLog.Type.Error);return false;}
+        }
+
         internal static IReadOnlyList<ItemsData> CaptureVirtualBagScope(ExtPlayer p)=>CaptureOwnedInventoryScope(p);
         private static IReadOnlyList<ItemsData> CaptureOwnedInventoryScope(ExtPlayer p)
         {

@@ -26,6 +26,7 @@ using NeptuneEvo.Players.Popup.List.Models;
 using NeptuneEvo.Quests;
 using NeptuneEvo.Table.Tasks.Models;
 using NeptuneEvo.Table.Tasks.Player;
+using NeptuneEvo.Database;
 
 namespace NeptuneEvo.Core
 {
@@ -93,51 +94,37 @@ namespace NeptuneEvo.Core
         #endregion
 
         #region Safe Methods
-        public static void CreateSafe(int i, Vector3 position, float rotation, int minamount, int maxamount, string address)
+        public static bool CreateSafe(int i, Vector3 position, float rotation, int minamount, int maxamount, string address)
         {
+            lock(Chars.Repository.InventoryDragGate)
             try
             {
-                Safe new_safe = new Safe(i, position, rotation, minamount, maxamount, address);
-                Safes.Add(new_safe);
-                string string_pos = JsonConvert.SerializeObject(position);
-
-                using MySqlCommand cmd = new MySqlCommand
-                {
-                    CommandText = "INSERT INTO safes (minamount, maxamount, pos, address, rotation) VALUES (@val0,@val1,@val2,@val3,@val4)"
-                };
-                cmd.Parameters.AddWithValue("@val0", minamount);
-                cmd.Parameters.AddWithValue("@val1", maxamount);
-                cmd.Parameters.AddWithValue("@val2", string_pos);
-                cmd.Parameters.AddWithValue("@val3", address);
-                cmd.Parameters.AddWithValue("@val4", rotation);
-                MySQL.Query(cmd);
-                new_safe.Create();
+                var config=new PublicSafeConfig{Id=i,Pos=JsonConvert.SerializeObject(position),Rotation=rotation,Min=minamount,Max=maxamount,Address=address,Multiplier=Main.ServerSettings.MoneyMultiplier};
+                if(i<=0||Safes.Any(x=>x.ID==i)||PublicSafeCycle.IsFrozen(i)||!Safe.ValidPosition(position)||!PublicSafeStore.ValidConfig(config))return false;
+                using var db=new global::Database.ServerBD("MainDB");
+                if(!PublicSafeStore.CreateConfig(db,config))return false;
+                var safe=new Safe(config,position);
+                if(!safe.Create()){PublicSafeCycle.FreezeSafe(i);safe.Destroy();return false;}
+                Safes.Add(safe);return true;
             }
-            catch (Exception e)
-            {
-                Log.Write($"CreateSafe Exception: {e.ToString()}");
-            }
+            catch(Exception e){PublicSafeCycle.FreezeSafe(i);Log.Write($"CreateSafe Exception: {e.GetType().Name}");return false;}
         }
 
-        public static void RemoveSafe(int ID)
+        public static bool RemoveSafe(int id)
         {
+            lock(Chars.Repository.InventoryDragGate)
             try
             {
-                Safe safe = Safes.FirstOrDefault(s => s.ID == ID);
-                if (safe == null) return;
-                safe.Destroy(true);
+                var safe=Safes.SingleOrDefault(x=>x.ID==id);
+                if(safe==null||PublicSafeCycle.IsFrozen(id))return false;
+                using var db=new global::Database.ServerBD("MainDB");
+                if(!PublicSafeStore.RemoveConfig(db,safe.Config))return false;
+                PublicSafeCycle.Cancel(safe.Occupier,safe,true);
                 Safes.Remove(safe);
-                using MySqlCommand cmd = new MySqlCommand
-                {
-                    CommandText = "DELETE FROM safes WHERE id=@val0"
-                };
-                cmd.Parameters.AddWithValue("@val0", ID);
-                MySQL.Query(cmd);
+                if(!safe.Retire()){PublicSafeCycle.FreezeSafe(id);return false;}
+                return true;
             }
-            catch (Exception e)
-            {
-                Log.Write($"RemoveSafe Exception: {e.ToString()}");
-            }
+            catch(Exception e){PublicSafeCycle.FreezeSafe(id);Log.Write($"RemoveSafe Exception: {e.GetType().Name}");return false;}
         }
         #endregion
 
@@ -316,7 +303,6 @@ namespace NeptuneEvo.Core
                     Log.Write("DB return null result.", nLog.Type.Warn);
                     return;
                 }
-                int i = 0;
                 foreach (DataRow Row in result.Rows)
                 {
                     try
@@ -324,10 +310,13 @@ namespace NeptuneEvo.Core
                         Vector3 safePos = JsonConvert.DeserializeObject<Vector3>(Row["pos"].ToString());
                         float safeRot = Convert.ToSingle(Row["rotation"]);
 
-                        Safe safe = new Safe(i, safePos, safeRot, Convert.ToInt32(Row["minamount"]), Convert.ToInt32(Row["maxamount"]), Row["address"].ToString());
-                        Safes.Add(safe);
-                        safe.Create();
-                        i++;
+                        int persistedId=Convert.ToInt32(Row["id"]);
+                        var config=new PublicSafeConfig{Id=persistedId,Min=Convert.ToInt32(Row["minamount"]),Max=Convert.ToInt32(Row["maxamount"]),Pos=Row["pos"].ToString(),
+                            Rotation=safeRot,Address=Row["address"].ToString(),Multiplier=Main.ServerSettings.MoneyMultiplier};
+                        if(!PublicSafeStore.ValidConfig(config)||!Safe.ValidPosition(safePos)||Safes.Any(x=>x.ID==persistedId))continue;
+                        Safe safe=new Safe(config,safePos);
+                        if(safe.Create())Safes.Add(safe);
+                        else{PublicSafeCycle.FreezeSafe(persistedId);safe.Destroy();}
                     }
                     catch (Exception e)
                     {
@@ -343,61 +332,13 @@ namespace NeptuneEvo.Core
 
         }
         [RemoteEvent("dialPress")]
-        public static void openSafe(ExtPlayer player, params object[] arguments)
+        public static void openSafe(ExtPlayer player,params object[] arguments)
         {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.TempSafeID == -1)
-                {
-                    HouseManager.houseHijack(player, arguments);
-                    return;
-                }
-                Safe safe = Safes.FirstOrDefault(s => s.ID == sessionData.TempSafeID);
-                if (safe == null) return;
-                if (sessionData.CurrentStage == -1)
-                {
-                    Trigger.ClientEvent(player, "dial", "close");
-                    return;
-                }
-
-                if (!(bool)arguments[0])
-                {
-                    Trigger.ClientEvent(player, "dial", "close");
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Неправильный пароль", 2000);
-                    Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", ItemId.Lockpick, 1);
-                    safe.Occupier = null;
-                }
-                else
-                {
-                    int stage = sessionData.CurrentStage;
-                    if (stage == 2)
-                    {
-                        safe.SafeLoot = SafeRNG.Next(safe.MinAmount * Main.ServerSettings.MoneyMultiplier, safe.MaxAmount * Main.ServerSettings.MoneyMultiplier);
-                        safe.SetDoorOpen(true);
-                        safe.Occupier = null;
-                        Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", ItemId.Lockpick, 1);
-                        Trigger.ClientEvent(player, "dial", "close");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы успешно взломали сейф", 2000);
-                        player.Eval($"mp.game.audio.playSoundFrontend(-1, \"Drill_Pin_Break\", \"DLC_HEIST_FLEECA_SOUNDSET\", true);");
-                    }
-                    else
-                    {
-                        stage++;
-                        sessionData.CurrentStage = stage;
-                        Trigger.ClientEvent(player, "dial", "open", safe.LockAngles[stage], true);
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы подобрали {stage} из 3 паролей", 2000);
-                        player.Eval($"mp.game.audio.playSoundFrontend(-1, \"Player_Enter_Line\", \"GTAO_FM_Cross_The_Line_Soundset\", true);");
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"openSafe Exception: {e.ToString()}");
-            }
+            // The existing house hijack protocol is unchanged. Public safes
+            // can no longer accept a bare client success boolean.
+            var sessionData=player.GetSessionData();
+            if(sessionData==null||player.GetCharacterData()==null)return;
+            if(sessionData.TempSafeID==-1)HouseManager.houseHijack(player,arguments);
         }
         [Interaction(ColShapeEnums.HouseSafe)]
         public static void OnHouseSafe(ExtPlayer player, int _)
@@ -410,7 +351,8 @@ namespace NeptuneEvo.Core
                 
                 if (sessionData.TempSafeID == -1) return;
                 Safe safe = Safes.FirstOrDefault(s => s.ID == sessionData.TempSafeID);
-                if (safe == null) return;
+                if (safe == null||!PublicSafeCycle.Near(player,safe)) return;
+                PublicSafeCycle.ReleaseExpired(safe);
                 if (safe.IsOpen) safe.Loot(player);
                 else
                 {
@@ -419,13 +361,13 @@ namespace NeptuneEvo.Core
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Взлом возможен только в маске", 3000);
                         return;
                     }
-                    if (safe.Occupier != null && NAPI.Player.GetPlayerFromHandle(safe.Occupier) != null)
+                    if (safe.Occupier != null)
                     {
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Этот сейф уже взламывают", 3000);
                         return;
                     }
                     var fracId = player.GetFractionId();
-                    if (Manager.FractionTypes[fracId] != FractionsType.Gangs && Manager.FractionTypes[fracId] != FractionsType.Bikers)
+                    if (!PublicSafeStore.GangOrBiker(fracId))
                     {
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Доступно только для банд", 5000);
                         return;
@@ -455,10 +397,10 @@ namespace NeptuneEvo.Core
                         if (foreachMemberFractionData == null) 
                             continue;
                         
-                        if (player == foreachPlayer) 
+                        if (player == foreachPlayer || foreachPlayer.GetSessionData()?.IsConnect!=true||UpdateData.GetPlayerDimension(foreachPlayer)!=0)
                             continue;
                         
-                        if (Manager.FractionTypes[foreachMemberFractionData.Id] == FractionsType.Gangs || Manager.FractionTypes[foreachMemberFractionData.Id] == FractionsType.Bikers) gangsters++;
+                        if (PublicSafeStore.GangOrBiker(foreachMemberFractionData.Id)) gangsters++;
                     }
                     if (gangsters == 0)
                     {
@@ -466,9 +408,7 @@ namespace NeptuneEvo.Core
                         return;
                     }
 
-                    safe.Occupier = player;
-                    sessionData.CurrentStage = 0;
-                    Trigger.ClientEvent(player, "dial", "open", safe.LockAngles[0]);
+                    if(!PublicSafeCycle.Begin(player,safe))return;
                     Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, $"С минуты на минуту сюда прибудут копы.", 3000);
                     Manager.sendFractionMessage((int)Fractions.Models.Fractions.POLICE, "!{#F08080}[F] " + $"Сейф №{safe.ID} по адресу {safe.Address} пытаются взломать.", true);
                     Manager.sendFractionMessage((int)Fractions.Models.Fractions.SHERIFF, "!{#F08080}[F] " + $"Сейф №{safe.ID} по адресу {safe.Address} пытаются взломать.", true);
@@ -526,6 +466,11 @@ namespace NeptuneEvo.Core
         {
             var sessionData = player.GetSessionData();
             if (sessionData == null) return;
+            if(sessionData.TempSafeID!=index)
+            {
+                var previous=Safes.FirstOrDefault(x=>x.ID==sessionData.TempSafeID);
+                if(previous!=null&&ReferenceEquals(previous.Occupier,player))PublicSafeCycle.Cancel(player,previous,true);
+            }
             sessionData.TempSafeID = index;
         }
         [Interaction(ColShapeEnums.HouseSafe, Out: true)]
@@ -536,10 +481,8 @@ namespace NeptuneEvo.Core
             Safe safe = Safes.FirstOrDefault(s => s.ID == index);
 
             if (safe != null && player == safe.Occupier)
-                safe.Occupier = null;
-
-            Trigger.ClientEvent(player, "dial", "close");
-            sessionData.TempSafeID = -1;
+                PublicSafeCycle.Cancel(player,safe,true);
+            if(sessionData.TempSafeID==index)sessionData.TempSafeID=-1;
 
         }
         public static void SafeCracker_Disconnect(ExtPlayer player, DisconnectionType type, string reason)
@@ -557,12 +500,9 @@ namespace NeptuneEvo.Core
                 if (Chars.Repository.GetItemData(player, "accessories", 8).ItemId == ItemId.BagWithMoney) 
                     Chars.Repository.ItemsDropToIndex(player, "accessories", 8);
 
-                Safe safe = Safes.FirstOrDefault(s => s.Occupier == player);
-                if (safe != null)
-                {
-                    Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", ItemId.Lockpick, 1);
-                    safe.Occupier = null;
-                }
+                // Active attempt penalty is settled before the disconnect
+                // session closes; this later callback only releases leftovers.
+                PublicSafeCycle.CancelActor(player);
             }
             catch (Exception e)
             {
@@ -599,7 +539,8 @@ namespace NeptuneEvo.Core
                 }
 
                 Vector3 position = XYInFrontOfPoint(player.Position, player.Rotation.Z, distance) - new Vector3(0.0, 0.0, 0.25);
-                CreateSafe(id, position, player.Rotation.Z, minamount, maxamount, address);
+                if(!CreateSafe(id, position, player.Rotation.Z, minamount, maxamount, address))
+                    Trigger.SendChatMessage(player,"~r~[Ошибка] ~w~Сейф не создан: проверьте ID и параметры.");
             }
             catch (Exception e)
             {
@@ -620,7 +561,7 @@ namespace NeptuneEvo.Core
                     return;
                 }
 
-                RemoveSafe(sessionData.TempSafeID);
+                if(!RemoveSafe(sessionData.TempSafeID))Trigger.SendChatMessage(player,"~r~[Ошибка] ~w~Сейф не удалён: требуется проверка состояния.");
             }
             catch (Exception e)
             {
@@ -637,10 +578,7 @@ namespace NeptuneEvo.Core
                 if (sessionData == null) return;
                 ItemId Bags = Chars.Repository.GetItemData(player, "accessories", 8).ItemId;
                 if (Bags == ItemId.BagWithMoney || Bags == ItemId.BagWithDrill) Chars.Repository.ItemsDropToIndex(player, "accessories", 8);
-                if (sessionData.TempSafeID == -1) return;
-                Safe safe = Safes.FirstOrDefault(s => s.ID == sessionData.TempSafeID);
-                if (safe == null) return;
-                safe.Occupier = null;
+                PublicSafeCycle.CancelActor(player);
                 return;
             }
             catch (Exception e)
@@ -1005,6 +943,12 @@ namespace NeptuneEvo.Core
     public class Safe
     {
         public int ID { get; private set; }
+        private readonly PublicSafeConfig persistedConfig;
+        public PublicSafeConfig Config { get {var q=persistedConfig.Copy();q.Multiplier=Main.ServerSettings.MoneyMultiplier;return q;} }
+        [JsonIgnore] internal ExtColShape Shape=>colShape;
+        [JsonIgnore] internal SafeDialAttempt Attempt;
+        [JsonIgnore] internal SafeAttemptReceipt OpenRound;
+        [JsonIgnore] internal bool RoundPublished{get;private set;}
         public Vector3 Position { get; private set; }
         public float Rotation { get; private set; }
         public int MinAmount { get; private set; }
@@ -1033,7 +977,7 @@ namespace NeptuneEvo.Core
         private ExtColShape colShape;
 
         [JsonIgnore]
-        public int SafeLoot = 0;
+        public int SafeLoot { get; private set; } = 0;
 
         [JsonIgnore]
         private int RemainingSeconds;
@@ -1047,17 +991,14 @@ namespace NeptuneEvo.Core
         [JsonIgnore]
         public DateTime BlipSet { get; set; } = DateTime.Now;
 
-        public Safe(int id, Vector3 position, float rotation, int minamount, int maxamount, string address)
+        public Safe(PublicSafeConfig config,Vector3 position)
         {
-            ID = id;
-            Position = position;
-            Rotation = rotation;
-            MinAmount = minamount;
-            MaxAmount = maxamount;
-            Address = address;
+            persistedConfig=config.Copy();ID=config.Id;Position=position;Rotation=config.Rotation;
+            MinAmount=config.Min;MaxAmount=config.Max;Address=config.Address;
         }
+        internal static bool ValidPosition(Vector3 p)=>p!=null&&!float.IsNaN(p.X)&&!float.IsInfinity(p.X)&&!float.IsNaN(p.Y)&&!float.IsInfinity(p.Y)&&!float.IsNaN(p.Z)&&!float.IsInfinity(p.Z);
 
-        public void Create()
+        public bool Create()
         {
             try
             {
@@ -1068,18 +1009,20 @@ namespace NeptuneEvo.Core
                 Label = (ExtTextLabel) NAPI.TextLabel.CreateTextLabel(Main.StringToU16("~w~Сейф"), Position + new Vector3(0, 0, 1.05), 5f, 0.65f, 0, new Color(255, 255, 255), false);
 
                 for (int i = 0; i < 3; i++) LockAngles.Add(SafeMain.SafeRNG.Next(0, 361));
+                return Object!=null&&Object.Exists&&DoorObject!=null&&DoorObject.Exists&&colShape!=null&&colShape.Exists&&Label!=null&&Label.Exists;
             }
             catch (Exception e)
             {
-                SafeMain.Log.Write($"Create Exception: {e.ToString()}");
+                SafeMain.Log.Write($"Create Exception: {e.GetType().Name}");return false;
             }
         }
         public void Loot(ExtPlayer player)
         {
+            lock(Chars.Repository.InventoryDragGate)
             try
             {
                 var characterData = player.GetCharacterData();
-                if (characterData == null) return;
+                if (characterData == null||!IsOpen||!RoundPublished||OpenRound==null||!PublicSafeCycle.Near(player,this)) return;
 
                 InventoryItemData Bags = Chars.Repository.GetItemData(player, "accessories", 8);
                 if (Bags.ItemId == ItemId.BagWithDrill)
@@ -1088,25 +1031,27 @@ namespace NeptuneEvo.Core
                     return;
                 }
 
-                if (SafeLoot == 0)
+                if (SafeLoot <= 0)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SafeNoMoney), 3000);
                     return;
                 }
 
-                int money = (SafeLoot >= SafeMain.MaxMoneyInBag) ? SafeMain.MaxMoneyInBag : SafeLoot;
+                int existing=0;
+                if(Bags.ItemId==ItemId.BagWithMoney&&(Bags.SqlId<=0||Bags.Count!=1||!VirtualBagStore.TryValue(Bags.Data,out existing,out _)))return;
+                if(!PublicSafeStore.TryLootAmount(SafeLoot,existing,out int money,out int lefts))
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SumkaFullMoney), 3000);
+                    return;
+                }
                 if (Bags.ItemId == ItemId.BagWithMoney)
                 {
-                    int lefts = Convert.ToInt32(Bags.Data.ToString());
-                    if (lefts == SafeMain.MaxMoneyInBag)
-                    {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SumkaFullMoney), 3000);
-                        return;
-                    }
-                    if (money + lefts > SafeMain.MaxMoneyInBag) money = (SafeMain.MaxMoneyInBag - lefts);
-                    lefts += money;
                     Bags.Data = $"{lefts}";
                     Chars.Repository.SetItemData(player, "accessories", 8, Bags, true);
+                    var confirmed=Chars.Repository.GetItemData(player,"accessories",8);
+                    if(confirmed.SqlId!=Bags.SqlId||confirmed.ItemId!=ItemId.BagWithMoney||confirmed.Count!=1||confirmed.Data!=Bags.Data)
+                    {PublicSafeCycle.FreezeSafe(ID);return;}
+                    SafeLoot -= money;
                     Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.InSumkeLefts, lefts), 3000);
                 }
                 else
@@ -1116,12 +1061,19 @@ namespace NeptuneEvo.Core
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.EstSumkaIliDrill), 3000);
                         return;
                     }
-                    Chars.Repository.ChangeAccessoriesItem(player, 8, $"{money}", true, ItemId.BagWithMoney);
+                    if(!Chars.Repository.ChangeAccessoriesItem(player, 8, $"{money}", true, ItemId.BagWithMoney))
+                    {
+                        if(InventoryAccess.IsBlocked("char_"+characterData.UUID))PublicSafeCycle.FreezeSafe(ID);
+                        return;
+                    }
+                    var confirmed=Chars.Repository.GetItemData(player,"accessories",8);
+                    if(confirmed.SqlId<=0||confirmed.ItemId!=ItemId.BagWithMoney||confirmed.Count!=1||confirmed.Data!=$"{money}")
+                    {PublicSafeCycle.FreezeSafe(ID);return;}
+                    SafeLoot -= money;
                     Chars.Repository.AccessoriesUse(player, 8);
                     ClothesComponents.UpdateClothes(player);
                     Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetSumka, money), 3000);
                 }
-                SafeLoot -= money;
             }
             catch (Exception e)
             {
@@ -1133,57 +1085,69 @@ namespace NeptuneEvo.Core
         {
             try
             {
-                RemainingSeconds--;
-
-                if (RemainingSeconds < 1)
-                {
-                    Label.Text = "~w~Сейф";
-                    for (int i = 0; i < 3; i++) LockAngles[i] = SafeMain.SafeRNG.Next(10, 351);
-                    SetDoorOpen(false);
-                }
-                else
-                {
-                    TimeSpan time = TimeSpan.FromSeconds(RemainingSeconds);
-                    Label.Text = string.Format("~r~Сейф ~n~~w~{0:D2}:{1:D2}:{2:D2}", time.Hours, time.Minutes, time.Seconds);
-                    Label.Text += $"\n~r~{SafeLoot}$";
-                }
+                if(!IsOpen||!RoundPublished||OpenRound==null||PublicSafeCycle.IsFrozen(ID))return;
+                RemainingSeconds=Math.Max(0,(int)Math.Ceiling((OpenRound.OpenUntil-DateTime.UtcNow).TotalSeconds));
+                if(RemainingSeconds<=0){PublicSafeCycle.Close(this);return;}
+                TimeSpan time=TimeSpan.FromSeconds(RemainingSeconds);
+                Label.Text=string.Format("~r~Сейф ~n~~w~{0:D2}:{1:D2}:{2:D2}",time.Hours,time.Minutes,time.Seconds)+$"\n~r~{SafeLoot}$";
             }
-            catch (Exception e)
+            catch(Exception e){PublicSafeCycle.FreezeSafe(ID);SafeMain.Log.Write($"Countdown Exception: {e.GetType().Name}");}
+        }
+        private bool DoorAt(float angle)
+        {
+            if(DoorObject==null||!DoorObject.Exists)return false;
+            float actual=DoorObject.Rotation.Z;
+            return Math.Abs(((actual-angle)%360+540)%360-180)<0.1;
+        }
+        internal bool PublishOpen(SafeAttemptReceipt receipt)
+        {
+            if(receipt==null||!receipt.Opened||receipt.Closed||receipt.SafeId!=ID||receipt.Loot<=0||
+                receipt.ConfigHash!=PublicSafeStore.ConfigHash(Config)||IsOpen||OpenRound!=null||Timer!=null||DoorObject==null||!DoorObject.Exists)return false;
+            OpenRound=receipt;SafeLoot=receipt.Loot;IsOpen=true;RoundPublished=false;
+            DoorObject.Rotation=new Vector3(0,0,Rotation+105f);
+            RemainingSeconds=PublicSafeStore.DurationSeconds;
+            Timer=Timers.Start(1000,()=>Countdown(),true);
+            return DoorAt(Rotation+105f)&&!string.IsNullOrEmpty(Timer)&&IsOpen&&SafeLoot==receipt.Loot;
+        }
+        internal bool ConfirmOpen(SafeAttemptReceipt receipt)
+        {
+            if(receipt==null||OpenRound?.Operation!=receipt.Operation||!IsOpen||RoundPublished||PublicSafeCycle.IsFrozen(ID)||
+                SafeLoot!=receipt.Loot||string.IsNullOrEmpty(Timer)||!DoorAt(Rotation+105f))return false;
+            RoundPublished=true;return true;
+        }
+        internal bool CloseNative()
+        {
+            SafeLoot=0;IsOpen=false;OpenRound=null;RoundPublished=false;
+            if(Timer!=null){Timers.Stop(Timer);Timer=null;}
+            if(DoorObject==null||!DoorObject.Exists)return false;
+            DoorObject.Rotation=new Vector3(0,0,Rotation);
+            if(Label!=null&&Label.Exists)Label.Text="~w~Сейф";
+            for(int i=0;i<3;i++)LockAngles[i]=SafeMain.SafeRNG.Next(10,351);
+            return DoorAt(Rotation)&&Timer==null;
+        }
+        internal void Quarantine()
+        {
+            lock(Chars.Repository.InventoryDragGate)
             {
-                SafeMain.Log.Write($"Countdown Exception: {e.ToString()}");
+                SafeLoot=0;RoundPublished=false;
+                if(Timer!=null){Timers.Stop(Timer);Timer=null;}
             }
         }
-
-        public void SetDoorOpen(bool is_open)
+        internal bool Retire()
         {
-            try
+            SafeLoot=0;IsOpen=false;OpenRound=null;RoundPublished=false;
+            if(Timer!=null){Timers.Stop(Timer);Timer=null;}
+            foreach(var player in NeptuneEvo.Character.Repository.GetPlayers())
             {
-                IsOpen = is_open;
-                DoorObject.Rotation = new Vector3(0.0, 0.0, (is_open) ? Rotation + 105.0 : Rotation);
-
-                if (is_open)
-                {
-                    RemainingSeconds = SafeMain.SafeRespawnTime;
-
-                    Timer = Timers.Start(1000, () => {
-                        Countdown();
-                    }, true);
-                }
-                else
-                {
-                    SafeLoot = 0;
-
-                    if (Timer != null)
-                    {
-                        Timers.Stop(Timer);
-                        Timer = null;
-                    }
-                }
+                var session=player.GetSessionData();
+                if(session?.TempSafeID!=ID)continue;
+                session.TempSafeID=-1;Trigger.ClientEvent(player,"SetSafeNearby",false);
             }
-            catch (Exception e)
-            {
-                SafeMain.Log.Write($"SetDoorOpen Exception: {e.ToString()}");
-            }
+            if(Object!=null&&Object.Exists)Object.Delete();
+            if(DoorObject!=null&&DoorObject.Exists)DoorObject.Delete();
+            if(Label!=null&&Label.Exists)Label.Delete();
+            if(colShape!=null)CustomColShape.DeleteColShape(colShape);
+            return (Object==null||!Object.Exists)&&(DoorObject==null||!DoorObject.Exists)&&(Label==null||!Label.Exists)&&(colShape==null||!colShape.Exists);
         }
 
         public void Destroy(bool check_players = false)

@@ -115,7 +115,7 @@ namespace NeptuneEvo.Database
         // Only unresolved receipts involving this exact actor block a new
         // inventory/cash mutation; unrelated actors/faction balances do not.
         public static bool HasConflictingPending(ServerBD db,int actor)=>db==null||
-            GroundDropStore.HasPending(db,actor,null)||
+            GroundDropStore.HasPending(db,actor,null)||PublicSafeStore.HasPending(db,actor,0)||
             db.GetTable<FactionStockMoneyReceipt>().Any(x=>!x.Published&&x.Actor==actor)||
             db.GetTable<FactionResourceTransferReceipt>().Any(x=>!x.Published&&x.Actor==actor)||
             db.GetTable<FactionCargoReceipt>().Any(x=>!x.Published&&x.Actor==actor)||
