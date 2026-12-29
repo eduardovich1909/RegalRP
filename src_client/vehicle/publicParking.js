@@ -1,7 +1,7 @@
 // The CEF receives catalogue data, not the server's one-use offer secrets.
 let activeMenu=null;
 const tokenPattern=/^[a-f0-9]{32}$/i;
-const statuses=new Set(['available','occupied','impound','pending','unavailable']);
+const statuses=new Set(['available','stored','occupied','impound','pending','unavailable']);
 const validId=n=>Number.isSafeInteger(n)&&n>0;
 const close=(notifyServer=false)=>{
     if(!activeMenu)return;
@@ -23,9 +23,9 @@ gm.events.add('client.publicParking.open',raw=>{
         if(!row||!validId(row.id)||ids.has(row.id)||typeof row.model!=='string'||typeof row.number!=='string'||!statuses.has(row.status))continue;
         ids.add(row.id);
         const price=validId(row.price)?row.price:null;
-        const eligible=data.free>0&&row.status==='available'&&price!==null&&typeof row.token==='string'&&tokenPattern.test(row.token);
+        const eligible=data.free>0&&(row.status==='available'||row.status==='stored')&&price!==null&&typeof row.token==='string'&&tokenPattern.test(row.token);
         if(eligible)offers.set(row.id,row.token);
-        rows.push({id:row.id,model:row.model,number:row.number,status:row.status,price,canDeliver:eligible});
+        rows.push({id:row.id,model:row.model,number:row.number,status:row.status,reason:typeof row.reason==='string'?row.reason.slice(0,128):null,price,canDeliver:eligible});
     }
     const payload={menu:data.menu,scope:data.scope,site:data.site,free:data.free,total:data.total,safe:data.safe===true,rows};
     if(!activeMenu)global.menuOpen();

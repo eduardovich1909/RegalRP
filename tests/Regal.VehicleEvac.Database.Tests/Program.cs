@@ -44,6 +44,16 @@ var inactive=PublicParkingLayout.Parse(ChangeLayout(n=>{n["enabled"]=false;n["us
 Check(!inactive.Enabled&&inactive.Find(1)==null&&!VehicleEvacStore.Valid(ownerTarget,inactive,250),"configured but disabled service cannot authorize delivery");
 ownerTarget.SourceX=ownerPad.X;ownerTarget.SourceY=ownerPad.Y;ownerTarget.SourceZ=ownerPad.Z;
 Check(!VehicleEvacStore.Valid(ownerTarget,ownerLayout,250),"already occupying exact selected pad denied");
+Check(PublicStoredVehicleModels.TryGetClass("t20",out int t20Class)&&t20Class==7&&!PublicStoredVehicleModels.TryGetClass("not_a_real_model",out _),"T20 exact packaged trusted class; unknown rejected");
+var storedAsset=new VehicleRepairSnapshot{Actor=1,Login="test",Name="Owner_User",Price=100,CacheHealth=1000,NativeHealth=-1,Fuel=25,Capacity=150,Vehicle=new AdminClearVehicleSnapshot{Id=1,Number="TEST1",Owner="Owner_User",Model="t20",KeyNum=1}};
+var storedTarget=new VehicleEvacSnapshot{Asset=storedAsset,Destination=VehicleEvacDestination.PublicStoredParking,Dimension=0,Slot=-1,PublicSite=1,PublicPad=1,X=ownerPad.X,Y=ownerPad.Y,Z=ownerPad.Z,Heading=ownerPad.Heading,SourceDimension=-1};
+Check(VehicleEvacStore.Valid(storedTarget,ownerLayout,250),"stored exact T20 owner, absent native, fixed $100 valid");
+storedAsset.NativeHealth=1000;Check(!VehicleEvacStore.Valid(storedTarget,ownerLayout,250),"stored route cannot alias a live native snapshot");storedAsset.NativeHealth=-1;
+storedAsset.Vehicle.Owner="Other";Check(!VehicleEvacStore.Valid(storedTarget,ownerLayout,250),"stored other owner denied");storedAsset.Vehicle.Owner="Owner_User";
+storedAsset.Vehicle.Model="titan";Check(!VehicleEvacStore.Valid(storedTarget,ownerLayout,250),"stored aircraft model denied even with spoofed Air flag");storedAsset.Vehicle.Model="t20";
+storedAsset.Price=101;Check(!VehicleEvacStore.Valid(storedTarget,ownerLayout,250),"stored wrong fee denied");storedAsset.Price=100;
+Check(!VehicleEvacStore.Valid(storedTarget,inactive,250),"stored disabled service denied");
+storedTarget.SourceDimension=0;Check(!VehicleEvacStore.Valid(storedTarget,ownerLayout,250),"stored explicit absent source dimension required");storedTarget.SourceDimension=-1;
 if(args.SequenceEqual(new[]{"--layout-only"})){Console.WriteLine($"{checks} pure evacuation/owner-parking layout checks passed");return;}
 if(Environment.GetEnvironmentVariable("REGAL_TEST_DB_NAME")!="regal_exam_test"||Environment.GetEnvironmentVariable("REGAL_DB_HOST")!="127.0.0.1"||
     !uint.TryParse(Environment.GetEnvironmentVariable("REGAL_DB_PORT"),out var port)||port==3306||port<1024||port>65535)
@@ -164,9 +174,43 @@ try
         clone.Operation=Guid.NewGuid().ToString("N");mutate(clone);
         try{db.Insert(clone);return false;}catch(MySql.Data.MySqlClient.MySqlException){return true;}catch(MySqlConnector.MySqlException){return true;}
     }
-    Check(BadReceipt(r=>r.Destination=5),"unknown receipt mode 5 DB constraint");
+    Check(BadReceipt(r=>r.Destination=6),"unknown receipt mode 6 DB constraint");
+    Check(BadReceipt(r=>r.Destination=5),"stored mode cannot masquerade as live receipt");
     Check(BadReceipt(r=>r.GarageId=garage),"public mode cannot alias garage DB constraint");
     Check(BadReceipt(r=>r.Dimension=1)&&BadReceipt(r=>r.Slot=0)&&BadReceipt(r=>r.PositionAfter=""),"public mode dimension/slot/position DB constraints");
+    // Stored owner-only delivery: exact coupon-like blank durable position,
+    // no live native represented by the dedicated source mode, only one debit.
+    Check(VehicleEvacStore.StoredPublicSchemaReady(db),"stored public schema exact migrated checks");
+    q.Vehicle.Model="t20";db.Vehicles.Where(v=>v.AutoId==car).Set(v=>v.Model,"t20").Update();
+    q.Price=100;q.NativeHealth=-1;q.CacheHealth=1000;q.Capacity=150;q.Fuel=20;
+    ev.Destination=VehicleEvacDestination.PublicStoredParking;ev.SourceDimension=-1;ev.SourceX=ev.SourceY=ev.SourceZ=0;
+    Guid storedOp=Guid.NewGuid();
+    VehicleEvacResult StoredMove(Guid? operation=null,int cash=300,PublicParkingLayout configured=null)=>
+        VehicleEvacStore.Settle(db,ev,operation??storedOp,cash,now,configured??ownerLayout,250);
+    Check(!VehicleEvacStore.CanQuoteStored(db,q)&&StoredMove()==null&&Cash()==300,"stored quote and settlement reject nonempty durable source position");
+    db.Vehicles.Where(v=>v.AutoId==car).Set(v=>v.Position,"").Set(v=>v.Rotation,"").Update();
+    bool StoredUnchanged()=>Cash()==300&&Car().Position==""&&Car().Rotation==""&&Car().Fuel==20&&!db.GetTable<VehicleEvacReceipt>().Any(r=>r.Operation==storedOp.ToString("N"));
+    Check(!VehicleEvacStore.CanQuoteStored(db,q)&&StoredMove()==null&&StoredUnchanged(),"stored quote and settlement reject assigned garage slot");
+    db.Garages.Where(g=>g.Id==garage).Set(g=>g.CarSlots,"{}").Update();
+    Check(VehicleEvacStore.CanQuoteStored(db,q),"exact persisted blank owner T20 eligible for stored quote");
+    Check(StoredMove(configured:inactive)==null&&StoredMove(cash:299)==null&&StoredUnchanged(),"stored wrong wallet and disabled service rejected");
+    q.Vehicle.Owner=owner;Check(StoredMove()==null&&StoredUnchanged(),"stored wrong owner denied");q.Vehicle.Owner=name;
+    q.Fuel=21;Check(StoredMove()==null&&StoredUnchanged(),"stored exact durable fuel baseline required");q.Fuel=20;
+    q.Price=101;Check(StoredMove()==null&&StoredUnchanged(),"stored bad fee cannot debit");q.Price=100;
+    string storedToken=storedOp.ToString("N");
+    db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON vehicle_evac_receipts FOR EACH ROW BEGIN IF NEW.operation='{storedToken}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced stored receipt failure'; END IF; END");
+    try{bool failed=false;try{StoredMove();}catch(Exception){failed=true;}Check(failed&&StoredUnchanged(),"stored receipt failure rolls back cash and location");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+    var storedRace=await Task.WhenAll(Enumerable.Range(0,2).Select(i=>Task.Run(()=>{using var conn=new ServerBD("MainDB");try{return VehicleEvacStore.Settle(conn,ev,storedOp,300,now,ownerLayout,250);}catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}})));
+    var storedPaid=storedRace.Single(r=>r!=null).Receipt;
+    Check(Cash()==200&&storedPaid.Price==100&&storedPaid.Destination==5&&storedPaid.SourcePosition==""&&storedPaid.NativeHealthBefore==-1&&storedPaid.DbPositionBefore==""&&storedPaid.DbRotationBefore==""&&Car().Position==storedPaid.DestinationPosition&&Car().Rotation==storedPaid.DestinationRotation,"stored T20 exact $100 one-time debit and canonical destination");
+    Check(!VehicleEvacStore.CanQuoteStored(db,q)&&StoredMove(Guid.NewGuid(),200)==null&&Cash()==200,"stored pending receipt blocks quote and second debit");
+    Check(VehicleEvacStore.CanRecoverStored(db,storedPaid,q.Vehicle),"stored pending paid receipt exactly readback-verifiable");
+    string conflictingGas=Guid.NewGuid().ToString("N");
+    db.Insert(new GasCanReceipt{Operation=conflictingGas,Actor=actor+1,Target=1,VehicleId=car,Plate=plate,Model="t20",SourceId=1,SourceLocation="inventory",SourceSlot=0,SourceData="",CountBefore=1,CountAfter=0,FuelBefore=20,FuelAfter=35,PersistedFuelBefore=20,Created=now});
+    try{Check(!VehicleEvacStore.CanRecoverStored(db,storedPaid,q.Vehicle),"startup stored recovery rejects conflicting native fuel writer");}finally{db.GetTable<GasCanReceipt>().Where(r=>r.Operation==conflictingGas).Delete();}
+    storedPaid.DestinationPosition+="x";Check(!VehicleEvacStore.CanRecoverStored(db,storedPaid,q.Vehicle),"stored recovery forged receipt location rejected");storedPaid.DestinationPosition=storedPaid.DestinationPosition[..^1];
+    Check(VehicleEvacStore.MarkPublished(db,storedPaid)&&!VehicleEvacStore.MarkPublished(db,storedPaid)&&!VehicleEvacStore.CanRecoverStored(db,storedPaid,q.Vehicle)&&StoredMove(storedOp,200)==null&&Cash()==200,"stored exact acknowledgement once, recovery/replay denied");
+
 
 
 }

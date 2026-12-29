@@ -24,6 +24,12 @@ namespace NeptuneEvo.Database
         public static bool Same(Vehicles row,AdminClearVehicleSnapshot s)=>row!=null&&s!=null&&
             row.AutoId==s.Id&&row.Holder==s.Owner&&row.Number==s.Number&&row.Model==s.Model&&row.Keynum==s.KeyNum;
 
+        // System.Text.Json in the production .NET Core 3.1 runtime only
+        // supports string dictionary keys. Preserve the existing numeric JSON
+        // object names exactly, without culture-dependent formatting.
+        public static string SerializeSlots(IEnumerable<KeyValuePair<int,int>> slots)
+            =>JsonSerializer.Serialize(slots.ToDictionary(x=>x.Key.ToString(CultureInfo.InvariantCulture),x=>x.Value,StringComparer.Ordinal));
+
         public static Dictionary<int,int> ParseSlots(string raw)
         {
             if(raw==null)return null;
@@ -101,7 +107,7 @@ namespace NeptuneEvo.Database
                 var slots=ParseSlots(garage.Slots);
                 if(slots==null)return false;
                 var left=slots.Where(slot=>!ids.Contains(slot.Value)).ToDictionary(x=>x.Key,x=>x.Value);
-                if(db.Garages.Where(g=>g.Id==garage.Id).Set(g=>g.CarSlots,JsonSerializer.Serialize(left)).Update()!=1)return false;
+                if(db.Garages.Where(g=>g.Id==garage.Id).Set(g=>g.CarSlots,SerializeSlots(left)).Update()!=1)return false;
             }
             foreach(var v in s.Vehicles.OrderBy(x=>x.Id))
                 if(db.Vehicles.Where(row=>row.AutoId==v.Id).Delete()!=1)return false;

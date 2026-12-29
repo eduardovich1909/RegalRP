@@ -107,6 +107,8 @@ const models = Object.freeze({
     "zentorno": ["Zentorno", "pegassi", "Pegassi"],
 });
 export const rentalArtModelKeys = Object.freeze(Object.keys(models));
+// Verified owned model artwork, not a configured rental entry.
+const ownedModels=Object.freeze({"t20":["T20",null,null]});
 
 // Only verified existing legacy artwork is eligible as a local fallback.
 // The older faggio.png is not safe for the exact faggio (Sport) spawn key,
@@ -125,7 +127,7 @@ export function getVehicleArt(rawModel, assets = globalThis.window?.regalAssets)
         return {model: null, name: "Неизвестная модель", brandKey: null, brandName: null, logo: null, photo: null};
     }
     const model = normalized;
-    const entry = Object.prototype.hasOwnProperty.call(models, model) ? models[model] : [model, null, null];
+    const entry = Object.prototype.hasOwnProperty.call(models, model) ? models[model] : Object.prototype.hasOwnProperty.call(ownedModels,model) ? ownedModels[model] : [model, null, null];
     const [name, brandKey, brandName] = entry;
     const has = path => Boolean(assets && typeof assets.has === "function" && assets.has(path));
     const photoPath = `inventoryItems/vehicle/${model}.png`;

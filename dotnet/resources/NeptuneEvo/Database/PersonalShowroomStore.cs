@@ -258,7 +258,7 @@ namespace NeptuneEvo.Database
             if(key==null||key.AutoId<=0||!key.SlotId.HasValue)throw new InvalidOperationException("Purchased personal key insert failed.");
             if(assigned>=0)
             {
-                slots.Add(assigned,id);slotsAfter=JsonSerializer.Serialize(slots);
+                slots.Add(assigned,id);slotsAfter=AdminClearVehicleStore.SerializeSlots(slots);
                 if(db.Garages.Where(x=>x.Id==q.GarageId&&x.Type==q.GarageBaseType&&x.Upgraded==q.GarageUpgrade).Set(x=>x.CarSlots,slotsAfter).Update()!=1)
                     throw new InvalidOperationException("Purchased personal garage slot changed.");
             }

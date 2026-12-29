@@ -14,7 +14,7 @@ with sync_playwright() as p:
       window.__parking={menu:'1234567890abcdef1234567890abcdef',scope:123,site:'Демонстрационные данные',free:2,total:4,safe:true,rows:[
         {id:1,model:'bati2',number:'BA123',status:'available',price:100,canDeliver:true},
         {id:2,model:'sanchez',number:'RA321',status:'occupied',price:null,canDeliver:false},
-        {id:3,model:'faggio',number:'RENT1',status:'available',price:100,canDeliver:true},
+        {id:3,model:'t20',number:'T20DEMO',status:'stored',price:100,canDeliver:true},
         {id:4,model:'unknown_model',number:'Z900',status:'pending',price:null,canDeliver:false}
       ]};""")
     page.goto(URL,wait_until="domcontentloaded",timeout=60000)
@@ -38,6 +38,7 @@ with sync_playwright() as p:
     assert root.get_by_text("Зелёная зона",exact=True).count()==1
     assert cards.nth(1).get_by_text("Транспорт занят",exact=True).count()==1
     assert cards.nth(3).get_by_text("Нет изображения",exact=True).count()==1
+    assert cards.nth(2).get_by_text("На хранении",exact=True).count()==1
     page.wait_for_function("Array.from(document.querySelectorAll('#regal-public-parking .parking-photo img')).length===3 && Array.from(document.querySelectorAll('#regal-public-parking .parking-photo img')).every(i=>i.complete&&i.naturalWidth>0)")
     root.get_by_role("button",name="Доступные",exact=True).click();assert cards.count()==2
     root.get_by_role("button",name="Все",exact=True).click();assert cards.count()==4
@@ -52,10 +53,13 @@ with sync_playwright() as p:
     page.evaluate("window.charStore.charMoney(99);window.__regalCalls=[]");delivery.click()
     assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.publicParking.deliver')")==[]
     page.evaluate("window.charStore.charMoney(1000)")
+    root.get_by_role("button",name="Транспорт T20DEMO",exact=True).click();assert delivery.is_enabled()
+    assert root.get_by_text("На хранении",exact=True).count()>=1
+    assert root.locator(".parking-detail-photo img").get_attribute("src")=="cloud/inventoryItems/vehicle/t20.png"
     if os.environ.get("REGAL_PUBLIC_PARKING_SNAPSHOT"):
         root.locator(".parking-panel").screenshot(path=os.environ["REGAL_PUBLIC_PARKING_SNAPSHOT"])
     page.evaluate("window.__regalCalls=[]");delivery.click()
-    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.publicParking.deliver')")==[["client.publicParking.deliver","1234567890abcdef1234567890abcdef",1]]
+    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.publicParking.deliver')")==[["client.publicParking.deliver","1234567890abcdef1234567890abcdef",3]]
     assert not root.get_by_role("button",name="Запрос обрабатывается…",exact=True).is_enabled()
     page.evaluate("window.router.setHud()");root.wait_for(state="detached")
     page.evaluate("window.__parking.scope=222;window.__parking.safe=false;window.__parking.free=0;window.__parking.rows.forEach(r=>r.canDeliver=false)")
@@ -63,6 +67,9 @@ with sync_playwright() as p:
     root.get_by_role("button",name="Избранное",exact=True).click();assert cards.count()==0
     root.get_by_role("button",name="Все",exact=True).click()
     root.get_by_role("button",name="Транспорт BA123",exact=True).click();assert not root.get_by_role("button",name="Доставить на парковку",exact=True).is_enabled()
+    root.get_by_role("button",name="Транспорт T20DEMO",exact=True).click()
+    assert not root.get_by_role("button",name="Доставить на парковку",exact=True).is_enabled()
+    assert root.get_by_text("Нет свободных мест",exact=True).count()>=1
     print("PASS actual public parking route, exact photos, availability/free pads, search, favorite scope, confirmed typed delivery and no free space")
     assert not errors,errors
     browser.close()

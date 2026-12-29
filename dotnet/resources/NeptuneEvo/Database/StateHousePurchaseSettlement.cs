@@ -206,7 +206,7 @@ namespace NeptuneEvo.Database
             if(priorId>=0&&db.Houses.Where(h=>h.Id==Id(priorId)&&h.Owner==s.PriorResidence.Owner&&h.Roommates==s.PriorResidence.Roommates).Set(h=>h.Roommates,priorRooms).Update()!=1)throw new InvalidOperationException("Prior residence changed.");
             var proof=new List<StateHouseGarageProof>();foreach(var snapshot in snapshots)
             {
-                string slots=JsonSerializer.Serialize(output[snapshot.Id]);
+                string slots=AdminClearVehicleStore.SerializeSlots(output[snapshot.Id]);
                 if(db.Garages.Where(g=>g.Id==snapshot.Id&&g.CarSlots==snapshot.Slots).Set(g=>g.CarSlots,slots).Update()!=1)throw new InvalidOperationException("State house garage changed.");
                 proof.Add(new StateHouseGarageProof{Id=snapshot.Id,BaseType=snapshot.BaseType,Upgrade=snapshot.Upgrade,Slots=slots});
             }

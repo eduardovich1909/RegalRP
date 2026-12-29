@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.IO;
 using System.Text.Json;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -10,7 +11,35 @@ using LinqToDB.Data;
 
 namespace NeptuneEvo.Database
 {
-    public enum VehicleEvacDestination { Air=1,Interior=2,Parking=3,PublicParking=4 }
+    public enum VehicleEvacDestination { Air=1,Interior=2,Parking=3,PublicParking=4,PublicStoredParking=5 }
+    // Trusted packaged GTA model metadata, not a client-provided class.
+    public static class PublicStoredVehicleModels
+    {
+        private static readonly Lazy<Dictionary<uint,int>> Classes=new Lazy<Dictionary<uint,int>>(()=>{
+            var result=new Dictionary<uint,int>();
+            try
+            {
+                using var doc=JsonDocument.Parse(File.ReadAllText(Path.Combine("dotnet","vehicleData.json")));
+                foreach(var entry in doc.RootElement.EnumerateObject())
+                    if(uint.TryParse(entry.Name,out uint hash)&&entry.Value.TryGetProperty("VehicleClass",out var value)&&value.TryGetInt32(out int cls)&&cls>=0&&cls<=22)
+                        result.Add(hash,cls);
+            }
+            catch{result.Clear();}
+            return result;
+        });
+        public static bool TryGetClass(string model,out int cls)
+        {
+            cls=-1;
+            if(string.IsNullOrEmpty(model)||model.Length>64||model.Any(c=>!(c>='a'&&c<='z'||c>='A'&&c<='Z'||c>='0'&&c<='9'||c=='_')))return false;
+            uint hash=0;
+            unchecked
+            {
+                foreach(char c in model.ToLowerInvariant()){hash+=(byte)c;hash+=hash<<10;hash^=hash>>6;}
+                hash+=hash<<3;hash^=hash>>11;hash+=hash<<15;
+            }
+            return Classes.Value.TryGetValue(hash,out cls);
+        }
+    }
     public sealed class VehicleEvacSnapshot
     {
         public VehicleRepairSnapshot Asset;
@@ -101,7 +130,7 @@ namespace NeptuneEvo.Database
         {
             var site=Find(s.PublicSite);var pad=site?.Pads.SingleOrDefault(p=>p.Id==s.PublicPad);
             return pad!=null&&pad.Position.X==s.X&&pad.Position.Y==s.Y&&pad.Position.Z==s.Z&&pad.Position.Heading==s.Heading&&
-                !site.Pads.Any(p=>p.Position.Distance(s.SourceX,s.SourceY,s.SourceZ)<=3);
+                (s.Destination==VehicleEvacDestination.PublicStoredParking||!site.Pads.Any(p=>p.Position.Distance(s.SourceX,s.SourceY,s.SourceZ)<=3));
         }
     }
     [Table("vehicle_evac_receipts")]
@@ -146,14 +175,20 @@ namespace NeptuneEvo.Database
         public static bool Valid(VehicleEvacSnapshot s,PublicParkingLayout publicLayout=null,int legacyEvacuationFee=0)
         {
             var q=s?.Asset;
-            bool isPublic=s?.Destination==VehicleEvacDestination.PublicParking;
-            if(!(isPublic?VehicleRepairStore.ValidPublicAsset(q):VehicleRepairStore.ValidAsset(q))||s.SourceDimension!=0||s.Dimension<0||!Finite(s.X)||!Finite(s.Y)||!Finite(s.Z)||!Finite(s.Heading)||
-                !Finite(s.SourceX)||!Finite(s.SourceY)||!Finite(s.SourceZ)||AlreadyAt(s.SourceX,s.SourceY,s.SourceZ,s.SourceDimension,s.X,s.Y,s.Z,s.Dimension))return false;
+            bool stored=s?.Destination==VehicleEvacDestination.PublicStoredParking;
+            bool isPublic=stored||s?.Destination==VehicleEvacDestination.PublicParking;
+            if(!(stored?VehicleRepairStore.ValidStoredPublicAsset(q):isPublic?VehicleRepairStore.ValidPublicAsset(q):VehicleRepairStore.ValidAsset(q))||
+                s.Dimension<0||!Finite(s.X)||!Finite(s.Y)||!Finite(s.Z)||!Finite(s.Heading))return false;
+            if(stored)
+            {
+                if(s.SourceDimension!=-1||s.SourceX!=0||s.SourceY!=0||s.SourceZ!=0)return false;
+            }
+            else if(s.SourceDimension!=0||!Finite(s.SourceX)||!Finite(s.SourceY)||!Finite(s.SourceZ)||AlreadyAt(s.SourceX,s.SourceY,s.SourceZ,s.SourceDimension,s.X,s.Y,s.Z,s.Dimension))return false;
             if(isPublic)
             {
                 int fee=publicLayout?.FeeFor(s.PublicSite,legacyEvacuationFee)??0;
                 return fee>0&&q.Price==fee&&s.Dimension==0&&s.Slot==-1&&s.PublicSite>0&&s.PublicPad>0&&
-                    !VehicleRepairStore.NeedsRepair(q.NativeHealth,q.CacheHealth)&&publicLayout.Matches(s);
+                    (stored?!VehicleRepairStore.NeedsRepair(q.CacheHealth,q.CacheHealth):!VehicleRepairStore.NeedsRepair(q.NativeHealth,q.CacheHealth))&&publicLayout.Matches(s);
             }
             if(s.PublicSite!=0||s.PublicPad!=0)return false;
             if(s.Destination==VehicleEvacDestination.Air)return q.Air&&s.Dimension==0&&s.Slot==-1;
@@ -199,21 +234,45 @@ namespace NeptuneEvo.Database
             string normalized=plate.Trim().ToUpperInvariant();
             return db.GetTable<VehicleEvacReceipt>().Any(r=>!r.Published&&(r.Actor==actor||vehicleId>0&&r.VehicleId==vehicleId||r.Plate.ToUpper().Trim()==normalized));
         }
-        public static bool PublicSchemaReady(ServerBD db)
+        private const string PublicShape="destination=2anddimension>0andslot>=0andposition_after=''androtation_after=''ordestinationin(1,3)anddimension=0andslot=-1andposition_after<>''androtation_after<>''ordestination=4andgarage_id=0anddimension=0andslot=-1andposition_after<>''androtation_after<>''";
+        private const string StoredShape=PublicShape+"ordestination=5andgarage_id=0anddimension=0andslot=-1andposition_after<>''androtation_after<>''andsource_position=''andnative_health_before=-1anddb_position_before=''anddb_rotation_before=''";
+        private static bool ExactSchema(ServerBD db,string dest,string shape)=>db!=null&&db.Execute<int>("SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='vehicle_evac_receipts' AND ((CONSTRAINT_NAME='destination' AND LOWER(REPLACE(REPLACE(CHECK_CLAUSE,' ',''),CHAR(96),''))=@dest) OR (CONSTRAINT_NAME='CONSTRAINT_3' AND LOWER(REPLACE(REPLACE(CHECK_CLAUSE,' ',''),CHAR(96),''))=@shape))",new DataParameter("dest",dest),new DataParameter("shape",shape))==2;
+        public static bool StoredPublicSchemaReady(ServerBD db)=>ExactSchema(db,"destinationin(1,2,3,4,5)",StoredShape);
+        public static bool PublicSchemaReady(ServerBD db)=>StoredPublicSchemaReady(db)||ExactSchema(db,"destinationin(1,2,3,4)",PublicShape);
+        internal static bool NoGarageAssignment(ServerBD db,AdminClearVehicleSnapshot asset)=>db!=null&&asset!=null&&!AdminClearVehicleStore.PendingGarageSlot(db,asset.Id)&&
+            AdminClearVehicleStore.ReadExternalGarages(db,new[]{asset},Array.Empty<AdminClearHouseSnapshot>()) is AdminClearGarageSnapshot[] garages&&garages.Length==0;
+        // A paid stored receipt is not permission to bypass a conflicting
+        // mechanic/fuel/impound/other writer that appeared before restart.
+        private static bool OtherStoredPending(ServerBD db,int actor,int asset,string plate)=>
+            VehicleRepairStore.HasPending(db,actor,asset,plate)||
+            StationFuelStore.HasPending(db,actor,MechanicTargetKind.Personal,asset,0,plate)||GovernmentStationFuelStore.HasPending(db,actor,plate)||
+            GasCanStore.HasPending(db,actor,MechanicTargetKind.Personal,asset,0,plate)||
+            db.GetTable<MechanicServiceReceipt>().Any(r=>!r.Published&&(r.Buyer==actor||r.Seller==actor||r.VehicleId==asset||r.Plate.ToUpper().Trim()==plate))||
+            db.Execute<int>("SELECT COUNT(*) FROM carwash_receipts WHERE published=0 AND (buyer=@actor OR vehicle_id=@id OR UPPER(TRIM(plate))=@plate)",new DataParameter("actor",actor),new DataParameter("id",asset),new DataParameter("plate",plate))!=0||
+            db.Execute<int>("SELECT COUNT(*) FROM impound_receipts WHERE published=0 AND (actor=@actor OR vehicle_id=@id OR UPPER(TRIM(plate))=@plate)",new DataParameter("actor",actor),new DataParameter("id",asset),new DataParameter("plate",plate))!=0||
+            db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND (actor=@actor OR vehicle_id=@id OR UPPER(TRIM(plate))=@plate)",new DataParameter("actor",actor),new DataParameter("id",asset),new DataParameter("plate",plate))!=0||
+            db.Execute<int>("SELECT COUNT(*) FROM org_evac_receipts WHERE published=0 AND (actor=@actor OR UPPER(TRIM(plate))=@plate)",new DataParameter("actor",actor),new DataParameter("plate",plate))!=0;
+        public static bool CanQuoteStored(ServerBD db,VehicleRepairSnapshot q)
         {
-            if(db==null)return false;
-            const string dest="destinationin(1,2,3,4)";
-            const string shape="destination=2anddimension>0andslot>=0andposition_after=''androtation_after=''ordestinationin(1,3)anddimension=0andslot=-1andposition_after<>''androtation_after<>''ordestination=4andgarage_id=0anddimension=0andslot=-1andposition_after<>''androtation_after<>''";
-            return db.Execute<int>("SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='vehicle_evac_receipts' AND ((CONSTRAINT_NAME='destination' AND LOWER(REPLACE(REPLACE(CHECK_CLAUSE,' ',''),CHAR(96),''))=@dest) OR (CONSTRAINT_NAME='CONSTRAINT_3' AND LOWER(REPLACE(REPLACE(CHECK_CLAUSE,' ',''),CHAR(96),''))=@shape))",new DataParameter("dest",dest),new DataParameter("shape",shape))==2;
+            if(db==null||!VehicleRepairStore.ValidStoredPublicAsset(q)||!StoredPublicSchemaReady(db)||!NoGarageAssignment(db,q.Vehicle))return false;
+            var plate=PurchaseStore.CanonicalPlate(q.Vehicle.Number);
+            var car=db.Vehicles.SingleOrDefault(v=>v.AutoId==q.Vehicle.Id);
+            return AdminClearVehicleStore.Same(car,q.Vehicle)&&string.IsNullOrEmpty(car.Position)&&string.IsNullOrEmpty(car.Rotation)&&
+                car.Health==q.CacheHealth&&car.Fuel==q.Fuel&&PurchaseStore.CountPlateVehicles(db,plate)==1&&
+                !VehicleEvacStore.HasPending(db,q.Actor,q.Vehicle.Id,plate)&&!OtherStoredPending(db,q.Actor,q.Vehicle.Id,plate)&&
+                !db.Auctions.Any(a=>a.Type==2&&a.ElementId==q.Vehicle.Id&&!a.IsEnd)&&!db.Vehicleticket.Any(t=>t.Type==0&&t.VehAutoId==q.Vehicle.Id&&t.IsEvac&&!t.Toggled);
         }
         public static VehicleEvacResult Settle(ServerBD db,VehicleEvacSnapshot s,Guid operation,int cash,DateTime now,PublicParkingLayout publicLayout=null,int legacyEvacuationFee=0)
         {
-            if(db==null||!Valid(s,publicLayout,legacyEvacuationFee)||operation==Guid.Empty||cash<s.Asset.Price||
-                s.Destination==VehicleEvacDestination.PublicParking&&!PublicSchemaReady(db))return null;
+            if(db==null||!Valid(s,publicLayout,legacyEvacuationFee)||operation==Guid.Empty||cash<s.Asset.Price)return null;
+            bool stored=s.Destination==VehicleEvacDestination.PublicStoredParking;
+            bool isPublic=stored||s.Destination==VehicleEvacDestination.PublicParking;
+            if(stored?!StoredPublicSchemaReady(db):isPublic&&!PublicSchemaReady(db))return null;
             var q=s.Asset;string token=operation.ToString("N");
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
-            if(!VehicleRepairStore.LockScope(db,q,cash,out var chars,out var cars,out var car,s.Destination==VehicleEvacDestination.PublicParking)||
+            if(!VehicleRepairStore.LockScope(db,q,cash,out var chars,out var cars,out var car,isPublic,stored)||
                 db.GetTable<VehicleEvacReceipt>().Any(r=>r.Operation==token))return null;
+            if(stored&&(!string.IsNullOrEmpty(car.Position)||!string.IsNullOrEmpty(car.Rotation)||car.Health!=q.CacheHealth||car.Fuel!=q.Fuel||!NoGarageAssignment(db,q.Vehicle)||OtherStoredPending(db,q.Actor,q.Vehicle.Id,PurchaseStore.CanonicalPlate(q.Vehicle.Number))))return null;
             if(s.Destination==VehicleEvacDestination.Parking)
             {
                 var g=db.Garages.Single(r=>r.Id==q.GarageId);
@@ -226,16 +285,34 @@ namespace NeptuneEvo.Database
                 chars.Set(c=>c.Money,cash-q.Price).Update()!=1)throw new InvalidOperationException("Vehicle evacuation settlement changed.");
             var receipt=new VehicleEvacReceipt{Operation=token,Actor=q.Actor,VehicleId=q.Vehicle.Id,Owner=q.Vehicle.Owner,Plate=q.Vehicle.Number,Model=q.Vehicle.Model,
                 Price=q.Price,CashBefore=cash,CashAfter=cash-q.Price,Destination=(int)s.Destination,GarageId=q.GarageId,Slot=s.Slot,Dimension=s.Dimension,
-                SourcePosition=Vector(s.SourceX,s.SourceY,s.SourceZ),DestinationPosition=dest,DestinationRotation=rotation,PositionAfter=savedPosition,RotationAfter=savedRotation,
+                SourcePosition=stored?"":Vector(s.SourceX,s.SourceY,s.SourceZ),DestinationPosition=dest,DestinationRotation=rotation,PositionAfter=savedPosition,RotationAfter=savedRotation,
                 HealthBefore=q.CacheHealth,NativeHealthBefore=q.NativeHealth,DbHealthBefore=car.Health,DbFuelBefore=car.Fuel,DbPositionBefore=car.Position??"",DbRotationBefore=car.Rotation??"",HealthAfter=1000,Fuel=q.Fuel,Published=false,Created=now};
             if(db.Insert(receipt)!=1)throw new InvalidOperationException("Vehicle evacuation receipt failed.");
             tx.Commit();return new VehicleEvacResult{Receipt=receipt};
         }
-        public static bool MarkPublished(ServerBD db,VehicleEvacReceipt r)=>db!=null&&r!=null&&!r.Published&&db.GetTable<VehicleEvacReceipt>()
+        private static IQueryable<VehicleEvacReceipt> ExactPending(ServerBD db,VehicleEvacReceipt r)=>db.GetTable<VehicleEvacReceipt>()
             .Where(x=>x.Operation==r.Operation&&x.Actor==r.Actor&&x.VehicleId==r.VehicleId&&x.Plate==r.Plate&&x.Owner==r.Owner&&x.Model==r.Model&&
                 x.Price==r.Price&&x.CashBefore==r.CashBefore&&x.CashAfter==r.CashAfter&&x.Destination==r.Destination&&x.GarageId==r.GarageId&&x.Slot==r.Slot&&x.Dimension==r.Dimension&&
                 x.SourcePosition==r.SourcePosition&&x.DestinationPosition==r.DestinationPosition&&x.DestinationRotation==r.DestinationRotation&&x.PositionAfter==r.PositionAfter&&x.RotationAfter==r.RotationAfter&&
                 x.HealthBefore==r.HealthBefore&&x.NativeHealthBefore==r.NativeHealthBefore&&x.DbHealthBefore==r.DbHealthBefore&&x.DbFuelBefore==r.DbFuelBefore&&
-                x.DbPositionBefore==r.DbPositionBefore&&x.DbRotationBefore==r.DbRotationBefore&&x.HealthAfter==r.HealthAfter&&x.Fuel==r.Fuel&&!x.Published).Set(x=>x.Published,true).Update()==1;
+                x.DbPositionBefore==r.DbPositionBefore&&x.DbRotationBefore==r.DbRotationBefore&&x.HealthAfter==r.HealthAfter&&x.Fuel==r.Fuel&&!x.Published);
+        public static bool MarkPublished(ServerBD db,VehicleEvacReceipt r)=>db!=null&&r!=null&&!r.Published&&ExactPending(db,r).Set(x=>x.Published,true).Update()==1;
+        // Startup-only revalidation; no second wallet write or receipt insert.
+        public static bool CanRecoverStored(ServerBD db,VehicleEvacReceipt r,AdminClearVehicleSnapshot asset)
+        {
+            if(db==null||r==null||asset==null||r.Published||r.Destination!=(int)VehicleEvacDestination.PublicStoredParking||
+                r.Actor<=0||r.VehicleId!=asset.Id||r.Plate!=asset.Number||r.Owner!=asset.Owner||r.Model!=asset.Model||r.SourcePosition!=""||
+                r.NativeHealthBefore!=-1||r.DbPositionBefore!=""||r.DbRotationBefore!=""||r.PositionAfter!=r.DestinationPosition||r.RotationAfter!=r.DestinationRotation||
+                !StoredPublicSchemaReady(db)||ExactPending(db,r).Count()!=1||!PublicStoredVehicleModels.TryGetClass(asset.Model,out int cls)||cls<0||cls>9)return false;
+            var plate=PurchaseStore.CanonicalPlate(asset.Number);
+            if(plate==null||PurchaseStore.CountPlateVehicles(db,plate)!=1||db.Execute<int>("SELECT COUNT(*) FROM orgvehicles WHERE UPPER(TRIM(number))=@plate",new DataParameter("plate",plate))!=0||
+                db.GetTable<VehicleEvacReceipt>().Any(x=>!x.Published&&x.Operation!=r.Operation&&(x.Actor==r.Actor||x.VehicleId==r.VehicleId||x.Plate.ToUpper().Trim()==plate))||
+                OtherStoredPending(db,r.Actor,r.VehicleId,plate)||!NoGarageAssignment(db,asset)||db.Auctions.Any(a=>a.Type==2&&a.ElementId==r.VehicleId&&!a.IsEnd)||
+                db.Vehicleticket.Any(t=>t.Type==0&&t.VehAutoId==r.VehicleId&&t.IsEvac&&!t.Toggled))return false;
+            var c=db.Characters.SingleOrDefault(x=>x.Uuid==r.Actor&&!x.IsDelete);
+            var car=db.Vehicles.SingleOrDefault(v=>v.AutoId==r.VehicleId);
+            return c!=null&&c.Firstname+"_"+c.Lastname==r.Owner&&c.Money==r.CashAfter&&AdminClearVehicleStore.Same(car,asset)&&
+                car.Health==r.HealthAfter&&car.Fuel==r.Fuel&&car.Position==r.PositionAfter&&car.Rotation==r.RotationAfter;
+        }
     }
 }

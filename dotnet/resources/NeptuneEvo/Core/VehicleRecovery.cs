@@ -18,7 +18,7 @@ using Redage.SDK;
 
 namespace NeptuneEvo.Core
 {
-    internal static class VehicleRecovery
+    internal static partial class VehicleRecovery
     {
         private static readonly nLog Log=new nLog("VehicleRecovery");
         private static readonly object PendingGate=new object();
@@ -40,6 +40,7 @@ namespace NeptuneEvo.Core
             foreach(var r in receipts.Where(x=>!x.Published))
             {
                 Remember(r.Actor,r.VehicleId);
+                if(r.Destination==(int)VehicleEvacDestination.PublicStoredParking){RestoreStoredPending(r);continue;}
                 Players.Phone.Auction.Repository.BlockAsset(AuctionType.Vehicle,r.VehicleId,VehicleManager.GetVehicleToAutoId(r.VehicleId));
             }
         }
@@ -115,7 +116,7 @@ namespace NeptuneEvo.Core
             a.Actor==b.Actor&&a.Login==b.Login&&a.Name==b.Name&&a.Air==b.Air&&a.Price==b.Price&&a.NativeHealth==b.NativeHealth&&a.CacheHealth==b.CacheHealth&&a.Fuel==b.Fuel&&a.Capacity==b.Capacity&&
             a.Vehicle.Id==b.Vehicle.Id&&a.Vehicle.Owner==b.Vehicle.Owner&&a.Vehicle.Number==b.Vehicle.Number&&a.Vehicle.Model==b.Vehicle.Model&&a.Vehicle.KeyNum==b.Vehicle.KeyNum&&
             a.HouseId==b.HouseId&&a.HouseOwner==b.HouseOwner&&a.GarageId==b.GarageId&&a.GarageBaseType==b.GarageBaseType&&a.GarageUpgrade==b.GarageUpgrade&&
-            (a.Air||publicParking&&VehicleRepairStore.ValidPublicAsset(a)&&VehicleRepairStore.ValidPublicAsset(b)||OrgVehicleGovSaleStore.JsonEqual(a.Roommates,b.Roommates)&&OrgVehicleGovSaleStore.JsonEqual(a.GarageSlots,b.GarageSlots));
+            (a.Air||publicParking&&(VehicleRepairStore.ValidPublicAsset(a)&&VehicleRepairStore.ValidPublicAsset(b)||VehicleRepairStore.ValidStoredPublicAsset(a)&&VehicleRepairStore.ValidStoredPublicAsset(b))||OrgVehicleGovSaleStore.JsonEqual(a.Roommates,b.Roommates)&&OrgVehicleGovSaleStore.JsonEqual(a.GarageSlots,b.GarageSlots));
         internal static void Repair(ExtPlayer player,string number)
         {
             try
@@ -218,15 +219,22 @@ namespace NeptuneEvo.Core
         {
             if(!Actor(player)||car==null||car.Holder!=player.Name||!PublicParking.AtSite(player,site))return null;
             var vehicle=ExactNative(car);
-            if(vehicle==null)return null;
             int fee=PublicParking.Fee(site);
             if(fee<=0)return null;
             var offer=new PublicParking.Offer(player,car,vehicle,site,fee);
+            if(vehicle==null)
+            {
+                var snapshot=CaptureStored(player,car,offer);
+                if(snapshot==null)return null;
+                using var db=new global::Database.ServerBD("MainDB");
+                return VehicleEvacStore.CanQuoteStored(db,snapshot)?offer:null;
+            }
             return Capture(player,car,null,null,vehicle,true,offer)!=null?offer:null;
         }
 
         internal static void Evacuate(ExtPlayer player,string number,PublicParking.Offer parking=null)
         {
+            if(parking?.Stored==true){EvacuateStored(player,number,parking);return;}
             try
             {
                 if(!Actor(player)||PurchaseStore.CanonicalPlate(number)==null){if(parking!=null)EvacError(player,true);return;}

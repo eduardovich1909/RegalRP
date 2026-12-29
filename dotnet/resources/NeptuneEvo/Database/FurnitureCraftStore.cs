@@ -60,7 +60,7 @@ namespace NeptuneEvo.Database
     // come only from the current server catalog, never a client-selected amount.
     private static readonly HashSet<short> Materials=new HashSet<short>{238,239,241,242,245,246,247};
     public static bool ValidRecipe(IReadOnlyDictionary<short,int> recipe)=>recipe!=null&&recipe.Count>0&&recipe.Count<=Materials.Count&&recipe.All(x=>Materials.Contains(x.Key)&&x.Value>0);
-    public static string RecipeJson(IReadOnlyDictionary<short,int> recipe)=>ValidRecipe(recipe)?JsonSerializer.Serialize(recipe.OrderBy(x=>x.Key).ToDictionary(x=>x.Key,x=>x.Value)):null;
+    public static string RecipeJson(IReadOnlyDictionary<short,int> recipe)=>ValidRecipe(recipe)?AdminClearVehicleStore.SerializeSlots(recipe.OrderBy(x=>x.Key).Select(x=>new KeyValuePair<int,int>(x.Key,x.Value))):null;
     public static bool SameRecipe(IReadOnlyDictionary<short,int> a,IReadOnlyDictionary<short,int> b)=>ValidRecipe(a)&&ValidRecipe(b)&&a.Count==b.Count&&a.All(x=>b.TryGetValue(x.Key,out int count)&&count==x.Value);
     public static bool Valid(FurnitureCraftQuote q)=>q!=null&&q.Furniture!=null&&q.Furniture.Mode==0&&FurnitureTradeStore.Valid(q.Furniture)&&ValidRecipe(q.Recipe);
     public static bool TryPlan(FurnitureCraftQuote q,IReadOnlyList<ItemsData> scope,out FurnitureCraftPlan plan)
@@ -122,7 +122,8 @@ namespace NeptuneEvo.Database
     public static bool Reconcile(ServerBD db,FurnitureCraftReceipt r)
     {
         if(db==null||r==null||r.Published||PurchaseStore.ExactAccount(db,r.Login)!=r.Login)return false;
-        try{if(!ValidRecipe(JsonSerializer.Deserialize<Dictionary<short,int>>(r.Recipe)))return false;}catch(JsonException){return false;}
+        var recipe=AdminClearVehicleStore.ParseSlots(r.Recipe);
+        if(recipe==null||recipe.Keys.Any(k=>k>short.MaxValue)||!ValidRecipe(recipe.ToDictionary(x=>(short)x.Key,x=>x.Value)))return false;
         using var tx=db.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
         var accounts=db.Accounts.Where(x=>x.Login==r.Login);if(accounts.Set(x=>x.Redbucks,x=>x.Redbucks).Update()!=1||!PropertySaleRules.AccountOwns(accounts.Single(),r.Actor))return false;
         var chars=db.Characters.Where(x=>x.Uuid==r.Actor&&!x.IsDelete&&x.Money==r.Cash&&(x.Earnedmoney??0UL)==r.DbEarned);

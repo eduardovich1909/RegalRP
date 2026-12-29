@@ -150,7 +150,7 @@ namespace NeptuneEvo.Database
                 trunk.Locations[0]!="vehicle_"+s.Vehicle.Id)return null;
 
             foreach(var garage in left)
-                if(db.Garages.Where(g=>g.Id==garage.Key).Set(g=>g.CarSlots,JsonSerializer.Serialize(garage.Value)).Update()!=1)
+                if(db.Garages.Where(g=>g.Id==garage.Key).Set(g=>g.CarSlots,AdminClearVehicleStore.SerializeSlots(garage.Value)).Update()!=1)
                     throw new InvalidOperationException("Government vehicle garage removal failed.");
             if(vehicle.Delete()!=1)throw new InvalidOperationException("Government vehicle deletion failed.");
             var payout=PayoutStore.Enqueue(db,source,s.Uuid,s.Amount,false,"government vehicle sale");

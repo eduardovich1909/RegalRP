@@ -147,7 +147,7 @@ namespace NeptuneEvo.Database
             if(db.Insert(new PropertySaleReceipt{Token=token,Kind=(sbyte)PropertyDealKind.House,AssetId=s.Id,Seller=s.Seller,Buyer=s.Buyer,Price=s.Price,Created=DateTime.UtcNow})!=1||
                 house.Set(h=>h.Owner,s.BuyerName).Set(h=>h.Roommates,"{}").Update()!=1)throw new InvalidOperationException("House sale source changed.");
             foreach(var g in output)
-                if(db.Garages.Where(row=>row.Id==g.Key).Set(row=>row.CarSlots,JsonSerializer.Serialize(g.Value)).Update()!=1)throw new InvalidOperationException("House sale garage changed.");
+                if(db.Garages.Where(row=>row.Id==g.Key).Set(row=>row.CarSlots,AdminClearVehicleStore.SerializeSlots(g.Value)).Update()!=1)throw new InvalidOperationException("House sale garage changed.");
             if(db.Characters.Where(c=>c.Uuid==s.Buyer&&c.Money==buyerCash).Set(c=>c.Money,nextBuyer).Update()!=1||db.Characters.Where(c=>c.Uuid==s.Seller&&c.Money==sellerCash).Set(c=>c.Money,nextSeller).Update()!=1)
                 throw new InvalidOperationException("House sale wallet changed.");
             tx.Commit();return new HouseSaleResult{Garages=output};

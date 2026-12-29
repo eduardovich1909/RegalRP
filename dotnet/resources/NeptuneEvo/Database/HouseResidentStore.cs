@@ -57,7 +57,7 @@ namespace NeptuneEvo.Database
             var roomAfter=rooms.ToDictionary(x=>x.Key,x=>(object)x.Value,StringComparer.Ordinal);
             if(q.Action=="dell")roomAfter.Remove(q.Target);
             else {fields[q.Action]=q.Action=="isPark"?!park:!furniture;roomAfter[q.Target]=fields;}
-            return new HouseResidentPlan{Rooms=JsonSerializer.Serialize(roomAfter),Slots=JsonSerializer.Serialize(slots.Where(x=>!removed.Contains(x.Value)).ToDictionary(x=>x.Key,x=>x.Value)),Removed=removed};
+            return new HouseResidentPlan{Rooms=JsonSerializer.Serialize(roomAfter),Slots=AdminClearVehicleStore.SerializeSlots(slots.Where(x=>!removed.Contains(x.Value))),Removed=removed};
         }
         public static HouseResidentPlan Apply(ServerBD db,HouseResidentQuote q)
         {

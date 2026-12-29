@@ -93,3 +93,7 @@ The two existing package paths remain the single physical asset source;
 all source image SHA checks and all 102 exact metadata assignments are
 covered by `tests/regal-vehicle-art.mjs`, run automatically through
 `tests/project-assets.mjs` after the client build.
+
+## Exact owned vehicle artwork
+
+T20 is not a configured rental model. Its exact transparent 640×360 RGBA PNG is from the same pinned MIT distribution `images/t20.png` Git blob `492070ebc8da80b288efd728a043ac7e60a4ee3f` and SHA256 `34288ba0297e52fced92c792a25aa121a02bad8ffdcb910c11f33c33340977aa`. It is 174399 bytes, inspected and kept unchanged. No invented brand logo or substitute. Auto Plus/public parking use the exact same local manifest resolver.

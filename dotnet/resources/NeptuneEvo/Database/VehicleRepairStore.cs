@@ -66,13 +66,16 @@ namespace NeptuneEvo.Database
             }
             catch(JsonException){return false;}
         }
-        private static bool ValidCommon(VehicleRepairSnapshot q)=>q!=null&&q.Actor>0&&!string.IsNullOrWhiteSpace(q.Login)&&!string.IsNullOrWhiteSpace(q.Name)&&q.Price>0&&
+        private static bool ValidCommon(VehicleRepairSnapshot q,bool stored=false)=>q!=null&&q.Actor>0&&!string.IsNullOrWhiteSpace(q.Login)&&!string.IsNullOrWhiteSpace(q.Name)&&q.Price>0&&
             q.Vehicle!=null&&q.Vehicle.Id>0&&q.Vehicle.KeyNum>=0&&!string.IsNullOrWhiteSpace(q.Vehicle.Owner)&&!string.IsNullOrWhiteSpace(q.Vehicle.Model)&&
             PurchaseStore.CanonicalPlate(q.Vehicle.Number)!=null&&q.Capacity>0&&q.Capacity<=500&&q.Fuel>=0&&q.Fuel<=q.Capacity&&
-            q.CacheHealth>=0&&q.CacheHealth<=1000&&q.NativeHealth>=0&&q.NativeHealth<=1000;
+            q.CacheHealth>=0&&q.CacheHealth<=1000&&(stored?q.NativeHealth==-1:q.NativeHealth>=0&&q.NativeHealth<=1000);
         internal static bool ValidAsset(VehicleRepairSnapshot q)=>ValidCommon(q)&&Access(q);
-        internal static bool ValidPublicAsset(VehicleRepairSnapshot q)=>ValidCommon(q)&&!q.Air&&q.Vehicle.Owner==q.Name&&q.GarageId==0&&
+        private static bool PublicOwnerScope(VehicleRepairSnapshot q)=>!q.Air&&q.Vehicle.Owner==q.Name&&q.GarageId==0&&
             q.GarageBaseType==0&&q.GarageUpgrade==0&&q.HouseId==null&&q.HouseOwner==null&&q.Roommates==null&&q.GarageSlots==null;
+        internal static bool ValidPublicAsset(VehicleRepairSnapshot q)=>ValidCommon(q)&&PublicOwnerScope(q);
+        internal static bool ValidStoredPublicAsset(VehicleRepairSnapshot q)=>ValidCommon(q,true)&&PublicOwnerScope(q)&&
+            PublicStoredVehicleModels.TryGetClass(q.Vehicle.Model,out int cls)&&cls>=0&&cls<=9;
         public static bool Valid(VehicleRepairSnapshot q)=>ValidAsset(q)&&NeedsRepair(q.NativeHealth,q.CacheHealth);
         public static bool HasPending(ServerBD db,int actor,int vehicleId,string plate)
         {
@@ -82,10 +85,10 @@ namespace NeptuneEvo.Database
         }
         // Caller owns a transaction. Both recovery operations share exactly
         // the same persisted actor, house, garage and asset authority.
-        internal static bool LockScope(ServerBD db,VehicleRepairSnapshot q,int cash,out IQueryable<Characters> chars,out IQueryable<Vehicles> cars,out Vehicles car,bool publicParking=false)
+        internal static bool LockScope(ServerBD db,VehicleRepairSnapshot q,int cash,out IQueryable<Characters> chars,out IQueryable<Vehicles> cars,out Vehicles car,bool publicParking=false,bool storedPublicParking=false)
         {
             chars=null;cars=null;car=null;
-            if(publicParking&&!ValidPublicAsset(q))return false;
+            if(storedPublicParking&&!publicParking||publicParking&&!(storedPublicParking?ValidStoredPublicAsset(q):ValidPublicAsset(q)))return false;
             string plate=PurchaseStore.CanonicalPlate(q.Vehicle.Number);
             string login=PurchaseStore.ExactAccount(db,q.Login);
             if(login==null)return false;

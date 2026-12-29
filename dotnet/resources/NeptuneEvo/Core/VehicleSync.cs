@@ -3,6 +3,8 @@ using NeptuneEvo.Handles;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using NeptuneEvo.Database;
 using Redage.SDK;
 using NeptuneEvo.Chars;
 using NeptuneEvo.Functions;
@@ -111,17 +113,51 @@ namespace NeptuneEvo.Core
                 Timers.Log.Write($"DeleteVehicle Exception: {e.ToString()}");
             }
         }
-        public static ExtVehicle CreateVehicle(uint model, Vector3 pos, float rot, int color1, int color2, string numberPlate = "", byte alpha = 255, bool locked = false, bool engine = false, uint dimension = 0, int petrol = 0, int workdriv = -1, bool cm = false, bool cd = false, bool cmk = false, string by = "NONE", VehicleAccess acc = VehicleAccess.None, int fr = -1, int numb = -1, JobsId work = JobsId.None, float dirt = 0.0f, int minrank = 100)
+        // Stored delivery must never delete/overwrite another access registry entry.
+        internal static bool PlateVacant(string numberPlate,ExtVehicle except=null)
+        {
+            string plate=PurchaseStore.CanonicalPlate(numberPlate);
+            if(plate==null)return false;
+            try
+            {
+                if(VehicleData.LocalData.Repository.VehicleNumberToHandle.Values.Any(map=>map.Keys.Any(key=>PurchaseStore.CanonicalPlate(key)==plate)))return false;
+                bool SamePlate(ExtVehicle vehicle)=>vehicle!=null&&vehicle.Exists&&!ReferenceEquals(vehicle,except)&&
+                    (PurchaseStore.CanonicalPlate(vehicle.NumberPlate)==plate||PurchaseStore.CanonicalPlate(vehicle.GetVehicleLocalData()?.NumberPlate)==plate);
+                return !RAGE.Entities.Vehicles.All.OfType<ExtVehicle>().Any(SamePlate)&&!VehiclesDelele.Any(SamePlate);
+            }
+            catch{return false;}
+        }
+        internal static bool PlateExclusive(string numberPlate,ExtVehicle vehicle)
+        {
+            string plate=PurchaseStore.CanonicalPlate(numberPlate);
+            if(plate==null||vehicle==null||!vehicle.Exists)return false;
+            var entries=VehicleData.LocalData.Repository.VehicleNumberToHandle.SelectMany(access=>access.Value.Where(p=>PurchaseStore.CanonicalPlate(p.Key)==plate)
+                .Select(p=>new{Access=access.Key,Key=p.Key,Vehicle=p.Value})).ToArray();
+            var live=RAGE.Entities.Vehicles.All.OfType<ExtVehicle>().Where(v=>v.Exists&&(PurchaseStore.CanonicalPlate(v.NumberPlate)==plate||
+                PurchaseStore.CanonicalPlate(v.GetVehicleLocalData()?.NumberPlate)==plate)).ToArray();
+            return entries.Length==1&&entries[0].Access==VehicleAccess.Personal&&entries[0].Key==numberPlate&&ReferenceEquals(entries[0].Vehicle,vehicle)&&
+                live.Length==1&&ReferenceEquals(live[0],vehicle)&&!VehiclesDelele.Contains(vehicle);
+        }
+        public static ExtVehicle CreateVehicle(uint model, Vector3 pos, float rot, int color1, int color2, string numberPlate = "", byte alpha = 255, bool locked = false, bool engine = false, uint dimension = 0, int petrol = 0, int workdriv = -1, bool cm = false, bool cd = false, bool cmk = false, string by = "NONE", VehicleAccess acc = VehicleAccess.None, int fr = -1, int numb = -1, JobsId work = JobsId.None, float dirt = 0.0f, int minrank = 100,bool requireVacantPlate=false)
         {
             try
             {
                 if(Main.IsReady&&acc==VehicleAccess.Fraction&&FactionCargo.IsBlocked(numberPlate))return null;
+                if((acc==VehicleAccess.Personal||acc==VehicleAccess.Garage)&&VehicleRecovery.StoredSpawnBlocked(numberPlate)&&!requireVacantPlate)return null;
+                if(requireVacantPlate&&(acc!=VehicleAccess.Personal||!Monitor.IsEntered(VehicleManager.PlateCacheGate)||!PlateVacant(numberPlate)))return null;
                 var veh = (ExtVehicle) NAPI.Vehicle.CreateVehicle(model, pos, rot, color1, color2, numberPlate, alpha, locked, engine, dimension);
 
                 if (veh == null || !veh.Exists) return null;
-                DeleteVehicleData(veh, acc, numberPlate);
-
-                VehicleData.LocalData.Repository.VehicleNumberToHandle[acc][numberPlate] = veh;
+                if(requireVacantPlate)
+                {
+                    if(!PlateVacant(numberPlate,veh)||!VehicleData.LocalData.Repository.VehicleNumberToHandle[acc].TryAdd(numberPlate,veh))
+                    {if(veh.Exists)veh.Delete();return null;}
+                }
+                else
+                {
+                    DeleteVehicleData(veh, acc, numberPlate);
+                    VehicleData.LocalData.Repository.VehicleNumberToHandle[acc][numberPlate] = veh;
+                }
 
                 NAPI.Vehicle.SetVehicleNumberPlate(veh, numberPlate);
                 Trigger.Dimension(veh, dimension);
@@ -155,7 +191,12 @@ namespace NeptuneEvo.Core
 
                 veh.SetVehicleLocalStateData(new VehicleLocalStateData());
                 SetLockStatus(veh, locked);
-                SetEngineState(veh, engine);
+                if(requireVacantPlate)
+                {
+                    var state=veh.GetVehicleLocalStateData();veh.EngineStatus=engine;state.Engine=engine;state.LeftIL=false;state.RightIL=false;
+                    veh.SetSharedData("vEngine",Convert.ToInt32(engine));veh.SetSharedData("vIL","0|0");
+                }
+                else SetEngineState(veh, engine);
                 SetVehicleDirt(veh, dirt);
                 return veh;
             }

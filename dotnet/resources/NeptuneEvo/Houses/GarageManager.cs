@@ -124,7 +124,7 @@ namespace NeptuneEvo.Houses
             lock(this)
             try
             {
-                if(ReleaseBlocked)return -1;
+                if(ReleaseBlocked||Core.VehicleRecovery.StoredSpawnBlocked(autoId))return -1;
                 var isKey = CarSlots.Values.Contains(autoId);
                 
                 var key = CarSlots
@@ -338,6 +338,7 @@ namespace NeptuneEvo.Houses
             try
             {
                 var vehicleData = VehicleManager.GetVehicleToNumber(number);
+                if(vehicleData!=null&&Core.VehicleRecovery.StoredSpawnBlocked(vehicleData.SqlId))return;
                 if (vehicleData == null) 
                     return;
                 if (VehicleModel.AirAutoRoom.isAirCar(vehicleData.Model))
@@ -413,6 +414,7 @@ namespace NeptuneEvo.Houses
             {
                 var vehicleData = VehicleManager.GetVehicleToNumber(vehicleNumber);
         
+                if(vehicleData!=null&&Core.VehicleRecovery.StoredSpawnBlocked(vehicleData.SqlId))return;
                 if (vehicleData == null) 
                     return;
                     
@@ -467,6 +469,7 @@ namespace NeptuneEvo.Houses
             try
             {
                 var vehicleData = VehicleManager.GetVehicleToNumber(number);
+                if(vehicleData!=null&&Core.VehicleRecovery.StoredSpawnBlocked(vehicleData.SqlId))return;
                 if (vehicleData == null) 
                     return;
                 if (VehicleModel.AirAutoRoom.isAirCar(vehicleData.Model))
@@ -501,6 +504,7 @@ namespace NeptuneEvo.Houses
             try
             {
                 var vehicleData = VehicleManager.GetVehicleToNumber(number);
+                if(vehicleData!=null&&Core.VehicleRecovery.StoredSpawnBlocked(vehicleData.SqlId))return;
                 if (vehicleData == null||ReleaseBlocked||Core.VehicleRecovery.IsPending(0,vehicleData.SqlId)||
                     Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))
                     return;

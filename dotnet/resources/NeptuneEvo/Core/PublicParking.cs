@@ -39,11 +39,13 @@ namespace NeptuneEvo.Core
         private static readonly object OfferGate=new object();
         private static readonly Dictionary<int,Menu> Menus=new Dictionary<int,Menu>();
         internal static PublicParkingLayout Layout{get;private set;}
+        internal static bool StoredEnabled{get;private set;}
         internal sealed class Offer
         {
             internal readonly ExtPlayer Player;
             internal readonly Car Car;
             internal readonly ExtVehicle Vehicle;
+            internal bool Stored=>Vehicle==null;
             internal readonly object Account,Character,Session,Local;
             internal readonly PublicParkingLayout.Site Site;
             internal readonly int Fee;
@@ -53,7 +55,7 @@ namespace NeptuneEvo.Core
             internal Offer(ExtPlayer player,Car car,ExtVehicle vehicle,PublicParkingLayout.Site site,int fee)
             {
                 Player=player;Car=car;Vehicle=vehicle;Site=site;Fee=fee;Epoch=car.OwnershipEpoch;
-                Account=player.GetAccountData();Character=player.GetCharacterData();Session=player.GetSessionData();Local=vehicle.GetVehicleLocalData();
+                Account=player.GetAccountData();Character=player.GetCharacterData();Session=player.GetSessionData();Local=vehicle?.GetVehicleLocalData();
             }
         }
         private sealed class Menu
@@ -93,6 +95,10 @@ namespace NeptuneEvo.Core
             car.Holder==player.Name&&car.OwnershipEpoch==offer.Epoch&&ReferenceEquals(player.GetAccountData(),offer.Account)&&
             ReferenceEquals(player.GetCharacterData(),offer.Character)&&ReferenceEquals(player.GetSessionData(),offer.Session)&&ReferenceEquals(vehicle.GetVehicleLocalData(),offer.Local)&&
             !offer.Site.Pads.Any(p=>p.Position.Distance(vehicle.Position.X,vehicle.Position.Y,vehicle.Position.Z)<=3);
+        internal static bool CurrentStored(Offer offer,ExtPlayer player,Car car)=>offer!=null&&offer.Stored&&StoredEnabled&&
+            ReferenceEquals(offer.Player,player)&&ReferenceEquals(offer.Car,car)&&AtSite(player,offer.Site)&&offer.Expires>DateTime.UtcNow&&
+            offer.Fee>0&&offer.Fee==Fee(offer.Site)&&car.Holder==player.Name&&car.OwnershipEpoch==offer.Epoch&&ReferenceEquals(player.GetAccountData(),offer.Account)&&
+            ReferenceEquals(player.GetCharacterData(),offer.Character)&&ReferenceEquals(player.GetSessionData(),offer.Session);
         internal static bool PadFree(PublicParkingLayout.Pad pad,ExtVehicle moving=null)
         {
             if(pad==null)return false;
@@ -113,7 +119,10 @@ namespace NeptuneEvo.Core
                 var layout=PublicParkingLayout.Parse(File.ReadAllText(path));
                 if(!layout.Enabled)return;
                 using(var db=new global::Database.ServerBD("MainDB"))
+                {
                     if(!VehicleEvacStore.PublicSchemaReady(db))throw new InvalidOperationException("Apply the public parking receipt migration first.");
+                    StoredEnabled=VehicleEvacStore.StoredPublicSchemaReady(db);
+                }
                 // Create the actual interaction and map marker from the same
                 // configured booth point. A partial registration cannot authorize delivery.
                 foreach(var site in layout.Sites)
@@ -138,12 +147,13 @@ namespace NeptuneEvo.Core
             }
             catch(Exception e)
             {
-                Layout=null;Booths.Clear();
+                Layout=null;StoredEnabled=false;Booths.Clear();
                 foreach(var blip in createdBlips)try{if(blip.Exists)blip.Delete();}catch{}
                 foreach(var shape in createdShapes)try{CustomColShape.DeleteColShape(shape);}catch{}
                 foreach(var marker in createdMarkers)try{if(marker.Exists)marker.Delete();}catch{}
                 Log.Write($"Public parking disabled ({e.GetType().Name}).",nLog.Type.Error);
             }
+            finally{VehicleRecovery.FinishStoredRecovery();}
         }
         private static void Error(ExtPlayer p)=>Notify.Send(p,NotifyType.Error,NotifyPosition.BottomCenter,"Автосервис недоступен. Проверьте транспорт и местоположение, затем откройте меню заново.",3500);
         private static bool MenuActor(ExtPlayer p,PublicParkingLayout.Site site)=>AtSite(p,site)&&p.GetCharacterData()?.IsSpawned==true&&p.GetCharacterData().IsAlive&&
@@ -152,7 +162,7 @@ namespace NeptuneEvo.Core
             ReferenceEquals(Main.GetPlayerByUUID(p.GetUUID()),p);
         private static string Status(Car car,Offer offer)
         {
-            if(offer!=null)return "available";
+            if(offer!=null)return offer.Stored?"stored":"available";
             if(Ticket.IsVehicleTickets(car.SqlId))return "impound";
             if(VehicleRecovery.IsPending(0,car.SqlId)||Ticket.HasPendingPrivateTicket(car.SqlId)||Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Vehicle,car.SqlId)||
                 Players.Phone.Auction.Repository.IsElement(AuctionType.Vehicle,car.SqlId))return "pending";
@@ -193,7 +203,7 @@ namespace NeptuneEvo.Core
                         var offer=VehicleRecovery.QuotePublic(player,car,site);
                         var status=Status(car,offer);
                         if(offer!=null&&free>0&&!menu.Offers.ContainsKey(car.SqlId))menu.Offers.Add(car.SqlId,offer);
-                        rows.Add(new {id=car.SqlId,model=car.Model,number=car.Number,status,token=menu.Offers.ContainsKey(car.SqlId)?offer.Token.ToString("N"):null,price=offer?.Fee});
+                        rows.Add(new {id=car.SqlId,model=car.Model,number=car.Number,status,reason=status=="unavailable"?VehicleRecovery.StoredUnavailableReason(car):null,token=menu.Offers.ContainsKey(car.SqlId)?offer.Token.ToString("N"):null,price=offer?.Fee});
                     }
                     int actor=player.GetUUID();
                     lock(OfferGate)

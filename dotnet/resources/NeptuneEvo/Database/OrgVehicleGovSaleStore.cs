@@ -73,10 +73,10 @@ namespace NeptuneEvo.Database
             RankToAccess.OrgSellCar,RankToAccess.Logs,RankToAccess.Reprimand,RankToAccess.CreateDepartment,RankToAccess.DeleteDepartment}.Select(x=>(int)x).ToArray();
         // Mirrors the explicit REGAL startup defaults; only the real legacy
         // sentinel "-1" is accepted, not arbitrary malformed fallback JSON.
-        public static string DefaultRanksJson()=>JsonSerializer.Serialize(new Dictionary<int,object>{
-            {0,new{Name="Участник",Salary=0,MaxScore=100,Access=Array.Empty<int>()}},
-            {1,new{Name="Заместитель",Salary=0,MaxScore=250,Access=OwnerDefaults}},
-            {2,new{Name="Владелец",Salary=0,MaxScore=500,Access=OwnerDefaults}}
+        public static string DefaultRanksJson()=>JsonSerializer.Serialize(new Dictionary<string,object>{
+            {"0",new{Name="Участник",Salary=0,MaxScore=100,Access=Array.Empty<int>()}},
+            {"1",new{Name="Заместитель",Salary=0,MaxScore=250,Access=OwnerDefaults}},
+            {"2",new{Name="Владелец",Salary=0,MaxScore=500,Access=OwnerDefaults}}
         });
         private static string EffectiveRanks(string raw)=>raw=="-1"?DefaultRanksJson():raw;
         private static Dictionary<string,JsonElement> Object(JsonElement e)

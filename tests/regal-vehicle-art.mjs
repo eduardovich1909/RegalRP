@@ -81,6 +81,12 @@ assert.equal(getVehicleArt("constructor",assets).brandName,null);
 for (const bad of ["../faggio","https://example.invalid/file.png","faggio.png","faggio?1","a/b",null]) {
   assert.equal(getVehicleArt(bad,assets).model,null);assert.equal(getVehicleArt(bad,assets).photo,null);
 }
+// Owner vehicle, not part of the 102 configured rental model keys.
+const t20=getVehicleArt("T20",assets);
+assert.equal(t20.name,"T20");
+assert.equal(t20.photo,"cloud/inventoryItems/vehicle/t20.png");
+assert.equal(png("inventoryItems/vehicle/t20.png",{sourceGitSha:"492070ebc8da80b288efd728a043ac7e60a4ee3f",sha256:"34288ba0297e52fced92c792a25aa121a02bad8ffdcb910c11f33c33340977aa",bytes:174399,width:640,height:360}),"34288ba0297e52fced92c792a25aa121a02bad8ffdcb910c11f33c33340977aa");
+assert.equal(getVehicleArt("T20",offline).photo,null);
 assert.equal(getVehicleArt("faggio",offline).photo,null);
 assert.equal(getVehicleArt("faggio",offline).logo,null);
 console.log("102 exact rental model mappings; 100 transparent PNG bytes and source Git hashes, 32 transparent brand logos, 78 manufacturer assignments, 2 unresolved customs, exact legacy/unknown bounds passed");

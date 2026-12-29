@@ -168,7 +168,7 @@ namespace NeptuneEvo.Database
             if(db.ItemsData.Any(i=>i.ItemId==19&&i.ItemData==data))return null;
             var key=WarehouseStore.Insert(db,s.Buyer,19,1,data,reserved);if(key==null)return null;
             foreach(var garage in slots)
-                if(db.Garages.Where(g=>g.Id==garage.Key).Set(g=>g.CarSlots,JsonSerializer.Serialize(garage.Value)).Update()!=1)
+                if(db.Garages.Where(g=>g.Id==garage.Key).Set(g=>g.CarSlots,AdminClearVehicleStore.SerializeSlots(garage.Value)).Update()!=1)
                     throw new InvalidOperationException("Vehicle sale garage changed.");
             if(vehicle.Set(v=>v.Holder,s.BuyerName).Set(v=>v.Keynum,keynum).Set(v=>v.Position,"").Set(v=>v.Rotation,"").Update()!=1||
                 db.Characters.Where(c=>c.Uuid==s.Buyer&&c.Money==buyerCash).Set(c=>c.Money,nextBuyer).Update()!=1||

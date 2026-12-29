@@ -20,4 +20,8 @@ deliver(menu,1);assert.deepEqual(calls,[]);deliver(next,1);assert.deepEqual(call
 events['client.publicParking.close'](next);
 open(menu,[{id:1,model:'bati2',number:'BA123',status:'available',token:'bad',price:200}]);deliver(menu,1);assert.deepEqual(calls,[]);
 events['client.publicParking.exit'](menu);assert.deepEqual(calls.splice(0),[['server.publicParking.close',menu]]);
+open(menu,[{id:3,model:'t20',number:'T20DEMO',status:'stored',token,price:100},{id:4,model:'adder',number:'AD123',status:'unavailable',reason:'Транспорт закреплён за гаражом',token:offer2,price:100}]);
+deliver(menu,4);assert.deepEqual(calls,[]);
+deliver(menu,3);assert.deepEqual(calls.splice(0),[['server.publicParking.deliver',menu,3,token]]);
+deliver(menu,3);assert.deepEqual(calls,[]);events['client.publicParking.close'](menu);
 console.log('PASS public parking bridge exact typed menu, one-use owned row, stale refresh and unavailable rows');
