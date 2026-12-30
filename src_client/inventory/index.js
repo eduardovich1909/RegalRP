@@ -180,12 +180,20 @@ gm.events.add("client.inventory.Open", async () => {
     OpenGameMenu("inventory", "Stats", true);
 });
 
-gm.events.add("client.gamemenu.inventory.move", (selectArrayName, selectIndex, hoverArrayName, hoverIndex) => {
-    mp.events.callRemote('server.gamemenu.inventory.move', String(selectArrayName), global.pInt (selectIndex), String(hoverArrayName), global.pInt (hoverIndex));
+const validMoveRequest = request => Number.isSafeInteger(request) && request>0 && request<=2147483647;
+gm.events.add("client.gamemenu.inventory.move", (selectArrayName, selectIndex, hoverArrayName, hoverIndex, request) => {
+    if (!validMoveRequest(request)) return;
+    mp.events.callRemote('server.gamemenu.inventory.move', String(selectArrayName), global.pInt(selectIndex), String(hoverArrayName), global.pInt(hoverIndex),request);
 });
-
-gm.events.add("client.gamemenu.inventory.move.stack", (selectArrayName, selectIndex, hoverArrayName, hoverIndex, count) => {
-    mp.events.callRemote('server.gamemenu.inventory.move.stack', String(selectArrayName), global.pInt (selectIndex), String(hoverArrayName), global.pInt (hoverIndex), global.pInt (count));
+gm.events.add("client.gamemenu.inventory.move.stack", (selectArrayName, selectIndex, hoverArrayName, hoverIndex, count, request) => {
+    if (!validMoveRequest(request)) return;
+    mp.events.callRemote('server.gamemenu.inventory.move.stack', String(selectArrayName), global.pInt(selectIndex), String(hoverArrayName), global.pInt(hoverIndex), global.pInt(count),request);
+});
+gm.events.add("client.inventory.MoveDone",request=>{
+    if(validMoveRequest(request))mp.gui.emmit(`window.events.callEvent("cef.inventory.MoveDone", ${request});`);
+});
+gm.events.add("client.inventory.resync",request=>{
+    if(global.loggedin&&validMoveRequest(request))mp.events.callRemote("server.gamemenu.inventory.resync",request);
 });
 
 gm.events.add("client.gamemenu.inventory.use", (ArrayName, Index) => {

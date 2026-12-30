@@ -165,3 +165,7 @@
     #box-menu .regal-inventory .regal-vitals {margin:7px 0;gap:4px}
     #box-menu .regal-inventory .regal-quick-label {margin:7px 0 4px}
 }
+
+#box-menu .regal-inventory .regal-move-status {position:absolute;top:3.5vh;left:50%;transform:translateX(-50%);z-index:20;padding:8px 16px;border:1px solid rgba(255,255,255,.15);border-radius:4px;background:rgba(22,24,28,.65);color:#fff;font:500 13px Inter,sans-serif;pointer-events:none;}
+
+#box-menu .regal-inventory .regal-move-status button {pointer-events:auto;color:#fff;background:#D6293E;border:0;border-radius:3px;padding:4px 8px;margin-left:10px;font:inherit;cursor:pointer;}

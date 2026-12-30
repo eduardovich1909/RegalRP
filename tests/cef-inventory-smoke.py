@@ -88,17 +88,58 @@ with sync_playwright() as p:
     page.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2,steps=12)
     page.mouse.up()
     calls=page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.gamemenu.inventory.move')")
-    assert calls==[['client.gamemenu.inventory.move','inventory',0,'inventory',14]],calls
-    page.evaluate("window.__regalCalls=[]")
-    # Client performs its existing optimistic slot swap after sending move.
-    # The source is now empty; keyboard context must target the moved item.
+    assert len(calls)==1 and calls[0][:5]==['client.gamemenu.inventory.move','inventory',0,'inventory',14],calls
+    request=calls[0][5]
+    assert isinstance(request,int) and request>0
+    assert inv.get_attribute('aria-busy')=='true'
+    assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='sounds.playInterface'&&x[1]==='inventory/drag_drop')")
+    assert src.locator('.item-png').count()==1 and dst.locator('.item-png').count()==0,'no speculative item movement'
+    page.evaluate("request=>window.events.callEvent('cef.inventory.MoveDone',request+1)",request)
+    assert inv.get_attribute('aria-busy')=='true','stale acknowledgment ignored'
+    # A second action while pending must not issue another slot-based request.
+    page.mouse.move(a['x']+a['width']/2,a['y']+a['height']/2);page.mouse.down()
+    page.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2,steps=6);page.mouse.up()
+    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.gamemenu.inventory.move').length")==1
+    # Server sends one slot and the completion first, then the second slot.
+    page.evaluate("request=>{window.events.callEvent('cef.inventory.UpdateSlot','inventory',0,JSON.stringify({ItemId:0,Count:0,SqlId:0,Data:''}),false);window.events.callEvent('cef.inventory.MoveDone',request)}",request)
+    assert inv.get_attribute('aria-busy')=='true','ack alone cannot enable stale destination'
+    page.evaluate("item=>window.events.callEvent('cef.inventory.UpdateSlot','inventory',14,JSON.stringify(item),false)",dict(items[0],Index=14))
+    assert inv.get_attribute('aria-busy')=='false'
+    assert page.evaluate("window.__regalCalls.some(x=>x[0]==='sounds.playInterface'&&x[1]==='inventory/drag_drop')")
     assert src.get_attribute("role") is None
     assert dst.get_attribute("role")=="button"
+    page.evaluate("window.__regalCalls=[]")
     dst.focus();page.keyboard.press('Enter')
     context=page.locator('.box-use')
     context.wait_for()
     context.get_by_role('button',name='выбросить',exact=True).wait_for()
     page.keyboard.press('Escape');context.wait_for(state='detached')
+    # Rejection returns the unchanged authoritative slots, never phantom copies.
+    a=dst.bounding_box();b=src.bounding_box()
+    page.mouse.move(a['x']+a['width']/2,a['y']+a['height']/2);page.mouse.down()
+    page.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2,steps=6);page.mouse.up()
+    request=page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.gamemenu.inventory.move').at(-1)[5]")
+    page.evaluate("([request,item])=>{window.events.callEvent('cef.inventory.UpdateSlot','inventory',14,JSON.stringify(item),false);window.events.callEvent('cef.inventory.UpdateSlot','inventory',0,JSON.stringify({ItemId:0,Count:0,SqlId:0,Data:''}),false);window.events.callEvent('cef.inventory.MoveDone',request)}",[request,dict(items[0],Index=14)])
+    assert inv.get_attribute('aria-busy')=='false' and dst.get_attribute('role')=='button' and src.get_attribute('role') is None
+    assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='sounds.playInterface'&&x[1]==='inventory/drag_drop')")
+    # Lost completion: no local swap; timed-out move requires an exact fresh
+    # personal and backpack snapshot, not an old acknowledgment.
+    page.evaluate("window.__regalCalls=[]")
+    a=dst.bounding_box();b=src.bounding_box()
+    page.mouse.move(a['x']+a['width']/2,a['y']+a['height']/2);page.mouse.down()
+    page.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2,steps=6);page.mouse.up()
+    old_request=page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.gamemenu.inventory.move').at(-1)[5]")
+    page.wait_for_function("window.__regalCalls.some(x=>x[0]==='client.inventory.resync')",timeout=7000)
+    resync=page.evaluate("window.__regalCalls.find(x=>x[0]==='client.inventory.resync')[1]")
+    assert resync!=old_request and inv.get_attribute('aria-busy')=='true'
+    page.evaluate("request=>window.events.callEvent('cef.inventory.MoveDone',request)",old_request)
+    assert inv.get_attribute('aria-busy')=='true'
+    current_items=[dict(items[0],Index=14) if i==0 else item for i,item in enumerate(items)]
+    current_items.sort(key=lambda i:i['Index'])
+    page.evaluate("([request,items,accessories])=>{window.events.callEvent('cef.inventory.Close');window.events.callEvent('cef.inventory.InitData',JSON.stringify({inventory:items,accessories,fastSlots:[]}),true);window.events.callEvent('cef.inventory.MoveDone',request)}",[resync,current_items,accessories])
+    assert inv.get_attribute('aria-busy')=='true','backpack snapshot still outstanding'
+    page.evaluate("backpack=>window.events.callEvent('cef.inventory.InitMyData',20,JSON.stringify(backpack),true)",backpack)
+    assert inv.get_attribute('aria-busy')=='false'
     # Trade data/nearby data still reach the single persistent inventory host.
     page.evaluate("window.events.callEvent('cef.inventory.InitTradeData','Trader','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')")
     inv.locator('.regal-trade').wait_for()
@@ -114,5 +155,5 @@ with sync_playwright() as p:
     inv.get_by_role('button',name='Закрыть инвентарь').click()
     assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.inventory.Close')")
     assert not errors,errors
-    print('PASS actual packaged inventory: independent route, persistent data, real server capacities, assets, vitals, 1920×1080/1280×1024, mouse drag, keyboard context, trade and close')
+    print('PASS actual packaged inventory: independent route, persistent data, real server capacities, assets, vitals, 1920×1080/1280×1024, confirmed drag, stale/denied/timeout resync, keyboard context, trade and close')
     browser.close()

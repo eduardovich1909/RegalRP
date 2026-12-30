@@ -52,7 +52,20 @@ assert.ok(windowEvents.some(e=>e[0]==='cef.inventory.InitData'&&e[1]===inventory
 events.get('client.inventory.Open')();
 await Promise.resolve(); await Promise.resolve();
 assert.equal(selectedRoute,'PlayerInventory','server-open is idempotent and never toggles a visible inventory closed');
+events.get('client.gamemenu.inventory.move')('inventory',0,'inventory',14,41);
+assert.deepEqual(remotes.at(-1),['server.gamemenu.inventory.move','inventory',0,'inventory',14,41]);
+events.get('client.gamemenu.inventory.move.stack')('inventory',0,'backpack',1,2,42);
+assert.deepEqual(remotes.at(-1),['server.gamemenu.inventory.move.stack','inventory',0,'backpack',1,2,42]);
+assert.equal(typeof events.get('client.inventory.MoveDone'),'function');
+events.get('client.inventory.MoveDone')(41);
+events.get('client.inventory.resync')(43);assert.deepEqual(remotes.at(-1),['server.gamemenu.inventory.resync',43]);
+assert.ok(windowEvents.some(e=>e[0]==='cef.inventory.MoveDone'&&e[1]===41));
 binder.GameMenuClose();
 assert.equal(selectedRoute,'hud');
 assert.ok(!remotes.some(e=>e[0]==='client_trycatch'),JSON.stringify(remotes));
 console.log('PASS I inventory only; F2 separate; direct faction route; safe trade and item payload; vitals; idempotent server-open; one native menu lifecycle');
+
+const cs=readFileSync(new URL('../dotnet/resources/NeptuneEvo/Chars/Events.cs',import.meta.url),'utf8');
+assert.match(cs,/Repository\.ItemsMove\(player,[^;]+;[\s\S]*?finally \{ CompleteInventoryMove\(player,request\); \}/);
+assert.match(cs,/Repository\.isBackpackItemsData\(player,true\);\s+CompleteInventoryMove\(player,request\);/);
+assert.match(cs,/InventoryAccess\.CanRead\(player,"inventory",0\)/);

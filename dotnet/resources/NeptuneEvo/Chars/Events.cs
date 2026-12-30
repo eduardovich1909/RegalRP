@@ -167,9 +167,17 @@ namespace NeptuneEvo.Chars
             }
             else Repository.RouletteConfirmCase(player,type,IndexList,round);
         }
-        [RemoteEvent("server.gamemenu.inventory.move")]
-        public void InventoryMove(ExtPlayer player, string selectArrayName, int selectIndex, string hoverArrayName, int hoverIndex)
+        // A completion is ordered after the repository's authoritative slot
+        // updates/close. It acknowledges processing, not a successful commit.
+        private static void CompleteInventoryMove(ExtPlayer player,int request)
         {
+            if(request>0&&player?.Exists==true&&player.GetSessionData()?.IsConnect==true)
+                Trigger.ClientEvent(player,"client.inventory.MoveDone",request);
+        }
+        [RemoteEvent("server.gamemenu.inventory.move")]
+        public void InventoryMove(ExtPlayer player, string selectArrayName, int selectIndex, string hoverArrayName, int hoverIndex,int request)
+        {
+            if(request<=0)return;
             try
             {
                 if (!player.IsCharacterData()) return;
@@ -177,12 +185,15 @@ namespace NeptuneEvo.Chars
             }
             catch (Exception e)
             {
-                Log.Write($"InventoryMove Exception: {e.ToString()}");
+                Repository.ItemsClose(player,true);
+                Log.Write($"InventoryMove Exception: {e.GetType().Name}");
             }
+            finally { CompleteInventoryMove(player,request); }
         }
         [RemoteEvent("server.gamemenu.inventory.move.stack")]
-        public void InventoryMoveStack(ExtPlayer player, string selectArrayName, int selectIndex, string hoverArrayName, int hoverIndex, int count)
+        public void InventoryMoveStack(ExtPlayer player, string selectArrayName, int selectIndex, string hoverArrayName, int hoverIndex, int count,int request)
         {
+            if(request<=0)return;
             try
             {
                 if (!player.IsCharacterData()) return;
@@ -190,8 +201,36 @@ namespace NeptuneEvo.Chars
             }
             catch (Exception e)
             {
-                Log.Write($"InventoryMoveStack Exception: {e.ToString()}");
+                Repository.ItemsClose(player,true);
+                Log.Write($"InventoryMoveStack Exception: {e.GetType().Name}");
             }
+            finally { CompleteInventoryMove(player,request); }
+        }
+
+        private sealed class InventoryResyncGate {internal long Last=long.MinValue/2;}
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ExtPlayer,InventoryResyncGate> InventoryResyncGates
+            =new System.Runtime.CompilerServices.ConditionalWeakTable<ExtPlayer,InventoryResyncGate>();
+        [RemoteEvent("server.gamemenu.inventory.resync")]
+        public void InventoryResync(ExtPlayer player,int request)
+        {
+            try
+            {
+                if(request<=0||player?.Exists!=true||player.GetCharacterData()?.IsSpawned!=true||player.GetSessionData()?.LookingStats!=false||
+                    !InventoryAccess.CanRead(player,"inventory",0)||!ReferenceEquals(Main.GetPlayerByUUID(player.GetUUID()),player))return;
+                var gate=InventoryResyncGates.GetValue(player,p=>new InventoryResyncGate());
+                lock(gate)
+                {
+                    long now=Environment.TickCount64;
+                    if(now-gate.Last<1000)return;
+                    gate.Last=now;
+                }
+                // Remote events execute on the game thread. Use the existing
+                // read-only snapshot path, without a new lock-order edge.
+                Repository.LoadCharItemsData(player);
+                Repository.isBackpackItemsData(player,true);
+                CompleteInventoryMove(player,request);
+            }
+            catch(Exception e){Log.Write($"InventoryResync Exception: {e.GetType().Name}");}
         }
         [RemoteEvent("server.gamemenu.inventory.use")]
         public void InventoryUse(ExtPlayer player, string ArrayName, int Index)

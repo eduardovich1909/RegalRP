@@ -515,7 +515,10 @@ class Regression(unittest.TestCase):
  def test_inventory_context_and_trade_keyboard_scope(self):
   base='src_cef/src/views/player/menu/elements/inventory/'
   text=read(base+'inventory.svelte')
-  self.assertIn('if (!visible || !tradeInfo.Active || !tradeInfo.Id || pendingTradeAction !== null) return;',text)
+  self.assertIn('if (!visible || !tradeInfo.Active || !tradeInfo.Id || pendingTradeAction !== null || pendingMoveRequest !== null) return;',text)
+  self.assertIn('moveProcessed && moveSeen === 3',text)
+  self.assertNotRegex(text,r'\bsetItem\s*\(')
+  self.assertIn('request !== pendingMoveRequest',text)
   self.assertIn('if (pendingTradeAction === 1) clearTradePending();',text)
   self.assertIn('if (pendingTradeAction === 2) clearTradePending();',text)
   self.assertIn('["ItemId", "SqlId", "Count", "Data", "Price", "use"].some',text)

@@ -115,6 +115,82 @@
     let pendingTradeAction = null;
     let pendingTradeTimer = null;
 
+    let moveRequestCounter = 0;
+    let pendingMoveRequest = null;
+    let pendingMoveTimer = null;
+    let moveSlots = null;
+    let moveOriginal = null;
+    let moveSeen = 0;
+    let moveProcessed = false;
+    let moveResync = false;
+    let resyncInFlight = false;
+
+    const nextMoveRequest = () => {
+        moveRequestCounter = moveRequestCounter >= 2147483647 ? 1 : moveRequestCounter + 1;
+        return moveRequestCounter;
+    };
+    const clearMovePending = () => {
+        if (pendingMoveTimer !== null) clearTimeout(pendingMoveTimer);
+        pendingMoveTimer = null;
+        pendingMoveRequest = null;
+        moveSlots = null;
+        moveOriginal = null;
+        moveSeen = 0;
+        moveProcessed = false;
+        moveResync = false;
+        resyncInFlight = false;
+    };
+    const moveFingerprint = slots=>JSON.stringify(slots.map(([location,index])=>{
+        const item=ItemsData[location]?.[index];return item?[item.ItemId,item.SqlId,item.Count,item.Data]:null;
+    }));
+    const finishMoveIfReady = () => {
+        if (pendingMoveRequest !== null && moveProcessed && moveSeen === 3) {
+            if(!moveResync && moveSlots && moveOriginal!==moveFingerprint(moveSlots))
+                executeClient("sounds.playInterface","inventory/drag_drop",0.05);
+            clearMovePending();
+        }
+    };
+    const MoveDone = request => {
+        if (pendingMoveRequest === null || request !== pendingMoveRequest) return;
+        moveProcessed = true;
+        finishMoveIfReady();
+    };
+    const requestMoveResync = () => {
+        if (pendingMoveRequest === null || resyncInFlight) return;
+        if (pendingMoveTimer !== null) clearTimeout(pendingMoveTimer);
+        // No guessed arrangement after a timeout. Close external/escrow
+        // views and wait for both fresh own snapshots before allowing input.
+        moveResync = true;
+        resyncInFlight = true;
+        moveSlots = null;
+        moveSeen = 0;
+        moveProcessed = false;
+        const request = nextMoveRequest();
+        pendingMoveRequest = request;
+        executeClient("client.inventory.Close");
+        executeClient("client.inventory.resync",request);
+        pendingMoveTimer = setTimeout(()=>{
+            if(pendingMoveRequest===request)resyncInFlight=false;
+        },5000);
+    };
+    const requestMove = (from, index, to, destination, count = null) => {
+        if (pendingMoveRequest !== null) return false;
+        const request = nextMoveRequest();
+        pendingMoveRequest = request;
+        moveSlots = [[from,index],[to,destination]];
+        moveOriginal = moveFingerprint(moveSlots);
+        moveSeen=0;
+        moveProcessed=false;
+        pendingMoveTimer = setTimeout(() => {
+            if (pendingMoveRequest !== request) return;
+            window.notificationAdd(4,9,"Не удалось подтвердить перенос. Инвентарь обновляется.",3000);
+            requestMoveResync();
+        },5000);
+        if (count === null) executeClient("client.gamemenu.inventory.move",from,index,to,destination,request);
+        else executeClient("client.gamemenu.inventory.move.stack",from,index,to,destination,count,request);
+        return true;
+    };
+
     const clearTradePending = () => {
         if (pendingTradeTimer !== null) clearTimeout(pendingTradeTimer);
         pendingTradeTimer = null;
@@ -132,7 +208,7 @@
         return true;
     };
 
-    $: tradeSelectDisabled = pendingTradeAction !== null ||
+    $: tradeSelectDisabled = pendingTradeAction !== null || pendingMoveRequest !== null ||
         (tradeInfo.YourStatus && (!tradeInfo.WithStatus || tradeInfo.YourStatusChange));
 
     /* Functions */
@@ -216,12 +292,14 @@
             if (selectItem.use === stageItem.useItem && selectItem.arrayName === arrayName) itemNoUse(34);
             ItemsData[arrayName] = LoadData (maxSlots [arrayName], itemsArray [arrayName], use);
         }
+        if(moveResync && use && ["inventory","accessories","fastSlots"].every(key=>Array.isArray(itemsArray[key]))) {moveSeen|=1;finishMoveIfReady();}
     }
     
     let maxSlotBackpack = 0;
 	const InitMyData = (maxSlot, json, use = true) => {
         maxSlotBackpack = maxSlot;
 		ItemsData["backpack"] = LoadData (maxSlot, JSON.parse(json), use);
+        if(moveResync) {moveSeen|=2;finishMoveIfReady();}
     }
 
     const UpdateSpecialVars = (isInVehicle_info = false) => {
@@ -362,6 +440,10 @@
             ...oldItem,
             ...item
         }
+        if(moveSlots && !moveResync) {
+            moveSlots.forEach(([location,index],bit)=>{if(location===inventoryType && index===inventoryIndex)moveSeen|=1<<bit;});
+            finishMoveIfReady();
+        }
         let hoverIndex = -1,
             hoverArrayName = -1;
             
@@ -425,6 +507,7 @@
 
         // Обновление слота в любом ивентаре
         window.events.addEvent("cef.inventory.UpdateSlot", UpdateSlot);
+        window.events.addEvent("cef.inventory.MoveDone", MoveDone);
 
         // Инициализация инвентаря игрока
         window.events.addEvent("cef.inventory.TradeUpdate", TradeUpdate);
@@ -444,6 +527,7 @@
     import { onDestroy } from 'svelte'
     onDestroy(() => {
         clearTradePending();
+        clearMovePending();
         // Инициализация инвентаря игрока
         window.events.removeEvent("cef.inventory.InitData", InitData);
         
@@ -460,6 +544,7 @@
 
         // Обновление слота в любом ивентаре
         window.events.removeEvent("cef.inventory.UpdateSlot", UpdateSlot);
+        window.events.removeEvent("cef.inventory.MoveDone", MoveDone);
 
         // Обновление информации о items
         // All registered inventory events are detached below.
@@ -496,14 +581,14 @@
     }
     // Слот
 	const handleSlotMouseEnter = (event, index, arrayName) => {
-        if (selectItem.use === stageItem.move && hoverItem === defaulHoverItem) {            
+        if ((selectItem.use === stageItem.move || selectItem.use === stageItem.get) && hoverItem === defaulHoverItem) {            
             hoverItem = {
                 index: index,
                 arrayName: arrayName
             }
         }
         
-        if (selectItem.use !== stageItem.useItem && selectItem.use !== stageItem.move && getItemToIndex (index, arrayName).ItemId) {
+        if (selectItem.use !== stageItem.useItem && selectItem.use !== stageItem.move && selectItem.use !== stageItem.get && getItemToIndex (index, arrayName).ItemId) {
             const target = event.target.getBoundingClientRect();
             coords.set({ x: (target.x + target.width/2), y: target.y });
             infoItem = {
@@ -603,27 +688,7 @@
                 return;
             }
 
-            executeClient ("client.gamemenu.inventory.move", selectArrayName, selectIndex, hoverArrayName, hoverIndex);
-
-            //{"Name":"Маска","Description":"","Icon":"item-pizza","Type":"Одежда","Model":3887136870,"Stack":1,"functionType":1}
-            if (_hItem.ItemId === _sItem.ItemId && Number (_hInfoItem.Stack) > 1) {
-                const amount = (_hItem.Count === undefined || _hItem.Count < 2 || !isNumber(_hItem.Count)) ? 1 : _hItem.Count;
-
-                if (Number (_hInfoItem.Stack) >= (amount + _sItem.Count)) {
-                    _sItem.Count += amount;
-                    setItem (hoverIndex, hoverArrayName, _sItem);
-                    setItem (selectIndex, selectArrayName, clearSlot);
-
-                } else {
-                    _hItem.Count = (amount + _sItem.Count) - _hInfoItem.Stack;
-                    _sItem.Count = _hInfoItem.Stack;
-                    setItem (hoverIndex, hoverArrayName, _sItem);
-                    setItem (selectIndex, selectArrayName, _hItem);
-                }
-            } else {
-                setItem (hoverIndex, hoverArrayName, _sItem);
-                setItem (selectIndex, selectArrayName, _hItem);
-            }
+            requestMove(selectArrayName,selectIndex,hoverArrayName,hoverIndex);
             itemNoUse (8);
         }
     }
@@ -647,7 +712,7 @@
 
     const openInventoryMenu = (target, index, arrayName, keyboard = false, clientX, clientY) => {
         const item = ItemsData[arrayName]?.[index];
-        if (!visible || !item?.ItemId || !item.use || invOpacity === 0 ||
+        if (!visible || pendingMoveRequest !== null || !item?.ItemId || !item.use || invOpacity === 0 ||
             arrayName === "with_trade" || (arrayName === "other" && OtherInfo.Id === otherType.Nearby)) return;
         const tent = arrayName === "other" && OtherInfo.Id === otherType.Tent;
         if (tent && !keyboard) return; // the existing mouse tent flow remains unchanged
@@ -672,6 +737,7 @@
     };
 
     const handleMouseDown = (event, index, arrayName) => {
+        if (pendingMoveRequest !== null) return;
         if (event.which == 1) {
             executeClient ("sounds.playInterface", "inventory/keys", 0.005);
             
@@ -718,6 +784,10 @@
                 }
 
                 itemNoUse (9);
+                // A stale tooltip/hover from the previous move or keyboard
+                // context must not swallow the next pointer movement.
+                hoverItem = defaulHoverItem;
+                infoItem = defaulHoverItem;
 
                 const target = event.target.getBoundingClientRect();
 
@@ -1317,27 +1387,8 @@
 
                 if (MaxStakcItems > 0) {
                     if (_hItem.ItemId === _sItem.ItemId || _hItem.ItemId === 0) {
-                        executeClient ("client.gamemenu.inventory.move.stack", selectArrayName, selectIndex, hoverArrayName, hoverIndex, MaxStakcItems);
-                        /*if (_hItem.ItemId === _sItem.ItemId && _hItem.Count === _sInfoItem.Stack) {                            
-                            setItem (hoverIndex, hoverArrayName, _sItem);
-                            setItem (selectIndex, selectArrayName, _hItem);
-                        }
-                        else */if (_hItem.ItemId === _sItem.ItemId) {
-                            _hItem.Count += MaxStakcItems;
-                            _sItem.Count -= MaxStakcItems;
-                            setItem (hoverIndex, hoverArrayName, _hItem);
-                            setItem (selectIndex, selectArrayName, _sItem);
-                            executeClient ("sounds.playInterface", "inventory/drag_drop", 0.05);
-                        } else {
-                            _sItem.Count -= MaxStakcItems;
-                            setItem (selectIndex, selectArrayName, _sItem);
-                            _hItem = _sItem;
-                            _hItem.Count = MaxStakcItems;
-                            setItem (hoverIndex, hoverArrayName, _hItem);
-                            executeClient ("sounds.playInterface", "inventory/drag_drop", 0.05);
-                        }
-                    }
-                    else window.notificationAdd(4, 9, `${translateText('player1', 'Нет места для')} ${_sInfoItem.Name}, ${translateText('player1', 'максимум можно иметь при себе')} - ${_sInfoItem.Stack} ${translateText('player1', 'шт.')}`, 3000);
+                        requestMove(selectArrayName,selectIndex,hoverArrayName,hoverIndex,MaxStakcItems);
+                    } else window.notificationAdd(4, 9, `${translateText('player1', 'Нет места для')} ${_sInfoItem.Name}, ${translateText('player1', 'максимум можно иметь при себе')} - ${_sInfoItem.Stack} ${translateText('player1', 'шт.')}`, 3000);
                     itemNoUse (27);
                     return;
                 }
@@ -1349,43 +1400,13 @@
                 }
 
                 if (MaxStakcItems > 0) {
-                    /*if (_hItem.Count === _hInfoItem.Stack) {      
-                        executeClient ("client.gamemenu.inventory.move.stack", selectArrayName, selectIndex, hoverArrayName, hoverIndex, MaxStakcItems);                      
-                        setItem (hoverIndex, hoverArrayName, _sItem);
-                        setItem (selectIndex, selectArrayName, _hItem);
-                    } else */if (_hItem.ItemId === _sItem.ItemId) {
-                        executeClient ("client.gamemenu.inventory.move.stack", selectArrayName, selectIndex, hoverArrayName, hoverIndex, MaxStakcItems);
-                        _sItem.Count += MaxStakcItems;
-                        _hItem.Count -= MaxStakcItems;
-                        setItem (hoverIndex, hoverArrayName, _hItem);
-                        setItem (selectIndex, selectArrayName, _sItem);
-                        executeClient ("sounds.playInterface", "inventory/drag_drop", 0.05);
-                    }
-                    else window.notificationAdd(4, 9, `${translateText('player1', 'Нет места для')} ${_sInfoItem.Name}, ${translateText('player1', 'максимум можно иметь при себе')} - ${_sInfoItem.Stack} ${translateText('player1', 'шт.')}`, 3000);
+                    // A partial reverse swap cannot consume a predicted
+                    // destination item. Retain the existing carrying refusal.
+                    window.notificationAdd(4, 9, `${translateText('player1', 'Нет места для')} ${_sInfoItem.Name}, ${translateText('player1', 'максимум можно иметь при себе')} - ${_sInfoItem.Stack} ${translateText('player1', 'шт.')}`, 3000);
                     itemNoUse (29);
                     return;
                 }
-                executeClient ("client.gamemenu.inventory.move", selectArrayName, selectIndex, hoverArrayName, hoverIndex);
-
-                //{"Name":"Маска","Description":"","Icon":"item-pizza","Type":"Одежда","Model":3887136870,"Stack":1,"functionType":1}                
-                if (_hItem.ItemId === _sItem.ItemId && Number (_hInfoItem.Stack) > 1 && Number (_hInfoItem.Stack) > _sItem.Count && Number (_hInfoItem.Stack) > _hItem.Count) {
-                    const amount = (_hItem.Count === undefined || _hItem.Count < 2 || !isNumber(_hItem.Count)) ? 1 : _hItem.Count;
-
-                    if (Number (_hInfoItem.Stack) >= (amount + _sItem.Count)) {
-                        _sItem.Count += amount;
-                        setItem (hoverIndex, hoverArrayName, _sItem);
-                        setItem (selectIndex, selectArrayName, clearSlot);
-                    } else {
-                        _hItem.Count = (amount + _sItem.Count) - _hInfoItem.Stack;
-                        _sItem.Count = _hInfoItem.Stack;
-                        setItem (hoverIndex, hoverArrayName, _sItem);
-                        setItem (selectIndex, selectArrayName, _hItem);
-                    }
-                } else {
-                    setItem (hoverIndex, hoverArrayName, _sItem);
-                    setItem (selectIndex, selectArrayName, _hItem);
-                }
-                executeClient ("sounds.playInterface", "inventory/drag_drop", 0.05);
+                requestMove(selectArrayName,selectIndex,hoverArrayName,hoverIndex);
             }
             itemNoUse (30, true);
         }
@@ -1424,17 +1445,6 @@
             return value;
         }
         return -9;
-    }
-
-	// Обновление полного массива item`а
-	const setItem = (index, arrayName, item) => {
-        if (item.active) item.active = false;
-        ItemsData[arrayName][index] = {
-            ...item,
-            index: index
-        };
-        
-        //window.CallServer("UpdateSlotData", getInfo[arrayName], index, item.item_id, item.ItemId, item.item_amount, item.item_trade, item.item_money);
     }
 
     const itemNoUse = (hash, toggled = false) => {
@@ -1537,7 +1547,7 @@
     }
 
     const TradeSelect = () => {
-        if (!visible || !tradeInfo.Active || !tradeInfo.Id || pendingTradeAction !== null) return;
+        if (!visible || !tradeInfo.Active || !tradeInfo.Id || pendingTradeAction !== null || pendingMoveRequest !== null) return;
         if (!tradeInfo.YourStatus) {
             const hasOffer = ItemsData.trade.some(item => item.ItemId !== 0) || ItemsData.with_trade.some(item => item.ItemId !== 0) ||
                 Number(tradeInfo.YourMoney) > 0 || Number(tradeInfo.WithMoney) > 0;
@@ -1867,7 +1877,7 @@
     <Slot item={ItemsData.accessories[clothes[key].slotId]}
         iconInfo={window.getItem(ItemsData.accessories[clothes[key].slotId].ItemId)}
         defaultIcon={clothes[key].icon} defaultName={label}
-        onOpenMenu={invOpacity === 0 ? null : event => openInventoryMenu(event.currentTarget, clothes[key].slotId, "accessories", true)}
+        onOpenMenu={invOpacity === 0 || pendingMoveRequest !== null ? null : event => openInventoryMenu(event.currentTarget, clothes[key].slotId, "accessories", true)}
         onSlotMouseDown={event => handleMouseDown(event, clothes[key].slotId, "accessories")}
         onSlotMouseUp={handleSlotMouseUp}
         onSlotMouseEnter={event => handleSlotMouseEnter(event, clothes[key].slotId, "accessories")}
@@ -1875,7 +1885,7 @@
 {/snippet}
 {#snippet storageSlot(item, index, location)}
     <Slot key={index} {item} iconInfo={window.getItem(item.ItemId)}
-        onOpenMenu={invOpacity === 0 || (location === "other" && OtherInfo.Id === otherType.Nearby) ? null : event => openInventoryMenu(event.currentTarget, index, location, true)}
+        onOpenMenu={invOpacity === 0 || pendingMoveRequest !== null || (location === "other" && OtherInfo.Id === otherType.Nearby) ? null : event => openInventoryMenu(event.currentTarget, index, location, true)}
         onSlotMouseDown={event => handleMouseDown(event, index, location)}
         onSlotMouseUp={handleSlotMouseUp}
         onSlotMouseEnter={event => handleSlotMouseEnter(event, index, location)}
@@ -1883,7 +1893,13 @@
 {/snippet}
 
 {#if visible}
-<div class="box-inventory regal-inventory" class:inventory-hidden={invOpacity === 0}>
+<div class="box-inventory regal-inventory" class:inventory-hidden={invOpacity === 0} aria-busy={pendingMoveRequest !== null}>
+    {#if pendingMoveRequest !== null}
+        <div class="regal-move-status" role="status">
+            {moveResync ? (resyncInFlight ? "Обновление инвентаря…" : "Не удалось обновить инвентарь") : "Перенос предмета…"}
+            {#if moveResync && !resyncInFlight}<button type="button" onclick={requestMoveResync}>Повторить</button>{/if}
+        </div>
+    {/if}
     {#if (selectItem.use === stageItem.move)}
         <div class="dragonDrop" style="width: {selectItem.width}px;height: {selectItem.height}px;top: {$coords.y - selectItem.offsetInElementY}px;left: {$coords.x - selectItem.offsetInElementX}px;">
             <Slot
@@ -2112,7 +2128,7 @@
                             key={index}
                             item={item}
                             iconInfo={window.getItem (item.ItemId)}
-                            onOpenMenu={invOpacity === 0 ? null : (event) => openInventoryMenu(event.currentTarget, index, "trade", true)}
+                            onOpenMenu={invOpacity === 0 || pendingMoveRequest !== null ? null : (event) => openInventoryMenu(event.currentTarget, index, "trade", true)}
                             onSlotMouseDown={(event) => handleMouseDown(event, index, "trade")}
                             onSlotMouseUp={handleSlotMouseUp}
                             onSlotMouseEnter={(event) => handleSlotMouseEnter(event, index, "trade")}
