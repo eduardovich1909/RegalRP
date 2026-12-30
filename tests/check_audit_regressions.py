@@ -476,12 +476,21 @@ class Regression(unittest.TestCase):
   base='src_cef/src/views/player/newauthentication/chars/list/'
   for file in ['createdByChar.svelte','toCreateChar.svelte']:
    source=read(base+file)
-   outer=source.split('<article class="regal-character-card"',1)[1].split('>',1)[0]
-   self.assertNotIn('onclick',outer)
-   self.assertNotIn('role="button"',outer)
-   self.assertRegex(source,r'<button[^>]*class="regal-character-card-main"[^>]*onclick=\{onSelectChar\}')
-   self.assertIn('{#if $selectIndex === charid',source)
-   self.assertIn('</button>\n    {#if $selectIndex === charid',source)
+   outer=re.search(r'<article\b[^>]*\bclass="([^"]+)"[^>]*>',source)
+   self.assertIsNotNone(outer,file)
+   self.assertIn('regal-character-card',outer.group(1).split(),file)
+   self.assertNotIn('onclick',outer.group(0),file)
+   self.assertNotIn('role="button"',outer.group(0),file)
+   button=re.search(r'<button\b[^>]*class="regal-character-card-main"[^>]*onclick=\{onSelectChar\}[^>]*>',source)
+   self.assertIsNotNone(button,file)
+   self.assertIn('type="button"',button.group(0),file)
+   self.assertIn('aria-pressed={$selectIndex === charid}',button.group(0),file)
+   if file == 'createdByChar.svelte':
+    self.assertRegex(source,r'</button>\s*\{#if \$selectIndex === charid && charid <= 2\}\s*<div class="regal-character-card-detail regal-character-danger">')
+   else:
+    self.assertNotIn('regal-character-card-detail',source)
+    self.assertNotIn('regal-character-delete',source)
+    self.assertNotIn('client.char.delete',source)
   source=read(base+'createdByChar.svelte')
   self.assertIn('Подтвердите удаление',source)
   self.assertIn('event.stopPropagation()',source)

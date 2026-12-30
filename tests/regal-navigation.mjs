@@ -22,7 +22,7 @@ function phone() {
   vm.runInNewContext(read('src_client/phone/index.js'), sandbox);
   return { sandbox, handlers, emitted, remote, advance: () => now += 600 };
 }
-test('F3 opens GPS while ordinary phone opens home and respects gameplay restrictions', () => {
+test('F3 opens GPS while ordinary phone emits its default route and respects gameplay restrictions', () => {
   const { sandbox:s, handlers, emitted, remote, advance } = phone();
   assert.equal(typeof s.binderFunctions.openNavigation, 'function');
   s.chatActive = true; s.binderFunctions.openNavigation();
@@ -39,7 +39,12 @@ test('existing binder indices remain stable; F3 is appended and CEF receives ini
   const binding = read('src_client/player/bind.js');
   assert.match(binding, /\{\/\/62\s+title:.*?GPS.*?\n\s*keyCode: global.Keys.VK_F3,\s*keyCodeDefault: global.Keys.VK_F3,\s*function: "openNavigation"/s);
   assert.match(read('src_cef/src/views/player/hudevo/index.svelte'), /<Phone \{phoneNotification\} initialPage=\{phoneInitialPage\}/);
-  assert.match(read('src_cef/src/views/player/hudevo/phonenew/index.svelte'), /currentPage\.set\(initialPage === "maps" \? "maps" : "mainmenu"\)/);
+  const phoneView = read('src_cef/src/views/player/hudevo/phonenew/index.svelte');
+  assert.match(phoneView, /currentPage\.set\(initialPage === "maps" \? "maps" : "lockscreen"\)/);
+  assert.match(phoneView, /\{#if \$currentPage === "lockscreen"\}\s*<LockScreen \/>/);
+  const lock = read('src_cef/src/views/player/hudevo/phonenew/components/lockscreen.svelte');
+  assert.match(lock, /const unlock=\(\)=>currentPage\.set\('mainmenu'\);/);
+  assert.match(lock, /<button[^>]*class="regal-lock-unlock"[^>]*onclick=\{unlock\}/);
 });
 test('server catalog exposes school under important category using actual NPC coordinates', () => {
   const server = read('dotnet/resources/NeptuneEvo/Players/Phone/Gps/Repository.cs');
