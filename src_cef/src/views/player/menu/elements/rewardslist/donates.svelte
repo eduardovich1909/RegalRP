@@ -25,8 +25,8 @@
 
 <div class="rewards">
     <div class="rewards__title">{translateText('player1', 'Бонусы за пополнение')}</div>
-    <div class="rewards__subtitle">{translateText('player1', 'Особые еженедельные бонусы за пополнение. Донатить одно удовольствие...')}</div>
-    <div class="rewards__elements">
+    <div class="rewards__subtitle">Еженедельные бонусы за пополнение баланса.</div>
+    <div class="rewards__elements regal-reward-grid">
         {#each rewardList as item}
             <Donate {item} on:click={() => onTake (item)}/>
         {/each}

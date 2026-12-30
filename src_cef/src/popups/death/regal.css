@@ -1,0 +1,20 @@
+#popup__death.regal-unconscious{position:fixed;inset:0;z-index:1;display:grid;place-items:center;width:100%;height:100%;background:rgba(8,9,11,.94);font:400 clamp(13px,.95vw,18px)/1.45 'Regal Inter',Inter,sans-serif;color:#f5f5f6;animation:none;padding:26px;box-sizing:border-box}
+.regal-unconscious *{box-sizing:border-box}
+.regal-unconscious-panel{width:100%;max-width:850px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:28px 20px}
+.regal-unconscious-icon{width:78px;height:78px;border:1px solid rgba(214,41,62,.35);border-radius:50%;background:rgba(214,41,62,.08);display:grid;place-items:center;color:#e5485c;margin-bottom:15px}
+.regal-unconscious-icon svg{width:48px;height:48px}
+.regal-unconscious-status{color:#e77b89;font-size:12px;font-weight:600;letter-spacing:.12em;display:flex;align-items:center;gap:8px;text-transform:uppercase}
+.regal-unconscious-status span{width:7px;height:7px;background:#D6293E;border-radius:50%}
+.regal-unconscious h1{font:700 clamp(36px,3.8vw,68px)/1.1 'Regal Inter',Inter,sans-serif;letter-spacing:-.055em;margin:6px 0}
+.regal-unconscious-description{max-width:600px;color:#bfc0c8;margin:0;line-height:1.55;font-size:clamp(14px,1vw,18px)}
+.regal-unconscious-actions{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:30px}
+.regal-unconscious-action{min-width:0;display:flex;align-items:flex-start;flex-direction:column;gap:6px;padding:20px;text-align:left;color:#fff;border-radius:7px;border:1px solid rgba(255,255,255,.12);background:rgba(40,41,45,.4);cursor:pointer;font:inherit}
+.regal-unconscious-action.primary{border-color:rgba(214,41,62,.65);background:rgba(214,41,62,.11)}
+.regal-unconscious-action:hover,.regal-unconscious-action:focus-visible{border-color:#ef6477;background:rgba(214,41,62,.2);outline:none}
+.regal-unconscious-action-icon{width:42px;height:42px;display:grid;place-items:center;background:rgba(255,255,255,.07);border-radius:6px;margin-bottom:8px;color:#c5c6cf}
+.regal-unconscious-action.primary .regal-unconscious-action-icon{color:#eb6476;background:rgba(214,41,62,.17)}
+.regal-unconscious-action-icon svg{width:24px;height:24px}
+.regal-unconscious-action strong{font-size:clamp(16px,1.35vw,24px);letter-spacing:-.025em}
+.regal-unconscious-action small{color:#b5b5bf;font-size:12px}
+.regal-unconscious-time{margin-top:10px;border-top:1px solid rgba(255,255,255,.1);width:100%;padding-top:12px;color:#d4d4d8;font-weight:600;font-size:16px}
+@media(max-width:700px){.regal-unconscious-actions{grid-template-columns:1fr;margin-top:15px;gap:8px}.regal-unconscious-action{display:grid;grid-template-columns:40px 1fr auto;align-items:center;padding:12px}.regal-unconscious-action-icon{grid-row:span 2;margin:0}.regal-unconscious-action small{grid-column:2}.regal-unconscious-time{grid-column:3;grid-row:1/span 2;margin:0;padding:0;border:0}}

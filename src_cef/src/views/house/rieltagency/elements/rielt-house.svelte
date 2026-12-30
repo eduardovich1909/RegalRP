@@ -27,38 +27,22 @@
     $: if (sortType || houseData)
         sortData = houseData.filter(el => filterCheck(el[1], sortType))
 </script>
-
-
-
-<div class="rielt__checkbox_menu">
-    {#each houseType as name, index}
-        {#if name !== "Парковка"}
-        <div class="box-flex" on:click={() => addSort(index)}>
-            <input class="rielt__checkbox" type="checkbox" id="scales_{index}" name="scales_{index}" checked={sortType.includes (index)}>
-            <label for="scales_{index}">{name}</label>
-        </div>
-        {/if}
+<div class="regal-realty-catalog-head"><div><h2>Дома</h2><p>Выберите класс недвижимости</p></div><span>{sortData.length} объектов</span></div>
+<div class="regal-realty-filters">
+    {#each houseType as name,index}
+        {#if name!=="Парковка"}<button type="button" class:active={sortType.includes(index)} aria-pressed={sortType.includes(index)} on:click={()=>addSort(index)}>{name}</button>{/if}
     {/each}
 </div>
-
 {#if sortData.length}
-    <div class="rielt__rielt_grid">
-        {#each sortData as house, Index}
-            <div class="houseicon-check rielt__rielt_element" on:click={() => onSelectData (house, "house")}>
-                <div class="absolute">
-                    <div class="rielt__rielt_number">#{house[0]}</div>
-                    <div class="houseicon-house rielt__rielt_icon"></div>
-                    <div class="rielt__gray">{houseType [house[1]]}</div>
-                    <div class="rielt__rielt_price">${format("money", house[2])}</div>
-                </div>
-            </div>
+    <div class="regal-realty-grid">
+        {#each sortData as house}
+            <button type="button" class="regal-realty-card" on:click={()=>onSelectData(house,"house")}>
+                <span class="regal-realty-card-top"><small>№ {house[0]}</small><span class="regal-realty-status">В продаже</span></span>
+                <span class="regal-realty-card-art houseicon-house"></span>
+                <span class="regal-realty-card-bottom"><span>{houseType[house[1]]}</span><strong>${format("money",house[2])}</strong><small>Государственная цена</small></span>
+            </button>
         {/each}
     </div>
 {:else}
-    <div class="houseicon-time rielt__rielt_none">
-        <div class="absolute">
-            <div class="rielt__rielt_title font-36">Домов выбранных типов в продаже: 0</div>
-            <div class="rielt__rielt_subtitle">Ожидайте</div>
-        </div>
-    </div>
+    <div class="regal-realty-empty"><span class="houseicon-house"></span><h3>Нет подходящих домов</h3><p>Выберите другой класс недвижимости.</p></div>
 {/if}

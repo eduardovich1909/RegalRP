@@ -1,0 +1,48 @@
+.regal-character-legacy #questsnewlist.regal-quest-layout{display:grid;grid-template-columns:minmax(178px,29%) minmax(0,1fr);gap:16px;padding:8px;align-items:start;min-height:100%;height:auto;color:#f5f5f6;font:400 clamp(12px,.84vw,16px)/1.45 'Regal Inter',Inter,sans-serif}
+.regal-quest-layout *{box-sizing:border-box}
+.regal-quest-list,.regal-quest-hero,.regal-quest-steps,.regal-quest-rewards,.regal-quest-empty{border:1px solid rgba(255,255,255,.085);background:rgba(38,39,43,.32);border-radius:7px;padding:16px}
+.regal-quest-list-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:8px}
+.regal-quest-layout h2,.regal-quest-layout h3,.regal-quest-layout p{margin:0}
+.regal-quest-list-header h2,.regal-quest-layout h3{font-size:clamp(14px,1vw,19px);font-weight:650;letter-spacing:-.02em}
+.regal-quest-list-header>span{padding:3px 8px;background:rgba(255,255,255,.07);border-radius:4px;color:#c5c5cc;font-size:12px}
+.regal-quest-entry{display:grid;width:100%;grid-template-columns:34px minmax(0,1fr) 12px;align-items:center;gap:10px;padding:12px 9px;margin:6px 0;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.035);border-radius:5px;text-align:left;color:#fff;font:inherit;cursor:pointer}
+.regal-quest-entry.active{background:rgba(214,41,62,.13);border-color:rgba(214,41,62,.6)}
+.regal-quest-entry-icon{display:grid;place-items:center;width:34px;height:34px;background:rgba(255,255,255,.07);border-radius:5px;color:#c5c5ca}
+.regal-quest-entry.active .regal-quest-entry-icon{color:#eb5365}
+.regal-quest-entry strong,.regal-quest-entry small{display:block;overflow-wrap:anywhere}
+.regal-quest-entry small,.regal-quest-list>p{color:#a5a5ae;margin-top:4px;font-size:.81em}
+.regal-quest-arrow{font-size:20px;color:#aaa}
+.regal-quest-detail{display:flex;min-width:0;flex-direction:column;gap:12px}
+.regal-quest-hero{padding:22px 24px}
+.regal-quest-kicker{display:flex;align-items:center;gap:8px;color:#ceced3;font-size:12px;font-weight:600}
+.regal-quest-kicker span{width:7px;height:7px;border-radius:50%;background:#df4357}
+.regal-quest-hero h2{font-size:clamp(24px,2vw,36px);line-height:1.15;letter-spacing:-.045em;margin:12px 0 9px}
+.regal-quest-hero p{color:#b4b4bd;line-height:1.5;max-width:640px}
+.regal-quest-progress{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:22px;color:#b8b8c0;font-size:12px}
+.regal-quest-progress strong{color:white;font-variant-numeric:tabular-nums}
+.regal-quest-progress>div{grid-column:1/-1;height:5px;background:rgba(255,255,255,.09);border-radius:3px;overflow:hidden}
+.regal-quest-progress i{height:100%;display:block;background:#D6293E;border-radius:3px}
+.regal-quest-steps,.regal-quest-rewards{padding:18px 24px}
+.regal-quest-step{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.regal-quest-step:last-child{border-bottom:0;padding-bottom:0}
+.regal-quest-step-index{width:34px;height:34px;display:grid;place-items:center;flex:none;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:5px;font-weight:600;color:#aaa}
+.regal-quest-step.current .regal-quest-step-index{border-color:#D6293E;color:#fff;background:rgba(214,41,62,.2)}
+.regal-quest-step.done .regal-quest-step-index{color:#a5d5b6;border-color:rgba(165,213,182,.3)}
+.regal-quest-step strong,.regal-quest-step small{display:block}
+.regal-quest-step small{color:#96969f;margin-top:4px;font-size:11px}
+.regal-quest-step.current small{color:#ef7886}
+.regal-quest-reward-grid{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.regal-quest-reward-grid>div{display:flex;align-items:flex-start;justify-content:center;flex-direction:column;gap:6px;min-width:112px;min-height:65px;padding:10px 14px;border:1px solid rgba(255,255,255,.09);border-radius:5px;background:rgba(255,255,255,.04)}
+.regal-quest-reward-grid small{color:#b7b7bf;font-size:12px}
+.regal-quest-reward-grid strong{font-size:22px;letter-spacing:-.04em}
+.regal-quest-reward-grid em{font-size:12px;color:#c3c3ca;font-style:normal}
+.regal-quest-reward-grid>div.regal-quest-item{flex-direction:row;align-items:center;gap:12px}
+.regal-quest-item img{width:42px;height:42px;object-fit:contain}
+.regal-quest-actions{display:grid;grid-template-columns:1.2fr 1fr;gap:10px}
+.regal-quest-action{font:600 clamp(12px,.82vw,15px)/1.25 'Regal Inter',Inter,sans-serif;cursor:pointer;min-height:46px;padding:10px 14px;border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.06);color:white;border-radius:5px;display:flex;align-items:center;justify-content:center;gap:9px}
+.regal-quest-action.primary{background:#D6293E;border-color:#D6293E}
+.regal-quest-action svg{width:17px;height:17px;flex:none}
+.regal-quest-action kbd{font:500 10px 'Regal Inter',Inter,sans-serif;white-space:nowrap;margin-left:auto;padding:5px 6px;border-radius:3px;background:rgba(0,0,0,.2)}
+.regal-quest-action:hover,.regal-quest-entry:hover{filter:brightness(1.14)}
+.regal-quest-empty{min-height:280px;display:grid;align-content:center;justify-items:center;gap:12px;text-align:center;color:#aaa}
+@media(max-width:1150px){.regal-character-legacy #questsnewlist.regal-quest-layout{gap:10px;grid-template-columns:minmax(150px,27%) minmax(0,1fr)}.regal-quest-list,.regal-quest-hero,.regal-quest-steps,.regal-quest-rewards{padding:14px}.regal-quest-entry{grid-template-columns:28px minmax(0,1fr);gap:7px}.regal-quest-arrow{display:none}.regal-quest-entry-icon{width:28px;height:28px}.regal-quest-action{padding:10px;gap:6px}}

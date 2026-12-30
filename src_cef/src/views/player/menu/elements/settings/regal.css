@@ -1,0 +1,34 @@
+/* Keep the redesign above deeply nested legacy rules; no global overrides. */
+.regal-character-legacy #sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout{display:grid;grid-template-columns:minmax(150px,25%) minmax(0,1fr);gap:16px;align-items:start;min-height:100%;padding:8px;font:400 clamp(12px,.84vw,16px)/1.45 'Regal Inter',Inter,sans-serif}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout *{box-sizing:border-box}
+.regal-character-legacy #sound__settings>.regal-settings-tabs{display:flex;flex-direction:column;gap:5px;width:100%;margin:0;padding:14px;border:1px solid rgba(255,255,255,.085);background:rgba(38,39,43,.32);border-radius:7px}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .settings__title{font:650 clamp(12px,.86vw,17px)/1.35 'Regal Inter',Inter,sans-serif;margin:10px 0 8px;letter-spacing:-.02em}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .settings__title:first-child{margin-top:0}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .settings__subtitle{font:500 clamp(11px,.8vw,15px)/1.35 'Regal Inter',Inter,sans-serif;white-space:normal;text-align:left;border:1px solid transparent;border-radius:4px;background:rgba(255,255,255,.035);color:#b6b6c0;padding:11px 9px;margin:0;cursor:pointer}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .settings__subtitle.active{color:#fff;background:rgba(214,41,62,.12);border-color:rgba(214,41,62,.45)}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .settings__background{width:100%;min-width:0;height:auto;display:flex;flex-direction:column;gap:12px}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .settings__header{height:auto;min-height:86px;margin:0;padding:18px;gap:12px;border:1px solid rgba(255,255,255,.085);border-radius:7px;background:rgba(38,39,43,.32)}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .settings__icon{width:36px;height:36px;flex:none;margin:0;opacity:.85}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .settings__header_title{font:700 clamp(21px,1.65vw,31px)/1.2 'Regal Inter',Inter,sans-serif;letter-spacing:-.04em}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .settings__header_subtitle{font:500 clamp(11px,.78vw,14px)/1.3 'Regal Inter',Inter,sans-serif;margin:7px 0 0;color:#b9b9c3;text-decoration:none;background:none;border:0;text-align:left;padding:0;cursor:pointer}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .settings__header_subtitle:hover{color:#ef7886}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__scroll{height:auto;max-height:none;overflow:visible;padding:18px;border:1px solid rgba(255,255,255,.085);background:rgba(38,39,43,.32);border-radius:7px}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__header{font:650 clamp(15px,1vw,19px)/1.3 'Regal Inter',Inter,sans-serif;margin:16px 0 8px;color:#eee}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__header:first-child{margin-top:0}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__element{display:grid;grid-template-columns:minmax(0,1fr) minmax(125px,35%);align-items:center;gap:16px;margin:0;padding:17px 0;border-bottom:1px solid rgba(255,255,255,.085)}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__element:last-child{border-bottom:0;padding-bottom:3px}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__description{min-width:0}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__title{font:600 clamp(13px,.95vw,18px)/1.3 'Regal Inter',Inter,sans-serif;letter-spacing:0;margin:0 0 6px}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__text_small{font:400 clamp(11px,.78vw,14px)/1.45 'Regal Inter',Inter,sans-serif;letter-spacing:0;max-width:none;color:#b0b0ba}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__input-block{width:100%;min-width:0}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__input-block .box-flex{flex-wrap:wrap;justify-content:flex-end;gap:5px}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .list__element{width:100%;min-height:36px;align-items:center;border:1px solid rgba(255,255,255,.12);border-radius:5px;overflow:hidden;background:rgba(255,255,255,.045)}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .list__title{font:500 12px/1.3 'Regal Inter',Inter,sans-serif;text-align:center;min-width:0;justify-content:center;overflow-wrap:anywhere}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .list__element__left,#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .list__element__right{width:28px;height:36px;flex:none;cursor:pointer}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .switch{width:46px;height:25px;border:1px solid rgba(255,255,255,.13)}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .switch .slider{background:#4a4b51}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .switch .slider:before{width:19px;height:19px;left:2px;bottom:2px;border:0;box-shadow:none;background:#fff}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .switch input:checked+.slider{background:#D6293E}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .switch input:checked+.slider:before{left:23px;background:#fff}
+#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .rangeslider__fill{background:#D6293E}
+@media(max-width:1150px){.regal-character-legacy #sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout{gap:10px}.regal-character-legacy #sound__settings>.regal-settings-tabs{padding:10px}#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__scroll{padding:14px}#sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__element{gap:10px}}

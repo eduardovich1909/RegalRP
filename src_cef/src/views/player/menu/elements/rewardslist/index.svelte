@@ -1,6 +1,7 @@
 <script>
     import { translateText } from 'lang'
     import './main.sass';
+    import './regal.css';
 
     import Everyday from './everyday.svelte'
     import Donates from './donates.svelte'
@@ -24,13 +25,12 @@
     }
 </script>
 
-<div id ="rewardslist">
-    <div class="rewardslist__nav">
-        <div class="rewardslist__title">{translateText('player1', 'Награды и достижения')}</div>
-        <div class="rewardslist__subtitle" class:active={selectView === "Everyday"} on:click={() => onSelectView ("Everyday")}>— {translateText('player1', 'Ежедневные награды')}</div>
-        <div class="rewardslist__subtitle" class:active={selectView === "Donates"} on:click={() => onSelectView ("Donates")}>— {translateText('player1', 'Бонусы за пополнение')}</div>
-        <!--<div class="rewardslist__subtitle" class:active={selectView === "Achievments"} on:click={() => onSelectView ("Achievments")}>— Достижения</div>-->
+<div id ="rewardslist" class="regal-reward-layout">
+    <div class="rewardslist__nav regal-reward-tabs">
+        
+        <button type="button" class="rewardslist__subtitle" class:active={selectView === "Everyday"} on:click={() => onSelectView ("Everyday")}>{translateText('player1', 'Ежедневные награды')}</button>
+        <button type="button" class="rewardslist__subtitle" class:active={selectView === "Donates"} on:click={() => onSelectView ("Donates")}>{translateText('player1', 'Бонусы за пополнение')}</button>
     </div>
     <svelte:component this={Views[selectView]} {onSetLoad} />
-    <div class="rewardslist__nav"></div>
+    
 </div>

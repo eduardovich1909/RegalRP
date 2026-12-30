@@ -25,8 +25,8 @@
 
 <div class="rewards">
     <div class="rewards__title">{translateText('player1', 'Ежедневные награды')}</div>
-    <div class="rewards__subtitle">{translateText('player1', 'На этой странице можно каждый день забирать подарки за время, отыгранное на сервере. Как же здорово!')}</div>
-    <div class="rewards__elements">
+    <div class="rewards__subtitle">Играйте каждый день, чтобы получать награды за время на сервере.</div>
+    <div class="rewards__elements regal-reward-grid">
         {#each rewardList as item}
             <Days {item} on:click={() => onTake (item)}/>
         {/each}

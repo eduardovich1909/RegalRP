@@ -1,6 +1,7 @@
 <script>
     import { executeClient } from 'api/rage'
     import './main.sass'
+    import './regal.css'
     import './fonts/style.css'
 
     import RieltHouses from './elements/rielt-house.svelte'
@@ -88,7 +89,7 @@
         
         if (keyCode === 27) 
             onEsc ();
-        else if (keyCode === 13)
+        else if (keyCode === 13 && !event.target?.closest?.("button,input,textarea,select"))
             onBuy ();
     }
 
@@ -109,71 +110,36 @@
 
 <svelte:window on:keyup={handleKeyUp} />
 
-<div id="rielt">
-    <div class="rielt__panel">
-        <div class="rielt__header">Риэлторское агенство</div>
-        <div class="rielt__mainmenu">
-        <div class="rielt__mainmenu_block">
-            <div class="rielt__mainmenu_categorie big" class:active={SelectViews == "RieltHouses"} on:click={() => OnUpdatePage ("RieltHouses")}>
-                <div class="line"></div>
-                <div class="box-column">
-                    <div class="rielt__mainmenu_categorie-header">Дома</div>
-                    <div class="rielt__gray">
-                        Всего в штате: <span class="rielt__white">{viewData.allHouse}</span>
-                    </div>
-                    <div class="rielt__gray">
-                        Сейчас в продаже: <span class="rielt__white">{houseData.length}</span>
-                    </div>
-                </div>
-            </div>
-            <div class="rielt__mainmenu_categorie big" class:active={SelectViews == "RieltBusiness"} on:click={() => OnUpdatePage ("RieltBusiness")}>
-                <div class="line"></div>
-                <div class="box-column">
-                    <div class="rielt__mainmenu_categorie-header">Бизнесы</div>
-                    <div class="rielt__gray">
-                        Всего в штате: <span class="rielt__white">{viewData.allBusiness}</span>
-                    </div>
-                    <div class="rielt__gray">
-                        Сейчас в продаже: <span class="rielt__white">{businessData.length}</span>
-                    </div>
-                </div>
-            </div>
+<div id="rielt" class="regal-realty">
+    <section class="regal-realty-panel">
+        <header class="regal-realty-header">
+            <div><small>REGAL · НЕДВИЖИМОСТЬ</small><h1>Риелторское агентство</h1><p>Доступные дома и бизнесы штата</p></div>
+            <div class="regal-realty-headright"><div><strong>{houseData.length + businessData.length}</strong><small>В продаже</small></div><button type="button" class="regal-realty-close" on:click={onEsc}><kbd>ESC</kbd><span>×</span></button></div>
+        </header>
+        <div class="regal-realty-main">
+            <aside class="regal-realty-nav">
+                <h2>Категории</h2>
+                <button type="button" class:active={SelectViews==="RieltHouses"} on:click={()=>OnUpdatePage("RieltHouses")}><span class="houseicon-house"></span><span><strong>Дома</strong><small>В продаже: {houseData.length} / {viewData.allHouse}</small></span></button>
+                <button type="button" class:active={SelectViews==="RieltBusiness"} on:click={()=>OnUpdatePage("RieltBusiness")}><span class="regal-realty-shop-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2-5H5L3 9Zm1 0v11h16V9M8 20v-6h5v6M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9"/></svg></span><span><strong>Бизнесы</strong><small>В продаже: {businessData.length} / {viewData.allBusiness}</small></span></button>
+                <div class="regal-realty-note"><strong>Как это работает</strong><p>Выберите объект и получите сведения о его местоположении. Стоимость сведений указана в карточке объекта.</p></div>
+            </aside>
+            <main class="regal-realty-content">
+                {#if selectData && selectData.typeData === "house"}
+                    <RieltInfoHouses {selectData} buyPrice={viewData.buyPrice}/>
+                {:else if selectData && selectData.typeData === "business"}
+                    <RieltInfoBusiness {selectData} buyPrice={viewData.buyPrice}/>
+                {:else if Views[SelectViews]}
+                    <svelte:component this={Views[SelectViews]} {houseData} {businessData} {onSelectData}/>
+                {/if}
+            </main>
         </div>
-        <div class="rielt__mainmenu_center rielt">
-            {#if selectData && selectData.typeData == "house"}
-                <RieltInfoHouses {selectData} buyPrice={viewData.buyPrice} />
-            {:else if selectData && selectData.typeData == "business"} 
-                <RieltInfoBusiness {selectData} buyPrice={viewData.buyPrice} />
-            {:else if Views[SelectViews] && ((SelectViews === "RieltHouses" && houseData.length) || (SelectViews === "RieltBusiness" && businessData.length))} 
-                <svelte:component this={Views[SelectViews]} {houseData} {businessData} {onSelectData} />
+        <footer class="regal-realty-footer">
+            {#if selectData}
+                <button type="button" class="regal-realty-back" on:click={onEsc}>Вернуться к списку</button>
+                <button type="button" class="regal-realty-buy" on:click={onBuy}>Получить сведения <kbd>ENTER</kbd></button>
             {:else}
-                <div class="houseicon-time rielt__rielt_none">
-                    <div class="absolute">
-                        <div class="rielt__rielt_title font-36">В продаже: 0</div>
-                        <div class="rielt__rielt_subtitle">Ожидайте</div>
-                    </div>
-                </div>
+                <span>Выберите объект, чтобы открыть подробную информацию</span>
             {/if}
-        </div>
-        <div class="rielt__mainmenu_block">
-            <div class="rielt__rielt_block-info">
-                <div class="rielt__rielt_title">{houseData.length + businessData.length}</div>
-                <div class="rielt__rielt_subtitle">Объектов недвижимости доступно</div>
-            </div>
-        </div>
-    </div>
-    <div class="box-between">
-        {#if selectData}
-            <div class="house_bottom_buttons back" on:click={onBuy}>
-                <div>Выбрать</div>
-                <div class="house_bottom_button">Enter</div>
-            </div>
-        {/if}
-        <div class="house_bottom_buttons esc" on:click={onEsc}>
-            <div>Выйти</div>
-            <div class="house_bottom_button">ESC</div>
-        </div>
-    </div>
-    <div class="houseicon-house rielt__background"></div>
-    </div>
+        </footer>
+    </section>
 </div>
