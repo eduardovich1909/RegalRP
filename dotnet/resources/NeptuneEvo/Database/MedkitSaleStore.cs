@@ -94,7 +94,7 @@ namespace NeptuneEvo.Database
         internal static bool Same(MedkitSaleSnapshot a,MedkitSaleSnapshot b)=>a.Buyer==b.Buyer&&a.Medic==b.Medic&&a.BuyerLogin==b.BuyerLogin&&a.MedicLogin==b.MedicLogin&&a.BuyerName==b.BuyerName&&a.MedicName==b.MedicName&&
             a.FractionId==b.FractionId&&a.Rank==b.Rank&&a.DepartmentId==b.DepartmentId&&a.DepartmentRank==b.DepartmentRank&&a.Amount==b.Amount&&Equal(a.Source,b.Source)&&a.OnDuty==b.OnDuty&&Second(a.Joined)==Second(b.Joined)&&
             OrgVehicleGovSaleStore.JsonEqual(a.Access,b.Access)&&OrgVehicleGovSaleStore.JsonEqual(a.Lock,b.Lock)&&OrgVehicleGovSaleStore.JsonEqual(a.RankAccess,b.RankAccess)&&OrgVehicleGovSaleStore.JsonEqual(a.Departments,b.Departments);
-        public const int Stack=10,Capacity=35;
+        public const int Stack=10,Capacity=100;
         internal static ItemsData Clone(ItemsData x)=>x==null?null:new ItemsData{AutoId=x.AutoId,ItemId=x.ItemId,ItemCount=x.ItemCount,ItemData=x.ItemData,
             DataId=x.DataId,Location=x.Location,SlotId=x.SlotId};
         internal static bool Equal(ItemsData a,ItemsData b)=>a==null?b==null:b!=null&&a.AutoId==b.AutoId&&a.ItemId==b.ItemId&&a.ItemCount==b.ItemCount&&

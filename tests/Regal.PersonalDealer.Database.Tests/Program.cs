@@ -18,7 +18,7 @@ db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,de
 string Products(int stock)=>"[{\"Name\":\"adder\",\"Price\":200,\"Lefts\":"+stock+"}]";
 db.Insert(new Businesses{Id=biz,Owner=owner,Type=2,Money=bizBank,Products=Products(2),Enterpoint="{}",Unloadpoint="{}",Orders="[]"});
 var d=new PersonalDealerQuote{BizId=biz,BizType=2,BizBank=bizBank,Owner=owner,ProductIndex=0,Stock=2,Products=Products(2),ProfitBank=bank,ProfitBalance=500};
-var q=new PersonalShowroomQuote{Actor=actor,Login=login,Name=name,Route=1,Cash=1000,Rb=100,Price=200,Number=number,Model="adder",Components="{}",Air=false,AirModels=new[]{"akula"},Fleet=Array.Empty<PersonalShowroomAsset>(),InventorySlots=35,Inventory=Array.Empty<ItemsData>(),WarehouseReserved=Array.Empty<int>(),Dealer=d};
+var q=new PersonalShowroomQuote{Actor=actor,Login=login,Name=name,Route=1,Cash=1000,Rb=100,Price=200,Number=number,Model="adder",Components="{}",Air=false,AirModels=new[]{"akula"},Fleet=Array.Empty<PersonalShowroomAsset>(),InventorySlots=100,Inventory=Array.Empty<ItemsData>(),WarehouseReserved=Array.Empty<int>(),Dealer=d};
 string inventory="char_"+actor,fault=tag+"_fail";var op=Guid.NewGuid();
 PersonalDealerReceipt Buy()=>PersonalShowroomStore.Buy(db,q,op,now) as PersonalDealerReceipt;
 bool Clean()=>db.Characters.Single(x=>x.Uuid==actor).Money==1000&&db.Money.Single(x=>x.Id==bank).Balance==500&&db.Businesses.Single(x=>x.Id==biz).Products==Products(2)&&!db.Businesshistory.Any(x=>x.Bizid==biz)&&!db.Vehicles.Any(x=>x.Holder==name)&&!db.ItemsData.Any(x=>x.DataId==inventory)&&!db.GetTable<PersonalDealerReceipt>().Any(x=>x.Actor==actor);

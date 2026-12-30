@@ -91,16 +91,6 @@ global.binderFunctions.changeweap_3 = () => {// 3 key
     global.lastCheck = new Date().getTime();
 };
 
-global.binderFunctions.changeweap_4 = () => {// 4 key
-    if (!global.binocularsEnabled && (!global.loggedin || global.chatActive || global.menuCheck () || mp.gui.cursor.visible || global.isDemorgan == true || global.attachedtotrunk || (global.inAirsoftLobby !== undefined && global.inAirsoftLobby >= 0))) return;
-
-	if (!global.antiFlood("changeweap", 2000))
-		return;
-
-	updateWeaponShotAmmo ();
-	mp.events.callRemote('changeweap', 4);
-    global.lastCheck = new Date().getTime();
-};
 global.binderFunctions.changeweap_5 = () => {// 5 key
     if (!global.binocularsEnabled && (!global.loggedin || global.chatActive || global.menuCheck () || mp.gui.cursor.visible || global.isDemorgan == true || global.attachedtotrunk || (global.inAirsoftLobby !== undefined && global.inAirsoftLobby >= 0))) return;
 

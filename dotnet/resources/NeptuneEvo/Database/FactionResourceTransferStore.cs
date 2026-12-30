@@ -139,7 +139,7 @@ namespace NeptuneEvo.Database
     }
     public static class FactionResourceTransferStore
     {
-        public const int InventorySize=35;
+        public const int InventorySize=100;
         public static int MaterialLimit(int id)=>id>=1&&id<=5||id>=10&&id<=13||id==16?180000:id==6||id==17?100000:id==7||id==9||id==18?200000:id==14?400000:50000;
         public static int StockLimit(FractionResourceKind kind,int id)=>kind==FractionResourceKind.Materials?MaterialLimit(id):kind==FractionResourceKind.Drugs?10000:kind==FractionResourceKind.Medkits?int.MaxValue:0;
         public static short Item(FractionResourceKind kind)=>kind==FractionResourceKind.Materials?(short)13:kind==FractionResourceKind.Drugs?(short)14:kind==FractionResourceKind.Medkits?(short)1:(short)0;

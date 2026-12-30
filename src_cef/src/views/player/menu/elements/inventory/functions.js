@@ -44,7 +44,7 @@ export const getInfo = {
 
 export const maxSlots = {
     accessories: 15,
-    inventory: 35,
+    inventory: 100,
     backpack: 20,
     other: 30,
     fastSlots: 5,        

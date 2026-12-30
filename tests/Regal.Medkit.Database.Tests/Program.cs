@@ -74,7 +74,7 @@ try
     Check(Sell(out _)==MedkitSaleStatus.ReloadRequired&&Cash(buyer)==5000&&Count(source.AutoId)==3,"stale buyer slot rejected");db.ItemsData.Where(x=>x.AutoId==dest.AutoId).Set(x=>x.ItemCount,2).Update();
     var extra=new ItemsData{DataId="char_"+buyer,Location="fastSlots",SlotId=0,ItemId=1,ItemCount=8,ItemData=""};extra.AutoId=db.InsertWithInt32Identity(extra);
     Check(Sell(out _)==MedkitSaleStatus.Rejected&&Cash(buyer)==5000&&Count(source.AutoId)==3,"total character capacity includes fast slots");db.ItemsData.Where(x=>x.AutoId==extra.AutoId).Delete();
-    Check(MedkitSaleStore.Plan(q,35,null)==null&&MedkitSaleStore.Plan(q,1,source)==null,"out-of-bounds destination and foreign stack rejected");
+    Check(MedkitSaleStore.Plan(q,99,null)!=null&&MedkitSaleStore.Plan(q,100,null)==null&&MedkitSaleStore.Plan(q,1,source)==null,"out-of-bounds destination and foreign stack rejected");
     var bad=MedkitSaleStore.Plan(q,1,dest);bad[1].After.ItemCount++;
     Check(MedkitSaleStore.Settle(db,q,op,5000,100,1000,1100,bad,out _)==MedkitSaleStatus.Rejected&&Unchanged(),"tampered transfer cannot mint excess units");
     db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON medkit_sale_receipts FOR EACH ROW BEGIN IF NEW.operation='{token}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced medkit receipt failure'; END IF; END");

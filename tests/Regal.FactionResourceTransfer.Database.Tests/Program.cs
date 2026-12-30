@@ -17,7 +17,7 @@ q.Stock=new FractionResourceSnapshot(180000,30,5);Check(!FactionResourceTransfer
 q.Direction=StockMoneyDirection.Take;Check(FactionResourceTransferStore.TryPlan(q,7,source,out var take)&&take.StockAfter.Materials==93&&take.Changes.Count==1&&take.Changes[0].After.ItemCount==12,"withdraw merges exact compatible stack");
 Check(!FactionResourceTransferStore.TryPlan(q,101,source,out _),"insufficient stock");
 Check(!FactionResourceTransferStore.TryPlan(q,1,new[]{Row(5,0,4000,13,"fastSlots")},out _),"carrying cap includes nontrade character location");
-Check(!FactionResourceTransferStore.TryPlan(q,1,Enumerable.Range(0,35).Select(i=>Row(100+i,i,1,2)).ToArray(),out _),"full inventory denies without partial grant");
+Check(!FactionResourceTransferStore.TryPlan(q,1,Enumerable.Range(0,100).Select(i=>Row(100+i,i,1,2)).ToArray(),out _),"full inventory denies without partial grant");
 Check(!FactionResourceTransferStore.TryPlan(q,1,new[]{Row(1,0,5),Row(2,0,5)},out _),"ambiguous slot rejects");
 q.Direction=StockMoneyDirection.Put;Check(!FactionResourceTransferStore.TryPlan(q,1,new[]{Row(1,0,5,13,"inventory","custom")},out _),"nonstandard metadata cannot be silently discarded");
 q.Direction=StockMoneyDirection.Take;auth.Rank=1;Check(!FactionResourceTransferStore.TryPlan(q,1,source,out _),"ordinary rank cannot take without grant");q.Direction=StockMoneyDirection.Put;Check(FactionResourceTransferStore.TryPlan(q,1,source,out _),"ordinary rank can deposit");auth.Rank=2;

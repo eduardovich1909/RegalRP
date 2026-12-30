@@ -4,7 +4,6 @@
     import { translateText } from 'lang'
     export let visible;
     import { charGender, charMoney, charSurvivalNeeds, charName } from 'store/chars'
-    import hungerIcon from '../../../hudevo/images/regal-hunger.svg';
     import thirstIcon from '../../../hudevo/images/regal-thirst.svg';
     import './regal-inventory.css';
     import { executeClient } from 'api/rage'
@@ -24,7 +23,7 @@
 
 
     let
-        fastSlots = [1, 2, 3, 4, 5],
+        fastSlots = [1, 2, 3],
         clickTime = 0,
         invOpacity = 1,
         invOldOpacity = -1,
@@ -85,6 +84,9 @@
         isInVehicle = false;
     
     let health = null, armor = null;
+    let activeSlot=-1,activeSqlId=0;
+    $: activeItem = activeSlot>=0 && ItemsData.fastSlots[activeSlot]?.SqlId===activeSqlId && ItemsData.fastSlots[activeSlot]?.use && ItemsData.fastSlots[activeSlot]?.ItemId!==0 ? ItemsData.fastSlots[activeSlot] : clearSlot;
+    const ActiveItem=(slot,id)=>{activeSlot=Number.isInteger(slot)&&slot>=0&&slot<3&&Number.isInteger(id)&&id>0?slot:-1;activeSqlId=activeSlot<0?0:id;};
     const Vitals = (value, armorValue) => {
         if (Number.isInteger(value) && value >= 0 && value <= 100) health = value;
         if (Number.isInteger(armorValue) && armorValue >= 0 && armorValue <= 100) armor = armorValue;
@@ -517,6 +519,7 @@
         
         // Обновление информации о бучтрых слотах
         window.events.addEvent("cef.inventory.fastSlots", FastSlots);
+        window.events.addEvent("cef.inventory.ActiveItem", ActiveItem);
 
         // Закрытие инвентаря
         window.events.addEvent("cef.inventory.Close", Close);
@@ -557,6 +560,7 @@
         
         // Обновление информации о бучтрых слотах
         window.events.removeEvent("cef.inventory.fastSlots", FastSlots);
+        window.events.removeEvent("cef.inventory.ActiveItem", ActiveItem);
 
         // Закрытие инвентаря
         window.events.removeEvent("cef.inventory.Close", Close);
@@ -1126,6 +1130,9 @@
             if (success == 1) return -1;
             else if (success == -1) window.notificationAdd(4, 9, translateText('player1', 'Модификация такого типа уже установлена на данномм оружие!'), 3000);
             else window.notificationAdd(4, 9, translateText('player1', 'Данная модификация не подходит к этому оружию!'), 3000);
+            return -2;
+        } else if (arrayName === "fastSlots" && index === 3 && item.ItemId != 0) {
+            window.notificationAdd(4, 9, "Перенесите предмет из старого слота в инвентарь", 3000);
             return -2;
         } else if (arrayName === "fastSlots" && index === 4 &&
                 item.ItemId != 0 &&
@@ -2092,13 +2099,13 @@
                     {/if}
                 </div>
             </section>
-            {#if maxSlotBackpack > 0 && ItemsData.backpack.length && ItemsData.backpack[0]?.use !== undefined}
+            {#if ItemsData.accessories[clothes.Bags.slotId]?.ItemId === ItemId.Bag && maxSlotBackpack > 0 && ItemsData.backpack[0]?.use !== undefined}
                 <section class="regal-panel regal-backpack" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
                     <div class="regal-panel-head">
-                        <div><h2>Рюкзак</h2><p>{ItemsData.backpack[0].use ? "Переносное хранилище" : "Рюкзак не надет"}</p></div>
+                        <div><h2>Рюкзак</h2><p>Переносное хранилище</p></div>
                         <span class="regal-storage-count">{occupied(ItemsData.backpack)}<i>/</i>{maxSlotBackpack}</span>
                     </div>
-                    <div class="regal-slot-grid regal-backpack-grid" aria-label="Предметы в рюкзаке" style="opacity: {ItemsData.backpack[0].use ? 1 : .55}">
+                    <div class="regal-slot-grid regal-backpack-grid" aria-label="Предметы в рюкзаке" style:opacity={ItemsData.backpack[0].use ? 1 : .55}>
                         {#each ItemsData.backpack as item, index}
                             {@render storageSlot(item,index,"backpack")}
                         {/each}
@@ -2207,7 +2214,7 @@
                     <b>{health === null ? "—" : health + "%"}</b><div class="regal-vital-line"><span style:width={health === null ? "0%" : health+"%"}></span></div>
                 </div>
                 <div class="regal-vital hunger">
-                    <img src={hungerIcon} alt="" /><span class="vital-caption">Голод</span>
+                    <svg class="regal-food-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3v6a4 4 0 0 0 8 0V3M8 3v18M20 3c-3 2-4 5-4 9h4v9z"/></svg><span class="vital-caption">Голод</span>
                     <b>{$charSurvivalNeeds === null ? "—" : $charSurvivalNeeds.hunger+"%"}</b><div class="regal-vital-line"><span style:width={$charSurvivalNeeds === null ? "0%" : $charSurvivalNeeds.hunger+"%"}></span></div>
                 </div>
                 <div class="regal-vital thirst">
@@ -2215,16 +2222,34 @@
                     <b>{$charSurvivalNeeds === null ? "—" : $charSurvivalNeeds.thirst+"%"}</b><div class="regal-vital-line"><span style:width={$charSurvivalNeeds === null ? "0%" : $charSurvivalNeeds.thirst+"%"}></span></div>
                 </div>
             </div>
+            <div class="regal-active-item" aria-label="Активный предмет">
+                <span>Активный предмет</span>
+                <Slot item={activeItem} defaultName="В руках ничего нет" defaultIcon="inventoryicons-hand" />
+                <small>{activeItem.ItemId ? (window.getItem(activeItem.ItemId)?.Name || "Предмет") : "Нет предмета"}</small>
+            </div>
             <div class="regal-equip-bottom" onmouseup={setAccessories}>
-                {#each equipment.bottom as [key,label]}{@render equipmentSlot(key,label)}{/each}
-                <div class="regal-armor-label"><span>Броня</span><strong>{armor === null ? "—" : armor + "%"}</strong></div>
+                <div class="regal-equip-card regal-armor-slot" aria-label="Бронежилет">
+                    {@render equipmentSlot("Armors","Бронежилет")}
+                    <div class="regal-armor-meter" role="progressbar" aria-label="Состояние брони" aria-valuemin="0" aria-valuemax="100" aria-valuenow={armor ?? undefined}><span style:width={armor === null ? "0%" : armor+"%"}></span></div>
+                </div>
+                <div class="regal-equip-card regal-bag-slot" aria-label="Рюкзак">
+                    {@render equipmentSlot("Bags","Рюкзак")}
+                </div>
             </div>
             <div class="regal-quick-label">Быстрые слоты</div>
             <div class="regal-quick" aria-label="Быстрые слоты">
-                {#each ItemsData.fastSlots as item, index}
+                {#each ItemsData.fastSlots.slice(0,3) as item, index}
                     <div class="fastslots"><span class="id">{index+1}</span>{@render storageSlot(item,index,"fastSlots")}</div>
                 {/each}
             </div>
+            {#if ItemsData.fastSlots.slice(3).some(item=>item.ItemId!==0)}
+                <div class="regal-legacy-slots" aria-label="Предметы старых слотов">
+                    <span>Перенесите старые предметы в инвентарь</span>
+                    {#each ItemsData.fastSlots.slice(3) as item,index}
+                        {#if item.ItemId!==0}{@render storageSlot(item,index+3,"fastSlots")}{/if}
+                    {/each}
+                </div>
+            {/if}
         </section>
         <section class="regal-panel regal-personal" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
             <div class="regal-panel-head">

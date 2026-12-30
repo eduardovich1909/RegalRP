@@ -1688,7 +1688,7 @@ try {
         {
             Check(Buy(expectedOwner:owner+"X")==null&&ShopCash(uid)==1000&&Profit()==200,"shop owner mismatch cannot charge or grant");
             Check(Buy(price:201)==null&&Buy(stock:2)==null&&Buy(cash:999)==null&&Buy(bankBalance:199)==null&&ShopItems()==0,"stale price stock buyer and bank balance all fail closed");
-            Check(Buy(cash:100)==null&&Buy(slot:35)==null&&Buy(bankId:shopBank)==null,"insufficient funds slot bounds and wrong profit bank rejected");
+            Check(Buy(cash:100)==null&&Buy(slot:100)==null&&Buy(bankId:shopBank)==null,"insufficient funds slot bounds and wrong profit bank rejected");
             var occupied=new ItemsData{DataId=name,Location="inventory",SlotId=0,ItemId=3,ItemCount=1,ItemData=""};occupied.AutoId=db.InsertWithInt32Identity(occupied);
             Check(Buy()==null&&ShopCash(uid)==1000&&Stock()==products,"occupied inventory slot leaves stock and cash unchanged");
             db.ItemsData.Where(i=>i.AutoId==occupied.AutoId).Delete();
@@ -1793,7 +1793,7 @@ try {
                 ItemShopStore.Buy(db,login,uid,cash,shopId,0,owner,shopBank,expectedProducts??itemProducts,0,"Чипсы",60,stock,
                     profitBank,bankBalance<0?baseProfit:bankBalance,item,cap,data,slot,before,now);
             Check(BuyItem(item:271)==null&&BuyItem(item:272)==null&&BuyItem(item:0)==null&&BuyItem(item:19)==null&&
-                BuyItem(slot:35)==null&&BuyItem(data:new string('x',47))==null&&ItemHistory()==0&&Profit()==baseProfit,
+                BuyItem(slot:100)==null&&BuyItem(data:new string('x',47))==null&&ItemHistory()==0&&Profit()==baseProfit,
                 "ordinary item shop rejects unique identifier mints, invalid item and location");
             var firstItem=BuyItem();
             Check(firstItem!=null&&firstItem.Item.ItemId==3&&firstItem.Item.AutoId>0&&firstItem.Item.SlotId==10&&firstItem.Item.ItemCount==1&&

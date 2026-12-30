@@ -135,7 +135,7 @@ namespace NeptuneEvo.Database
         }
         public static bool Valid(SafeAttemptSnapshot q)=>q!=null&&TryRange(q.Config,out _,out _)&&FuelBudgetStore.ValidFactionAuthority(q.Authority)&&
             GangOrBiker(q.Authority.FractionId)&&q.Mask&&q.Partner&&q.Source!=null&&q.Source.AutoId>0&&q.Source.DataId=="char_"+q.Authority.Uuid&&
-            q.Source.Location=="inventory"&&q.Source.SlotId>=0&&q.Source.SlotId<35&&q.Source.ItemId==Lockpick&&q.Source.ItemCount>0&&q.Source.ItemCount<=Stack&&(q.Source.ItemData?.Length??0)<=46;
+            q.Source.Location=="inventory"&&q.Source.SlotId>=0&&q.Source.SlotId<100&&q.Source.ItemId==Lockpick&&q.Source.ItemCount>0&&q.Source.ItemCount<=Stack&&(q.Source.ItemData?.Length??0)<=46;
         public static bool Same(SafeAttemptSnapshot a,SafeAttemptSnapshot b)=>Valid(a)&&Valid(b)&&SameConfig(a.Config,b.Config)&&
             FuelBudgetStore.SameFactionAuthority(a.Authority,b.Authority)&&FactionResourceTransferStore.Equal(a.Source,b.Source);
         public static bool ValidScope(SafeAttemptSnapshot q,IReadOnlyList<ItemsData> scope)=>Valid(q)&&FactionResourceTransferStore.ValidScopeFor(q.Authority.Uuid,scope)&&

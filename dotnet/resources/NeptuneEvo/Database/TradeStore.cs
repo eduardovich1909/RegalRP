@@ -64,7 +64,7 @@ namespace NeptuneEvo.Database
                 if(dest==null||dest.ItemId!=item.ItemId||dest.ItemCount!=item.ItemCount||(dest.ItemData??"")!=(item.ItemData??""))return false;
                 if(dest.Location=="inventory")
                 {
-                    if(dest.DataId!=Char(recipient)||!dest.SlotId.HasValue||dest.SlotId<0||dest.SlotId>=35)return false;
+                    if(dest.DataId!=Char(recipient)||!dest.SlotId.HasValue||dest.SlotId<0||dest.SlotId>=100)return false;
                 }
                 else if(!cancel||dest.Location!="warehouse"||dest.DataId!=Warehouse(recipient))return false;
             }

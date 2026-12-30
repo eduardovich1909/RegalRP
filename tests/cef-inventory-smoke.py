@@ -41,16 +41,46 @@ with sync_playwright() as p:
     assert inv.locator('.regal-personal .regal-inv-close').count()==1
     assert inv.locator('.regal-inv-header').count()==0
     assert inv.locator('.regal-personal-grid').evaluate('e=>parseFloat(getComputedStyle(e).gap)')<=2
-    assert inv.locator('.regal-personal-grid .box-item').count()==35
+    assert inv.locator('.regal-personal-grid .box-item').count()==100
     assert inv.locator('.regal-ground-grid .box-item').count()==30
     assert inv.locator('.regal-backpack-grid .box-item').count()==20
+    # A late backpack packet must not show storage when the actual bag slot is empty.
+    page.evaluate("window.events.callEvent('cef.inventory.UpdateSlot','accessories',8,JSON.stringify({Index:8,ItemId:0,Count:0,SqlId:0,Data:''}),false)")
+    assert inv.locator('.regal-backpack').count()==0
+    page.evaluate("bag=>window.events.callEvent('cef.inventory.UpdateSlot','accessories',8,JSON.stringify(bag),false)",accessories[3])
+    assert inv.locator('.regal-backpack-grid .box-item').count()==20
+    page.evaluate("bag=>window.events.callEvent('cef.inventory.InitMyData',20,JSON.stringify(bag),false)",backpack)
+    assert inv.locator('.regal-backpack-grid .box-item').count()==20
+    page.evaluate("bag=>window.events.callEvent('cef.inventory.InitMyData',20,JSON.stringify(bag),true)",backpack)
     assert inv.locator('.regal-equip .box-item,.regal-equip-top .box-item,.regal-equip-bottom .box-item').count()==15
     assert inv.locator('.regal-silhouette').count()==1
-    assert inv.locator('.regal-quick .box-item').count()==5
+    assert inv.locator('.regal-quick .box-item').count()==3
+    assert inv.locator('.regal-active-item').count()==1
+    assert inv.locator('.regal-legacy-slots').count()==0
+    held=dict(slot(1,228),SqlId=301)
+    escaped=dict(slot(3,5),SqlId=303)
+    page.evaluate("([held,legacy])=>window.events.callEvent('cef.inventory.InitData',JSON.stringify({fastSlots:[held,legacy]}),true)",[held,escaped])
+    page.evaluate("window.events.callEvent('cef.inventory.ActiveItem',1,301)")
+    assert inv.locator('.regal-active-item .item-png').count()==1
+    assert inv.locator('.regal-quick .box-item').count()==3
+    assert inv.locator('.regal-legacy-slots .box-item').count()==1
+    page.evaluate("window.events.callEvent('cef.inventory.ActiveItem',1,999)")
+    assert inv.locator('.regal-active-item .item-png').count()==0
+    page.evaluate("window.events.callEvent('cef.inventory.InitData',JSON.stringify({fastSlots:[]}),true);window.events.callEvent('cef.inventory.ActiveItem',-1,0)")
+    assert inv.locator('.regal-legacy-slots').count()==0
+    assert inv.locator('.regal-personal-grid').evaluate('e=>e.scrollHeight>e.clientHeight'), inv.locator('.regal-personal-grid').evaluate('e=>({height:e.clientHeight,scroll:e.scrollHeight,rows:getComputedStyle(e).gridTemplateRows,box:e.closest(".regal-inv-columns").getBoundingClientRect().height})')
+
     assert '83%' in inv.locator('.regal-vital.health').inner_text()
     assert '74%' in inv.locator('.regal-vital.hunger').inner_text()
     assert '42%' in inv.locator('.regal-vital.thirst').inner_text()
-    assert '35%' in inv.locator('.regal-armor-label').inner_text()
+    assert inv.locator('.regal-armor-label').count()==0
+    assert inv.locator('.regal-armor-meter').get_attribute('aria-valuenow')=='35'
+    assert inv.locator('.regal-armor-slot .box-item').count()==1
+    assert inv.locator('.regal-bag-slot .box-item').count()==1
+    assert inv.locator('.regal-vital.hunger svg').count()==1
+    inv.locator('.regal-personal-grid .box-item').nth(99).scroll_into_view_if_needed()
+    assert inv.locator('.regal-personal-grid').evaluate('e=>e.scrollTop>0')
+    inv.locator('.regal-personal-grid').evaluate('e=>e.scrollTop=0')
     # approved actual local PNGs must load and the layout must have no overlaps.
     gas=inv.locator('.regal-personal-grid .box-item').nth(1).locator('.item-png')
     assert 'inventoryItems/items/2.png' in gas.evaluate('e=>e.style.backgroundImage')
@@ -72,7 +102,14 @@ with sync_playwright() as p:
         else:
             page.evaluate("document.documentElement.style.backgroundColor='#22262a'")
         page.mouse.move(0,0);page.wait_for_timeout(100)
+        page.evaluate("held=>{window.events.callEvent('cef.inventory.InitData',JSON.stringify({fastSlots:[held]}),true);window.events.callEvent('cef.inventory.ActiveItem',1,301)}",held)
         page.screenshot(path=os.environ['REGAL_INVENTORY_SNAPSHOT'])
+        if os.environ.get('REGAL_INVENTORY_NO_BAG_SNAPSHOT'):
+            page.evaluate("window.events.callEvent('cef.inventory.UpdateSlot','accessories',8,JSON.stringify({Index:8,ItemId:0,Count:0,SqlId:0,Data:''}),false)")
+            assert inv.locator('.regal-backpack').count()==0
+            page.screenshot(path=os.environ['REGAL_INVENTORY_NO_BAG_SNAPSHOT'])
+            page.evaluate("bag=>window.events.callEvent('cef.inventory.UpdateSlot','accessories',8,JSON.stringify(bag),false)",accessories[3])
+        page.evaluate("window.events.callEvent('cef.inventory.InitData',JSON.stringify({fastSlots:[]}),true);window.events.callEvent('cef.inventory.ActiveItem',-1,0)")
     page.set_viewport_size({'width':1280,'height':1024});page.wait_for_timeout(100)
     check_layout(1280,1024)
     if os.environ.get('REGAL_INVENTORY_SNAPSHOT_1280'):
@@ -150,7 +187,7 @@ with sync_playwright() as p:
     assert page.locator('.regal-personal-grid').count()==0,'F2 must not contain inventory'
     page.evaluate("window.router.updateStatic('PlayerInventory')")
     inv.wait_for()
-    assert inv.locator('.regal-personal-grid .box-item').count()==35
+    assert inv.locator('.regal-personal-grid .box-item').count()==100
     page.evaluate("window.__regalCalls=[]")
     inv.get_by_role('button',name='Закрыть инвентарь').click()
     assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.inventory.Close')")

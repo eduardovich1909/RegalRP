@@ -13,7 +13,7 @@ namespace NeptuneEvo.Database
         public static SimShopResult Buy(ServerBD db,string login,int uuid,int cash,int bizId,string owner,int bizBankId,
             string products,int index,int price,int stock,int profitBankId,int profitBalance,int slot,int number,DateTime now)
         {
-            if(slot<0||slot>=35||!PurchaseStore.ValidSimNumber(number))return null;
+            if(slot<0||slot>=100||!PurchaseStore.ValidSimNumber(number))return null;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
             var sale=BusinessShopStore.Prepare(db,login,uuid,cash,bizId,0,owner,bizBankId,products,index,ProductName,price,stock,profitBankId,profitBalance);
             if(sale==null)return null;

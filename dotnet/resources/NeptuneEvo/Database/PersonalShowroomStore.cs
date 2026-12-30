@@ -173,7 +173,7 @@ namespace NeptuneEvo.Database
     }
     public static class PersonalShowroomStore
     {
-        public const int KeyItem=19,InventoryCapacity=35,GlobalCapacity=38;
+        public const int KeyItem=19,InventoryCapacity=100,GlobalCapacity=38;
         public static bool TryStatePrice(int market,int percent,out int total)
         {total=0;long price=(long)market+(long)market*percent/100;if(market<=0||price<=0||price>int.MaxValue)return false;total=(int)price;return true;}
         public static int Capacity(int type)=>type switch{-1=>1,0=>2,1=>3,2=>4,3=>5,4=>6,5=>10,6=>1,7=>15,8=>23,9=>38,_=>0};

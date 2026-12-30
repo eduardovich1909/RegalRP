@@ -18,7 +18,7 @@ q.Equipped.ItemData="10001";Check(!PublicSafeLootStore.TryPlan(q,new[]{q.Equippe
 q.Equipped=Row(2,15,"");Check(!PublicSafeLootStore.TryPlan(q,new[]{q.Equipped},out _),"drill bag cannot be replaced");
 q.Equipped=Row(3,-5,"1_2_True");
 Check(PublicSafeLootStore.TryPlan(q,new[]{q.Equipped},out plan)&&plan.Moved.After.AutoId==3&&plan.Moved.After.Location=="inventory"&&plan.Bag.After.AutoId==0,"ordinary backpack keeps SQL identity");
-var full=Enumerable.Range(0,35).Select(i=>Row(i+100,1,"",(short)i,"inventory")).ToArray();
+var full=Enumerable.Range(0,100).Select(i=>Row(i+100,1,"",(short)i,"inventory")).ToArray();
 Check(!PublicSafeLootStore.TryPlan(q,full.Append(q.Equipped).ToArray(),out _),"original full inventory refuses new bag");
 q.Equipped=null;Check(!PublicSafeLootStore.TryPlan(q,full,out _),"original full inventory even empty accessory rejects new bag");
 q.Equipped=Row(4,12,"100");
@@ -108,11 +108,11 @@ try
     PublicSafeLootStore.Claim(db,Quote(b,ReadRound(),null),Guid.NewGuid(),Scope(b.Id),now)==null,"pending B1 redemption actor blocks safe claim");
  Check(VirtualBagStore.MarkPublished(db,redeemReceipt),"B1 fixture acknowledgement");
  db.GetTable<BagRedemptionReceipt>().Where(x=>x.Operation==redeemReceipt.Operation).Delete();
- for(short slot=0;slot<35;slot++)db.InsertWithInt32Identity(Row(0,1,"",slot,"inventory",b.Id));
+ for(short slot=0;slot<100;slot++)db.InsertWithInt32Identity(Row(0,1,"",slot,"inventory",b.Id));
  var secondBag=Row(0,12,"9000",8,"accessories",b.Id);secondBag.AutoId=db.InsertWithInt32Identity(secondBag);
  var current=ReadRound();var q2=Quote(b,current,secondBag);
  var second=PublicSafeLootStore.Claim(db,q2,Guid.NewGuid(),Scope(b.Id),now);
- Check(second!=null&&second.Receipt.Amount==1000&&second.Receipt.BagAfter==10000&&second.Plan.Bag.After.AutoId==secondBag.AutoId&&ReadRound().Remaining==1000&&Scope(b.Id).Count(x=>x.Location=="inventory")==35,"public actor full inventory partial fill uses exact existing bag ID");
+ Check(second!=null&&second.Receipt.Amount==1000&&second.Receipt.BagAfter==10000&&second.Plan.Bag.After.AutoId==secondBag.AutoId&&ReadRound().Remaining==1000&&Scope(b.Id).Count(x=>x.Location=="inventory")==100,"public actor full inventory partial fill uses exact existing bag ID");
  Check(PublicSafeLootStore.MarkPublished(db,second.Receipt),"partial fill acknowledgement");
  // Use two actors with remaining capacity; the same round/counter can be debited only once.
  db.ItemsData.Where(x=>x.AutoId==first.Receipt.BagSqlId).Set(x=>x.ItemData,"9000").Update();

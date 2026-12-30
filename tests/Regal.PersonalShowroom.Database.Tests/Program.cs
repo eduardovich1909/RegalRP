@@ -14,7 +14,7 @@ db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,de
 int actor=db.Execute<int>("SELECT LAST_INSERT_ID()");
 db.Insert(new Accounts{Login=login,Email=login+"@example.invalid",Password="test",Hwid=tag,Ip="127.0.0.1",Socialclub=tag,Redbucks=100,Vipdate=now,Promocodes="[]",Bonuscodes="[]",Character1=actor,Character2=-1,Character3=-2,Characters=$"[{actor},-2,-2,-2,-2,-2]",@case="[0,0,0]",SubscribeEndTime=now,SubscribeTime=now,CollectionGifts="[]",ReceivedAward="[]",Unique="packages_0_0",ExitDate=now,Ga=""});
 int garage=10000000+Random.Shared.Next(1000000);string home=garage.ToString();
-string owner="char_"+actor;var q=new PersonalShowroomQuote{Actor=actor,Login=login,Name=name,Route=2,Cash=1000,Rb=100,Price=346,Number=number,Model="adder",Components="{}",Air=false,AirModels=new[]{"akula"},Fleet=Array.Empty<PersonalShowroomAsset>(),InventorySlots=35,Inventory=Array.Empty<ItemsData>(),WarehouseReserved=Array.Empty<int>()};
+string owner="char_"+actor;var q=new PersonalShowroomQuote{Actor=actor,Login=login,Name=name,Route=2,Cash=1000,Rb=100,Price=346,Number=number,Model="adder",Components="{}",Air=false,AirModels=new[]{"akula"},Fleet=Array.Empty<PersonalShowroomAsset>(),InventorySlots=100,Inventory=Array.Empty<ItemsData>(),WarehouseReserved=Array.Empty<int>()};
 var op=Guid.NewGuid();string fault=tag+"_fail";PersonalShowroomReceipt Buy()=>PersonalShowroomStore.Buy(db,q,op,now);
 bool Clean()=>db.Characters.Single(x=>x.Uuid==actor).Money==1000&&db.Accounts.Single(x=>x.Login==login).Redbucks==100&&!db.Vehicles.Any(x=>x.Holder==name)&&!db.ItemsData.Any(x=>x.DataId==owner)&&!db.GetTable<PersonalShowroomReceipt>().Any(x=>x.Actor==actor);
 try{
@@ -33,7 +33,7 @@ Check(results.Count(x=>x!=null)==1,"concurrent stale purchase only one");var r=r
 Check(db.Characters.Single(x=>x.Uuid==actor).Money==654&&db.Accounts.Single(x=>x.Login==login).Redbucks==100&&db.Vehicles.Single(x=>x.Holder==name).AutoId==r.VehicleId&&db.ItemsData.Single(x=>x.AutoId==r.KeyId).ItemData==r.VehicleId+"_0"&&r.KeyLocation=="inventory","state cash exact asset+inventory key");
 Check(Buy()==null&&PersonalShowroomStore.HasPending(db,actor,login),"replay/pending scope denied");
 db.ItemsData.Where(x=>x.AutoId==r.KeyId).Set(x=>x.ItemData,"wrong").Update();Check(!PersonalShowroomStore.Reconcile(db,r),"startup wrong key denies ACK");db.ItemsData.Where(x=>x.AutoId==r.KeyId).Set(x=>x.ItemData,r.VehicleId+"_0").Update();Check(PersonalShowroomStore.Reconcile(db,r)&&!PersonalShowroomStore.Reconcile(db,r),"startup exact once");
-for(int i=1;i<35;i++)db.Insert(new ItemsData{DataId=owner,Location="inventory",SlotId=(short)i,ItemId=1,ItemCount=1,ItemData=""});
+for(int i=1;i<100;i++)db.Insert(new ItemsData{DataId=owner,Location="inventory",SlotId=(short)i,ItemId=1,ItemCount=1,ItemData=""});
 q.Inventory=db.ItemsData.Where(x=>x.DataId==owner&&x.Location=="inventory").ToArray();q.Fleet=PersonalShowroomStore.ReadFleet(db,name);q.Cash=654;q.Route=3;q.Price=70;q.Number="Y"+number[1..];q.Model="adder";op=Guid.NewGuid();
 r=Buy();Check(r!=null&&r.KeyLocation=="warehouse"&&db.Accounts.Single(x=>x.Login==login).Redbucks==30&&db.Characters.Single(x=>x.Uuid==actor).Money==654&&db.ItemsData.Single(x=>x.AutoId==r.KeyId).DataId=="warehouse_"+actor,"full inventory premium exact warehouse key");
 Check(PersonalShowroomStore.Reconcile(db,r),"premium recovery");

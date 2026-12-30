@@ -3312,7 +3312,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         public static IReadOnlyDictionary<string, int> InventoryMaxSlots = new Dictionary<string, int>()
         {
             { "accessories", 15 },
-            { "inventory", 35 },
+            { "inventory", MaxSlotsInventory },
             { "backpack", 21 },
             { "fastSlots", 5 },
             { "trade", 8 },
@@ -3323,7 +3323,17 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             { "furniture", 25 },
             { "tent", 16 },
         };
-        public const int MaxSlotsInventory = 35;
+        public const int MaxSlotsInventory = 100;
+        public const int QuickSlotCount = 3;
+        // Maximum addressable quick slots includes legacy slots 4/5 for safe evacuation.
+        private const int DefaultOtherStorageSlots = 35;
+        private static int GrantCapacity(string location,int requested)
+        {
+            if(requested==int.MinValue)requested=location=="inventory"?MaxSlotsInventory:DefaultOtherStorageSlots;
+            if(location=="inventory")return Math.Min(requested,MaxSlotsInventory);
+            if(location=="fastSlots")return Math.Min(requested,QuickSlotCount);
+            return requested;
+        }
         public static int GetMaxSlots(ExtPlayer player, string Location)
         {
             if (Location == "backpack" && player.IsCharacterData())
@@ -3343,12 +3353,13 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             {
                 return InventoryMaxSlots[Location];
             }
-            return MaxSlotsInventory;
+            return DefaultOtherStorageSlots;
         }
-        public static int AddItem(ExtPlayer player, string locationName, string Location, InventoryItemData Item, int MaxSlots = MaxSlotsInventory, bool isWarehouse = false)
+        public static int AddItem(ExtPlayer player, string locationName, string Location, InventoryItemData Item, int MaxSlots = int.MinValue, bool isWarehouse = false)
         {
             try
             {
+                MaxSlots=GrantCapacity(Location,MaxSlots);
                 if(!player.IsCharacterData()||Item==null||Item.ItemId==ItemId.Debug||Item.Count<=0||
                     Item.ItemId==ItemId.Bag&&Inventory.Drop.Repository.IsBackpackFrozen(Item.SqlId)||
                     !ItemsInfo.TryGetValue(Item.ItemId,out var definition)||definition.Stack<=0||MaxSlots<=0||MaxSlots>32768||
@@ -4158,6 +4169,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
 
         private static int CommitInventoryGrant(ExtPlayer player,string name,string location,ItemId id,int count,string data,bool stack,int maxSlots,bool info,int price,int? exactSlot=null)
         {
+            maxSlots=GrantCapacity(location,maxSlots);
             if(id==ItemId.Debug||!ItemsInfo.TryGetValue(id,out var definition)||definition.Stack<=0||count<=0||price<0||
                (data?.Length??0)>46||maxSlots<=0||maxSlots>32768||string.IsNullOrEmpty(name)||string.IsNullOrEmpty(location)||
                (player!=null&&!player.IsCharacterData())||InventoryAccess.IsBlocked(name))return -1;
@@ -4212,9 +4224,9 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             }
         }
 
-        public static int AddNewItem(ExtPlayer player, string locationName, string Location, ItemId ItemId, int count = 1, string ItemData = "", bool stack = true, int MaxSlots = MaxSlotsInventory, bool isInfo = true, int price = 0, bool addInWarehouse = false)
+        public static int AddNewItem(ExtPlayer player, string locationName, string Location, ItemId ItemId, int count = 1, string ItemData = "", bool stack = true, int MaxSlots = int.MinValue, bool isInfo = true, int price = 0, bool addInWarehouse = false)
         {
-            int result=CommitInventoryGrant(player,locationName,Location,ItemId,count,ItemData,stack,MaxSlots,isInfo,price);
+            int result=CommitInventoryGrant(player,locationName,Location,ItemId,count,ItemData,stack,GrantCapacity(Location,MaxSlots),isInfo,price);
             if(result<0&&addInWarehouse&&player!=null&&count>0&&!InventoryAccess.IsBlocked(locationName))
             {
                 using var db=new ServerBD("MainDB");
@@ -4223,7 +4235,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             }
             return result;
         }
-        public static void AddItemWarehouse(ExtPlayer player, InventoryItemData Item, int MaxSlots = MaxSlotsInventory)
+        public static void AddItemWarehouse(ExtPlayer player, InventoryItemData Item, int MaxSlots = DefaultOtherStorageSlots)
         {
             lock(WarehouseCache.Gate(player?.GetUUID()??0))
             try
@@ -4475,11 +4487,13 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 string locationName = $"char_{characterData.UUID}";
                 AddInventoryArray(locationName, Location);
 
+                int capacity=Location=="fastSlots"?QuickSlotCount:InventoryMaxSlots[Location];
+                int usedSlots=ItemsData[locationName][Location].Count(w=>w.Key>=0&&w.Key<capacity&&w.Value.ItemId!=ItemId.Debug);
                 var maxStack = ItemsInfo[ItemId].Stack;
                 int rData = 0;
                 if (ItemsInfo[ItemId].Stack <= 1)
                 {
-                    if (ItemsData[locationName][Location].Count(w => w.Value.ItemId != ItemId.Debug) >= InventoryMaxSlots[Location]) rData = -1;
+                    if (usedSlots >= capacity) rData = -1;
                     //else if (BackpackSqlId != 0 && ItemsData[locationName][Location].Count >= InventoryMaxSlots[Location] && ItemsData[$"backpack_{BackpackSqlId}"]["backpack"].Count >= InventoryMaxSlots["backpack"]) rData = -1;
                     else if (ItemsInfo[ItemId].functionType == newItemType.Weapons && ItemId != ItemId.StunGun && ItemId != ItemId.RayPistol && WeaponRepository.WeaponsAmmoTypes.ContainsKey(ItemId))
                     {
@@ -4542,7 +4556,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     }
                     else
                     {
-                        if(ItemsData[locationName][Location].Count>=InventoryMaxSlots[Location])rData=-1;
+                        if(usedSlots>=capacity)rData=-1;
                         else rData=InventoryBatchPlanner.AllowedQuantity(count,maxStack);
                     }
                 }

@@ -19,7 +19,7 @@ namespace NeptuneEvo.Database
         {
             string name="char_"+uuid;
             data=data??"";
-            if(uuid<=0||!OrdinaryItem(itemId)||stackCap<=0||data.Length>46||slot<0||slot>=35||
+            if(uuid<=0||!OrdinaryItem(itemId)||stackCap<=0||data.Length>46||slot<0||slot>=100||
                 productName==SimShopStore.ProductName||productName==LotteryShopStore.ProductName||
                 before!=null&&(before.AutoId<=0||before.DataId!=name||before.Location!="inventory"||before.SlotId!=slot||
                     before.ItemId!=itemId||!before.ItemCount.HasValue||before.ItemCount<=0||before.ItemCount>=stackCap||

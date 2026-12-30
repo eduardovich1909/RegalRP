@@ -20,6 +20,7 @@ namespace NeptuneEvo.Players.Models
         public DateTime NextBonusCode { get; set; } = DateTime.MinValue;
         public DateTime NextGiftDonate { get; set; } = DateTime.MinValue;
         public DateTime NextDropItem { get; set; } = DateTime.MinValue;
+        public DateTime NextInventoryActive { get; set; } = DateTime.MinValue;
         public DateTime NextPhoneMessage { get; set; } = DateTime.MinValue;
         public DateTime NextClientTryCatch { get; set; } = DateTime.MinValue;
         public DateTime NextGlobalChat { get; set; } = DateTime.MinValue;

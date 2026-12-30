@@ -69,7 +69,7 @@ namespace NeptuneEvo.Database
     }
     public static class GroundDropStore
     {
-        public const int Capacity=35;
+        public const int Capacity=100;
         private static bool Token(string id)=>Guid.TryParseExact(id,"N",out var g)&&g!=Guid.Empty&&id==g.ToString("N");
         // Base64url of the full 128-bit token, case-sensitive and <=32 chars.
         public static string Owner(string id)=>Token(id)?"ground_"+Convert.ToBase64String(Guid.ParseExact(id,"N").ToByteArray()).TrimEnd('=').Replace('+','-').Replace('/','_'):null;

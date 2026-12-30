@@ -75,7 +75,7 @@ namespace NeptuneEvo.Database
     public static class PublicSafeLootStore
     {
         public const short OrdinaryBag=-5,DrillBag=15;
-        public const int Capacity=35;
+        public const int Capacity=100;
         private static DateTime Stamp(DateTime t)=>new DateTime(t.Ticks-t.Ticks%TimeSpan.TicksPerSecond);
         private static ItemsData Copy(ItemsData i)=>FactionResourceTransferStore.Copy(i);
         private static string Owner(int actor)=>"char_"+actor;

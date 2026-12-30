@@ -761,7 +761,7 @@ namespace NeptuneEvo.Core
                 if (characterData == null) return;
                 if (characterData.DemorganTime >= 1 || sessionData.DeathData.InDeath || sessionData.AntiAnimDown) return;
                 key--;
-                if(key<0||key>=5||!Chars.InventoryAccess.CanRead(player,"fastSlots",key))return;
+                if(key<0||key>=5||key==Chars.Repository.QuickSlotCount||!Chars.InventoryAccess.CanRead(player,"fastSlots",key))return;
                 InventoryItemData Item=Chars.Repository.GetItemData(player,"fastSlots",key);
                 if(key==4)
                 {

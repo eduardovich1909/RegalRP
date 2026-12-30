@@ -84,7 +84,7 @@ try
  Check(Settle(Guid.ParseExact(r.Operation,"N"))==null,"old completed operation cannot reopen after close");
  var fail=Settle(Guid.NewGuid(),false,0);Check(fail!=null&&!fail.Opened&&fail.Closed&&Scope().Single().ItemCount==2&&PublicSafeStore.MarkPublished(db,fail),"failed stage consumes one exact lockpick, no loot");
  q.Source=Scope().Single();
- for(short slot=1;slot<35;slot++)db.InsertWithInt32Identity(new ItemsData{DataId=owner,Location="inventory",SlotId=slot,ItemId=1,ItemCount=1,ItemData=""});
+ for(short slot=1;slot<100;slot++)db.InsertWithInt32Identity(new ItemsData{DataId=owner,Location="inventory",SlotId=slot,ItemId=1,ItemCount=1,ItemData=""});
  db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,demorgan,adminlvl) VALUES (@first,'User',1000,'','[]',0,0)",new DataParameter("first",tag+"B"));
  actor2=db.Execute<int>("SELECT LAST_INSERT_ID()");
  db.Insert(new Accounts{Login=login2,Email=login2+"@example.invalid",Password="test",Hwid=tag+"B",Ip="127.0.0.1",Socialclub=tag+"B",Vipdate=now,Promocodes="[]",Bonuscodes="[]",Character1=actor2,Character2=-1,Character3=-2,Characters=$"[{actor2},-2,-2,-2,-2,-2]",@case="[0,0,0]",SubscribeEndTime=now,SubscribeTime=now,CollectionGifts="[]",ReceivedAward="[]",Unique="packages_0_0",ExitDate=now,Ga=""});
@@ -100,7 +100,7 @@ try
  }
  var competing=new[]{Task.Run(()=>TryOpen(q,scope1)),Task.Run(()=>TryOpen(q2,scope2))};Task.WaitAll(competing);
  var winners=competing.Select(t=>t.Result).Where(v=>v!=null).ToArray();
- Check(winners.Length==1&&db.ItemsData.Where(x=>(x.DataId==owner||x.DataId=="char_"+actor2)&&x.ItemId==11).Sum(x=>x.ItemCount)==3&&Scope().Length==35,
+ Check(winners.Length==1&&db.ItemsData.Where(x=>(x.DataId==owner||x.DataId=="char_"+actor2)&&x.ItemId==11).Sum(x=>x.ItemCount)==3&&Scope().Length==100,
     "two distinct actors cannot open same epoch; full inventory does not lose unrelated slots");
  var next=winners.Single();
  Check(PublicSafeStore.MarkPublished(db,next)&&PublicSafeStore.CloseRound(db,next,now,true),"normal restart exact cleanup does not recreate loot");

@@ -35,7 +35,7 @@ try{
 Check(ClothesPurchaseRules.TryPrice(false,"Masks",15000,100,out int price,out int qty)&&price==15000&&qty==6,"original mask six-stock tariff and one price");
 Check(ClothesPurchaseRules.TryPrice(false,"Hat",100,100,out price,out qty)&&price==100&&qty==8,"original clothes stock rounding");
 Check(ClothesPurchaseRules.Valid(q)&&ClothesPurchaseStore.Plan(q,rows)?.Location=="accessories","empty accessory equipped like legacy");
-var full=Enumerable.Range(0,35).Select(i=>new ItemsData{AutoId=1000000+i,DataId=scope,Location="inventory",SlotId=(short)i,ItemId=1,ItemCount=1,ItemData=""}).ToArray();
+var full=Enumerable.Range(0,100).Select(i=>new ItemsData{AutoId=1000000+i,DataId=scope,Location="inventory",SlotId=(short)i,ItemId=1,ItemCount=1,ItemData=""}).ToArray();
 Check(ClothesPurchaseStore.Plan(q,full)==null,"full base inventory denies legacy accessory grant");
 Check(!ClothesPurchaseRules.TryPrice(false,"Hat",int.MaxValue,int.MaxValue,out _,out _),"price overflow rejected");
 q.Price=1;Check(Buy()==null&&Clean(),"server price mismatch denied");q.Price=100;

@@ -16,6 +16,19 @@ global.pInt = (value) => {
 // Keep one native menu lifecycle, but two distinct CEF routes. The I key
 // never exposes the character-menu tabs; F2 opens only the character menu.
 let menuMode = null;
+let activeRequest=0,lastActiveRequest=0;
+const requestActiveItem=(force=false)=>{
+    if(menuMode!=="inventory")return;
+    const now=Date.now();
+    if(!force&&now-lastActiveRequest<2000)return;
+    lastActiveRequest=now;
+    activeRequest=activeRequest>=2147483647?1:activeRequest+1;
+    mp.events.callRemote("server.gamemenu.inventory.active",activeRequest);
+};
+gm.events.add("client.inventory.ActiveItem",(request,slot,id)=>{
+    if(menuMode!=="inventory"||request!==activeRequest||!Number.isInteger(slot)||!Number.isInteger(id)||slot< -1||slot>=3||id<0)return;
+    mp.gui.emmit(`window.events.callEvent("cef.inventory.ActiveItem", ${slot}, ${id});`);
+});
 const toBool = value => value === true || value === 1 || String(value).toLowerCase() === "true";
 const updateVitals = () => {
     if (menuMode !== "inventory") return;
@@ -65,6 +78,8 @@ const OpenGameMenu = (mode = "inventory", page = "Stats", force = false) => {
         if (mode === "inventory") {
             mp.gui.emmit(`window.events.callEvent("cef.inventory.UpdateSpecialVars", ${Boolean(global.localplayer.vehicle)});`);
             updateVitals();
+            mp.gui.emmit(`window.events.callEvent("cef.inventory.ActiveItem", -1, 0);`);
+            requestActiveItem(true);
             getDrops();
         }
     } catch (e) {
@@ -78,6 +93,7 @@ global.binderFunctions.GameMenuOpen = global.binderFunctions.InventoryOpen;
 gm.events.add(global.renderName["500ms"], () => {
     getDrops();
     updateVitals();
+    requestActiveItem();
 });
 
 const getDrops = () => {

@@ -152,6 +152,7 @@ Check(NeptuneEvo.MoneySystem.SapperRules.TryPick("0123401",0,0,0,out _,out var m
 Check(!NeptuneEvo.MoneySystem.SapperRules.TryPick("0123401",0,1,1,out _,out _)&&!NeptuneEvo.MoneySystem.SapperRules.TryPick("0123401",0,0,5,out _,out _),"invalid cell and skipped row denied");
 Check(InventoryMoveRules.IsLocation("inventory")&&!InventoryMoveRules.IsLocation("with_trade")&&!InventoryMoveRules.IsLocation("warehouse_1")&&!InventoryMoveRules.IsLocation(null),"inventory location whitelist");
 Check(InventoryMoveRules.Slot(34,35)&&!InventoryMoveRules.Slot(35,35)&&!InventoryMoveRules.Slot(-1,35)&&!InventoryMoveRules.Slot(int.MaxValue,int.MaxValue),"inventory bounded slots");
+Check(InventoryMoveRules.Slot(99,100)&&!InventoryMoveRules.Slot(100,100),"expanded inventory last real slot bounds");
 Check(InventoryMoveRules.EquipRoute("accessories","inventory")&&InventoryMoveRules.EquipRoute("inventory","fastSlots")&&!InventoryMoveRules.EquipRoute("other","accessories")&&!InventoryMoveRules.EquipRoute("fastSlots","backpack"),"equipment only through inventory");
 Check(InventoryMoveRules.CanSplit(10,4,6,20,true),"valid partial stack move");
 Check(!InventoryMoveRules.CanSplit(10,4,-1,20,true)&&!InventoryMoveRules.CanSplit(10,4,0,20,true),"negative and zero split rejected");

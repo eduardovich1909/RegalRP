@@ -21,6 +21,13 @@ binder.InventoryOpen();
 assert.equal(selectedRoute,'PlayerInventory');
 assert.equal(opens,1);
 assert.ok(windowEvents.some(e=>e[0]==='cef.inventory.Vitals'&&e[1]===70&&e[2]===52));
+const activeRequest=remotes.find(e=>e[0]==='server.gamemenu.inventory.active');
+assert.ok(activeRequest&&Number.isSafeInteger(activeRequest[1]));
+events.get('client.inventory.ActiveItem')(activeRequest[1],1,101);
+assert.ok(windowEvents.some(e=>e[0]==='cef.inventory.ActiveItem'&&e[1]===1&&e[2]===101));
+const activeEvents=windowEvents.filter(e=>e[0]==='cef.inventory.ActiveItem').length;
+events.get('client.inventory.ActiveItem')(activeRequest[1]+1,2,102);
+assert.equal(windowEvents.filter(e=>e[0]==='cef.inventory.ActiveItem').length,activeEvents,'unmatched active snapshot ignored');
 assert.equal(windowEvents.filter(e=>e[0]==='page').length,0);
 global.myStats=true;
 const beforeStats=remotes.filter(e=>e[0]==='server.gamemenu.updatestats').length;
@@ -69,3 +76,11 @@ const cs=readFileSync(new URL('../dotnet/resources/NeptuneEvo/Chars/Events.cs',i
 assert.match(cs,/Repository\.ItemsMove\(player,[^;]+;[\s\S]*?finally \{ CompleteInventoryMove\(player,request\); \}/);
 assert.match(cs,/Repository\.isBackpackItemsData\(player,true\);\s+CompleteInventoryMove\(player,request\);/);
 assert.match(cs,/InventoryAccess\.CanRead\(player,"inventory",0\)/);
+
+const limitSource=readFileSync(new URL('../dotnet/resources/NeptuneEvo/Chars/Repository.cs',import.meta.url),'utf8');
+assert.match(limitSource,/public const int MaxSlotsInventory = 100;/);
+assert.match(limitSource,/public const int QuickSlotCount = 3;/);
+const access=readFileSync(new URL('../dotnet/resources/NeptuneEvo/Chars/InventoryAccess.cs',import.meta.url),'utf8');
+assert.match(access,/slot==Repository.QuickSlotCount\)return false/);
+const fast=readFileSync(new URL('../dotnet/resources/NeptuneEvo/Core/WeaponRepository.cs',import.meta.url),'utf8');
+assert.match(fast,/key==Chars.Repository.QuickSlotCount/);

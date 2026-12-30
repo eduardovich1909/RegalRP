@@ -210,6 +210,30 @@ namespace NeptuneEvo.Chars
         private sealed class InventoryResyncGate {internal long Last=long.MinValue/2;}
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ExtPlayer,InventoryResyncGate> InventoryResyncGates
             =new System.Runtime.CompilerServices.ConditionalWeakTable<ExtPlayer,InventoryResyncGate>();
+        // A read-only view of the exact item currently in the player's hands.
+        [RemoteEvent("server.gamemenu.inventory.active")]
+        public void InventoryActive(ExtPlayer player,int request)
+        {
+            try
+            {
+                var session=player?.GetSessionData();
+                if(request<=0||player?.Exists!=true||player.GetCharacterData()?.IsSpawned!=true||session?.IsConnect!=true||
+                    !ReferenceEquals(Main.GetPlayerByUUID(player.GetUUID()),player))return;
+                var now=DateTime.UtcNow;
+                if(now<session.TimingsData.NextInventoryActive)return;
+                session.TimingsData.NextInventoryActive=now.AddSeconds(1);
+                int slot=-1,id=0;
+                var held=session.ActiveWeap;
+                if(!session.LookingStats&&held.Item!=null&&held.Index>=0&&held.Index<Repository.QuickSlotCount&&InventoryAccess.CanRead(player,"fastSlots",held.Index))
+                {
+                    var current=Repository.GetItemData(player,"fastSlots",held.Index);
+                    if(current.ItemId!=ItemId.Debug&&current.SqlId>0&&current.SqlId==held.Item.SqlId)
+                    {slot=held.Index;id=current.SqlId;}
+                }
+                Trigger.ClientEvent(player,"client.inventory.ActiveItem",request,slot,id);
+            }
+            catch(Exception e){Log.Write($"InventoryActive Exception: {e.GetType().Name}");}
+        }
         [RemoteEvent("server.gamemenu.inventory.resync")]
         public void InventoryResync(ExtPlayer player,int request)
         {

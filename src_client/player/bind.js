@@ -190,13 +190,13 @@ global.userBinder = [ //Тут нужно переписать все досту
         menu: menuType.fast//+
     },
     {//18
-        title: translateText("Быстрый доступ (Слот 4)"),
-        keyCode: global.Keys.VK_4,
-        keyCodeDefault: global.Keys.VK_4,
-        function: "changeweap_4",
+        // Keep persisted binder indexes stable, but retire the fourth quick action.
+        keyCode: 0,
+        keyCodeDefault: 0,
+        function: "disabledQuickSlot4",
         type: binderType.all,
-        group: binderGroup.user,
-        menu: menuType.fast//+
+        group: binderGroup.all,
+        menu: menuType.all
     },
     {//19
         title: translateText("Чат"),
@@ -464,13 +464,13 @@ global.userBinder = [ //Тут нужно переписать все досту
         menu: menuType.all //+
     },
 	{//48
-        title: translateText("Быстрый доступ (Слот 5)"),
+        title: translateText("Надеть/снять маску"),
         keyCode: 0,
         keyCodeDefault: 0,
         function: "changeweap_5",
         type: binderType.all,
         group: binderGroup.user,
-        menu: menuType.fast//+
+        menu: menuType.other//+
     },
     {//49
         title: translateText("Удаление уведомления"),

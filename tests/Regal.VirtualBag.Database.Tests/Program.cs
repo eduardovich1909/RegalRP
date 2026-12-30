@@ -95,9 +95,9 @@ try
     q.Source=Scope().Single(x=>x.AutoId==receipt.ItemSqlId);
     Check(Settle(Guid.NewGuid(),out _)==BagRedemptionStatus.Rejected&&CharacterRow().Money==2067,"even resurrected consumed SQL identity cannot redeem again");
     db.ItemsData.Where(x=>x.AutoId==receipt.ItemSqlId).Delete();
-    for(short i=1;i<35;i++)db.InsertWithInt32Identity(new ItemsData{DataId=owner,Location="inventory",SlotId=i,ItemId=1,ItemCount=1,ItemData=""});
+    for(short i=1;i<100;i++)db.InsertWithInt32Identity(new ItemsData{DataId=owner,Location="inventory",SlotId=i,ItemId=1,ItemCount=1,ItemData=""});
     q.Source=Bag("100");
-    Check(Settle(Guid.NewGuid(),out var full)==BagRedemptionStatus.Applied&&full.CashAfter==2164&&Scope().Length==35&&VirtualBagStore.MarkPublished(db,full),"full personal inventory still redeems equipped bag without moving unrelated items");
+    Check(Settle(Guid.NewGuid(),out var full)==BagRedemptionStatus.Applied&&full.CashAfter==2164&&Scope().Length==100&&VirtualBagStore.MarkPublished(db,full),"full personal inventory still redeems equipped bag without moving unrelated items");
 }
 finally
 {

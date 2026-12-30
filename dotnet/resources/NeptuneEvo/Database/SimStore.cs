@@ -18,7 +18,7 @@ namespace NeptuneEvo.Database
     {
         private const int SimItem=271;
         private static bool Slot(string location,int slot)=>
-            (location=="inventory"&&slot>=0&&slot<35)||(location=="fastSlots"&&slot>=0&&slot<4);
+            (location=="inventory"&&slot>=0&&slot<100)||(location=="fastSlots"&&slot>=0&&slot<4);
         private static bool ValidOld(int sim)=>sim==-1||PurchaseStore.ValidSimNumber(sim);
 
         private static bool LockOwner(ServerBD db,string login,int uuid,int expected)

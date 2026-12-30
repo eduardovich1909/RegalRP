@@ -149,6 +149,8 @@ namespace NeptuneEvo.Chars
             }
             if(location=="fastSlots")
             {
+                // Slot 4 is a legacy migration-out-only location. Slot 5 is reserved for the independent mask toggle.
+                if(slot==Repository.QuickSlotCount)return false;
                 if(slot==4)return item.ItemId==ItemId.Mask&&CanEquipClothing(player,item);
                 int id=(int)item.ItemId;
                 return info.functionType==newItemType.Weapons||info.functionType==newItemType.MeleeWeapons||

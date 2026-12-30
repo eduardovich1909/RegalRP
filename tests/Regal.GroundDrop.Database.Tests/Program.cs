@@ -90,7 +90,8 @@ try
     var success=tasks.Select(t=>t.Result).Where(x=>x!=null).ToArray();
     Check(success.Length==1&&Scope().Sum(x=>x.ItemCount)==10&&!db.GetTable<GroundDropRow>().Any(x=>x.Id==race.Ground.Id),"two concurrent pickup attempts conserve quantity and retire exactly once");
     Check(GroundDropStore.Reconcile(db,success[0].Receipt)&&GroundDropStore.MarkPublished(db,success[0].Receipt),"concurrent winner acknowledged");
-    var filled=Enumerable.Range(0,35).Select(i=>new ItemsData{AutoId=i+1,DataId=owner,Location="inventory",SlotId=(short)i,ItemId=1,ItemCount=1,ItemData=""}).ToArray();
+    var filled=Enumerable.Range(0,100).Select(i=>new ItemsData{AutoId=i+1,DataId=owner,Location="inventory",SlotId=(short)i,ItemId=1,ItemCount=1,ItemData=""}).ToArray();
+    Check(GroundDropStore.TryPickupPlan(actor,filled.Take(99).ToArray(),race.Item,50,50,out var lastSlot)&&lastSlot.Any(c=>c.After?.SlotId==99),"real final slot 99 accepts pickup");
     Check(!GroundDropStore.TryPickupPlan(actor,filled,race.Item,50,50,out _),"full dissimilar inventory rejects");
     var wrongReceipt=success[0].Receipt;wrongReceipt.Remaining=1;
     Check(!GroundDropStore.MarkPublished(db,wrongReceipt),"mutated receipt cannot acknowledge");
