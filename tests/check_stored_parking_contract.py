@@ -20,3 +20,12 @@ assert "RestoreStoredPending" in core and "FinishStoredRecovery" in parking
 assert "offer.Stored" in parking and "CurrentStored" in parking and "StoredPublicSchemaReady" in parking
 assert "'stored'" in bridge and "row.reason" in bridge
 print("PASS stored parking exact absent-native scope, transaction-before-spawn, exclusive registry, pending/runtime/recovery guards")
+# Saved but absent road vehicle (owner without garage after restart):
+# normalize only exact coordinates and preserve the separate paid delivery.
+store=code("dotnet/resources/NeptuneEvo/Database/VehicleEvacStore.cs")
+main=code("dotnet/resources/NeptuneEvo/Main.cs")
+phone=code("dotnet/resources/NeptuneEvo/Players/Phone/Cars/Repository.cs")
+assert "ReconcileOrphanedRoadLocation" in store and "TryReconcileOrphanedRoadLocation" in stored, "orphan saved position cannot be recovered"
+assert "ReconcileOwnedOrphanRoads(player)" in main and main.index("characterData.IsSpawned = true;") < main.index("ReconcileOwnedOrphanRoads(player)")
+assert "TryReconcileOrphanedRoadLocation(player,car,fee)" in core
+assert "ValidSavedRoadLocation(car.Position,car.Rotation)" in phone

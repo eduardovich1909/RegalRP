@@ -53,6 +53,88 @@ namespace NeptuneEvo.Core
                 !VehicleModel.AirAutoRoom.isAirCar(car.Model)&&VehicleManager.VehicleTank.TryGetValue(cls,out capacity)&&capacity>0&&
                 car.Fuel>=0&&car.Fuel<=capacity&&DirtRules.Valid(car.Dirt)&&car.Components!=null;
         }
+        // The original garage loader only restores saved road positions
+        // through a house garage. A car without one can otherwise remain
+        // permanently absent after a restart. Never treat a coordinate
+        // alone as proof of a live car or erase a garage/pending asset.
+        internal static void ReconcileOwnedOrphanRoads(ExtPlayer player)
+        {
+            try
+            {
+                if(!Actor(player)||!PublicParking.StoredEnabled)return;
+                var site=PublicParking.GpsSites().FirstOrDefault(s=>PublicParking.Fee(s)>0);
+                if(site==null)return;
+                int fee=PublicParking.Fee(site);
+                foreach(var number in VehicleManager.GetVehiclesCarAndAirNumberToPlayer(player.Name).Distinct(StringComparer.Ordinal))
+                {
+                    var car=VehicleManager.GetVehicleToNumber(number);
+                    if(car!=null&&VehicleEvacStore.ValidSavedRoadLocation(car.Position,car.Rotation))
+                        TryReconcileOrphanedRoadLocation(player,car,fee);
+                }
+            }
+            catch(Exception e){Log.Write($"Orphan road scan: {e.GetType().Name}",nLog.Type.Error);}
+        }
+
+        private static bool TryReconcileOrphanedRoadLocation(ExtPlayer player,Car car,int fee)
+        {
+            if(!Actor(player)||car==null||fee<=0||!PublicParking.StoredEnabled||
+                !VehicleEvacStore.ValidSavedRoadLocation(car.Position,car.Rotation))return false;
+            lock(Character.Change.Repository.Gate)
+            lock(Players.Phone.Auction.Repository.AuctionGate)
+            lock(car)
+            {
+                var a=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();
+                if(a==null||c==null||session==null)return false;
+                string position=car.Position,rotation=car.Rotation;
+                long epoch=car.OwnershipEpoch;
+                lock(a)lock(c)
+                {
+                    if(!Monitor.TryEnter(Chars.Repository.InventoryDragGate))return false;
+                    try
+                    {
+                        if(!Monitor.TryEnter(VehicleManager.PlateCacheGate))return false;
+                        try
+                        {
+                            if(!Actor(player)||!ReferenceEquals(player.GetAccountData(),a)||!ReferenceEquals(player.GetCharacterData(),c)||
+                                !ReferenceEquals(player.GetSessionData(),session)||car.Holder!=player.Name||car.OwnershipEpoch!=epoch||
+                                car.Position!=position||car.Rotation!=rotation||!VehicleEvacStore.ValidSavedRoadLocation(position,rotation)||
+                                !ReferenceEquals(VehicleManager.GetVehicleToAutoId(car.SqlId),car)||
+                                !ReferenceEquals(VehicleManager.GetVehicleToNumber(car.Number),car)||
+                                !VehicleManager.CanPublishPlates((car,car.Number,car.Number))||IsPending(c.UUID,car.SqlId)||
+                                !VehicleIdleLifecycle.AssetAvailable(car)||!NoCachedGarageSlot(car.SqlId)||!VehicleStreaming.PlateVacant(car.Number)||
+                                !ViewClosed(car)||car.Health<=0||!StoredModel(car,out _,out int cap))return false;
+                            var q=new VehicleRepairSnapshot{Actor=c.UUID,Login=a.Login,Name=player.Name,Price=fee,
+                                NativeHealth=-1,CacheHealth=car.Health,Fuel=car.Fuel,Capacity=cap,Vehicle=StoredIdentity(car)};
+                            if(c.Money<0||c.Money>int.MaxValue||!BeginStored(car))return false;
+                            try
+                            {
+                                using var db=new global::Database.ServerBD("MainDB");
+                                if(!VehicleEvacStore.ReconcileOrphanedRoadLocation(db,q,(int)c.Money,position,rotation))return false;
+                                if(!ReferenceEquals(player.GetSessionData(),session)||car.OwnershipEpoch!=epoch||car.Position!=position||
+                                    car.Rotation!=rotation||!ReferenceEquals(VehicleManager.GetVehicleToAutoId(car.SqlId),car)||
+                                    !ReferenceEquals(VehicleManager.GetVehicleToNumber(car.Number),car)||!VehicleStreaming.PlateVacant(car.Number)||
+                                    !NoCachedGarageSlot(car.SqlId))throw new InvalidOperationException("Orphan road publication scope changed.");
+                                car.Position=null;car.Rotation=null;
+                                Log.Write($"Recovered absent personal road vehicle into storage: {car.SqlId}.");
+                                return true;
+                            }
+                            catch(Exception e)
+                            {
+                                // No wallet mutation. If commit is unknown,
+                                // block this exact asset until a clean reload.
+                                FreezeStored(c.UUID,car);
+                                Log.Write($"Orphan road recovery: {e.GetType().Name}",nLog.Type.Error);
+                                return false;
+                            }
+                            finally{EndStored(car.SqlId);}
+                        }
+                        finally{Monitor.Exit(VehicleManager.PlateCacheGate);}
+                    }
+                    finally{Monitor.Exit(Chars.Repository.InventoryDragGate);}
+                }
+            }
+        }
+
         internal static string StoredUnavailableReason(Car car)
         {
             if(car==null)return "Транспорт недоступен";

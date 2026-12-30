@@ -191,7 +191,28 @@ try
     VehicleEvacResult StoredMove(Guid? operation=null,int cash=300,PublicParkingLayout configured=null)=>
         VehicleEvacStore.Settle(db,ev,operation??storedOp,cash,now,configured??ownerLayout,250);
     Check(!VehicleEvacStore.CanQuoteStored(db,q)&&StoredMove()==null&&Cash()==300,"stored quote and settlement reject nonempty durable source position");
-    db.Vehicles.Where(v=>v.AutoId==car).Set(v=>v.Position,"").Set(v=>v.Rotation,"").Update();
+    string orphanPosition=Car().Position,orphanRotation=Car().Rotation;
+    bool OrphanUnchanged()=>Cash()==300&&Car().Position==orphanPosition&&Car().Rotation==orphanRotation&&Car().Fuel==20&&Car().Health==1000;
+    bool Normalize(string position=null,string rotation=null,int cash=300)=>VehicleEvacStore.ReconcileOrphanedRoadLocation(db,q,cash,position??orphanPosition,rotation??orphanRotation);
+    Check(!Normalize()&&OrphanUnchanged(),"orphan reconciliation cannot clear a car assigned to a garage");
+    db.Garages.Where(g=>g.Id==garage).Set(g=>g.CarSlots,"{}").Update();
+    Check(!Normalize("{\"x\":1,\"y\":2,\"z\":3}")&&OrphanUnchanged(),"orphan mismatched saved location denied");
+    Check(!Normalize(rotation:"")&&!Normalize(rotation:"malformed")&&OrphanUnchanged(),"orphan missing/malformed rotation denied");
+    Check(!Normalize(cash:299)&&OrphanUnchanged(),"orphan stale actor balance denied without debit");
+    q.NativeHealth=1000;Check(!Normalize()&&OrphanUnchanged(),"orphan live native sentinel denied");q.NativeHealth=-1;
+    q.Vehicle.Owner=owner;Check(!Normalize()&&OrphanUnchanged(),"orphan wrong owner denied");q.Vehicle.Owner=name;
+    q.Fuel=21;Check(!Normalize()&&OrphanUnchanged(),"orphan stale fuel denied");q.Fuel=20;
+    string orphanGas=Guid.NewGuid().ToString("N");
+    db.Insert(new GasCanReceipt{Operation=orphanGas,Actor=actor+1,Target=1,VehicleId=car,Plate=plate,Model="t20",SourceId=1,SourceLocation="inventory",SourceSlot=0,SourceData="",CountBefore=1,CountAfter=0,FuelBefore=20,FuelAfter=35,PersistedFuelBefore=20,Created=now});
+    try{Check(!Normalize()&&OrphanUnchanged(),"orphan unresolved fuel receipt blocks reconciliation");}finally{db.GetTable<GasCanReceipt>().Where(r=>r.Operation==orphanGas).Delete();}
+    var beforeOrphan=Car();
+    int receiptsBefore=db.GetTable<VehicleEvacReceipt>().Count(r=>r.Actor==actor);
+    Check(Normalize()&&Cash()==300&&Car().Position==""&&Car().Rotation==""&&Car().Health==beforeOrphan.Health&&Car().Fuel==beforeOrphan.Fuel&&
+        Car().Dirt==beforeOrphan.Dirt&&Car().Components==beforeOrphan.Components&&Car().Keynum==beforeOrphan.Keynum&&Car().Holder==beforeOrphan.Holder&&
+        db.GetTable<VehicleEvacReceipt>().Count(r=>r.Actor==actor)==receiptsBefore,"orphan T20 normalized into storage without payment or other asset changes");
+    Check(!Normalize()&&Cash()==300&&Car().Position=="","orphan retry cannot clear a location again");
+    // A real garage assignment must still prevent the existing paid offer.
+    db.Garages.Where(g=>g.Id==garage).Set(g=>g.CarSlots,slots).Update();
     bool StoredUnchanged()=>Cash()==300&&Car().Position==""&&Car().Rotation==""&&Car().Fuel==20&&!db.GetTable<VehicleEvacReceipt>().Any(r=>r.Operation==storedOp.ToString("N"));
     Check(!VehicleEvacStore.CanQuoteStored(db,q)&&StoredMove()==null&&StoredUnchanged(),"stored quote and settlement reject assigned garage slot");
     db.Garages.Where(g=>g.Id==garage).Set(g=>g.CarSlots,"{}").Update();

@@ -1357,8 +1357,9 @@ namespace NeptuneEvo
                 characterData.IsAlive = true;
 
                 House house = null;
+                bool firstSpawn = !characterData.IsSpawned;
 
-                if (!characterData.IsSpawned)
+                if (firstSpawn)
                 {
                     Trigger.ClientEvent(player, "doorsControl", JsonConvert.SerializeObject(DoorsControl));
 
@@ -1470,6 +1471,7 @@ namespace NeptuneEvo
                 Character.SurvivalRuntime.BeginSpawn(player);
                 
                 ClothesComponents.UpdateClothes(player);
+                if(firstSpawn)VehicleRecovery.ReconcileOwnedOrphanRoads(player);
             }
             catch (Exception e)
             {

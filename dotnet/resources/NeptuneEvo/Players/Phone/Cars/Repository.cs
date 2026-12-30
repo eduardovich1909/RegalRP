@@ -164,7 +164,7 @@ namespace NeptuneEvo.Players.Phone.Cars
             }
             if (assigned) { destination=garage.Position; return "assigned"; }
             if (car.Holder==player.Name&&VehicleIdleLifecycle.AssetAvailable(car)&&car.Health>0&&!VehicleModel.AirAutoRoom.isAirCar(car.Model)&&
-                string.IsNullOrEmpty(car.Position)&&string.IsNullOrEmpty(car.Rotation)&&
+                (string.IsNullOrEmpty(car.Position)&&string.IsNullOrEmpty(car.Rotation)||VehicleEvacStore.ValidSavedRoadLocation(car.Position,car.Rotation))&&
                 PublicStoredVehicleModels.TryGetClass(car.Model,out int cls)&&cls>=0&&cls<=9&&
                 GarageManager.Garages.Values.All(g=>g!=null&&!g.CarSlots.Values.Contains(car.SqlId))&&PublicParking.StoredEnabled&&
                 VehicleStreaming.PlateVacant(car.Number))

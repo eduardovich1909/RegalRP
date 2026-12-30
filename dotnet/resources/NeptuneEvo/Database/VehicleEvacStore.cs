@@ -317,6 +317,30 @@ namespace NeptuneEvo.Database
             db.Execute<int>("SELECT COUNT(*) FROM impound_receipts WHERE published=0 AND (actor=@actor OR vehicle_id=@id OR UPPER(TRIM(plate))=@plate)",new DataParameter("actor",actor),new DataParameter("id",asset),new DataParameter("plate",plate))!=0||
             db.Execute<int>("SELECT COUNT(*) FROM vehicle_tuning_receipts WHERE published=0 AND (actor=@actor OR vehicle_id=@id OR UPPER(TRIM(plate))=@plate)",new DataParameter("actor",actor),new DataParameter("id",asset),new DataParameter("plate",plate))!=0||
             db.Execute<int>("SELECT COUNT(*) FROM org_evac_receipts WHERE published=0 AND (actor=@actor OR UPPER(TRIM(plate))=@plate)",new DataParameter("actor",actor),new DataParameter("plate",plate))!=0;
+        // The last saved road position is not a live native vehicle. On
+        // respawn (after garage restoration) or a parking request the game
+        // thread verifies there is no handle or assignment. Clear only the
+        // exact, valid durable location under the same owner/plate locks.
+        public static bool ValidSavedRoadLocation(string position,string rotation)=>
+            !string.IsNullOrWhiteSpace(position)&&!string.IsNullOrWhiteSpace(rotation)&&
+            ReadVector(position,out _,out _,out _)&&ReadVector(rotation,out _,out _,out _);
+
+        public static bool ReconcileOrphanedRoadLocation(ServerBD db,VehicleRepairSnapshot q,int cash,string position,string rotation)
+        {
+            if(db==null||!ValidSavedRoadLocation(position,rotation)||!VehicleRepairStore.ValidStoredPublicAsset(q)||
+                q.CacheHealth<=0||!StoredPublicSchemaReady(db))return false;
+            using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+            if(!VehicleRepairStore.LockScope(db,q,cash,out _,out var cars,out var car,true,true)||
+                car.Position!=position||car.Rotation!=rotation||car.Health!=q.CacheHealth||car.Fuel!=q.Fuel||
+                !NoGarageAssignment(db,q.Vehicle)||PurchaseStore.PlateUsedByFleet(db,q.Vehicle.Number)||
+                OtherStoredPending(db,q.Actor,q.Vehicle.Id,PurchaseStore.CanonicalPlate(q.Vehicle.Number)))return false;
+            // Deliberately no receipt, payment, spawn, repair or item changes.
+            // A retry after success sees blank coordinates and cannot clear a
+            // newly saved different location.
+            if(cars.Where(v=>v.Position==position&&v.Rotation==rotation).Set(v=>v.Position,"").Set(v=>v.Rotation,"").Update()!=1)return false;
+            tx.Commit();return true;
+        }
+
         public static bool CanQuoteStored(ServerBD db,VehicleRepairSnapshot q)
         {
             if(db==null||!VehicleRepairStore.ValidStoredPublicAsset(q)||!StoredPublicSchemaReady(db)||!NoGarageAssignment(db,q.Vehicle))return false;

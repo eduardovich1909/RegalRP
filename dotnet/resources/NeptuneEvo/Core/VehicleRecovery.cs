@@ -230,6 +230,8 @@ namespace NeptuneEvo.Core
             var offer=new PublicParking.Offer(player,car,vehicle,site,fee);
             if(vehicle==null)
             {
+                if(VehicleEvacStore.ValidSavedRoadLocation(car.Position,car.Rotation))
+                    TryReconcileOrphanedRoadLocation(player,car,fee);
                 var snapshot=CaptureStored(player,car,offer);
                 if(snapshot==null)return null;
                 using var db=new global::Database.ServerBD("MainDB");
