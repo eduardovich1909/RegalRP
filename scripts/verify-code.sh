@@ -122,6 +122,8 @@ dotnet run --project tests/Regal.DrivingExam.Tests/Regal.DrivingExam.Tests.cspro
 dotnet run --project tests/Regal.Progression.Tests/Regal.Progression.Tests.csproj
 python3 tests/check_starter_action_contract.py
 dotnet run --project tests/Regal.StarterQuestRoute.Tests/Regal.StarterQuestRoute.Tests.csproj
+python3 tests/check_quest_conversation_contract.py
+dotnet run --project tests/Regal.QuestConversation.Tests/Regal.QuestConversation.Tests.csproj
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj
 dotnet run --project tests/Regal.Survival.Tests/Regal.Survival.Tests.csproj
 dotnet run --project tests/Regal.SafeZones.Tests/Regal.SafeZones.Tests.csproj

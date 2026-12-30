@@ -10,7 +10,7 @@ take = q[q.index('public static void QuestTake'):q.index('[RemoteEvent("server.q
 for scope,action in [(perform,'Perform'),(take,'Take')]:
     check = f'StarterQuestAction.{action}'
     assert check in scope, f'{action}: no server-side starter action authorization'
-    assert scope.index(check) < scope.index('player.ClearQuest()'), f'{action}: must authorize before clearing or rewarding'
+    assert scope.index(check) < scope.index('TryFinishQuestConversation(player, questData)'), f'{action}: must authorize before clearing or rewarding'
     assert scope.index(check) < scope.index('Zdobich.'+action+'(')
 assert 'characterData.Handshaked++;' not in z, 'Accepting dialogue is not a handshake with another player'
 assert 'questData.Status = 0;' in z and 'questData.Complete = false;' in z, 'Continued dialogue must track the new stage state'

@@ -13,6 +13,7 @@ using NeptuneEvo.Organizations.Models;
 using NeptuneEvo.Players.Models;
 using NeptuneEvo.Players.Phone.Models;
 using NeptuneEvo.Quests.Models;
+using NeptuneEvo.Quests;
 using NeptuneEvo.Table.Tasks.Models;
 
 namespace NeptuneEvo.Handles
@@ -100,8 +101,13 @@ namespace NeptuneEvo.Handles
         public PlayerQuestModel Quest;
         public void SelectQuest(PlayerQuestModel quest)
         {
+            if (quest != null)
+                quest.BindConversation(AccountData, CharacterData, SessionData);
             Quest = quest;
         }
+
+        public bool TryConsumeQuest(PlayerQuestModel expected)
+            => QuestConversationScope.TryConsume(ref Quest, expected);
         public void ClearQuest()
         {
             Quest = null;

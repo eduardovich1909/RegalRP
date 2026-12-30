@@ -12,6 +12,13 @@ namespace NeptuneEvo.Quests.Models
         public bool Complete { set; get; }
         public DateTime Time { set; get; }
 
+        public QuestConversationScope ConversationScope { get; private set; }
+
+        public void BindConversation(object account, object character, object session)
+        {
+            ConversationScope = new QuestConversationScope(account, character, session);
+        }
+
         public PlayerQuestModel(string ActorName, int Line, int Status, bool Complete, DateTime Time)
         {
             this.ActorName = ActorName;

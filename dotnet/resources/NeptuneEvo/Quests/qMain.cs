@@ -67,6 +67,33 @@ namespace NeptuneEvo.Quests
                 "Состояние задания изменилось. Поговорите с наставником снова.", 3000);
         }
 
+        // Task 97 counts an actual quest conversation, not arbitrary close
+        // packets. All legacy credit paths consume the same selection first.
+        private static bool TryFinishQuestConversation(ExtPlayer player, PlayerQuestModel shown)
+        {
+            if (!player.TryConsumeQuest(shown)) return false;
+
+            var c = player.GetCharacterData();
+            var a = player.GetAccountData();
+            var session = player.GetSessionData();
+            if (!player.Exists || c?.IsSpawned != true || a == null ||
+                !a.Chars.Contains(c.UUID) || session?.IsConnect != true ||
+                !ReferenceEquals(Main.GetPlayerByUUID(c.UUID), player) ||
+                shown.ConversationScope == null ||
+                !shown.ConversationScope.IsCurrent(a, c, session))
+                return false;
+
+            // Battle-pass bookkeeping is ancillary; uninitialized pass data
+            // must not prevent a legitimate NPC action after consumption.
+            if (player.BattlePassData != null && player.GetMissionData() != null)
+            {
+                try { BattlePass.Repository.UpdateReward(player, 97); }
+                catch (Exception e) { Log.Write($"Quest conversation credit Exception: {e.GetType().Name}"); }
+            }
+
+            return true;
+        }
+
         [RemoteEvent("server.quest.perform")]
         public static void QuestPerform(ExtPlayer player, bool isClose)
         {
@@ -86,9 +113,7 @@ namespace NeptuneEvo.Quests
 
                 if (isClose)
                 {
-                    player.ClearQuest();
-                    
-                    BattlePass.Repository.UpdateReward(player, 97);
+                    if (!TryFinishQuestConversation(player, questData)) return;
                 }
 
                
@@ -141,8 +166,7 @@ namespace NeptuneEvo.Quests
                     return;
                 }
 
-                player.ClearQuest();
-                BattlePass.Repository.UpdateReward(player, 97);
+                if (!TryFinishQuestConversation(player, questData)) return;
 
                 if (questData.ActorName == "npc_stock") Stock.Perform(player, 1);
                 else if (questData.ActorName == "npc_org") Organizations.Manager.Take(player);
@@ -216,8 +240,9 @@ namespace NeptuneEvo.Quests
             try
             {
                 if (!player.IsCharacterData()) return;
-                BattlePass.Repository.UpdateReward(player, 97);
-                player.ClearQuest();
+                var questData = player.GetQuest();
+                if (questData == null) return;
+                TryFinishQuestConversation(player, questData);
             }
             catch (Exception e)
             {
