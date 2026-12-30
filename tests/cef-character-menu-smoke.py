@@ -32,6 +32,16 @@ with sync_playwright() as p:
     assert page.locator('.box-inventory').count()==0
     assert page.locator('.regal-character-nav.active').inner_text()=='Персонаж'
     assert shell.locator('.regal-character-sidebar .regal-stat-tab').count()==5
+    assert shell.locator('.regal-character-keys').count()==0
+    assert shell.locator('.regal-character-nav svg').count()==4
+    assert shell.locator('.regal-character-player svg').count()==1
+    assert shell.locator('.regal-character-subnav .regal-stat-tab').first.evaluate("e=>getComputedStyle(e,'::before').content") != 'none'
+    page.keyboard.press('e');page.keyboard.press('q')
+    assert page.locator('.regal-character-nav.active').inner_text()=='Персонаж'
+    page.get_by_role('button',name='Задания',exact=True).click()
+    page.keyboard.press('q');page.keyboard.press('e')
+    assert page.locator('.regal-character-nav.active').inner_text()=='Задания'
+    page.get_by_role('button',name='Персонаж',exact=True).click()
     assert 'preview_user' not in shell.inner_text()
     shell.get_by_role('button',name='Показать логин').click()
     assert 'preview_user' in shell.inner_text()

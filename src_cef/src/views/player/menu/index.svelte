@@ -3,6 +3,7 @@
     import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
     import './main.sass';
     import './character-menu.css';
+    import CharacterIcon from './character-icon.svelte';
     import './fonts/inv/style.css';
     import './fonts/items/style.css';
     import './fonts/gamemenu/style.css';
@@ -27,21 +28,19 @@
 
     const Views = {Stats, Settings, Quests, Events, RewardsList, Fractions:Table, Organization:Table};
     const pages = [
-        {id:'Stats', label:'Персонаж', icon:'gamemenu-stats', detail:'Профиль, имущество, навыки'},
-        {id:'Quests', label:'Задания', icon:'gamemenu-quest', detail:'Прогресс заданий'},
-        {id:'RewardsList', label:'Награды', icon:'gamemenu-gift', detail:'Ежедневные награды'},
-        {id:'Fractions', label:'Фракция', icon:'gamemenu-friends', detail:'Состав и управление'},
-        {id:'Organization', label:'Организация', icon:'gamemenu-friends', detail:'Состав и управление'},
-        {id:'Events', label:'Мероприятие', icon:'gamemenu-event', detail:'Активное мероприятие'},
-        {id:'Settings', label:'Настройки', icon:'gamemenu-settings', detail:'Игра и управление'}
+        {id:'Stats', label:'Персонаж', icon:'person', detail:'Профиль, имущество, навыки'},
+        {id:'Quests', label:'Задания', icon:'quests', detail:'Прогресс заданий'},
+        {id:'RewardsList', label:'Награды', icon:'rewards', detail:'Ежедневные награды'},
+        {id:'Fractions', label:'Фракция', icon:'group', detail:'Состав и управление'},
+        {id:'Organization', label:'Организация', icon:'group', detail:'Состав и управление'},
+        {id:'Events', label:'Мероприятие', icon:'events', detail:'Активное мероприятие'},
+        {id:'Settings', label:'Настройки', icon:'settings', detail:'Игра и управление'}
     ];
 
     let selectView = 'Stats';
     let profileTab = 'Основное';
     const profileTabs = ['Основное', 'Статистика', 'Имущество', 'Навыки', 'Лицензии'];
     let wasVisible = false;
-    let isFocusInput = false;
-    let timeQE = 0;
     $: availablePages = pages.filter(page =>
         (page.id !== 'Fractions' || $charFractionID > 0) &&
         (page.id !== 'Organization' || $charOrganizationID > 0) &&
@@ -55,26 +54,14 @@
         if (Object.prototype.hasOwnProperty.call(Views, requested)) selectView = requested;
     }
     window.gameMenuView = showPage;
-    window.onFocusInput = value => {isFocusInput = value;};
 
     $: if (wasVisible !== visible) {
         wasVisible = visible;
-        timeQE = Date.now() + 250;
         if (!visible) {
             selectView = 'Stats';
             profileTab = 'Основное';
-            isFocusInput = false;
             onInputBlur();
         }
-    }
-
-    function onKeyUp(event) {
-        if (!visible || inventoryVisible || isFocusInput || Date.now() < timeQE) return;
-        if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
-        const delta = event.keyCode === 81 ? -1 : event.keyCode === 69 ? 1 : 0;
-        if (!delta) return;
-        const i = availablePages.findIndex(page => page.id === selectView);
-        if (availablePages[i + delta]) showPage(availablePages[i + delta].id);
     }
 
     onDestroy(() => {
@@ -82,7 +69,6 @@
     });
 </script>
 
-<svelte:window on:keyup={onKeyUp} />
 <!-- Inventory remains mounted to receive initialization, backpack and trade events
      even when neither menu is visible. Its own markup renders only for I. -->
 <div id="box-menu" class:regal-inventory-host={inventoryVisible} class:regal-character-host={visible && !inventoryVisible}
@@ -92,7 +78,7 @@
         <section class="regal-character-shell" aria-label="Меню персонажа">
             <aside class="regal-character-sidebar">
                 <div class="regal-character-player">
-                    <span class="gamemenu-stats" aria-hidden="true"></span>
+                    <span aria-hidden="true"><CharacterIcon name="person" /></span>
                     <div><strong>{$charName || 'Персонаж'}</strong><small>Уровень {$charLVL}</small></div>
                 </div>
                 <nav aria-label="Разделы персонажа">
@@ -100,7 +86,7 @@
                         <button class="regal-character-nav" class:active={selectView === page.id}
                             aria-current={selectView === page.id ? 'page' : undefined}
                             type="button" on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={() => showPage(page.id)}>
-                            <span class={page.icon} aria-hidden="true"></span>
+                            <CharacterIcon name={page.icon} />
                             <span>{page.label}</span>
                         </button>
                         {#if page.id === 'Stats' && selectView === 'Stats'}
@@ -112,9 +98,6 @@
                         {/if}
                     {/each}
                 </nav>
-                <div class="regal-character-side-footer">
-                    <div class="regal-character-keys"><kbd>Q</kbd><kbd>E</kbd><span>Переключение</span></div>
-                </div>
             </aside>
             <main class="regal-character-main">
                 <header class="regal-character-header">

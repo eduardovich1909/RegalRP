@@ -86,10 +86,8 @@ export const onUpdateRank = (title, icon, text, remoteName, id, callback = null)
 
 export const onInputFocus = () => {
     executeClientToGroup ('inputFocus', true);
-    window.onFocusInput(true);
 }
 
 export const onInputBlur = () => {
     executeClientToGroup ('inputFocus', false);
-    window.onFocusInput(false);
 }
