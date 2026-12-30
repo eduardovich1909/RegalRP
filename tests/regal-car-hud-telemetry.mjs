@@ -90,3 +90,32 @@ assert.equal(normalizeVehicleHud({active:true,epoch:3,speed:NaN,fuel:{liters:5,c
 assert.equal(normalizeVehicleHud({active:false,epoch:4,gear:3}).gear,null);
 assert.equal(normalizeVehicleHud({active:1,epoch:2}),null);
 console.log('PASS CEF precise fuel normalization, unknown fields and inactive snapshot');
+
+// Real stats bridge: F2/I is no longer required to initialise character-scoped HUD.
+// Server snapshots for a new character must bootstrap its own UUID and balances,
+// but refreshing one character cannot overwrite live wallet/XP updates.
+const firstStats=(uuid,name,cash,bank,fraction=null,org=null)=>{
+ const row=Array(41).fill(null);Object.assign(row,{0:'login',1:0,2:'2027-01-01',3:0,4:'2027-01-01',5:0,6:0,7:0,8:0,9:[],10:[],11:[],12:name,13:false,14:'Нет',15:true,16:2,17:3,18:123,19:0,20:fraction,21:fraction?'Ранг':null,22:org,24:uuid,25:101,26:bank,27:cash,28:'2026-12-30',39:[1,0,0,0,0,0,0,0,0],40:0});
+ return JSON.stringify(row);
+};
+const actualStats=handlers.get('client.inventory.stats');
+const realCall=sandbox.mp.events.call;
+sandbox.mp.events.call=(event,...args)=>{if(handlers.has(event))handlers.get(event)(...args);else realCall(event,...args)};
+const storeState={},fakeCef={charStore:new Proxy({}, {get:(_,key)=>(value)=>{storeState[key]=key==='charData'?JSON.parse(value):value}})};
+let from=scripts.length;actualStats(firstStats(701,'First Player',500,750,3,7));
+if(process.env.REGAL_CHARACTER_BOOTSTRAP_FIXTURE)fs.writeFileSync(process.env.REGAL_CHARACTER_BOOTSTRAP_FIXTURE,JSON.stringify(scripts.slice(from)));
+const flush=()=>{for(const script of scripts.slice(from))vm.runInNewContext(script,{window:fakeCef});from=scripts.length;};
+flush();assert.equal(storeState.charUUID,701);assert.equal(storeState.charMoney,500);assert.equal(storeState.charBankMoney,750);
+handlers.get('client.charStore.Money')(777);flush();
+actualStats(firstStats(701,'First Player',500,750,3,7));flush();
+assert.equal(storeState.charMoney,777,'same-character refresh cannot overwrite newer wallet events');
+actualStats(firstStats(702,"Second O'Name",12,34));flush();
+assert.equal(storeState.charUUID,702,'new character UUID must be initialised on its own first snapshot');
+assert.equal(storeState.charName,"Second O'Name");assert.equal(storeState.charMoney,12);assert.equal(storeState.charBankMoney,34);
+assert.equal(storeState.charFractionID,0);assert.equal(storeState.charOrganizationID,0);
+const mainSource=fs.readFileSync('dotnet/resources/NeptuneEvo/Main.cs','utf8');
+const spawn=mainSource.slice(mainSource.indexOf('public static void ClientEvent_Spawn'),mainSource.indexOf('public static bool IHaveDemorgan'));
+assert.ok(spawn.includes('Chars.Repository.PlayerStats(player);'),'spawn must publish initial stats without F2');
+assert.ok(spawn.indexOf('Chars.Repository.PlayerStats(player);')<spawn.indexOf('Trigger.ClientEvent(player, "ready");'),'stats identity before playable HUD');
+assert.ok(spawn.indexOf('Chars.Repository.PlayerStats(player);')<spawn.indexOf('Character.PassiveProgressRuntime.BeginSpawn(player);'),'do not clear initial XP/needs when first opening F2');
+console.log('PASS initial spawn/HUD identity, live balance preservation, per-character membership reset and escaped names');

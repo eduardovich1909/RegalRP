@@ -54,7 +54,7 @@ gm.events.add('showHUD', (show) => {
 	}
 });
 
-let isInitCharData = false;
+let initializedCharacterUuid = null;
 const InitCharDataToName = [
 	{ name: "UUID", noInit: true },
 	{ name: "Name", isString: true, noInit: true },
@@ -209,52 +209,53 @@ const getStatsData = (json) => {
 
 
 
+// Use a quoted JSON argument, not an interpolation inside single quotes.
+// A stored display name/rank can contain apostrophes, quotes or backslashes.
+const emitCharStore = (name, value) => mp.gui.emmit(`window.charStore.char${name}(${JSON.stringify(value)})`);
+
 gm.events.add("client.inventory.stats", (json) => {
-	const characterData = getStatsData (json);
-    mp.gui.emmit(`window.charStore.charData ('${JSON.stringify(characterData)}')`);
-	if (characterData) {
-		if (characterData.Name) {
-			mp.gui.emmit(`window.charStore.charName ('${characterData.Name}')`);
-		}		
-		if (!isInitCharData) {
-			isInitCharData = true;
-		
-			InitCharDataToName.forEach(data => {
-				if (characterData [data.name] != undefined) {
-					if (!data.noInit) {						
-						mp.events.call('client.charStore.' + data.name, characterData [data.name], data.isString);
-					} else if (!data.isString) {
-						mp.gui.emmit(`window.charStore.char${data.name} (${characterData [data.name]})`);
-					} else {			
-						mp.gui.emmit(`window.charStore.char${data.name} ('${characterData [data.name]}')`);
-					}
-				}
-			});
-		}
-	}
+    try {
+        const characterData = getStatsData(json);
+        if (!Number.isSafeInteger(characterData.UUID) || characterData.UUID <= 0 ||
+            typeof characterData.Name !== "string" || !characterData.Name) return;
+        emitCharStore("Data", JSON.stringify(characterData));
+        emitCharStore("Name", characterData.Name);
+        if (initializedCharacterUuid !== characterData.UUID) {
+            // A new character must not inherit the previous character's
+            // balances, ownership scope or affiliation. Later refreshes of
+            // the same character must not clobber live money and XP events.
+            initializedCharacterUuid = characterData.UUID;
+            characterData.FractionID = characterData.FractionID ?? 0;
+            characterData.FractionLVL = characterData.FractionLVL ?? "";
+            characterData.OrganizationID = characterData.OrganizationID ?? 0;
+            InitCharDataToName.forEach(data => {
+                if (characterData[data.name] == null) return;
+                const value = characterData[data.name];
+                if (!data.noInit) mp.events.call('client.charStore.' + data.name, value, data.isString);
+                else emitCharStore(data.name, data.isString ? String(value) : value);
+            });
+        }
+    } catch (e) {
+        mp.events.callRemote("client_trycatch", "player/hud", "client.inventory.stats", e.toString());
+    }
 });
 
 gm.events.add('client.accountStore.otherStatsData', (json) => {
-	const characterData = getStatsData (json);
-	mp.gui.emmit(`window.accountStore.otherStatsData('${JSON.stringify(characterData)}')`);
+    try {
+        const characterData = getStatsData(json);
+        mp.gui.emmit(`window.accountStore.otherStatsData(${JSON.stringify(JSON.stringify(characterData))})`);
+    } catch (e) {
+        mp.events.callRemote("client_trycatch", "player/hud", "otherStatsData", e.toString());
+    }
 });
-
-
-
-
 
 InitCharDataToName.forEach(data => {
-	if (!data.noInit) {
-		gm.events.add('client.charStore.' + data.name, function (value, isString = false) {
-			if (!isString)
-				mp.gui.emmit(`window.charStore.char${data.name} (${value})`);
-			else
-				mp.gui.emmit(`window.charStore.char${data.name} ('${value}')`);
-		});
-	}
+    if (!data.noInit) {
+        gm.events.add('client.charStore.' + data.name, function (value, isString = false) {
+            if (value !== undefined) emitCharStore(data.name, isString ? String(value) : value);
+        });
+    }
 });
-
-
 
 //
 

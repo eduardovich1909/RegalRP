@@ -1,5 +1,6 @@
 """Exercise the actual phone app with a mocked RAGE RPC bridge; no GTA needed."""
-import os
+import os,json
+from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
@@ -28,8 +29,20 @@ with sync_playwright() as p:
  },invoke:()=>{}};""")
  page.goto(URL,wait_until='domcontentloaded',timeout=60000)
  page.wait_for_function("typeof window.router==='object'")
+ # Optional fixture is captured from the actual native HUD bridge, not a
+ # fabricated charUUID setter in CEF. Opening Auto Plus first must work.
+ bootstrap=os.environ.get('REGAL_CHARACTER_BOOTSTRAP_FIXTURE')
+ initial_bootstrap=bool(bootstrap)
+ if bootstrap:
+  page.evaluate("window.__autoPlusSnapshot.scope=701")
+  for script in json.loads(Path(bootstrap).read_text()):page.evaluate(script)
  def open_phone():
-  page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(window.__autoPlusSnapshot.scope||123);window.hudStore.isHudNewPhone(true)")
+  global initial_bootstrap
+  if initial_bootstrap:
+   initial_bootstrap=False
+   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.hudStore.isHudNewPhone(true)")
+  else:
+   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(window.__autoPlusSnapshot.scope||123);window.hudStore.isHudNewPhone(true)")
   page.locator('#newphone').get_by_role('button',name='Разблокировать телефон',exact=True).click(timeout=10000)
   page.locator('#newphone').get_by_role('button',name='Транспорт',exact=True).click(timeout=10000)
  def close_phone():

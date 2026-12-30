@@ -1381,6 +1381,9 @@ namespace NeptuneEvo
                         garage?.SpawnCars(house.GetVehiclesCarNumber(), house);
                     }
                     Character.BindConfig.Repository.InitAdmin(player);
+                    // Publish the current character before the playable HUD and runtime needs/XP.
+                    // The phone, parking and bank must not depend on first opening F2/I.
+                    Chars.Repository.PlayerStats(player);
                 }
 
                 Trigger.ClientEvent(player, "ready");
