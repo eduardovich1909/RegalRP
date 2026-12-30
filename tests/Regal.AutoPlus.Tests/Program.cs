@@ -23,3 +23,17 @@ Check(next.Matches("A1", other) && !next.Matches("A1", registered), "fresh reque
 for (int i = 0; i < 5000; i++) next.Add("X" + i, new object());
 Check(next.Matches("A1", other) && next.Matches("Z99", null), "large world preserves exact independent lookup");
 Console.WriteLine($"{checks} native plate catalog checks passed");
+
+var gate = new CatalogLoadGate();
+Check(gate.TryStart(0, out var delay) && delay == 0, "first session request admitted");
+Check(!gate.TryStart(0, out delay) && delay == 500, "same tick flood rejected");
+Check(!gate.TryStart(499, out delay) && delay == 1, "retry hint is remaining time");
+Check(gate.TryStart(500, out delay) && delay == 0, "rejected requests do not extend cooldown");
+Check(!gate.TryStart(499, out delay) && delay == 500, "regressing monotonic timestamp rejected");
+Check(!gate.TryStart(-1, out delay), "invalid timestamp rejected");
+Check(new CatalogLoadGate().TryStart(500, out delay), "different session independent");
+int admitted = 0;
+Parallel.For(0, 1000, i => { if (gate.TryStart(1000, out _)) System.Threading.Interlocked.Increment(ref admitted); });
+Check(admitted == 1, "1000 concurrent same-tick requests admit exactly one");
+Check(gate.TryStart(long.MaxValue, out delay) && !gate.TryStart(long.MaxValue, out delay) && delay == 500, "timestamp boundary cannot overflow window");
+Console.WriteLine($"{checks} Auto Plus snapshot and throttle checks passed");

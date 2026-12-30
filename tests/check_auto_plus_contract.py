@@ -24,3 +24,10 @@ assert 'var nativeSnapshot = CaptureNativeSnapshot();' in catalog, 'one native p
 assert catalog.index('var nativeSnapshot = CaptureNativeSnapshot();') < catalog.index('foreach (var number in vehiclesNumber)')
 assert 'Status(player, vehicleData, house, garage, out var point, nativeSnapshot)' in catalog
 assert 'snapshot ?? CaptureNativeSnapshot()' in repo, 'single-car commands must capture fresh state'
+
+# Reject expensive remote requests before locking the character-change gate.
+load=repo[repo.index('public static void GetCarData'):repo.index('private static bool CanAccessVehicle')]
+assert 'sessionData.CarCatalogRequests.TryStart(Environment.TickCount64, out var retryAfterMs)' in load
+assert load.index('sessionData.CarCatalogRequests.TryStart') < load.index('lock (Character.Change.Repository.Gate)')
+assert '"client.phone.cars.retry", request, retryAfterMs' in load
+assert 'ReferenceEquals(player.GetSessionData(), sessionData)' in load and 'ReferenceEquals(player.GetCharacterData(), characterData)' in load

@@ -12,6 +12,12 @@ let capacity = null;
 let scope = null;
 let requestCounter = 0;
 let pendingRequest = null;
+let retryTimer = null;
+let retryCount = 0;
+const cancelRetry = () => {
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+};
 const categories = new Set(["personal", "rent", "homeowner", "resident"]);
 const statuses = new Set(["road", "occupied", "stored", "garage", "assigned", "impound", "air-service", "pending", "unavailable"]);
 const categoryLabel = (category) => translateText({personal:"Личный",rent:"Аренда",homeowner:"Домовладельца",resident:"Подселённого"}[category]);
@@ -67,6 +73,8 @@ const reset = (nextState) => {
 const publish = () => mp.gui.emmit(`window.listernEvent ('phoneCarsLoad')`);
 
 gm.events.add(clientName + "load", () => {
+    cancelRetry();
+    retryCount = 0;
     reset("loading");
     requestCounter = requestCounter >= 2147483647 ? 1 : requestCounter + 1;
     pendingRequest = requestCounter;
@@ -75,6 +83,7 @@ gm.events.add(clientName + "load", () => {
 
 gm.events.add(clientName + "init", (vehiclesJson, _inGarage, _isOwner, infoJson, request) => {
     if (pendingRequest === null || request !== pendingRequest) return;
+    cancelRetry();
     pendingRequest = null;
     reset("loading");
     try {
@@ -100,8 +109,25 @@ gm.events.add(clientName + "init", (vehiclesJson, _inGarage, _isOwner, infoJson,
     publish();
 });
 
+// A fast reopen/refresh is still a fresh request, never a cached reply.
+gm.events.add(clientName + "retry", (request, delay) => {
+    if (pendingRequest === null || request !== pendingRequest || retryTimer !== null) return;
+    if (!Number.isInteger(delay) || delay < 1 || delay > 500 || retryCount >= 2) {
+        cancelRetry();
+        pendingRequest = null;
+        reset("error");
+        publish();
+        return;
+    }
+    retryCount++;
+    retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (pendingRequest === request) mp.events.callRemote(serverName + "load", request);
+    }, delay + 25);
+});
 gm.events.add(clientName + "error", (request) => {
     if (pendingRequest === null || request !== pendingRequest) return;
+    cancelRetry();
     pendingRequest = null;
     reset("error");
     publish();

@@ -34,8 +34,21 @@ namespace NeptuneEvo.Players.Phone.Cars
                     Trigger.ClientEvent(player, "client.phone.cars.error",request);
                     return;
                 }
+                if (!sessionData.CarCatalogRequests.TryStart(Environment.TickCount64, out var retryAfterMs))
+                {
+                    Trigger.ClientEvent(player, "client.phone.cars.retry", request, retryAfterMs);
+                    return;
+                }
                 lock (Character.Change.Repository.Gate)
                 {
+                    // Character selection can change while waiting for the global gate.
+                    if (!player.Exists || !ReferenceEquals(player.GetSessionData(), sessionData) ||
+                        !ReferenceEquals(player.GetAccountData(), accountData) || !ReferenceEquals(player.GetCharacterData(), characterData) ||
+                        !sessionData.IsConnect || !characterData.IsSpawned || !ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID), player))
+                    {
+                        if (player.Exists) Trigger.ClientEvent(player, "client.phone.cars.error", request);
+                        return;
+                    }
                     var house = HouseManager.GetHouse(player);
                     var garage = house?.GetGarageData();
                     var ownerName = house?.Owner ?? sessionData.Name;
