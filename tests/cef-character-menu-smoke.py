@@ -60,6 +60,10 @@ with sync_playwright() as p:
     assert 'Уровень розыска' in shell.inner_text() and 'Предупреждения' in shell.inner_text()
     page.get_by_role('button',name='Имущество',exact=True).click()
     assert '#12' in shell.inner_text() and 'Гаражных мест' in shell.inner_text()
+    page.evaluate("window.charStore.updateNameWithJSON('housePaid','null');window.charStore.updateNameWithJSON('houseCopiesHour',JSON.stringify('$0'));window.charStore.updateNameWithJSON('BizPaid','null');window.charStore.updateNameWithJSON('BizCash','null')")
+    shell.get_by_text('Не начисляется',exact=True).wait_for()
+    assert 'null ч.' not in shell.inner_text() and 'undefined ч.' not in shell.inner_text()
+
     page.get_by_role('button',name='Навыки',exact=True).click()
     assert '200 / 1000' in shell.inner_text()
     page.get_by_role('button',name='Лицензии',exact=True).click()

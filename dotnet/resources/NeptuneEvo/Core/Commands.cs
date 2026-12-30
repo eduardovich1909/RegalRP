@@ -1453,49 +1453,11 @@ namespace NeptuneEvo.Core
                     //
                     
                     
-                    var house = HouseManager.GetHouse($"{firstname}_{lastname}", false);
-                    var garage = house?.GetGarageData();
-                    if (house != null)
-                    {
-                        charData.Add(house.ID);//28
-                        int houseBank = (int)Bank.GetBalance(house.BankID);
-                        charData.Add(HouseManager.HouseTypeList[house.Type].Name);//29
-                        charData.Add(house.Price == 0 ? "$0 / $0" : $"${Wallet.Format(houseBank)} / ${Wallet.Format(Chars.Repository.GetTax(house.Price, vipLvl))}");//30
-                        var tax = Convert.ToInt32(house.Price / 100 * 0.026);
-                        charData.Add(house.Price == 0 ? "$0" : $"${Wallet.Format(tax)}");//31
-                        int paid = (houseBank == 0 || tax == 0) ? 0 : Convert.ToInt32(houseBank / tax);
-                        charData.Add(paid);//32
-                        charData.Add(garage != null ? GarageManager.GarageTypes[garage.Type].MaxCars : 0);//33
-                    }
-                    else
-                    {
-                        charData.Add(null);//28
-                        charData.Add(null);//29
-                        charData.Add(null);//30
-                        charData.Add(null);//31
-                        charData.Add(null);//32
-                        charData.Add(null);//33
-                    }
+                    List<int> bizIDs=null;
+                    try { bizIDs=JsonConvert.DeserializeObject<List<int>>(charRow["biz"].ToString()); }
+                    catch(Newtonsoft.Json.JsonException) { /* Orphaned property data must not hide the rest of the profile. */ }
+                    Chars.ProfilePropertyProjection.Append(charData,$"{firstname}_{lastname}",bizIDs,vipLvl);
 
-                    var bizIDs = JsonConvert.DeserializeObject<List<int>>(charRow["biz"].ToString());
-                    if (bizIDs.Count > 0)
-                    {
-                        Business biz = BusinessManager.BizList[bizIDs[0]];
-                        charData.Add(biz.ID);//34
-                        int BizBank = (int)Bank.GetBalance(biz.BankID);
-                        charData.Add(biz.SellPrice == 0 ? "$0 / $0" : $"${Wallet.Format(BizBank)} / ${Wallet.Format(Chars.Repository.GetTax(biz.SellPrice, vipLvl, biz.Tax))}");//35
-                        charData.Add(biz.SellPrice == 0 ? "$0" : $"${Wallet.Format(Convert.ToInt32(biz.SellPrice / 100 * biz.Tax))}");//36
-                        int paid = (BizBank == 0 || biz.SellPrice == 0) ? 0 : BizBank / Convert.ToInt32(biz.SellPrice / 100 * biz.Tax);
-                        charData.Add(paid);//37
-                    }
-                    else
-                    {
-                        charData.Add(null);//34
-                        charData.Add(null);//35
-                        charData.Add(null);//36
-                        charData.Add(null);//37
-                    }
-                    
                     charData.Add(JsonConvert.DeserializeObject<List<bool>>(charRow["licenses"].ToString()));//38
                     charData.Add(null);//39
                     charData.Add(null);//40

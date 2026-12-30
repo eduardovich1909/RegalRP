@@ -112,6 +112,7 @@ python3 tests/check_tent_offer_contract.py
 node tests/regal-tent-offer-client.mjs
 dotnet run --project tests/Regal.TentOffer.Tests/Regal.TentOffer.Tests.csproj
 dotnet run --project tests/Regal.Security.Tests/Regal.Security.Tests.csproj
+dotnet run --project tests/Regal.Profile.Tests/Regal.Profile.Tests.csproj
 dotnet run --project tests/Regal.DrivingExam.Tests/Regal.DrivingExam.Tests.csproj
 dotnet run --project tests/Regal.Progression.Tests/Regal.Progression.Tests.csproj
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj

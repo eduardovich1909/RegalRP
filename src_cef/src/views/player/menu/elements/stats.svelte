@@ -35,6 +35,7 @@
     $: initials = (data?.Name || '').split(/\s+/).filter(Boolean).slice(0,2).map(s=>s[0].toUpperCase()).join('');
     const bool = value => String(value).toLowerCase() === 'true' || value === 1 || value === '1';
     const valueOrDash = value => value === undefined || value === null || value === '' ? '—' : value;
+    const paidHours = (hours,hourly) => hourly === "$0" ? "Не начисляется" : hours == null ? "—" : hours+" ч.";
     const money = value => value === undefined || value === null || !Number.isFinite(Number(value)) ? '—' : '$ ' + format('money', value);
     const date = value => value && moment(value).isValid() ? moment(value).format('DD.MM.YYYY HH:mm') : '—';
     const duration = value => {
@@ -78,8 +79,8 @@
         ['ID-карта', '#'+data.UUID],
         ['Номер банковского счёта', data.Bank]
     ] : [];
-    $: homeRows = hasHome ? [['Дом','#'+data.houseId],['Класс',data.houseType],['Налоговый счёт',data.houseCash],['Списывается в час',data.houseCopiesHour],['Оплачено на',data.housePaid+' ч.'],['Гаражных мест',data.maxcars]] : [];
-    $: businessRows = hasBusiness ? [['Бизнес','#'+data.BizId],['Налоговый счёт',data.BizCash],['Списывается в час',data.BizCopiesHour],['Оплачено на',data.BizPaid+' ч.']] : [];
+    $: homeRows = hasHome ? [['Дом','#'+data.houseId],['Класс',data.houseType],['Налоговый счёт',data.houseCash],['Списывается в час',data.houseCopiesHour],['Оплачено на',paidHours(data.housePaid,data.houseCopiesHour)],['Гаражных мест',data.maxcars]] : [];
+    $: businessRows = hasBusiness ? [['Бизнес','#'+data.BizId],['Налоговый счёт',data.BizCash],['Списывается в час',data.BizCopiesHour],['Оплачено на',paidHours(data.BizPaid,data.BizCopiesHour)]] : [];
 </script>
 
 {#if ready}

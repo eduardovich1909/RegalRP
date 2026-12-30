@@ -8537,48 +8537,8 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 //
                 
                 
-                var house = HouseManager.GetHouse($"{targetCharacterData.FirstName}_{targetCharacterData.LastName}", false);
-                var garage = house?.GetGarageData();
-                if (house != null)
-                {
-                    charData.Add(house.ID);//29
-                    int houseBank = (int)Bank.GetBalance(house.BankID);
-                    charData.Add(HouseManager.HouseTypeList[house.Type].Name);//30
-                    charData.Add(house.Price == 0 ? "$0 / $0" : $"${Wallet.Format(houseBank)} / ${Wallet.Format(GetTax(house.Price, targetAccountData.VipLvl))}");//31
-                    var tax = Convert.ToInt32(house.Price / 100 * 0.026);
-                    charData.Add(house.Price == 0 ? "$0" : $"${Wallet.Format(tax)}");//32
-                    int paid = (houseBank == 0 || tax == 0) ? 0 : Convert.ToInt32(houseBank / tax);
-                    charData.Add(paid);//33
-                    charData.Add(garage != null ? GarageManager.GarageTypes[garage.Type].MaxCars : 0);//34
-                }
-                else
-                {
-                    charData.Add(null);//29
-                    charData.Add(null);//30
-                    charData.Add(null);//31
-                    charData.Add(null);//32
-                    charData.Add(null);//33
-                    charData.Add(null);//34
-                }
+                ProfilePropertyProjection.Append(charData,$"{targetCharacterData.FirstName}_{targetCharacterData.LastName}",targetCharacterData.BizIDs,targetAccountData.VipLvl);
 
-                if (targetCharacterData.BizIDs.Count > 0)
-                {
-                    Business biz = BusinessManager.BizList[targetCharacterData.BizIDs[0]];
-                    charData.Add(biz.ID);//35
-                    int BizBank = (int)Bank.GetBalance(biz.BankID);
-                    charData.Add(biz.SellPrice == 0 ? "$0 / $0" : $"${Wallet.Format(BizBank)} / ${Wallet.Format(Repository.GetTax(biz.SellPrice, targetAccountData.VipLvl, biz.Tax))}");//36
-                    charData.Add(biz.SellPrice == 0 ? "$0" : $"${Wallet.Format(Convert.ToInt32(biz.SellPrice / 100 * biz.Tax))}");//37
-                    int paid = (BizBank == 0 || biz.SellPrice == 0) ? 0 : BizBank / Convert.ToInt32(biz.SellPrice / 100 * biz.Tax);
-                    charData.Add(paid);//38
-                }
-                else
-                {
-                    charData.Add(null);//35
-                    charData.Add(null);//36
-                    charData.Add(null);//37
-                    charData.Add(null);//38
-                }
-                
                 charData.Add(targetCharacterData.Licenses);//39
                 if (targetCharacterData.WantedLVL != null)
                     charData.Add(targetCharacterData.WantedLVL.Level);//40

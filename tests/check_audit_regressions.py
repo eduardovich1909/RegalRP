@@ -529,6 +529,19 @@ class Regression(unittest.TestCase):
   self.assertIn('item && item.ItemId != 0 && canOpenMenu',slot)
   self.assertIn('role="button" tabindex="0"',slot)
   self.assertIn('event.detail === 0',slot)
+ def test_profile_property_projection_does_not_break_hud(self):
+  repo=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs').split('public static void PlayerStats(',1)[1].split('public static int GetTax(',1)[0]
+  cmd=read('dotnet/resources/NeptuneEvo/Core/Commands.cs')
+  self.assertIn('ProfilePropertyProjection.Append(',repo)
+  self.assertIn('ProfilePropertyProjection.Append(',cmd)
+  self.assertNotIn('BusinessManager.BizList[targetCharacterData.BizIDs[0]]',repo)
+  self.assertLess(repo.index('ProfilePropertyProjection.Append('),repo.index('charData.Add(targetCharacterData.Licenses)'))
+  projection=read('dotnet/resources/NeptuneEvo/Chars/ProfilePropertyProjection.cs')
+  self.assertIn('new object[6]',projection)
+  self.assertIn('new object[4]',projection)
+  self.assertIn('b.Owner==characterName',projection)
+  self.assertIn('GarageManager.GarageTypes.TryGetValue',projection)
+  self.assertNotIn('(int)Bank.GetBalance',projection)
  def test_autoshop_sort_is_real_button_and_name_is_text(self):
   text=read('src_cef/src/views/business/autoshop/index.svelte')
   for key in ['price','speed','seat','boost']:
