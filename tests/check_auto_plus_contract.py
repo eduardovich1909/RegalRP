@@ -13,3 +13,8 @@ assert 'if(ambiguous) return "unavailable"' in repo, 'invalid/duplicate native r
 assert 'RAGE.Entities.Vehicles.All.OfType<ExtVehicle>()' in repo and 'PurchaseStore.CanonicalPlate(l.NumberPlate)==plate' in repo
 assert 'local.Access != access' not in repo and 'local.Access!=access' not in repo
 print('PASS Auto Plus server contract')
+
+assert 'int request' in repo and 'Main.GetPlayerByUUID(characterData.UUID)' in repo
+assert 'garageOccupied}),request)' in repo
+assert '"client.phone.cars.houseInit"' in (r/'dotnet/resources/NeptuneEvo/Houses/GarageManager.cs').read_text(encoding='utf-8-sig')
+assert 'phoneHouseCarsLoad' in (r/'src_cef/src/views/house/menu/elements/parking.svelte').read_text()

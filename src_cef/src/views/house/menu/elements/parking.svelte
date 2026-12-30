@@ -38,7 +38,7 @@
     let carsData = [];
 
     const updateLoad = () => {
-        executeClientAsync("phone.cars.getCarsList").then((result) => {
+        executeClientAsync("phone.cars.houseCarsList").then((result) => {
             if (hasJsonStructure(result)) {
                 carsData = JSON.parse(result);
                 //
@@ -74,7 +74,7 @@
 
     updateLoad ();
     import { addListernEvent } from 'api/functions';
-    addListernEvent("phoneCarsLoad", updateLoad);
+    addListernEvent("phoneHouseCarsLoad", updateLoad);
 
 
     let selectPage = 0;

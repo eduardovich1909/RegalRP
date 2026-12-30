@@ -44,7 +44,7 @@ gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _hous
 
 
     //
-    mp.events.call("client.phone.cars.init", carsData, menuAccess.includes("inGarage"), menuAccess.includes("sell"));
+    mp.events.call("client.phone.cars.houseInit", carsData, menuAccess.includes("inGarage"), menuAccess.includes("sell"));
 
     isCloseRemote = menuAccess.includes("inPark")
 });

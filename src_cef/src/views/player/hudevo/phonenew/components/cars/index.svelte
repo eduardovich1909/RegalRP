@@ -28,6 +28,9 @@
         favorites = loadFavorites(currentScope);
     }
 
+    // Never render another character's cached catalog, even if a response
+    // arrives during a character switch.
+    $: if (catalog.state==='ready' && catalog.scope!==$charUUID) setFailure();
     function setFailure() { catalog={state:'error',cars:[],scope:null,capacity:null,inGarage:false}; selectedKey=''; }
     function load() {
         catalog = {state:'loading',cars:[],scope:null,capacity:null,inGarage:false};
@@ -44,6 +47,7 @@
             if(destroyed||request!==generation)return;
             const data=JSON.parse(result);
             if (!data || !Array.isArray(data.cars) || !['loading','ready','error'].includes(data.state)) throw Error('Invalid snapshot');
+            if (data.state==='ready' && (!Number.isSafeInteger(data.scope) || data.scope<=0 || data.scope!==$charUUID)) throw Error('Wrong character');
             catalog = {...data,cars:data.state==='ready'?data.cars.filter(car=>carKey(car)&&typeof car.model==='string'&&typeof car.number==='string'):[]};
             if(catalog.state!=='loading')clearTimeout(timeout);
             if(!catalog.cars.some(car=>carKey(car)===selectedKey))selectedKey='';

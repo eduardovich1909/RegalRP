@@ -74,6 +74,10 @@ with sync_playwright() as p:
  close_phone();page.evaluate("window.__autoPlusSnapshot.scope=222")
  open_phone();root.get_by_role('button',name='Избранное',exact=True).click();assert cards.count()==0
  assert root.get_by_text('Нет подходящего транспорта',exact=True).count()==1
+ # A stale snapshot after a character swap must not reveal the former
+ # character's plates, even when its transport response was otherwise valid.
+ page.evaluate("window.charStore.charUUID(333);window.listernEvent('phoneCarsLoad')")
+ root.get_by_text('Не удалось загрузить транспорт',exact=True).wait_for();assert cards.count()==0
  close_phone();page.evaluate("window.__autoPlusSnapshot={state:'error',cars:[],scope:null,capacity:null,inGarage:false}")
  open_phone();root.get_by_text('Не удалось загрузить транспорт',exact=True).wait_for();assert root.get_by_text('Не удалось загрузить транспорт',exact=True).count()==1;assert cards.count()==0
  print('PASS favorite per character and explicit empty/error, no ghost rows')

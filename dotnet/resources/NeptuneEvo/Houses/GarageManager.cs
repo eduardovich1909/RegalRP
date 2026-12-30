@@ -1346,21 +1346,21 @@ namespace NeptuneEvo.Houses
             {
                 if (garage.CarSlots[index] == autoId)
                 {
-                    Trigger.ClientEvent(player, "client.phone.cars.error");
+                    Trigger.ClientEvent(player, "client.phone.cars.houseError");
                     return;
                 }
 
                 var vehicleData1 = VehicleManager.GetVehicleToAutoId(autoId);
                 if (vehicleData1 == null)
                 {
-                    Trigger.ClientEvent(player, "client.phone.cars.error");
+                    Trigger.ClientEvent(player, "client.phone.cars.houseError");
                     return;
                 }
 
                 var vehicleData2 = VehicleManager.GetVehicleToAutoId(garage.CarSlots[index]);
                 if (vehicleData2 == null||!house.CanPark(vehicleData2.Holder)||Core.VehicleRecovery.IsPending(0,vehicleData2.SqlId)||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData2.SqlId))
                 {
-                    Trigger.ClientEvent(player, "client.phone.cars.error");
+                    Trigger.ClientEvent(player, "client.phone.cars.houseError");
                     return;
                 }
 
@@ -1369,7 +1369,7 @@ namespace NeptuneEvo.Houses
                 /*if (vehicle1 == null || vehicleLocalData1 == null)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Такой машины больше не существует.", 3000);
-                    Trigger.ClientEvent(player, "client.phone.cars.error");
+                    Trigger.ClientEvent(player, "client.phone.cars.houseError");
                     return;
                 }*/
                 var vehicle2 = VehicleData.LocalData.Repository.GetVehicleToNumber(VehicleAccess.Personal, vehicleData2.Number);
@@ -1377,7 +1377,7 @@ namespace NeptuneEvo.Houses
                 /*if (vehicle2 == null || vehicleLocalData2 == null)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Такой машины больше не существует.", 3000);
-                    Trigger.ClientEvent(player, "client.phone.cars.error");
+                    Trigger.ClientEvent(player, "client.phone.cars.houseError");
                     return;
                 }*/
                 //if ((vehicle1 != null && vehicleLocalData1.Access != VehicleAccess.Garage) || (vehicle2 != null && vehicleLocalData2.Access != VehicleAccess.Garage))
@@ -1386,7 +1386,7 @@ namespace NeptuneEvo.Houses
                 if ((vehicle1 != null && vehicleLocalData1.Access != VehicleAccess.Garage) || (vehicle2 != null && vehicleLocalData2.Access != VehicleAccess.Garage))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.TwoCarsInGarage), 3000);
-                    Trigger.ClientEvent(player, "client.phone.cars.error");
+                    Trigger.ClientEvent(player, "client.phone.cars.houseError");
                     return;
                 }
 
@@ -1406,7 +1406,7 @@ namespace NeptuneEvo.Houses
                 var vehicleData = VehicleManager.GetVehicleToAutoId(autoId);
                 if (vehicleData == null)
                 {
-                    Trigger.ClientEvent(player, "client.phone.cars.error");
+                    Trigger.ClientEvent(player, "client.phone.cars.houseError");
                     return;
                 }
 
@@ -1415,13 +1415,13 @@ namespace NeptuneEvo.Houses
                 /*if (vehicle1 == null || vehicleLocalData1 == null)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Такой машины больше не существует.", 3000);
-                    Trigger.ClientEvent(player, "client.phone.cars.error");
+                    Trigger.ClientEvent(player, "client.phone.cars.houseError");
                     return;
                 }*/
                 if (vehicle != null && localData?.Access != VehicleAccess.Garage)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CarMustInGarage), 3000);
-                    Trigger.ClientEvent(player, "client.phone.cars.error");
+                    Trigger.ClientEvent(player, "client.phone.cars.houseError");
                     return;
                 }
                 
@@ -1434,7 +1434,7 @@ namespace NeptuneEvo.Houses
             }
 
             var carsOwnerData = Players.Phone.Cars.Repository.GetCarToHouse(player, house?.Owner, house?.GetVehiclesCarNumber(), garage, false);
-            Trigger.ClientEvent(player, "client.phone.cars.init", JsonConvert.SerializeObject(carsOwnerData), true, house.Owner == sessionData.Name);
+            Trigger.ClientEvent(player, "client.phone.cars.houseInit", JsonConvert.SerializeObject(carsOwnerData), true, house.Owner == sessionData.Name);
             
             //Trigger.ClientEvent(player, "client.parking.confirm", autoId, index);
             garage.IsSave = true;

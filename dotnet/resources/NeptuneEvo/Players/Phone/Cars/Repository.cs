@@ -20,17 +20,18 @@ namespace NeptuneEvo.Players.Phone.Cars
 {
     public class Repository
     {
-        public static void GetCarData(ExtPlayer player)
+        public static void GetCarData(ExtPlayer player,int request)
         {
-            if (player == null || !player.Exists) return;
+            if (player == null || !player.Exists || request<=0) return;
             try
             {
                 var sessionData = player.GetSessionData();
                 var accountData = player.GetAccountData();
                 var characterData = player.GetCharacterData();
-                if (sessionData == null || accountData == null || characterData == null || !sessionData.IsConnect)
+                if (sessionData == null || accountData == null || characterData == null || !characterData.IsSpawned || !sessionData.IsConnect ||
+                    !ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID),player))
                 {
-                    Trigger.ClientEvent(player, "client.phone.cars.error");
+                    Trigger.ClientEvent(player, "client.phone.cars.error",request);
                     return;
                 }
                 lock (Character.Change.Repository.Gate)
@@ -64,12 +65,12 @@ namespace NeptuneEvo.Players.Phone.Cars
                     }
                     carsOwnerData.AddRange(GetCarToHouse(player, ownerName, vehiclesNumber, garage, inPark));
                     Trigger.ClientEvent(player, "client.phone.cars.init", JsonConvert.SerializeObject(carsOwnerData), inGarage,
-                        ownerName == sessionData.Name, JsonConvert.SerializeObject(new {scope=characterData.UUID,garageCapacity,garageOccupied}));
+                        ownerName == sessionData.Name, JsonConvert.SerializeObject(new {scope=characterData.UUID,garageCapacity,garageOccupied}),request);
                 }
             }
             catch
             {
-                Trigger.ClientEvent(player, "client.phone.cars.error");
+                Trigger.ClientEvent(player, "client.phone.cars.error",request);
             }
         }
 
