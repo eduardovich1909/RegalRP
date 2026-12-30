@@ -1,0 +1,25 @@
+using NeptuneEvo.Players.Phone.Cars;
+int checks = 0;
+void Check(bool value, string name) { if (!value) throw new Exception("FAIL " + name); Console.WriteLine("PASS " + name); checks++; }
+var snapshot = new NativePlateSnapshot<object>();
+var registered = new object();
+var other = new object();
+Check(snapshot.Matches("A1", null), "missing live and registered is absent");
+Check(!snapshot.Matches("A1", registered), "registry-only vehicle is ambiguous");
+Check(!snapshot.Matches(null, null), "invalid plate is not absent");
+snapshot.Add("A1", registered);
+Check(snapshot.Matches("A1", registered), "sole exact reference matches");
+Check(!snapshot.Matches("A1", other), "different registered reference is ambiguous");
+Check(!snapshot.Matches("A1", null), "unregistered living vehicle is ambiguous");
+snapshot.Add("A1", other);
+Check(!snapshot.Matches("A1", registered) && !snapshot.Matches("A1", other), "same canonical plate on two vehicles is ambiguous");
+snapshot.Add("B2", other); snapshot.Add("B2", other);
+Check(!snapshot.Matches("B2", other), "duplicated enumeration of same handle remains ambiguous");
+snapshot.Add(null, registered);
+Check(snapshot.Matches("C3", null), "invalid unrelated native plate does not taint valid registry");
+var next = new NativePlateSnapshot<object>();
+next.Add("A1", other);
+Check(next.Matches("A1", other) && !next.Matches("A1", registered), "fresh request sees replaced native identity");
+for (int i = 0; i < 5000; i++) next.Add("X" + i, new object());
+Check(next.Matches("A1", other) && next.Matches("Z99", null), "large world preserves exact independent lookup");
+Console.WriteLine($"{checks} native plate catalog checks passed");

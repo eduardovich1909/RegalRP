@@ -87,7 +87,7 @@ namespace NeptuneEvo.Players.Phone.Cars
 
         // This is a read-only snapshot. An ambiguous/missing native registration is
         // never treated as evidence of a deliverable vehicle or public location.
-        private static ExtVehicle ExactNative(VehicleData.Models.VehicleData car,out bool ambiguous)
+        private static ExtVehicle ExactNative(VehicleData.Models.VehicleData car,out bool ambiguous, NativePlateSnapshot<ExtVehicle> snapshot = null)
         {
             ambiguous=false;
             ExtVehicle vehicle = null;
@@ -104,11 +104,21 @@ namespace NeptuneEvo.Players.Phone.Cars
             // the sole native handle is already Personal (see TryTransitionRegistry).
             var plate=PurchaseStore.CanonicalPlate(car.Number);
             if(plate==null){ambiguous=true;return null;}
-            var live=RAGE.Entities.Vehicles.All.OfType<ExtVehicle>().Where(v=>v.Exists&&
-                v.GetVehicleLocalData() is VehicleLocalData l&&(l.Access==VehicleAccess.Personal||l.Access==VehicleAccess.Garage)&&PurchaseStore.CanonicalPlate(l.NumberPlate)==plate).ToArray();
-            if(vehicle==null ? live.Length!=0 : live.Length!=1||!ReferenceEquals(vehicle,live[0]))
+            if (!(snapshot ?? CaptureNativeSnapshot()).Matches(plate, vehicle))
             {ambiguous=true;return null;}
             return vehicle;
+        }
+
+        // Request-local only: never retain native handles across catalog requests or
+        // use an earlier catalog snapshot to authorize a locate/delivery command.
+        private static NativePlateSnapshot<ExtVehicle> CaptureNativeSnapshot()
+        {
+            var snapshot = new NativePlateSnapshot<ExtVehicle>();
+            foreach (var vehicle in RAGE.Entities.Vehicles.All.OfType<ExtVehicle>())
+                if (vehicle.Exists && vehicle.GetVehicleLocalData() is VehicleLocalData local &&
+                    (local.Access == VehicleAccess.Personal || local.Access == VehicleAccess.Garage))
+                    snapshot.Add(PurchaseStore.CanonicalPlate(local.NumberPlate), vehicle);
+            return snapshot;
         }
 
         private static bool ExactGarage(ExtPlayer player, VehicleData.Models.VehicleData car, House house, Garage garage)
@@ -118,13 +128,13 @@ namespace NeptuneEvo.Players.Phone.Cars
                 house.CanPark(player.Name) && house.CanPark(car.Holder) && garage.CarSlots.Values.Count(id=>id==car.SqlId)==1;
         }
 
-        private static string Status(ExtPlayer player, VehicleData.Models.VehicleData car, House house, Garage garage, out Vector3 destination)
+        private static string Status(ExtPlayer player, VehicleData.Models.VehicleData car, House house, Garage garage, out Vector3 destination, NativePlateSnapshot<ExtVehicle> snapshot = null)
         {
             destination = null;
             if (VehicleRecovery.IsPending(0,car.SqlId) || Players.Phone.Auction.Repository.IsAssetBlocked(AuctionType.Vehicle,car.SqlId) ||
                 Players.Phone.Auction.Repository.IsElement(AuctionType.Vehicle,car.SqlId)) return "pending";
             if (Ticket.IsVehicleTickets(car.SqlId)) { destination=Ticket.PedPos; return "impound"; }
-            var vehicle=ExactNative(car,out var ambiguous);
+            var vehicle=ExactNative(car,out var ambiguous,snapshot);
             if(ambiguous) return "unavailable";
             var local=vehicle?.GetVehicleLocalData();
             var assigned=ExactGarage(player,car,house,garage);
@@ -245,6 +255,8 @@ namespace NeptuneEvo.Players.Phone.Cars
                 var carsOwnerData = new List<List<object>>();
                 var carsOtherData = new List<List<object>>();
                 
+                if (vehiclesNumber == null || vehiclesNumber.Count == 0) return carsOwnerData;
+                var nativeSnapshot = CaptureNativeSnapshot();
                 foreach (var number in vehiclesNumber)
                 {
                     var vehicleData = VehicleManager.GetVehicleToNumber(number);
@@ -300,7 +312,7 @@ namespace NeptuneEvo.Players.Phone.Cars
                         carData.Add(price);
                     }
                     else carData.Add(null);
-                    var status = Status(player, vehicleData, house, garage, out var point);
+                    var status = Status(player, vehicleData, house, garage, out var point, nativeSnapshot);
                     var category = vehicleData.Holder == sessionData.Name ? "personal" : vehicleData.Holder == ownerName ? "homeowner" : "resident";
                     carData.Add(new { category, status, canLocate=ValidPoint(point) });
 

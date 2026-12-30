@@ -10,7 +10,7 @@ assert 'garage.Position' in repo and 'createWaypoint' in repo
 assert 'garageCapacity' in repo and 'garageOccupied' in repo
 assert 'VehicleStreaming.CreateVehicle' not in repo and 'Wallet.Change' not in repo, 'read-only phone must not mutate native vehicles or money'
 assert 'if(ambiguous) return "unavailable"' in repo, 'invalid/duplicate native registry must fail closed instead of routing to an assigned garage'
-assert 'RAGE.Entities.Vehicles.All.OfType<ExtVehicle>()' in repo and 'PurchaseStore.CanonicalPlate(l.NumberPlate)==plate' in repo
+assert 'RAGE.Entities.Vehicles.All.OfType<ExtVehicle>()' in repo and 'snapshot.Add(PurchaseStore.CanonicalPlate(local.NumberPlate), vehicle)' in repo and '.Matches(plate, vehicle)' in repo
 assert 'local.Access != access' not in repo and 'local.Access!=access' not in repo
 print('PASS Auto Plus server contract')
 
@@ -18,3 +18,9 @@ assert 'int request' in repo and 'Main.GetPlayerByUUID(characterData.UUID)' in r
 assert 'garageOccupied}),request)' in repo
 assert '"client.phone.cars.houseInit"' in (r/'dotnet/resources/NeptuneEvo/Houses/GarageManager.cs').read_text(encoding='utf-8-sig')
 assert 'phoneHouseCarsLoad' in (r/'src_cef/src/views/house/menu/elements/parking.svelte').read_text()
+# The catalog should capture the world once, outside the per-car loop.
+catalog=repo[repo.index('public static List<List<object>> GetCarToHouse'):]
+assert 'var nativeSnapshot = CaptureNativeSnapshot();' in catalog, 'one native plate snapshot per catalog, not one world scan per row'
+assert catalog.index('var nativeSnapshot = CaptureNativeSnapshot();') < catalog.index('foreach (var number in vehiclesNumber)')
+assert 'Status(player, vehicleData, house, garage, out var point, nativeSnapshot)' in catalog
+assert 'snapshot ?? CaptureNativeSnapshot()' in repo, 'single-car commands must capture fresh state'
