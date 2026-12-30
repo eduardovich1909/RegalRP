@@ -115,9 +115,14 @@ namespace NeptuneEvo.Core
             // Do not move or duplicate any extant vehicle. Nearby users can
             // walk to it; far-away users receive a waypoint from native coords.
             var point=vehicle.Position;
-            Trigger.ClientEvent(player,"createWaypoint",point.X,point.Y);
+            var playerPoint=player.Position;
+            if(!ValidPoint(playerPoint)||!ValidPoint(point))return false;
+            var distance=playerPoint.DistanceTo(point);
+            if(!VehicleIdleRules.ValidDistance(distance))return false;
+            var far=VehicleIdleRules.NeedsWaypoint(distance);
+            if(far)Trigger.ClientEvent(player,"createWaypoint",point.X,point.Y);
             Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,
-                player.Position.DistanceTo(point)<=5f?"Транспорт уже находится рядом.":"Транспорт уже на карте. Маршрут построен.",3500);
+                far?"Транспорт уже на карте. Маршрут построен.":"Транспорт уже находится рядом.",3500);
             return true;
         }
         private static bool Occupied(ExtVehicle vehicle,VehicleLocalData local)=>local.Occupants==null||

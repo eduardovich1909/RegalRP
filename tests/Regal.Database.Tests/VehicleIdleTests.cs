@@ -11,6 +11,11 @@ internal static class VehicleIdleTests
     {
         check(!VehicleIdleRules.Due(-1,500_000)&&!VehicleIdleRules.Due(10,9)&&!VehicleIdleRules.Due(10,300_009)&&
             VehicleIdleRules.Due(10,300_010)&&VehicleIdleRules.Due(10,301_000),"idle storage only after five uninterrupted monotonic minutes");
+        check(VehicleIdleRules.ValidDistance(0)&&VehicleIdleRules.ValidDistance(5)&&!VehicleIdleRules.NeedsWaypoint(0)&&
+            !VehicleIdleRules.NeedsWaypoint(5)&&VehicleIdleRules.NeedsWaypoint(5.01)&&VehicleIdleRules.NeedsWaypoint(100),
+            "live car within five metres preserves existing GPS; distant car receives a route");
+        check(!VehicleIdleRules.ValidDistance(double.NaN)&&!VehicleIdleRules.ValidDistance(double.PositiveInfinity)&&
+            !VehicleIdleRules.ValidDistance(-1)&&!VehicleIdleRules.NeedsWaypoint(double.NaN),"invalid distance never creates a waypoint");
         string observed=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"regal-observed-"+Guid.NewGuid().ToString("N"),"models.json");
         try
         {
