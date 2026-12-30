@@ -8,7 +8,7 @@ test('quest snapshots and selected actor are passed as data, not interpolated co
  const source=read('src_client/player/npc_dialogs.js');
  const handlers=new Map(),values=[];
  const window={questStore:{init:x=>values.push(['init',JSON.parse(x)]),selectQuest:x=>values.push(['selected',x])}};
- const sandbox={pendingStarterRoute:7,window,gm:{events:{add:(name,fn)=>handlers.set(name,fn)}},mp:{gui:{emmit:code=>vm.runInNewContext(code,{window})},peds:{forEach:()=>{}}}};
+ const sandbox={pendingStarterRoute:7,questNameToPeds:{},window,gm:{events:{add:(name,fn)=>handlers.set(name,fn)}},mp:{gui:{emmit:code=>vm.runInNewContext(code,{window})},peds:{forEach:()=>{}}}};
  vm.runInNewContext(source.slice(source.indexOf('let StartQuest = null;'),source.indexOf('let isQuestOpen = false;')),sandbox);
  vm.runInNewContext(source.slice(source.indexOf("gm.events.add('client.quest.selectedQuest'"),source.indexOf('const colors = [255, 255, 255, 255];')),sandbox);
  const fixture=[{ActorName:"npc_a'b",Line:2,Stage:1}];

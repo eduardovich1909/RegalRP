@@ -2,7 +2,6 @@
     import { translateText } from 'lang';
     import './regal.css';
     import './fonts/style.css';
-    import { getQuest } from 'json/quests/quests.js';
     import { format } from 'api/formatter';
     import { storeQuests, selectQuest } from 'store/quest';
     import { executeClient } from 'api/rage';
@@ -12,21 +11,7 @@
     let selectedActor = null;
     let QuestsList = [];
     let quest = null;
-    let previousSnapshot;
-
-    // Always use the current server snapshot, including an empty list.
-    $: {
-        const input = Array.isArray($storeQuests) ? $storeQuests : [];
-        if (input.length && previousSnapshot !== $storeQuests) executeClient("client.quest.selectQuest.Clear");
-        previousSnapshot = $storeQuests;
-        QuestsList = input.flatMap(data => {
-            try {
-                const info = getQuest(data.ActorName, data.Line);
-                if (!info?.Title || !info?.Desc || !Array.isArray(info.Tasks) || !info.Tasks.length || !Number.isInteger(data.Stage) || data.Stage < 0 || data.Stage > info.Tasks.length) return [];
-                return [{...info, ActorName:data.ActorName, Stage:data.Stage}];
-            } catch (_) { return []; }
-        });
-    }
+    $: QuestsList = $storeQuests.filter(info => info.Desc);
     $: quest = QuestsList.find(q => q.ActorName === selectedActor) || QuestsList.find(q => q.ActorName === $selectQuest) || QuestsList[0] || null;
     const onRoute = () => {
         if (visible && quest) executeClient('client.quest.router', quest.ActorName);

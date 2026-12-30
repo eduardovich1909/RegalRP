@@ -1,4 +1,4 @@
-global.questNameToPeds = {};
+global.questNameToPeds = Object.create(null);
 
 let pedsLightData = {};
 
@@ -2386,7 +2386,23 @@ const selectStartQuests = (entity) => {
 }
 
 
+const rememberQuestPed = (entity) => {
+    const actor = entity && entity.getVariable('questName');
+    if (typeof actor !== 'string' || actor.length <= 3) return;
+    if (!Array.isArray(questNameToPeds[actor])) questNameToPeds[actor] = [];
+    if (!questNameToPeds[actor].includes(entity)) questNameToPeds[actor].push(entity);
+};
+const forgetQuestPed = (entity) => {
+    for (const actor of Object.keys(questNameToPeds)) {
+        const list = questNameToPeds[actor];
+        if (!Array.isArray(list)) continue;
+        questNameToPeds[actor] = list.filter(ped => ped !== entity);
+        if (!questNameToPeds[actor].length) delete questNameToPeds[actor];
+    }
+};
+
 gm.events.add("pedStreamIn", (entity) => {
+    rememberQuestPed(entity);
     const questPed = entity.getVariable('questName');
     if (questPed != null) {
         if (PedAnimList[questPed]) {
@@ -2404,6 +2420,7 @@ gm.events.add("pedStreamIn", (entity) => {
 });
 
 gm.events.add("pedStreamOut", (entity) => {
+    forgetQuestPed(entity);
     if (pedsLightData[entity.remoteId]) {
         delete pedsLightData[entity.remoteId];
     }
@@ -2419,22 +2436,14 @@ gm.events.add("pedStreamOut", (entity) => {
 let StartQuest = null;
 gm.events.add('client.questStore.init', (json) => {
     pendingStarterRoute = 0;
-    mp.gui.emmit(`window.questStore.init(${JSON.stringify(json)})`);
-    
+    for (const actor of Object.keys(questNameToPeds)) delete questNameToPeds[actor];
     mp.peds.forEach((ped) => {
-        if (ped && ped.type === "ped") {  
-            const questName = ped.getVariable('questName');
-            if (typeof questName === "string" && questName.length > 3) {
-                if (typeof questNameToPeds [questName] !== "object")
-                    questNameToPeds [questName] = [];
-
-                questNameToPeds [questName].push(ped);
-
-                if (ped.handle !== 0)
-                    selectStartQuests(ped);
-            }     
+        if (ped && ped.type === "ped") {
+            rememberQuestPed(ped);
+            if (ped.handle !== 0) selectStartQuests(ped);
         }
     });
+    mp.gui.emmit(`window.questStore.init(${JSON.stringify(json)})`);
     /*StartQuest = JSON.parse (json);
     if (!StartQuest) return;
     else if (!StartQuest.ActorName) return;
@@ -2637,15 +2646,13 @@ gm.events.add('client.quest.routeStarter.result', (request, available, x, y) => 
 });
 
 
-let UsePedPosition = {}
+let UsePedPosition = Object.create(null)
 
 gm.events.add('client.quest.selectQuest.Add', (ActorName, isEnd) => {
     try {
-        if (ActorName && questNameToPeds [ActorName]) {
-            UsePedPosition [ActorName] = {
-                peds: questNameToPeds [ActorName],
-                isEnd: isEnd
-            }
+        if (typeof ActorName === 'string' && ActorName.length > 0) {
+            // A marker may be registered before the actual NPC streams in.
+            UsePedPosition[ActorName] = { actor: ActorName, isEnd: isEnd === true };
         }
     }
     catch (e) 
@@ -2656,7 +2663,7 @@ gm.events.add('client.quest.selectQuest.Add', (ActorName, isEnd) => {
 
 gm.events.add('client.quest.selectQuest.Clear', () => {
 
-    UsePedPosition = {}
+    UsePedPosition = Object.create(null)
 });
 
 gm.events.add('client.quest.selectQuest', (actorName) => {
@@ -2676,8 +2683,9 @@ gm.events.add("render", () => {
     if (questsData.length > 0) {
         const localPos = global.localplayer.position;
         questsData.forEach((questData) => {
-            questData.peds.forEach((ped) => {
-                if (mp.peds.exists (ped)) {
+            const peds = questNameToPeds[questData.actor] || [];
+            peds.forEach((ped) => {
+                if (mp.peds.exists(ped) && ped.handle !== 0) {
 
                     const dist = mp.game.system.vdist(ped.position.x, ped.position.y, ped.position.z, localPos.x, localPos.y, localPos.z);
                     if (dist < 10.0) {

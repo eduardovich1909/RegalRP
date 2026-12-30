@@ -125,6 +125,8 @@ dotnet run --project tests/Regal.StarterQuestRoute.Tests/Regal.StarterQuestRoute
 python3 tests/check_quest_conversation_contract.py
 dotnet run --project tests/Regal.QuestConversation.Tests/Regal.QuestConversation.Tests.csproj
 node --test tests/regal-quest-selection.mjs
+node --test tests/regal-quest-hud.mjs
+python3 tests/check_quest_hud_contract.py
 dotnet run --project tests/Regal.QuestSelection.Tests/Regal.QuestSelection.Tests.csproj
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj
 dotnet run --project tests/Regal.Survival.Tests/Regal.Survival.Tests.csproj

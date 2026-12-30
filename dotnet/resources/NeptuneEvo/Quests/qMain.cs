@@ -452,7 +452,10 @@ namespace NeptuneEvo.Quests
                     .ToList();
 
                 
-                var jsonQuestsData = JsonConvert.SerializeObject(questsData);
+                // Include only the safe presentation fields. Completion is
+                // authoritative and is distinct from merely reaching a stage.
+                var jsonQuestsData = JsonConvert.SerializeObject(questsData.Select(q =>
+                    new { q.ActorName, q.Line, q.Stage, q.Status, q.Complete }));
 
                 Trigger.ClientEvent(player, "client.questStore.init", jsonQuestsData);
             }
@@ -534,7 +537,9 @@ namespace NeptuneEvo.Quests
                 if (questData == null)
                     return;
 
+                if (questData.Complete == Complete) return;
                 questData.Complete = Complete;
+                if (questData.Use) InitQuests(player, characterData.QuestsData);
             }
             catch (Exception e)
             {
@@ -785,7 +790,8 @@ namespace NeptuneEvo.Quests
 
                 var quests = character.QuestsData.Where(q => q.ActorName == Zdobich.QuestName && q.Use).Take(2).ToList();
                 var destination = quests.Count == 1
-                    ? StarterQuestRoute.Resolve(quests[0].Line, quests[0].Use, character.LicenseStateUncertain, character.Licenses)
+                    ? StarterQuestRoute.Resolve(quests[0].Line, quests[0].Use, character.LicenseStateUncertain, character.Licenses,
+                        quests[0].Status == 1 && quests[0].Complete)
                     : StarterQuestRoute.Destination.Unavailable;
                 var position = destination == StarterQuestRoute.Destination.DrivingSchool ? Core.DrivingSchool.Position
                     : destination == StarterQuestRoute.Destination.Mentor ? Zdobich.Position : null;

@@ -17,7 +17,11 @@ var cases = new (int line, bool active, bool uncertain, bool[] licenses, D resul
 foreach(var c in cases)
     if(StarterQuestRoute.Resolve(c.line,c.active,c.uncertain,c.licenses)!=c.result)
         throw new Exception($"Unexpected route for line {c.line}, expected {c.result}");
-Console.WriteLine($"{cases.Length} starter quest route checks passed.");
+if (StarterQuestRoute.Resolve(7,true,true,null,true) != D.Mentor ||
+    StarterQuestRoute.Resolve(7,true,false,new[]{false,false},true) != D.Mentor ||
+    StarterQuestRoute.Resolve(7,false,false,new[]{false,false},true) != D.Unavailable)
+    throw new Exception("Completed accepted task must route to mentor, without reviving an inactive row.");
+Console.WriteLine($"{cases.Length+3} starter quest route checks passed.");
 
 var rewardLines = new[]{2,7,8,9,10,11,20,21,23,24,25,26,28,29,30,31,33};
 int actionChecks = 0;
