@@ -2418,6 +2418,7 @@ gm.events.add("pedStreamOut", (entity) => {
 
 let StartQuest = null;
 gm.events.add('client.questStore.init', (json) => {
+    pendingStarterRoute = 0;
     mp.gui.emmit(`window.questStore.init('${json}')`);
     
     mp.peds.forEach((ped) => {
@@ -2599,8 +2600,19 @@ const getNearestPed = (ActorName) => {
     return returnPed;
 }
 
+let starterRouteSequence = 0;
+let pendingStarterRoute = 0;
+
 gm.events.add('client.quest.router', (ActorName) => {
     try {
+        pendingStarterRoute = 0;
+        if (ActorName === "npc_zdobich") {
+            if (!global.loggedin) return;
+            starterRouteSequence = starterRouteSequence >= 2147483647 ? 1 : starterRouteSequence + 1;
+            pendingStarterRoute = starterRouteSequence;
+            mp.events.callRemote("server.quest.routeStarter", pendingStarterRoute);
+            return;
+        }
         const ped = getNearestPed (ActorName);
         if (ped != null && mp.peds.exists (ped)) {
             mp.events.call('notify', 2, 9, translateText("Вы поставили метку на карте!"), 3000);
@@ -2612,6 +2624,18 @@ gm.events.add('client.quest.router', (ActorName) => {
         mp.events.callRemote("client_trycatch", "quests", "client.quest.router", e.toString());
     }
 });
+
+gm.events.add('client.quest.routeStarter.result', (request, available, x, y) => {
+    if (!global.loggedin || !pendingStarterRoute || request !== pendingStarterRoute) return;
+    pendingStarterRoute = 0;
+    if (available !== true || !Number.isFinite(x) || !Number.isFinite(y)) {
+        mp.events.call('notify', 4, 9, "Маршрут задания пока недоступен.", 3000);
+        return;
+    }
+    mp.events.call('notify', 2, 9, translateText("Вы поставили метку на карте!"), 3000);
+    mp.events.call('createWaypoint', x, y);
+});
+
 
 let UsePedPosition = {}
 

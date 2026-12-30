@@ -696,6 +696,37 @@ namespace NeptuneEvo.Quests
                 Log.Write($"UpdatePerform Exception: {e.ToString()}");
             }
         }
+        // F2 routing for the starter chain must use the current server quest/license state.
+        // The mentor and school coordinates are shared with the actual NPC spawns and GPS.
+        [RemoteEvent("server.quest.routeStarter")]
+        public static void RouteStarter(ExtPlayer player, int request)
+        {
+            if (player == null || !player.Exists || request <= 0) return;
+            try
+            {
+                var character = player.GetCharacterData();
+                var session = player.GetSessionData();
+                if (character?.IsSpawned != true || session?.IsConnect != true ||
+                    !ReferenceEquals(Main.GetPlayerByUUID(character.UUID), player)) return;
+
+                var quests = character.QuestsData.Where(q => q.ActorName == Zdobich.QuestName && q.Use).Take(2).ToList();
+                var destination = quests.Count == 1
+                    ? StarterQuestRoute.Resolve(quests[0].Line, quests[0].Use, character.LicenseStateUncertain, character.Licenses)
+                    : StarterQuestRoute.Destination.Unavailable;
+                var position = destination == StarterQuestRoute.Destination.DrivingSchool ? Core.DrivingSchool.Position
+                    : destination == StarterQuestRoute.Destination.Mentor ? Zdobich.Position : null;
+                if (position == null)
+                    Trigger.ClientEvent(player, "client.quest.routeStarter.result", request, false, 0f, 0f);
+                else
+                    Trigger.ClientEvent(player, "client.quest.routeStarter.result", request, true, position.X, position.Y);
+            }
+            catch (Exception e)
+            {
+                Log.Write($"RouteStarter Exception: {e.GetType().Name}");
+                if (player.Exists) Trigger.ClientEvent(player, "client.quest.routeStarter.result", request, false, 0f, 0f);
+            }
+        }
+
         [RemoteEvent("server.quest.selectQuest")]
         public static void SelectQuest(ExtPlayer player, string actorName)
         {
