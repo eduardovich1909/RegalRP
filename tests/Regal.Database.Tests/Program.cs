@@ -3157,6 +3157,7 @@ try {
         }
     }
     await HouseSaleTests.Run(tag,now,NewAccount,Check);
+    await RealtorInfoTests.Run(tag,now,NewAccount,Check);
     VehicleIdleTests.Run(tag,Check);
     Console.WriteLine($"{count} database integration checks passed.");
 } finally {

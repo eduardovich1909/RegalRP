@@ -11,15 +11,15 @@ namespace NeptuneEvo.Houses.Rieltagency
             Repository.OnResourceStart();
         }
         [RemoteEvent("server.rieltagency.buy")]
-        private void OnBuyInfo(ExtPlayer player, int id, int type)
+        private void OnBuyInfo(ExtPlayer player, int id, int type, string token)
         {
-            Repository.OnBuy(player, id, type);
+            Repository.OnBuy(player, id, type, token);
         }
 
         [RemoteEvent("server.rieltagency.close")]
-        private void OnClose(ExtPlayer player)
+        private void OnClose(ExtPlayer player, string token)
         {
-            Repository.OnClose(player);
+            Repository.OnClientClose(player, token);
         }
     }
 }

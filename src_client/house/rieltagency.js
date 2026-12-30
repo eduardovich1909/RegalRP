@@ -1,8 +1,13 @@
 let isOpenRieltagency = false;
+let realtorToken = null;
 
-gm.events.add('client.rieltagency.open', (buyPrice, houseData, allHouse, businessData, allBusiness) => {
-
-    if (global.menuCheck()) return;
+gm.events.add('client.rieltagency.open', (buyPrice, houseData, allHouse, businessData, allBusiness, token) => {
+    if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token)) return;
+    if (global.menuCheck()) {
+        mp.events.callRemote('server.rieltagency.close', token);
+        return;
+    }
+    realtorToken = token;
     isOpenRieltagency = true;
     global.menuOpen();
     gm.discord(translateText("В риэлторском агентстве"));
@@ -15,9 +20,10 @@ gm.events.add('client.rieltagency.close', (isServerRemote = true) => {
     if (!isOpenRieltagency)
         return;
 
-    if (isServerRemote)
-        mp.events.callRemote('server.rieltagency.close');
+    if (isServerRemote && realtorToken)
+        mp.events.callRemote('server.rieltagency.close', realtorToken);
 
+    realtorToken = null;
     isOpenRieltagency = false;
 
     global.menuClose();
@@ -25,15 +31,14 @@ gm.events.add('client.rieltagency.close', (isServerRemote = true) => {
 });
 
 gm.events.add('client.rieltagency.buy', (id, type) => {
-    if (!isOpenRieltagency)
-        return;
-        
-    mp.events.call('client.rieltagency.close');
-    mp.events.callRemote('server.rieltagency.buy', id, type);
+    if (!isOpenRieltagency || !realtorToken || !Number.isInteger(id) || id<0 || (type!==0 && type!==1)) return;
+    const token=realtorToken;
+    mp.events.call('client.rieltagency.close',false);
+    mp.events.callRemote('server.rieltagency.buy', id, type, token);
 });
 
-gm.events.add('client.rieltagency.addRange', (houseData, businessData) => {
-    if (!isOpenRieltagency)
+gm.events.add('client.rieltagency.addRange', (houseData, businessData, token) => {
+    if (!isOpenRieltagency || token!==realtorToken)
         return;
         
 	mp.gui.emmit(`window.events.callEvent("cef.rieltagency.addHouse", '${houseData}')`);

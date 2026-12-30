@@ -4,6 +4,8 @@ using System.Linq;
 using GTANetworkAPI;
 using Localization;
 using NeptuneEvo.Character;
+using NeptuneEvo.Accounts;
+using NeptuneEvo.Database;
 using NeptuneEvo.Chars;
 using NeptuneEvo.Core;
 using NeptuneEvo.Functions;
@@ -19,8 +21,19 @@ namespace NeptuneEvo.Houses.Rieltagency
 {
     public class Repository
     {
-        private static List<ExtPlayer> OpenInterfacePlayer = new List<ExtPlayer>();
-        private static int BuyPrice = 500;
+        private static readonly nLog Log = new nLog("Houses.Rieltagency");
+        private static readonly object InterfaceGate = new object();
+        private static readonly Dictionary<ExtPlayer,RealtorMenuScope> OpenInterfacePlayer = new Dictionary<ExtPlayer,RealtorMenuScope>();
+        private static int BuyPrice => RealtorInfoStore.BaseFee;
+        private static bool CanAccess(ExtPlayer player)
+        {
+            if(player==null||!player.Exists||player.Dimension!=0||player.IsInVehicle||player.Health<=0||Admin.IsServerStoping)return false;
+            var c=player.GetCharacterData();var a=player.GetAccountData();var session=player.GetSessionData();
+            return c?.IsSpawned==true&&a!=null&&a.Chars.Contains(c.UUID)&&session?.IsConnect==true&&session.BalanceWritesOpen&&
+                !a.PurchaseStateUncertain&&!c.PurchaseProgressUncertain&&!session.CuffedData.Cuffed&&!session.DeathData.InDeath&&!session.DeathData.IsDying&&
+                !Main.IHaveDemorgan(player)&&ReferenceEquals(Main.GetPlayerByUUID(c.UUID),player)&&
+                CustomColShape.GetData(player,ColShapeEnums.Rieltagency)!=null;
+        }
 
 
         public static void OnResourceStart()
@@ -61,16 +74,11 @@ namespace NeptuneEvo.Houses.Rieltagency
         
         public static void OnOpen(ExtPlayer player)
         {
-            if (!player.IsCharacterData())
-                return;
-            
-            var shapeData = CustomColShape.GetData(player, ColShapeEnums.Rieltagency);
-            if (shapeData == null)
-                return;
+            if(!CanAccess(player)) return;
             
             var houses = HouseManager.Houses
-                .Where(h => h.Owner == string.Empty && !h.IsAuction)
-                .Where(h => h.Type != 7)
+                .Where(h => h.Owner == string.Empty && !h.IsAuction && h.StatePurchaseAvailable)
+                .Where(h => RealtorInfoStore.Fee(0,h.Type)>0)
                 .Where(h => h.Price > 0)
                 .ToList();
 
@@ -83,26 +91,30 @@ namespace NeptuneEvo.Houses.Rieltagency
             }
             
             var businesses = BusinessManager.BizList.Values
-                .Where(b => !b.IsOwner() && !b.IsAuction)
+                .Where(b => !b.IsOwner() && !b.IsAuction && !b.IsDeleted)
                 .Where(b => b.SellPrice > 0)
                 .ToList();
 
             var businessesData = new List<List<object>>();
             foreach (var business in businesses)
             {
+                if(business==null||business.IsOwner()||business.IsAuction||business.IsDeleted||business.SellPrice<=0)continue;
                 var businessData = GetBusinessData(business);
                 if (businessData != null) 
                     businessesData.Add(businessData);
             }
             
-            OpenInterfacePlayer.Add(player);
+            var scope=new RealtorMenuScope(player.GetAccountData(),player.GetCharacterData(),player.GetSessionData());
+            housesData=housesData.Where(row=>scope.RememberListing(0,(int)row[0],(int)row[1],(int)row[2])).ToList();
+            businessesData=businessesData.Where(row=>scope.RememberListing(1,(int)row[0],(int)row[1],(int)row[2])).ToList();
+            lock(InterfaceGate) OpenInterfacePlayer[player]=scope;
 
             BattlePass.Repository.UpdateReward(player, 147);
             
             Trigger.ClientEvent(player, "client.rieltagency.open", 
                 BuyPrice,
                 JsonConvert.SerializeObject(housesData), houses.Count, 
-                JsonConvert.SerializeObject(businessesData), BusinessManager.BizList.Count);
+                JsonConvert.SerializeObject(businessesData), BusinessManager.BizList.Count,scope.Token);
         }
 
         [Interaction(ColShapeEnums.Rieltagency, Out: true)]
@@ -114,19 +126,16 @@ namespace NeptuneEvo.Houses.Rieltagency
         
         public static bool OnClose(ExtPlayer player)
         {
-            if (!player.IsCharacterData())
-                return false;
-
-            if (OpenInterfacePlayer.Contains(player))
-            {
-                OpenInterfacePlayer.Remove(player);
-                
-                return true;
-            }
-
-            return false;
+            if(player==null)return false;
+            lock(InterfaceGate)return OpenInterfacePlayer.Remove(player);
         }
-        
+        public static void OnClientClose(ExtPlayer player,string token)
+        {
+            if(player==null||string.IsNullOrEmpty(token))return;
+            lock(InterfaceGate)
+                if(OpenInterfacePlayer.TryGetValue(player,out var scope)&&scope.Token==token)OpenInterfacePlayer.Remove(player);
+        }
+
         private static List<object> GetHouseData(House house)
         {
             if (house == null)
@@ -165,14 +174,13 @@ namespace NeptuneEvo.Houses.Rieltagency
         
         public static void OnPayDay(List<House> houses, List<Business> businesses)
         {
-            if (OpenInterfacePlayer.Count == 0)
-                return;
+            KeyValuePair<ExtPlayer,RealtorMenuScope>[] open;lock(InterfaceGate)open=OpenInterfacePlayer.ToArray();
+            if(open.Length==0)return;
             
             var housesData = new List<List<object>>();
             foreach (var house in houses)
             {
-                if (house.Type == 7)
-                    continue;
+                if(house==null||house.Owner!=""||house.IsAuction||!house.StatePurchaseAvailable||house.Price<=0||RealtorInfoStore.Fee(0,house.Type)<=0)continue;
                 
                 var houseData = GetHouseData(house);
                 if (houseData != null) 
@@ -182,17 +190,20 @@ namespace NeptuneEvo.Houses.Rieltagency
             var businessesData = new List<List<object>>();
             foreach (var business in businesses)
             {
+                if(business==null||business.IsOwner()||business.IsAuction||business.IsDeleted||business.SellPrice<=0)continue;
                 var businessData = GetBusinessData(business);
                 if (businessData != null) 
                     businessesData.Add(businessData);
             }
 
-            foreach (var foreachPlayer in OpenInterfacePlayer)
+            foreach (var entry in open)
             {
-                if (foreachPlayer.IsCharacterData())
-                    Trigger.ClientEvent(foreachPlayer, "client.rieltagency.addRange", 
-                        JsonConvert.SerializeObject(housesData), 
-                        JsonConvert.SerializeObject(businessesData));
+                var player=entry.Key;var scope=entry.Value;
+                if(!player.IsCharacterData()||player.GetSessionData()?.IsConnect!=true||!scope.IsCurrent(player.GetAccountData(),player.GetCharacterData(),player.GetSessionData()))continue;
+                var newHouses=housesData.Where(row=>scope.RememberListing(0,(int)row[0],(int)row[1],(int)row[2])).ToList();
+                var newBusinesses=businessesData.Where(row=>scope.RememberListing(1,(int)row[0],(int)row[1],(int)row[2])).ToList();
+                if(newHouses.Count!=0||newBusinesses.Count!=0)
+                    Trigger.ClientEvent(player,"client.rieltagency.addRange",JsonConvert.SerializeObject(newHouses),JsonConvert.SerializeObject(newBusinesses),scope.Token);
             }
         }
 
@@ -200,72 +211,68 @@ namespace NeptuneEvo.Houses.Rieltagency
         // lists and the exact map marker after a confirmed administrative delete.
         internal static void BusinessDeleted(int id)
         {
-            foreach(var player in OpenInterfacePlayer.ToList())
+            ExtPlayer[] open;lock(InterfaceGate){open=OpenInterfacePlayer.Keys.ToArray();OpenInterfacePlayer.Clear();}
+            foreach(var player in open)
                 if(player.IsCharacterData())Trigger.ClientEvent(player,"client.rieltagency.close",false);
-            OpenInterfacePlayer.Clear();
             foreach(var player in global::NeptuneEvo.Character.Repository.GetPlayers())
                 if(player.IsCharacterData())Trigger.ClientEvent(player,"client.rieltagency.delBlip",464,id);
         }
 
-        public static void OnBuy(ExtPlayer player, int id, int type)
+        public static void OnBuy(ExtPlayer player,int id,int type,string token)
         {
-            var characterData = player.GetCharacterData();
-            if (characterData == null) return;
-
-            var price = -1;
-
-            if (type == 0)
+            if(player==null||!player.Exists)return;
+            var a=player.GetAccountData();var c=player.GetCharacterData();var session=player.GetSessionData();
+            RealtorMenuScope scope;
+            lock(InterfaceGate)
             {
-                var house = HouseManager.Houses
-                    .FirstOrDefault(h => h.ID == id);
-                
-                if (house == null)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NotFindHome), 3000);
-                    return;
-                }
-                
-                if (house.Owner != String.Empty||house.IsAuction)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.HomeAlreadyBought), 3000);
-                    return;
-                }
-
-                price = Convert.ToInt32(BuyPrice * (house.Type + 1));
-
-                if (UpdateData.CanIChange(player, price, true) != 255) return;
-                    
-                Trigger.ClientEvent(player, "client.rieltagency.addBlip", 374, 82, id, house.Position.X, house.Position.Y, LangFunc.GetText(LangType.Ru, DataName.Rieltorskoye));
+                if(!OpenInterfacePlayer.TryGetValue(player,out scope)||!scope.TryConsume(token,a,c,session))return;
+                OpenInterfacePlayer.Remove(player);
             }
-            else
+            if(!CanAccess(player)||id<0||(type!=0&&type!=1))return;
+            try
             {
-                if (!BusinessManager.BizList.ContainsKey(id))
+                int propertyClass,marketPrice,blip;
+                Vector3 position;
+                House house=null;Business business=null;
+                if(type==0)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NotFindBiz), 3000);
-                    return;
+                    house=HouseManager.Houses.FirstOrDefault(h=>h.ID==id);
+                    if(house==null||house.Owner!=""||house.IsAuction||house.Price<=0||!house.StatePurchaseAvailable){Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Объект больше недоступен. Деньги не списаны.",3500);return;}
+                    propertyClass=house.Type;marketPrice=house.Price;position=house.Position;blip=374;
                 }
-
-                var business = BusinessManager.BizList[id];
-                if (business.IsOwner())
+                else
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BizAlreadyBought), 3000);
-                    return;
+                    if(!BusinessManager.BizList.TryGetValue(id,out business)||business.IsOwner()||business.IsAuction||business.IsDeleted||business.SellPrice<=0){Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Объект больше недоступен. Деньги не списаны.",3500);return;}
+                    propertyClass=business.Type;marketPrice=business.SellPrice;position=business.EnterPoint;blip=464;
                 }
-                
-                price = BuyPrice;
-                
-                if (UpdateData.CanIChange(player, price, true) != 255) return;
-                
-                Trigger.ClientEvent(player, "client.rieltagency.addBlip", 464, 82, id, business.EnterPoint.X, business.EnterPoint.Y, LangFunc.GetText(LangType.Ru, DataName.Rieltorskoye));
-                
+                if(!scope.MatchesListing(type,id,propertyClass,marketPrice)){Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Объявление изменилось. Откройте список заново.",3500);return;}
+                int price=RealtorInfoStore.Fee(type,propertyClass);
+                if(price<=0||position==null||float.IsNaN(position.X)||float.IsNaN(position.Y)||float.IsInfinity(position.X)||float.IsInfinity(position.Y))return;
+                bool Current()=>scope.IsCurrent(player.GetAccountData(),player.GetCharacterData(),player.GetSessionData())&&CanAccess(player)&&
+                    ReferenceEquals(player.GetCharacterData(),c)&&
+                    (type==0?ReferenceEquals(HouseManager.Houses.FirstOrDefault(h=>h.ID==id),house)&&house.Owner==""&&!house.IsAuction&&house.StatePurchaseAvailable&&house.Type==propertyClass&&house.Price==marketPrice:
+                    BusinessManager.BizList.TryGetValue(id,out var current)&&ReferenceEquals(current,business)&&!business.IsOwner()&&!business.IsAuction&&!business.IsDeleted&&business.Type==propertyClass&&business.SellPrice==marketPrice);
+                lock(a)
+                lock(c)
+                {
+                    if(!Current()||UpdateData.CanIChange(player,price,true)!=255)return;
+                    var result=NeptuneEvo.Database.Models.Money.CommitShopSale(player,(db,cash)=>
+                        Current()?RealtorInfoStore.Pay(db,a.Login,c.UUID,cash,id,type,propertyClass,marketPrice):null,out bool uncertain);
+                    if(result==null)
+                    {
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,uncertain?"Покупка не подтверждена. Перезайдите для проверки баланса.":"Информация недоступна. Покупка не выполнена.",3500);
+                        return;
+                    }
+                    // Never publish the location or pass reward if the cash debit failed.
+                    if(!scope.IsCurrent(player.GetAccountData(),player.GetCharacterData(),player.GetSessionData())||!session.IsConnect)return;
+                    Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
+                    Trigger.ClientEvent(player,"client.rieltagency.addBlip",blip,82,id,position.X,position.Y,LangFunc.GetText(LangType.Ru,DataName.Rieltorskoye));
+                    EventSys.SendCoolMsg(player,"Риэлтор","Покупка информации",$"{LangFunc.GetText(LangType.Ru,DataName.YouBoughtInfo)}","",15000);
+                    BattlePass.Repository.UpdateReward(player,43);
+                    GameLog.Money($"player({c.UUID})",$"buyRieltagency({type})",price,$"buyRieltagency({id},{type}))");
+                }
             }
-            EventSys.SendCoolMsg(player,"Риэлтор", "Покупка информации", $"{LangFunc.GetText(LangType.Ru, DataName.YouBoughtInfo)}", "", 15000);
-           // Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBoughtInfo), 10000);
-            BattlePass.Repository.UpdateReward(player, 43);
-            
-            GameLog.Money($"player({characterData.UUID})", $"buyRieltagency({type})", price, $"buyRieltagency({id},{type}))");
-            Wallet.Change(player, -price);
+            catch(Exception e){Log.Write($"Realtor information purchase: {e.GetType().Name}");}
         }
-        
     }
 }

@@ -79,4 +79,5 @@
   <Compile Include="../../dotnet/resources/NeptuneEvo/Core/VehicleIdleRules.cs" Link="VehicleIdleRules.cs" />
   <Compile Include="../../dotnet/resources/NeptuneEvo/Database/VehicleIdleStore.cs" Link="VehicleIdleStore.cs" />
 </ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/RealtorInfoStore.cs" Link="RealtorInfoStore.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Houses/Rieltagency/RealtorMenuScope.cs" Link="RealtorMenuScope.cs" /></ItemGroup>
 </Project>
