@@ -120,6 +120,7 @@ dotnet run --project tests/Regal.Security.Tests/Regal.Security.Tests.csproj
 dotnet run --project tests/Regal.Profile.Tests/Regal.Profile.Tests.csproj
 dotnet run --project tests/Regal.DrivingExam.Tests/Regal.DrivingExam.Tests.csproj
 dotnet run --project tests/Regal.Progression.Tests/Regal.Progression.Tests.csproj
+python3 tests/check_starter_action_contract.py
 dotnet run --project tests/Regal.StarterQuestRoute.Tests/Regal.StarterQuestRoute.Tests.csproj
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj
 dotnet run --project tests/Regal.Survival.Tests/Regal.Survival.Tests.csproj

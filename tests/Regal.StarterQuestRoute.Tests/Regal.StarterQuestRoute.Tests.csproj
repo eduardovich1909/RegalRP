@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
-  <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Quests/StarterQuestRoute.cs" Link="StarterQuestRoute.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Quests/StarterQuestRoute.cs" Link="StarterQuestRoute.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Quests/StarterQuestAction.cs" Link="StarterQuestAction.cs" /></ItemGroup>
 </Project>

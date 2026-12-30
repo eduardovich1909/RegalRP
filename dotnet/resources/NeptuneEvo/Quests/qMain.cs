@@ -2,6 +2,7 @@
 using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Chars;
+using NeptuneEvo.Accounts;
 
 using System.Linq;
 using LinqToDB;
@@ -33,6 +34,39 @@ namespace NeptuneEvo.Quests
         };
 
 
+        private static bool AuthorizeStarterAction(ExtPlayer player, PlayerQuestModel shown,
+            StarterQuestAction action)
+        {
+            var c = player.GetCharacterData();
+            var a = player.GetAccountData();
+            var session = player.GetSessionData();
+            if (!player.Exists || player.Dimension != 0 || player.IsInVehicle || player.Health <= 0 ||
+                Core.Admin.IsServerStoping || c?.IsSpawned != true || a == null || !a.Chars.Contains(c.UUID) ||
+                session?.IsConnect != true || !session.BalanceWritesOpen || a.PurchaseStateUncertain ||
+                c.PurchaseProgressUncertain || session.CuffedData.Cuffed || session.DeathData.InDeath ||
+                session.DeathData.IsDying || Main.IHaveDemorgan(player) ||
+                !ReferenceEquals(Main.GetPlayerByUUID(c.UUID), player) ||
+                !ReferenceEquals(player.GetQuest(), shown) ||
+                CustomColShape.GetData(player, ColShapeEnums.QuestZdobich) == null)
+                return false;
+
+            var distance = player.Position.DistanceTo(Zdobich.Position);
+            if (!(distance <= 3f)) return false;
+            var rows = c.QuestsData.Where(q => q.ActorName == Zdobich.QuestName).Take(2).ToList();
+            if (rows.Count != 1 || !rows[0].Use || rows[0].Time != shown.Time) return false;
+            var current = rows[0];
+            return StarterQuestActions.Allows(action, current.Line, current.Status, current.Complete,
+                shown.Line, shown.Status, shown.Complete);
+        }
+
+        private static void RejectStarterAction(ExtPlayer player)
+        {
+            player.ClearQuest();
+            Trigger.ClientEvent(player, "client.quest.close", false);
+            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter,
+                "Состояние задания изменилось. Поговорите с наставником снова.", 3000);
+        }
+
         [RemoteEvent("server.quest.perform")]
         public static void QuestPerform(ExtPlayer player, bool isClose)
         {
@@ -42,6 +76,13 @@ namespace NeptuneEvo.Quests
                 var questData = player.GetQuest();
                 if (questData == null) 
                     return;
+
+                if (questData.ActorName == Zdobich.QuestName &&
+                    !AuthorizeStarterAction(player, questData, StarterQuestAction.Perform))
+                {
+                    RejectStarterAction(player);
+                    return;
+                }
 
                 if (isClose)
                 {
@@ -93,6 +134,13 @@ namespace NeptuneEvo.Quests
                 if (questData == null) 
                     return;
                 
+                if (questData.ActorName == Zdobich.QuestName &&
+                    (index != 0 || !AuthorizeStarterAction(player, questData, StarterQuestAction.Take)))
+                {
+                    RejectStarterAction(player);
+                    return;
+                }
+
                 player.ClearQuest();
                 BattlePass.Repository.UpdateReward(player, 97);
 

@@ -69,7 +69,11 @@ namespace NeptuneEvo.Quests
                 {
                     var questData = player.GetQuest();
                     if (questData != null)
+                    {
                         questData.Line = (int)returnLine;
+                        questData.Status = 0;
+                        questData.Complete = false;
+                    }
                     
                     qMain.UpdatePerform(player, QuestName, (short)returnLine);
                 }
@@ -725,7 +729,7 @@ namespace NeptuneEvo.Quests
                     }
                     break;
                 case zdobich_quests.Stage9:
-                    characterData.Handshaked++;
+                    // The actual Friend greeting handler records distinct introductions.
                     if (characterData.Handshaked >= 5)
                     {
                         Timers.StartOnce(50, () =>
