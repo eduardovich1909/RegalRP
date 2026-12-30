@@ -59,6 +59,7 @@
         <main class="regal-figma-stage">
             <section class="regal-figma-auth regal-figma-spawn-list">
                 <h2 class="regal-figma-title" aria-label="Где появиться?">ВЫБОР СПАВНА</h2>
+                <div class="regal-figma-glass">
                 <div class="regal-figma-spawn-cards">
                     {#each available as id}
                         <button type="button" class="regal-spawn-card regal-figma-spawn-card" class:active={selectSpawnId === id} aria-pressed={selectSpawnId === id} disabled={pending} onclick={()=>onSelectSpawnId(id)}>
@@ -71,6 +72,7 @@
                 {#if ForcedSpawn}<p class="regal-figma-note">Место появления будет определено сервером.</p>
                 {:else if selectSpawnId!==spawnData.pos}<p class="regal-figma-note">Незаконные предметы будут потеряны.</p>{/if}
                 <button type="button" class="regal-figma-primary" onclick={onSpawn} disabled={pending}><img src={spawnIcon} alt=""/><span>{pending?"Подключение…":"Появиться в мире"}</span><EnterHint/></button>
+                </div>
             </section>
         </main>
         {#if !ForcedSpawn}<SpawnMap {available} preview={SpawnPreview} selected={selectSpawnId} onSelect={onSelectSpawnId} {locations}/>{/if}

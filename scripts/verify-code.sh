@@ -94,6 +94,9 @@ python3 tests/check_atm_business_tax_contract.py
 python3 tests/check_atm_transfer_contract.py
 python3 tests/check_vehicle_idle_contract.py
 node tests/regal-inventory-route.mjs
+node tests/regal-entry-glass.mjs
+node tests/figma-onboarding-contract.mjs
+node tests/regal-auth-scene-client.mjs
 dotnet run --project tests/Regal.VehicleMileage.Tests/Regal.VehicleMileage.Tests.csproj
 python3 tests/check_phone_gps_contract.py
 node tests/regal-phone-gps.mjs

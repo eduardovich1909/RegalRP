@@ -22,7 +22,7 @@
 <main class="regal-figma-stage">
     <section class="regal-figma-auth" aria-label="Авторизация">
         <h2 class="regal-figma-title">АВТОРИЗАЦИЯ</h2>
-        <form class="regal-auth-form regal-figma-form" onsubmit={e=>{e.preventDefault();onLogin();}}>
+        <form class="regal-auth-form regal-figma-form regal-figma-glass" onsubmit={e=>{e.preventDefault();onLogin();}}>
             <AuthField bind:value={loginInput} label="Логин или почта" placeholder="Введите логин или почту" icon={userIcon} persistentLabel={true} autofocus={loginIsFocus}/>
             <AuthField bind:value={passwordInput} label="Пароль" placeholder="Введите пароль" icon={lockIcon} password={true} persistentLabel={true} autofocus={passwordIsFocus}/>
             <div class="regal-figma-options"><label><input type="checkbox" bind:checked={rememberLogin}/> Запомнить меня</label><button class="regal-figma-link" type="button" onclick={()=>OnSelectViews("Restore")}>Забыли пароль?</button></div>

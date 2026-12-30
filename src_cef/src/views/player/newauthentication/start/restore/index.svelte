@@ -1,7 +1,12 @@
 <script>
     export let OnSelectViews;
     import { executeClient } from 'api/rage';
-    import InputCustom from 'components/input/index.svelte';
+    import AuthField from '../auth-field.svelte';
+    import EnterHint from '../enter-hint.svelte';
+    import userIcon from '../../art/user.svg';
+    import mailIcon from '../../art/email.svg';
+    import lockIcon from '../../art/lock.svg';
+    import nextIcon from '../../art/next.svg';
     import { onMount, onDestroy } from 'svelte';
     let step = 0, login = "", code = "", password = "", repeat = "";
     const SetStep = value => {
@@ -10,32 +15,32 @@
     };
     onMount(() => window.events.addEvent("cef.authentication.restoreStep", SetStep));
     onDestroy(() => window.events.removeEvent("cef.authentication.restoreStep", SetStep));
+    $: ready=step===0?Boolean(login.trim()):/^\d{8}$/.test(code)&&password.length>=10&&password.length<=128&&password===repeat;
     const onSubmitRestore = () => {
+        if (!ready) return;
         if (step === 0) {
-            if (login.trim()) executeClient("restorepass", 0, login.trim(), "");
-        } else if (/^\d{8}$/.test(code) && password.length >= 10 && password.length <= 128 && password === repeat) {
+            executeClient("restorepass", 0, login.trim(), "");
+        } else {
             executeClient("restorepass", 1, code, password);
             code = password = repeat = "";
-        } else window.notificationAdd(4,9,"Проверьте код и новый пароль (10–128 символов).",3000);
+        }
     };
 </script>
-
-<main class="regal-auth-stage">
-    <section class="regal-auth-card" aria-label="Восстановление доступа">
-        <div class="regal-auth-eyebrow">БЕЗОПАСНОСТЬ АККАУНТА</div>
-        <h2>Восстановление доступа</h2>
-        <p>{step === 0 ? 'Укажите логин для получения кода на почту.' : 'Введите код из письма и новый пароль.'}</p>
-        <form class="regal-auth-form" on:submit|preventDefault={onSubmitRestore}>
-            {#if step === 0}
-                <div class="regal-field-label">Логин</div><InputCustom setValue={value => login = value} value={login} placeholder="Логин" type="text" icon="auth-user"/>
+<main class="regal-figma-stage">
+    <section class="regal-figma-auth regal-figma-restore" aria-label="Восстановление доступа">
+        <h2 class="regal-figma-title" aria-label="Восстановление доступа">ВОССТАНОВЛЕНИЕ<br/>ДОСТУПА</h2>
+        <form class="regal-auth-form regal-figma-form regal-figma-glass" onsubmit={e=>{e.preventDefault();onSubmitRestore();}}>
+            <p class="regal-figma-note">{step===0?'Укажите логин для получения кода на почту.':'Введите 8-значный код из письма и новый пароль.'}</p>
+            {#if step===0}
+                <AuthField bind:value={login} label="Логин" icon={userIcon} persistentLabel={true}/>
             {:else}
-                <div class="regal-field-label">Код из письма</div><InputCustom setValue={value => code = value} value={code} placeholder="8 цифр" type="text" icon="auth-mail"/>
-                <div class="regal-field-label">Новый пароль</div><InputCustom setValue={value => password = value} value={password} placeholder="Новый пароль" type="password" icon="auth-lock"/>
-                <div class="regal-field-label">Повторите пароль</div><InputCustom setValue={value => repeat = value} value={repeat} placeholder="Повторите пароль" type="password" icon="auth-pass-repeat"/>
-                <button type="button" class="regal-auth-quiet" on:click={() => SetStep(0)}>Запросить новый код</button>
+                <AuthField bind:value={code} label="Код из письма" icon={mailIcon} inputMode="numeric" invalid={Boolean(code&&!/^\d{8}$/.test(code))}/>
+                <AuthField bind:value={password} label="Новый пароль" icon={lockIcon} password={true} invalid={Boolean(password&&(password.length<10||password.length>128))}/>
+                <AuthField bind:value={repeat} label="Повторите пароль" icon={lockIcon} password={true} invalid={Boolean(repeat&&password!==repeat)}/>
+                <button type="button" class="regal-figma-link" onclick={()=>SetStep(0)}>Запросить новый код</button>
             {/if}
-            <button type="submit" class="regal-auth-primary">{step === 0 ? 'Получить код' : 'Изменить пароль'} <span>→</span></button>
-            <button type="button" class="regal-auth-quiet" on:click={() => OnSelectViews("Authentication")}>← Вернуться ко входу</button>
+            <button type="submit" class="regal-figma-primary" disabled={!ready}><img src={nextIcon} alt=""/><span>{step===0?'Получить код':'Изменить пароль'}</span><EnterHint/></button>
+            <div class="regal-figma-switch"><button type="button" class="regal-figma-link" onclick={()=>OnSelectViews("Authentication")}>Вернуться ко входу</button></div>
         </form>
     </section>
 </main>

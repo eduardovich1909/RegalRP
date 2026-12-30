@@ -17,7 +17,7 @@
     <section class="regal-figma-welcome">
         <h1 class="regal-figma-title">ДОБРО<br/>ПОЖАЛОВАТЬ</h1>
         <div class="regal-welcome-details"><img src={nextIcon} alt="" class="welcome-place-icon"/>Лос-Сантос <span></span> {TimeFormat($serverDateTime,'H:mm')}</div>
-        <div class="regal-figma-actions">
+        <div class="regal-figma-actions regal-figma-glass">
             <button type="button" class="regal-figma-primary" onclick={enter} disabled={$accountLogin===-99}><img src={playIcon} alt=""/><span>Войти в игру</span><EnterHint/></button>
             <button type="button" class="regal-figma-secondary" onclick={()=>OnSelectViews("Registration")} disabled={$accountLogin===-99}><img src={registerIcon} alt=""/><span>Регистрация</span><img src={nextIcon} alt="" class="regal-action-next"/></button>
         </div>
