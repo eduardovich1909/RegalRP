@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Quests/QuestSelection.cs" Link="QuestSelection.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Quests/StarterQuestAction.cs" Link="StarterQuestAction.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/Character/Models/QuestData.cs" Link="QuestData.cs" />
+  </ItemGroup>
+</Project>

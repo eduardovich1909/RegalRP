@@ -441,6 +441,7 @@ namespace NeptuneEvo.Quests
                         questData.Data = "0";
                     }
                     
+                    characterData.SelectedQuest = QuestSelection.Normalize(characterData.QuestsData, characterData.SelectedQuest);
                     Trigger.ClientEvent(player, "client.quest.selectedQuest", characterData.SelectedQuest);
                 }
 
@@ -803,11 +804,18 @@ namespace NeptuneEvo.Quests
         [RemoteEvent("server.quest.selectQuest")]
         public static void SelectQuest(ExtPlayer player, string actorName)
         {
-            
             var characterData = player.GetCharacterData();
-            if (characterData == null) return;
-            
-            characterData.SelectedQuest = actorName;
+            var session = player.GetSessionData();
+            if (characterData?.IsSpawned != true || session?.IsConnect != true ||
+                !ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID), player)) return;
+
+            if (QuestSelection.FindActive(characterData.QuestsData, actorName) != null)
+                characterData.SelectedQuest = actorName;
+            else
+                characterData.SelectedQuest = QuestSelection.Normalize(characterData.QuestsData, characterData.SelectedQuest);
+
+            // The server is authoritative when the CEF optimistically selects.
+            Trigger.ClientEvent(player, "client.quest.selectedQuest", characterData.SelectedQuest);
         }
         [Command(AdminCommands.SkipQuest)]
         public static void SkipQuest(ExtPlayer player, int id)
@@ -819,27 +827,27 @@ namespace NeptuneEvo.Quests
                 if (characterData == null) return;
                 ExtPlayer target = Main.GetPlayerByID(id);
                 var targetCharacterData = target.GetCharacterData();
-                if (targetCharacterData == null)
+                if (targetCharacterData?.IsSpawned != true || target.GetSessionData()?.IsConnect != true ||
+                    !ReferenceEquals(Main.GetPlayerByUUID(targetCharacterData.UUID), target))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantFindPlayerWithId), 3000);
                     return;
                 }
 
-                var questData = targetCharacterData.QuestsData
-                    .FirstOrDefault(q => q.ActorName == targetCharacterData.SelectedQuest);
-                
-                if (questData == null) 
+                var actor = targetCharacterData.SelectedQuest;
+                if (!QuestSelection.TryMarkComplete(targetCharacterData.QuestsData, actor))
+                {
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У игрока нет подходящего незавершённого закреплённого задания.", 3000);
                     return;
-                
-                questData.Status = 1;
-                questData.Complete = true;
-                UpdateQuestsStage(player, questData.ActorName, questData.Line, 1, isUpdateHud: true);
-                UpdateQuestsComplete(player, questData.ActorName, questData.Line, true);
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы пропустили квест {questData.ActorName} игроку {target.Name}", 3000);
+                }
+
+                InitQuests(target, targetCharacterData.QuestsData);
+                Core.Admin.AdminLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) отметил выполнение квеста {actor} игроку {target.Name} ({target.Value})");
+                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы отметили выполнение квеста {actor} игроку {target.Name}", 3000);
             }
             catch (Exception e)
             {
-                Log.Write($"CMD_Clear Exception: {e.ToString()}");
+                Log.Write($"SkipQuest Exception: {e.ToString()}");
             }
         }
     }

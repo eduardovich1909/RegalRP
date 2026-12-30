@@ -2419,7 +2419,7 @@ gm.events.add("pedStreamOut", (entity) => {
 let StartQuest = null;
 gm.events.add('client.questStore.init', (json) => {
     pendingStarterRoute = 0;
-    mp.gui.emmit(`window.questStore.init('${json}')`);
+    mp.gui.emmit(`window.questStore.init(${JSON.stringify(json)})`);
     
     mp.peds.forEach((ped) => {
         if (ped && ped.type === "ped") {  
@@ -2664,7 +2664,7 @@ gm.events.add('client.quest.selectQuest', (actorName) => {
 });
 
 gm.events.add('client.quest.selectedQuest', (actorName) => {
-    mp.gui.emmit(`window.questStore.selectQuest('${actorName}')`);
+    mp.gui.emmit(`window.questStore.selectQuest(${JSON.stringify(typeof actorName === 'string' ? actorName : '')})`);
 });
 
 const colors = [255, 255, 255, 255];
