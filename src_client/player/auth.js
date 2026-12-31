@@ -322,8 +322,11 @@ gm.events.add('ready', async function (isSpawn = true) {
         global.setPlayerToGround ();
         await global.wait(500);
         //global.localplayer.freezePosition(false);
-        if (!global.isNewChar && isSpawn) {
-            mp.events.callRemote('IsCompensation');
+        if (isSpawn) {
+            if (global.isNewChar)
+                mp.events.call('client.help.starterReady');
+            else
+                mp.events.callRemote('IsCompensation');
         }
     }
     catch (e) 

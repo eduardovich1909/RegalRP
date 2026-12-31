@@ -2363,9 +2363,12 @@ animDictionary: "anim@amb@business@bgen@bgen_no_work@",
 
 const startActorName = "npc_zdobich";
 let starterIntroRunning = false;
+let starterIntroReady = false;
 
 const selectStartQuests = (entity) => {
-    if (global.isNewChar && !starterIntroRunning && questNameToPeds [startActorName] && questNameToPeds [startActorName].includes(entity)) {
+    if (global.isNewChar && global.loggedin && starterIntroReady && !starterIntroRunning &&
+        entity && entity.handle > 0 && mp.peds.exists(entity) &&
+        questNameToPeds [startActorName] && questNameToPeds [startActorName].includes(entity)) {
         // Both a streamed ped and a fresh quest snapshot can discover the same mentor.
         starterIntroRunning = true;
 
@@ -2376,6 +2379,7 @@ const selectStartQuests = (entity) => {
 
         setTimeout(function () {
             global.isNewChar = false;
+            starterIntroReady = false;
             starterIntroRunning = false;
 
             mp.gui.chat.push(translateText("Не забудь подойти к !{#ff3333}NPC Виталий Дебич!{#FFF}, чтобы начать стартовую линейку квестов, которая познакомит тебя с нашим чудесным штатом!"));
@@ -2403,6 +2407,20 @@ const forgetQuestPed = (entity) => {
         if (!questNameToPeds[actor].length) delete questNameToPeds[actor];
     }
 };
+
+// Creation's initial snapshot may arrive before the new-character notification.
+// Start only after the native ready handler has completed its HUD/ground setup,
+// and recheck existing streamed peds even if no fresh snapshot arrives.
+gm.events.add('client.help.starterReady', () => {
+    if (!global.isNewChar || !global.loggedin || starterIntroRunning) return;
+    starterIntroReady = true;
+    mp.peds.forEach(ped => {
+        if (ped && ped.type === 'ped' && ped.handle > 0 && mp.peds.exists(ped)) {
+            rememberQuestPed(ped);
+            selectStartQuests(ped);
+        }
+    });
+});
 
 gm.events.add("pedStreamIn", (entity) => {
     rememberQuestPed(entity);
