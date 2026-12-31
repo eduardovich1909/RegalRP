@@ -170,6 +170,18 @@ Check(!InventoryBatchPlanner.TryAllocate(new[]{(-1,10,true)},5,true,out _)&&!Inv
 Check(!InventoryBatchPlanner.TryAllocate(new[]{(0,10,true),(1,10,true)},int.MaxValue,true,out batchPlan)&&batchPlan.Count==0,"large count fails closed without partial allocations");
 Check(InventoryBatchPlanner.AllowedQuantity(100,30)==30&&InventoryBatchPlanner.AllowedQuantity(10,30)==0,"carrying limit returns allowed quantity, not excess");
 Check(InventoryBatchPlanner.AllowedQuantity(1,0)==-1&&InventoryBatchPlanner.AllowedQuantity(1,-1)==-1&&InventoryBatchPlanner.AllowedQuantity(0,20)==-1,"invalid and exhausted carrying limit fails closed");
+Check(NeptuneEvo.Core.RentRequestRules.TryBasePrice(100, 8, false, 8, 9, true, out int rentBase) && rentBase==800,"public rental 8 hours and palette boundary");
+Check(NeptuneEvo.Core.RentRequestRules.TryBasePrice(0, 1, true, 0, 9, true, out rentBase) && rentBase==0,"configured free mower remains free");
+foreach(int hour in new[]{int.MinValue,-1,0,9,int.MaxValue})
+    Check(!NeptuneEvo.Core.RentRequestRules.TryBasePrice(100,hour,false,0,9,true,out _),"invalid duration refused");
+Check(!NeptuneEvo.Core.RentRequestRules.TryBasePrice(100,2,true,0,9,true,out _),"work rental must remain one hour");
+foreach(int color in new[]{int.MinValue,-1,9,int.MaxValue})
+    Check(!NeptuneEvo.Core.RentRequestRules.TryBasePrice(100,1,false,color,9,true,out _),"invalid palette index refused");
+Check(!NeptuneEvo.Core.RentRequestRules.TryBasePrice(100,1,false,0,9,false,out _),"foreign catalogue rejected");
+Check(!NeptuneEvo.Core.RentRequestRules.TryBasePrice(-1,1,false,0,9,true,out _),"negative configuration refused");
+Check(!NeptuneEvo.Core.RentRequestRules.TryBasePrice(int.MaxValue,8,false,0,9,true,out _),"overflow before tariff refused");
+Check(!NeptuneEvo.Core.RentRequestRules.TryBasePrice(int.MaxValue,1,false,0,9,true,out _),"overflow after max rate refused");
+
 Console.WriteLine($"{passed} checks passed");
 
 sealed class FakeMail : NeptuneEvo.Accounts.Email.IMailTransport {

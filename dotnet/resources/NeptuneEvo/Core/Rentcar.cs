@@ -725,6 +725,34 @@ namespace NeptuneEvo.Core
                 Log.Write($"StartWork Exception: {e.ToString()}");
             }
         }
+        // A stale shape or a remote model ID is not a rental point.
+        private static bool TryResolveRentSite(ExtPlayer player, int pedId, out RentZoneData site)
+        {
+            site = null;
+            if (player == null || !player.Exists || player.Dimension != 0 || player.IsInVehicle ||
+                !FunctionsAccess.IsWorking("RentCar") || Admin.IsServerStoping) return false;
+            var character = player.GetCharacterData();
+            var account = player.GetAccountData();
+            var session = player.GetSessionData();
+            if (character?.IsSpawned != true || !character.IsAlive || player.Health <= 0 ||
+                account == null || !account.Chars.Contains(character.UUID) ||
+                session?.IsConnect != true || !session.BalanceWritesOpen ||
+                session.CuffedData.Cuffed || session.DeathData.InDeath || session.DeathData.IsDying ||
+                Main.IHaveDemorgan(player) || !ReferenceEquals(Main.GetPlayerByUUID(character.UUID), player) ||
+                player.GetColShapesData()?.Any(x => x.ColShapeId == ColShapeEnums.RentCar && x.Index == pedId) != true ||
+                !PedsToRentCarId.TryGetValue(pedId, out int index) ||
+                index < 0 || index >= RentPedsData.Length) return false;
+
+            var configured = RentPedsData[index];
+            var ped = PedSystem.Repository.PedsData.Keys.SingleOrDefault(p => p.Exists && p.Value == pedId);
+            if (ped == null || ped.Dimension != 0 || !(ped.Position.DistanceTo(configured.Position) <= 1f) ||
+                !(player.Position.DistanceTo(configured.Position) <= 3f) ||
+                !RentBlipsData.ContainsKey(configured.Index) ||
+                !RentCarsSpawn.Any(spawn => spawn.ZoneId == configured.ZoneId)) return false;
+            site = configured;
+            return true;
+        }
+
         [Interaction(ColShapeEnums.RentCar)]
         public static void OnRentMenu(ExtPlayer player, int Index)
         {
@@ -738,7 +766,8 @@ namespace NeptuneEvo.Core
                     return;
                 }
 
-                var rentCarId = RentPedsData[PedsToRentCarId[Index]].Index;
+                if (!TryResolveRentSite(player, Index, out var site)) return;
+                var rentCarId = site.Index;
 
                 var rentCarsData = new List<List<object>>();
                 foreach(var rentCarData in RentCarsData)
@@ -794,6 +823,12 @@ namespace NeptuneEvo.Core
                 }
                 else if(0 > carId || carId >= RentCarsData.Length) return;
                 RentCarData rentCarsData = RentCarsData[carId];
+                int zoneId = CustomColShape.GetDataToEnum(player, ColShapeEnums.RentCar);
+                if (!TryResolveRentSite(player, zoneId, out var site) ||
+                    rentCarsData.Id != carId ||
+                    !RentRequestRules.TryBasePrice(rentCarsData.Price, hour, rentCarsData.Job != JobsId.None,
+                        colorId, RentColorData.Length, rentCarsData.CarsId.Contains(site.Index), out int basePrice))
+                    return;
 
                 switch (rentCarsData.Job)
                 {
@@ -909,12 +944,9 @@ namespace NeptuneEvo.Core
                         break;
                 }
 
-                int price = rentCarsData.Price > 0 ? GetRentCarCash(accountData.VipLvl, characterData.LVL, rentCarsData.Price * hour) : 0;
+                int price = GetRentCarCash(accountData.VipLvl, characterData.LVL, basePrice);
                 if (UpdateData.CanIChange(player, price, true) != 255) return;
-                int zoneId = CustomColShape.GetDataToEnum(player, ColShapeEnums.RentCar);
-                if (zoneId == (int)ColShapeData.Error) return;
-                if (!PedsToRentCarId.ContainsKey(zoneId)) return;
-                int spawnId = GetRentCarSpawn(RentPedsData[PedsToRentCarId[zoneId]].ZoneId);
+                int spawnId = GetRentCarSpawn(site.ZoneId);
                 if (spawnId == -1) return;
                 var rentCarsSpawn = RentCarsSpawn[spawnId];
 
@@ -958,10 +990,38 @@ namespace NeptuneEvo.Core
                         break;
                 }
 
-                if (vehicleCreate == null)
+                if (vehicleCreate == null || !vehicleCreate.Exists)
                     return;
+                var vehicleLocalData = vehicleCreate.GetVehicleLocalData();
+                if (vehicleLocalData == null ||
+                    !ReferenceEquals(player.GetCharacterData(), characterData) ||
+                    !ReferenceEquals(player.GetSessionData(), sessionData) ||
+                    !ReferenceEquals(player.GetAccountData(), accountData) ||
+                    sessionData.RentData != null || !TryResolveRentSite(player, zoneId, out var confirmedSite) ||
+                    !ReferenceEquals(site, confirmedSite))
+                {
+                    VehicleStreaming.DeleteVehicle(vehicleCreate);
+                    return;
+                }
+                // Do not start a shift, show a waypoint or award progress
+                // until the existing wallet writer confirms the rental debit.
+                if (price > 0 && !MoneySystem.Wallet.Change(player, -price))
+                {
+                    VehicleStreaming.DeleteVehicle(vehicleCreate);
+                    return;
+                }
 
-                //
+                // Track the exact paid native before any optional presentation
+                // or job initialization; a later exception must not orphan it.
+                sessionData.RentData = new RentData(rentCarsData.Price, DateTime.Now.AddMinutes(60 * hour), vehicleCreate, rentCarsData.Model, number, rentCarsData.Job != JobsId.None);
+                vehicleLocalData.WorkDriver = characterData.UUID;
+                vehicleLocalData.RentCarPrice = sessionData.RentData.Price;
+                vehicleLocalData.RentCarTime = sessionData.RentData.Date;
+                vehicleLocalData.RentCarModel = sessionData.RentData.Model;
+                vehicleCreate.CustomPrimaryColor = RentColorData[colorId];
+                vehicleCreate.CustomSecondaryColor = RentColorData[colorId];
+                if (price > 0)
+                    GameLog.Money($"player({characterData.UUID})", $"server", price, $"rentCar({number})");
 
                 switch (rentCarsData.Job)
                 {
@@ -1002,10 +1062,6 @@ namespace NeptuneEvo.Core
                         break;
                 }
 
-                //
-                vehicleCreate.CustomPrimaryColor = RentColorData[colorId];
-                vehicleCreate.CustomSecondaryColor = RentColorData[colorId];
-
                 Trigger.ClientEvent(player, "client.rentcar.point", vehicleCreate.Value);
                 //Trigger.ClientEvent(player, "createWaypoint", _rentCarsSpawn.Position.X, _rentCarsSpawn.Position.Y);
 
@@ -1017,20 +1073,7 @@ namespace NeptuneEvo.Core
                 Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.Rent, LangFunc.GetText(LangType.Ru, DataName.SuccRentVehJob, rentCarsData.Model), DateTime.Now);
                 BattlePass.Repository.UpdateReward(player, 26);
 
-                sessionData.RentData = new RentData(rentCarsData.Price, DateTime.Now.AddMinutes(60 * hour), vehicleCreate, rentCarsData.Model, number, rentCarsData.Job != JobsId.None);
 
-                var vehicleLocalData = vehicleCreate.GetVehicleLocalData();
-                vehicleLocalData.WorkDriver = characterData.UUID;
-
-                vehicleLocalData.RentCarPrice = sessionData.RentData.Price;
-                vehicleLocalData.RentCarTime = sessionData.RentData.Date;
-                vehicleLocalData.RentCarModel = sessionData.RentData.Model;
-
-                if (price > 0)
-                {
-                    MoneySystem.Wallet.Change(player, -price);
-                    GameLog.Money($"player({characterData.UUID})", $"server", price, $"rentCar({number})");
-                }
             }
             catch (Exception e)
             {

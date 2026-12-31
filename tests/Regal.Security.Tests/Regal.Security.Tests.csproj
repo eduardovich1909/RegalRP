@@ -14,4 +14,5 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/MoneySystem/SapperRules.cs" Link="SapperRules.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Chars/InventoryMoveRules.cs" Link="InventoryMoveRules.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Chars/InventoryBatchPlanner.cs" Link="InventoryBatchPlanner.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Core/RentRequestRules.cs" Link="RentRequestRules.cs" /></ItemGroup>
 </Project>
