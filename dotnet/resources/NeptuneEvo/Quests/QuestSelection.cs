@@ -40,6 +40,26 @@ namespace NeptuneEvo.Quests
             return string.Empty;
         }
 
+        // Acceptance changes only the status; work already recorded on this
+        // exact line remains done (including one-time purchases or licenses).
+        public static QuestData TryAcceptStarter(IReadOnlyList<QuestData> rows, int line,
+            DateTime time, int shownStatus, bool shownComplete)
+        {
+            var row = FindActive(rows, "npc_zdobich");
+            if (row == null || row.Time != time || row.Line != line ||
+                !StarterQuestActions.IsRewardLine(line) ||
+                !StarterQuestActions.Allows(StarterQuestAction.Take, row.Line, row.Status,
+                    row.Complete, line, shownStatus, shownComplete)) return null;
+            row.Status = 1;
+            return row;
+        }
+
+        public static bool MatchesStarterSnapshot(IReadOnlyList<QuestData> rows, QuestData expected,
+            int line, DateTime time, int status, bool complete)
+            => expected != null && ReferenceEquals(FindActive(rows, "npc_zdobich"), expected) &&
+               expected.Line == line && expected.Time == time && expected.Status == status &&
+               expected.Complete == complete;
+
         public static bool TryMarkComplete(IReadOnlyList<QuestData> rows, string actor)
         {
             var row = FindActive(rows, actor);

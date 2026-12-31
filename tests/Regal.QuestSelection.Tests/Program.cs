@@ -36,3 +36,28 @@ var initial=Q("npc_zdobich",2);
 Check(QuestSelection.TryMarkComplete(new[]{initial},initial.ActorName)&&initial.Stage==1&&initial.Complete,"accepted reward stage can be marked");
 Check(QuestSelection.TryMarkComplete(rows,"npc_granny")&&other.Complete&&other.Stage==1,"other active actor retains existing skip");
 Console.WriteLine($"{count} quest selection and exact admin target checks passed.");
+int acceptanceChecks=0;
+void AcceptCheck(bool ok,string name){if(!ok)throw new Exception(name);acceptanceChecks++;}
+var time=new DateTime(2026,12,31,3,0,0);
+foreach(short line in new short[]{2,7,8,9,10,11,20,21,23,24,25,26,28,29,30,31,33})
+foreach(bool complete in new[]{false,true}) {
+    var q=Q("npc_zdobich",line,true,2); q.Time=time; q.Complete=complete;
+    var list=new[]{q,Q("npc_other",4)};
+    AcceptCheck(ReferenceEquals(QuestSelection.TryAcceptStarter(list,line,time,0,complete),q),"exact starter accepted");
+    AcceptCheck(q.Status==1&&q.Complete==complete&&q.Stage==2&&q.Data=="preserved"&&q.AutoId==42&&q.Line==line,"completion, progress and metadata preserved");
+    AcceptCheck(QuestSelection.TryAcceptStarter(list,line,time,0,complete)==null,"replay rejected");
+    AcceptCheck(QuestSelection.MatchesStarterSnapshot(list,q,line,time,1,complete),"same accepted row matches");
+    AcceptCheck(!QuestSelection.MatchesStarterSnapshot(new[]{Q("npc_zdobich",line)},q,line,time,1,complete),"replacement row rejected");
+    AcceptCheck(!QuestSelection.MatchesStarterSnapshot(list,q,line,time.AddTicks(1),1,complete),"stale time rejected");
+}
+var stale=Q("npc_zdobich",11);stale.Time=time;stale.Complete=true;
+AcceptCheck(QuestSelection.TryAcceptStarter(new[]{stale},11,time,0,false)==null&&stale.Status==0&&stale.Complete,"stale displayed completion denied");
+AcceptCheck(QuestSelection.TryAcceptStarter(new[]{stale,Q("npc_zdobich",11,false)},11,time,0,true)==null,"duplicate row denied");
+AcceptCheck(QuestSelection.TryAcceptStarter(new[]{stale},11,time.AddTicks(1),0,true)==null,"stale quest time denied");
+stale.Use=false;
+AcceptCheck(QuestSelection.TryAcceptStarter(new[]{stale},11,time,0,true)==null,"inactive row denied");
+foreach(short line in new short[]{0,3,12,34,35,-1}){
+    var q=Q("npc_zdobich",line);q.Time=time;
+    AcceptCheck(QuestSelection.TryAcceptStarter(new[]{q},line,time,0,false)==null,"not a reward line");
+}
+Console.WriteLine($"{acceptanceChecks} exact starter acceptance and deferred row checks passed.");

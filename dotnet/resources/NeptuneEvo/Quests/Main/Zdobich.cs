@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using GTANetworkAPI;
 using Localization;
 using NeptuneEvo.Character;
+using NeptuneEvo.Character.Models;
+using NeptuneEvo.Accounts;
 using NeptuneEvo.Chars;
 using NeptuneEvo.Chars.Models;
 using NeptuneEvo.Core;
@@ -700,121 +702,116 @@ namespace NeptuneEvo.Quests
             }
             return zdobich_quests.Error;
         }
-        public static void Take(ExtPlayer player, int Line)
+        public static void Take(ExtPlayer player, PlayerQuestModel shown)
         {
-            var characterData = player.GetCharacterData();
-            if (characterData == null) return;
+            var character = player.GetCharacterData();
+            var account = player.GetAccountData();
+            var session = player.GetSessionData();
+            if (shown?.ConversationScope == null || !qMain.HasStarterAccess(player) ||
+                player.GetQuest() != null ||
+                !shown.ConversationScope.IsCurrent(account, character, session)) return;
 
-            switch ((zdobich_quests)Line)
+            // Initial acceptance still grants the original starter shirt and
+            // moves to Stage2. No reward-stage acceptance clears completion.
+            if (shown.Line == (int)zdobich_quests.Start)
             {
-                case zdobich_quests.Start:
-                    if (characterData.Gender)
-                        Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Top, 1, "210_0_True"); 
-                    else
-                        Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Top, 1, "65_0_False"); 
-    
-                    qMain.UpdateQuestsLine(player, QuestName, (int)zdobich_quests.Start, (int)zdobich_quests.Stage2);
-                    break;
-                case zdobich_quests.Stage3:
-                    qMain.UpdateQuestsLine(player, QuestName, (int)zdobich_quests.Stage3, (int)zdobich_quests.Stage7);
-                    break;
-                case zdobich_quests.Stage7:
-                    if (characterData.Licenses[1])
-                    {
-                        Timers.StartOnce(50, () =>
-                        {
-                            qMain.UpdateQuestsComplete(player, QuestName, (int)zdobich_quests.Stage7, true);
-                            OpenSuccess(player); 
-                        });
-                    }
-                    break;
-                case zdobich_quests.Stage9:
-                    // The actual Friend greeting handler records distinct introductions.
-                    if (characterData.Handshaked >= 5)
-                    {
-                        Timers.StartOnce(50, () =>
-                        {
-                            qMain.UpdateQuestsStage(player, QuestName, (int)zdobich_quests.Stage9, 1, isUpdateHud: true);
-                            qMain.UpdateQuestsComplete(player, QuestName, (int) zdobich_quests.Stage9, true);
-                            OpenSuccess(player); 
-                        });
-                    }
-                    break;
-                case zdobich_quests.Stage24:
-                    var house = HouseManager.GetHouse(player, checkOwner: true);
-                    if (house != null)
-                    {
-                        Timers.StartOnce(50, () =>
-                        {
-                            qMain.UpdateQuestsStage(player, QuestName, (int)zdobich_quests.Stage24, 1, isUpdateHud: true);
-                            qMain.UpdateQuestsComplete(player, QuestName, (int) zdobich_quests.Stage24, true);
-                            OpenSuccess(player); 
-                        });
-                    }
-                    break;
-                case zdobich_quests.Stage25:
-                    house = HouseManager.GetHouse(player, checkOwner: true);
-                    if (house != null && (FurnitureManager.HouseFurnitures.ContainsKey(house.ID) || house.Type == 7))
-                    {
-                        if (house.Type != 7)
-                        {
-                            var houseFurnitureCount = FurnitureManager.HouseFurnitures[house.ID].Count;
-                            if (houseFurnitureCount > 0)
-                            {
-                                Timers.StartOnce(50, () =>
-                                {
-                                    qMain.UpdateQuestsStage(player, QuestName, (int)zdobich_quests.Stage25, 1,
-                                        isUpdateHud: true);
-                                    qMain.UpdateQuestsComplete(player, QuestName, (int)zdobich_quests.Stage25, true);
-                                    OpenSuccess(player);
-                                });
-                            }
-                        }
-                        else
-                        {
-                            Timers.StartOnce(50, () =>
-                            {
-                                qMain.UpdateQuestsLine(player, QuestName, (int)zdobich_quests.Stage25,
-                                    (int)zdobich_quests.Stage26);
-                                //qMain.UpdateQuestsStatus(player, QuestName, (int)zdobich_quests.Stage26, 1);
-                                OpenSuccess(player);
-                            });
-                        }
-                    }
-                    break;
-                case zdobich_quests.Stage26:
-                    var vehiclesCount = VehicleManager.GetVehiclesCarCountToPlayer(player.Name);
-                    if (vehiclesCount > 0)
-                    {        
-                        Timers.StartOnce(50, () =>
-                        {
-                            qMain.UpdateQuestsStage(player, QuestName, (int) zdobich_quests.Stage26, 1, isUpdateHud: true);
-                            qMain.UpdateQuestsComplete(player, QuestName, (int) zdobich_quests.Stage26, true);
-                            OpenSuccess(player); 
-                        });
-                    }
-                    break;
-                case zdobich_quests.Stage31:
-                    if (characterData.Licenses[7])
-                    {
-                        Timers.StartOnce(50, () =>
-                        {
-                            qMain.UpdateQuestsComplete(player, QuestName, (int)zdobich_quests.Stage31, true);
-                            OpenSuccess(player); 
-                        });
-                    }
-                    break;
-                case zdobich_quests.Stage33:
-                    if (characterData.Licenses[6])
-                    {
-                        Timers.StartOnce(50, () =>
-                        {
-                            qMain.UpdateQuestsComplete(player, QuestName, (int)zdobich_quests.Stage33, true);
-                            OpenSuccess(player); 
-                        });
-                    }
-                    break;
+                var initial = QuestSelection.FindActive(character.QuestsData, QuestName);
+                if (!QuestSelection.MatchesStarterSnapshot(character.QuestsData, initial,
+                    shown.Line, shown.Time, 0, false)) return;
+                if (character.Gender)
+                    Chars.Repository.AddNewItem(player, $"char_{character.UUID}", "inventory", ItemId.Top, 1, "210_0_True");
+                else
+                    Chars.Repository.AddNewItem(player, $"char_{character.UUID}", "inventory", ItemId.Top, 1, "65_0_False");
+                qMain.UpdateQuestsLine(player, QuestName, (int)zdobich_quests.Start, (int)zdobich_quests.Stage2);
+                qMain.UpdateTake(player, QuestName);
+                return;
             }
+
+            var row = QuestSelection.TryAcceptStarter(character.QuestsData,
+                shown.Line, shown.Time, shown.Status, shown.Complete);
+            if (row == null) return;
+
+            // Complete existing prerequisites synchronously in the authorized
+            // action, not in an unscoped background timer. Recorded progress
+            // (including before acceptance) is never revoked.
+            bool skipFurniture = false;
+            if (!row.Complete)
+            {
+                bool complete = false, setStage = false;
+                bool HasLicense(int index) => !character.LicenseStateUncertain &&
+                    character.Licenses != null && character.Licenses.Count > index && character.Licenses[index];
+                switch ((zdobich_quests)row.Line)
+                {
+                    case zdobich_quests.Stage7:
+                        complete = HasLicense(1);
+                        break;
+                    case zdobich_quests.Stage9:
+                        complete = character.Handshaked >= 5;
+                        setStage = true;
+                        break;
+                    case zdobich_quests.Stage24:
+                        complete = HouseManager.GetHouse(player, checkOwner: true) != null;
+                        setStage = true;
+                        break;
+                    case zdobich_quests.Stage25:
+                        var house = HouseManager.GetHouse(player, checkOwner: true);
+                        if (house != null)
+                        {
+                            skipFurniture = house.Type == 7;
+                            complete = !skipFurniture &&
+                                FurnitureManager.HouseFurnitures.TryGetValue(house.ID, out var furniture) &&
+                                furniture != null && furniture.Count > 0;
+                            setStage = true;
+                        }
+                        break;
+                    case zdobich_quests.Stage26:
+                        complete = VehicleManager.GetVehiclesCarCountToPlayer(player.Name) > 0;
+                        setStage = true;
+                        break;
+                    case zdobich_quests.Stage31:
+                        complete = HasLicense(7);
+                        break;
+                    case zdobich_quests.Stage33:
+                        complete = HasLicense(6);
+                        break;
+                }
+                if (skipFurniture)
+                {
+                    // Preserve the existing type-7 property exception.
+                    row.Line = (short)zdobich_quests.Stage26;
+                    row.Status = 0;
+                    row.Complete = false;
+                    row.Stage = 0;
+                    row.Data = "0";
+                }
+                else if (complete)
+                {
+                    if (setStage) row.Stage = (sbyte)Math.Max(1, (int)row.Stage);
+                    row.Complete = true;
+                }
+            }
+
+            qMain.InitQuests(player, character.QuestsData);
+            if (row.Complete || skipFurniture) QueueAcceptedOpen(player, shown, row);
+        }
+
+        private static void QueueAcceptedOpen(ExtPlayer player, PlayerQuestModel shown, QuestData row)
+        {
+            var line = row.Line;
+            var time = row.Time;
+            var status = row.Status;
+            var complete = row.Complete;
+            // Keep the legacy delay only for presentation, so the native
+            // client can close the accepted dialogue before reopening it.
+            Timers.StartOnce(50, () =>
+            {
+                var character = player.GetCharacterData();
+                if (!qMain.HasStarterAccess(player) || player.GetQuest() != null ||
+                    !shown.ConversationScope.IsCurrent(player.GetAccountData(), character, player.GetSessionData()) ||
+                    !QuestSelection.MatchesStarterSnapshot(character.QuestsData, row, line, time, status, complete))
+                    return;
+                OpenSuccess(player);
+            }, isnapitask: true);
         }
 
         private static void OpenSuccess(ExtPlayer player)

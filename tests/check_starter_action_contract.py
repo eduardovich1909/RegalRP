@@ -19,3 +19,14 @@ reward_lines = {int(k) for k,v in data.items() if any(b.get('type')=='perform' f
 assert reward_lines == {2,7,8,9,10,11,20,21,23,24,25,26,28,29,30,31,33}
 assert data['6']['buttons'][0]['type']=='perform' and data['34']['buttons'][0]['type']=='perform'
 print('Starter quest RPC and real CEF dialogue contracts passed.')
+# The old timer used a background worker, then read whatever character currently
+# occupied player and mutated quests after UpdateTake had reset completion.
+assert 'Zdobich.Take(player, questData);' in take, 'starter acceptance must use exact consumed dialogue, not just line'
+starter_take = z[z.index('public static void Take('):z.index('private static void OpenSuccess')]
+assert 'QuestSelection.TryAcceptStarter(' in starter_take, 'acceptance must preserve authoritative completed row'
+assert 'QueueAcceptedOpen(' in starter_take, 'only guarded presentation can be deferred'
+queue_open = starter_take[starter_take.index('private static void QueueAcceptedOpen'):]
+assert 'isnapitask: true' in queue_open, 'native callback must run on main thread'
+assert 'MatchesStarterSnapshot(' in queue_open and 'ConversationScope.IsCurrent(' in queue_open and 'player.GetQuest() != null' in queue_open, 'stale callback must not retarget actor, row, or dialogue'
+assert 'UpdateQuestsComplete(' not in queue_open and 'UpdateQuestsStage(' not in queue_open and 'UpdateQuestsLine(' not in queue_open, 'delayed callback cannot apply acceptance progress'
+print('Starter acceptance and delayed presentation contract passed.')

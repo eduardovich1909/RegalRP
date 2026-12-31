@@ -34,8 +34,7 @@ namespace NeptuneEvo.Quests
         };
 
 
-        private static bool AuthorizeStarterAction(ExtPlayer player, PlayerQuestModel shown,
-            StarterQuestAction action)
+        internal static bool HasStarterAccess(ExtPlayer player)
         {
             var c = player.GetCharacterData();
             var a = player.GetAccountData();
@@ -46,12 +45,18 @@ namespace NeptuneEvo.Quests
                 c.PurchaseProgressUncertain || session.CuffedData.Cuffed || session.DeathData.InDeath ||
                 session.DeathData.IsDying || Main.IHaveDemorgan(player) ||
                 !ReferenceEquals(Main.GetPlayerByUUID(c.UUID), player) ||
-                !ReferenceEquals(player.GetQuest(), shown) ||
                 CustomColShape.GetData(player, ColShapeEnums.QuestZdobich) == null)
                 return false;
 
             var distance = player.Position.DistanceTo(Zdobich.Position);
-            if (!(distance <= 3f)) return false;
+            return distance <= 3f;
+        }
+
+        private static bool AuthorizeStarterAction(ExtPlayer player, PlayerQuestModel shown,
+            StarterQuestAction action)
+        {
+            if (!HasStarterAccess(player) || !ReferenceEquals(player.GetQuest(), shown)) return false;
+            var c = player.GetCharacterData();
             var rows = c.QuestsData.Where(q => q.ActorName == Zdobich.QuestName).Take(2).ToList();
             if (rows.Count != 1 || !rows[0].Use || rows[0].Time != shown.Time) return false;
             var current = rows[0];
@@ -200,8 +205,11 @@ namespace NeptuneEvo.Quests
                             break;
                     }
                 }
-                else if (questData.ActorName == Zdobich.QuestName) 
-                    Zdobich.Take(player, questData.Line);
+                else if (questData.ActorName == Zdobich.QuestName)
+                {
+                    Zdobich.Take(player, questData);
+                    return;
+                }
 
                 UpdateTake(player, questData.ActorName);
 
