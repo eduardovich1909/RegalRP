@@ -182,6 +182,31 @@ Check(!NeptuneEvo.Core.RentRequestRules.TryBasePrice(-1,1,false,0,9,true,out _),
 Check(!NeptuneEvo.Core.RentRequestRules.TryBasePrice(int.MaxValue,8,false,0,9,true,out _),"overflow before tariff refused");
 Check(!NeptuneEvo.Core.RentRequestRules.TryBasePrice(int.MaxValue,1,false,0,9,true,out _),"overflow after max rate refused");
 
+// Compare every VIP and level boundary against the pre-existing C# tariff.
+int LegacyRentalPrice(int vip,int level,int amount)
+{
+    double[] discount={1,.9,.85,.8,.75,.75};
+    int afterVip=Convert.ToInt32(amount*discount[vip]);
+    double multiplier=level<=2?1:level<=4?1.5:level<=6?2:level<=9?4.5:level<=19?6:8;
+    return Convert.ToInt32(afterVip*multiplier);
+}
+int quoteChecks=0;
+foreach(int vip in Enumerable.Range(0,6))
+foreach(int level in new[]{0,2,3,4,5,6,7,9,10,19,20})
+foreach(int hourly in new[]{0,1,5,15,150,666,2050})
+{
+    if(!NeptuneEvo.Core.RentRequestRules.TryBuildQuotes(hourly,false,vip,level,out var table)||table.Length!=8)
+        throw new Exception("Invalid rental quote table");
+    for(int hour=1;hour<=8;hour++){
+        if(table[hour-1]!=LegacyRentalPrice(vip,level,hourly*hour))
+            throw new Exception($"Rental tariff changed: {vip}/{level}/{hourly}/{hour}");
+        quoteChecks++;
+    }
+}
+Check(NeptuneEvo.Core.RentRequestRules.TryBuildQuotes(150,false,1,3,out var vipQuote)&&vipQuote[0]==202&&vipQuote[1]==405,"exact 202 midpoint and $405 regression");
+Check(NeptuneEvo.Core.RentRequestRules.TryBuildQuotes(0,true,0,1,out var mowerQuote)&&mowerQuote.SequenceEqual(new[]{0}),"free mower exact one-hour quote");
+Check(!NeptuneEvo.Core.RentRequestRules.TryBuildQuotes(-1,false,0,1,out _)&&!NeptuneEvo.Core.RentRequestRules.TryBuildQuotes(int.MaxValue,false,0,1,out _),"invalid or overflowing catalogue produces no quote");
+Console.WriteLine($"{quoteChecks} exact VIP/level/duration quote checks passed.");
 Console.WriteLine($"{passed} checks passed");
 
 sealed class FakeMail : NeptuneEvo.Accounts.Email.IMailTransport {

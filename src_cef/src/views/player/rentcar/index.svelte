@@ -3,19 +3,20 @@
     import '@/views/assets/fonts/regal-inter/font.sass';
     import { tick, untrack } from 'svelte';
     import { fade } from 'svelte/transition';
-    import { accountVip } from 'store/account';
-    import { charMoney, charLVL } from 'store/chars';
+    import { charMoney } from 'store/chars';
     import { format } from 'api/formatter';
     import { executeClient } from 'api/rage';
     import { getVehicleArt } from 'api/vehicle-art.mjs';
 
     let { viewData } = $props();
 
+    const validQuote = n => Number.isInteger(n) && n >= 0 && n <= 2147483647;
     const parseVehicles = (data) => {
         try {
             const items = typeof data === 'string' ? JSON.parse(data) : data;
             return Array.isArray(items) ? items.filter(item => item && typeof item.Model === 'string' &&
-                item.Id !== undefined && Number.isFinite(Number(item.Price)) && Number(item.Price) >= 0) : [];
+                validQuote(item.Id) && typeof item.IsJob === 'boolean' && Array.isArray(item.Prices) &&
+                item.Prices.length === (item.IsJob ? 1 : 8) && item.Prices.every(validQuote)) : [];
         } catch (_) {
             return [];
         }
@@ -39,27 +40,8 @@
         '#00e600', '#00cdff', '#0000e6', '#be3ca5'
     ];
 
-    // Keep the existing client preview pricing formula and server event
-    // contract. The server remains authoritative for settlement.
-    const rentCash = (price) => {
-        let value = Number(price);
-        switch ($accountVip) {
-            case 1: value = Math.round(value * 0.95); break;
-            case 2: value = Math.round(value * 0.9); break;
-            case 3: value = Math.round(value * 0.85); break;
-            case 4:
-            case 5: value = Math.round(value * 0.8); break;
-        }
-        const level = $charLVL;
-        if (level <= 2) return Math.round(value);
-        if (level <= 4) return Math.round(value * 1.5);
-        if (level <= 6) return Math.round(value * 2);
-        if (level <= 9) return Math.round(value * 4.5);
-        if (level <= 19) return Math.round(value * 6);
-        return Math.round(value * 8);
-    };
-
-    let total = $derived(selected ? rentCash(selected.Price * (selected.IsJob ? 1 : hours)) : 0);
+    // Server prices are per permitted duration, not a local VIP estimate.
+    let total = $derived(selected ? selected.Prices[(selected.IsJob ? 1 : hours) - 1] : null);
     const hourWord = value => value === 1 ? 'час' : value >= 2 && value <= 4 ? 'часа' : 'часов';
     const dollars = value => '$' + format('money', value);
 
@@ -103,12 +85,14 @@
         if (!selected) return;
         const duration = selected.IsJob ? 1 : Number(hours);
         if (!Number.isInteger(duration) || duration < 1 || duration > 8) return;
-        if ($charMoney < rentCash(selected.Price * duration)) {
+        const quotedPrice = selected.Prices[duration - 1];
+        if (!validQuote(quotedPrice)) return;
+        if ($charMoney < quotedPrice) {
             window.notificationAdd(1, 9, 'У Вас не достаточно средств!', 3000);
             return;
         }
         // Use the actual server-provided ID, never the display/model name.
-        executeClient('client.rentcar.buy', selected.Id, colorId, duration);
+        executeClient('client.rentcar.buy', selected.Id, colorId, duration, quotedPrice);
     };
 
     const onExit = () => executeClient('client.rentcar.exit');
@@ -152,7 +136,7 @@
                         {/if}
                     </div>
                     <footer class="rent-card__footer">
-                        <div class="rent-price">{dollars(rentCash(item.Price))}<span> / час</span></div>
+                        <div class="rent-price">{dollars(item.Prices[0])}<span> / час</span></div>
                         <button type="button" class="rent-card__button" onclick={() => openDetails(index)}>Арендовать</button>
                     </footer>
                 </article>
@@ -188,7 +172,7 @@
                 <section class="rent-duration">
                     <div class="rent-detail__label"><label for="rent-hours">Срок аренды</label><strong>{hours} {hourWord(hours)}</strong></div>
                     <input type="range" id="rent-hours" min="1" max="8" step="1" bind:value={hours} aria-label="Срок аренды" />
-                    <div class="rent-range-labels"><span>1</span><span>{dollars(rentCash(selected.Price))} / час</span><span>8</span></div>
+                    <div class="rent-range-labels"><span>1</span><span>{dollars(selected.Prices[0])} / час</span><span>8</span></div>
                 </section>
             {/if}
             <section class="rent-color" aria-label="Цвет транспорта">

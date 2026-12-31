@@ -1,37 +1,44 @@
+let rentQuotes = null;
+let lastRentCar = 0;
+const validQuote = n => Number.isInteger(n) && n >= 0 && n <= 2147483647;
 gm.events.add('client.rentcar.open', (json) => {
     if (global.menuCheck()) return;
+    let rows;
+    try { rows = JSON.parse(json); } catch (_) { rentQuotes = null; return; }
+    if (!Array.isArray(rows)) { rentQuotes = null; return; }
+
+    const cars = [], known = new Set();
+    for (const item of rows) {
+        if (!Array.isArray(item) || !validQuote(item[0]) || typeof item[1] !== 'string' ||
+            !validQuote(item[2]) || typeof item[3] !== 'boolean' || !Array.isArray(item[4]) ||
+            item[4].length !== (item[3] ? 1 : 8) || !item[4].every(validQuote) || known.has(item[0])) continue;
+        known.add(item[0]);
+        cars.push({ Id: item[0], Model: item[1], Price: item[2], IsJob: item[3], Prices: item[4] });
+    }
+    rentQuotes = new Map(cars.map(item => [item.Id, item.Prices]));
     global.menuOpen();
-
-    json = JSON.parse(json);
-    let cars= [];
-    json.forEach((item) => {
-        cars.push({
-            Id: item[0],
-            Model: item[1],
-            Price: item[2],
-            IsJob: item[3],
-        })
-    });
-
-    cars = JSON.stringify(cars);
-    mp.gui.emmit(`window.router.setView("PlayerRentCar", '${cars}');`);
+    mp.gui.emmit(`window.router.setView("PlayerRentCar", ${JSON.stringify(cars)});`);
     gm.discord(translateText("Хочет арендовать транспорт"));
-})
+});
 
 gm.events.add('client.rentcar.exit', () => {
+    rentQuotes = null;
     mp.gui.emmit(`window.router.setHud();`);
     global.menuClose();
 });
 
-let lastRentCar = 0;
-
-gm.events.add('client.rentcar.buy', (carId, colorId, hour) => {
+gm.events.add('client.rentcar.buy', (carId, colorId, hour, expectedPrice) => {
+    const prices = rentQuotes?.get(carId);
+    if (!prices || !Number.isInteger(colorId) || colorId < 0 || colorId >= 9 ||
+        !Number.isInteger(hour) || hour < 1 || hour > prices.length ||
+        !validQuote(expectedPrice) || prices[hour - 1] !== expectedPrice) return;
     if (new Date().getTime() - lastRentCar < 1000) {
         mp.events.call('notify', 4, 9, translateText("Слишком быстро"), 3000);
         return;
     }
     lastRentCar = new Date().getTime();
-    mp.events.callRemote('server.rentcar.buy', carId, colorId, hour);
+    rentQuotes = null;
+    mp.events.callRemote('server.rentcar.buy', carId, colorId, hour, expectedPrice);
     mp.events.call('client.rentcar.exit');
 });
 

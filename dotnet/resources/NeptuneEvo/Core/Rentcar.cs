@@ -768,11 +768,16 @@ namespace NeptuneEvo.Core
 
                 if (!TryResolveRentSite(player, Index, out var site)) return;
                 var rentCarId = site.Index;
+                var account = player.GetAccountData();
+                var character = player.GetCharacterData();
+                if (account == null || character == null) return;
 
                 var rentCarsData = new List<List<object>>();
                 foreach(var rentCarData in RentCarsData)
                 {
-                    if (!rentCarData.CarsId.Contains(rentCarId)) 
+                    if (!rentCarData.CarsId.Contains(rentCarId) ||
+                        !RentRequestRules.TryBuildQuotes(rentCarData.Price, rentCarData.Job != JobsId.None,
+                            account.VipLvl, character.LVL, out var quotes))
                         continue;
 
                     var carData = new List<object>();
@@ -781,6 +786,7 @@ namespace NeptuneEvo.Core
                     carData.Add(rentCarData.Model);
                     carData.Add(rentCarData.Price);
                     carData.Add(rentCarData.Job != JobsId.None);
+                    carData.Add(quotes);
 
                     rentCarsData.Add(carData);
                 }
@@ -792,7 +798,7 @@ namespace NeptuneEvo.Core
             }
         }
         [RemoteEvent("server.rentcar.buy")]
-        public static void RentCarToInterface(ExtPlayer player, int carId, int colorId, int hour)
+        public static void RentCarToInterface(ExtPlayer player, int carId, int colorId, int hour, int expectedPrice)
         {
             try
             {
@@ -945,6 +951,12 @@ namespace NeptuneEvo.Core
                 }
 
                 int price = GetRentCarCash(accountData.VipLvl, characterData.LVL, basePrice);
+                if (expectedPrice < 0 || price != expectedPrice)
+                {
+                    Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter,
+                        "Стоимость аренды изменилась. Откройте каталог снова.", 5000);
+                    return;
+                }
                 if (UpdateData.CanIChange(player, price, true) != 255) return;
                 int spawnId = GetRentCarSpawn(site.ZoneId);
                 if (spawnId == -1) return;
@@ -998,7 +1010,8 @@ namespace NeptuneEvo.Core
                     !ReferenceEquals(player.GetSessionData(), sessionData) ||
                     !ReferenceEquals(player.GetAccountData(), accountData) ||
                     sessionData.RentData != null || !TryResolveRentSite(player, zoneId, out var confirmedSite) ||
-                    !ReferenceEquals(site, confirmedSite))
+                    !ReferenceEquals(site, confirmedSite) ||
+                    GetRentCarCash(accountData.VipLvl, characterData.LVL, basePrice) != expectedPrice)
                 {
                     VehicleStreaming.DeleteVehicle(vehicleCreate);
                     return;
@@ -1139,38 +1152,11 @@ namespace NeptuneEvo.Core
         
         
         public static int GetRentCarCash(int VipLvl, int level, int Price)
-        {
+            => RentRequestRules.Price(VipLvl, level, Price);
 
-            switch (VipLvl)
-            {
-                case 1:
-                    Price = Convert.ToInt32(Price * 0.9);
-                    break;
-                case 2:
-                    Price = Convert.ToInt32(Price * 0.85);
-                    break;
-                case 3:
-                    Price = Convert.ToInt32(Price * 0.8);
-                    break;
-                case 4:
-                case 5:
-                    Price = Convert.ToInt32(Price * 0.75);
-                    break;
-                default:
-                    break;
-            }
-            return GetRentCarCashToLevel (level, Price);
-        }
         public static int GetRentCarCashToLevel(int level, int Price)
-        {
-            if (level <= 2) Price = Convert.ToInt32(Price * 1.0);
-            else if (level <= 4) Price = Convert.ToInt32(Price * 1.5);
-            else if (level <= 6) Price = Convert.ToInt32(Price * 2.0);
-            else if (level <= 9) Price = Convert.ToInt32(Price * 4.5);
-            else if (level <= 19) Price = Convert.ToInt32(Price * 6.0);
-            else Price = Convert.ToInt32(Price * 8.0);
-            return Price;
-        }
+            => RentRequestRules.PriceToLevel(level, Price);
+
         private static Dictionary<int, int> RentCarsSpawnCount = new Dictionary<int, int>();
         private static int GetRentCarSpawn(int ZoneId)
         {
