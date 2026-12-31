@@ -1,0 +1,70 @@
+/* The legacy standalone store stays unchanged. All new styling is scoped to the F2 host. */
+.regal-standalone-store{width:100%;height:100%;position:relative}
+.regal-f2-store{position:relative;min-width:0;width:100%;font:400 clamp(12px,.85vw,16px)/1.4 'Regal Inter',Inter,Arial,sans-serif;color:#f5f5f5}
+.regal-f2-store #newdonate{width:100%;height:auto;min-width:0;align-items:stretch;background:none;padding:0;overflow:visible;font:inherit}
+.regal-f2-store .regal-store-top{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #333;margin-bottom:16px;flex-wrap:wrap}
+.regal-f2-store .regal-store-top nav{display:flex;gap:20px;align-items:center;flex-wrap:wrap;min-width:0}
+.regal-f2-store .regal-store-top button,.regal-f2-store .regal-store-loading button{border:0;background:none;color:#b9b9c0;font:inherit;cursor:pointer;padding:9px 3px}
+.regal-f2-store .regal-store-top nav button.active{border-bottom:2px solid #fff;color:#fff;font-weight:650}
+.regal-f2-store .regal-store-top .regal-store-balance{background:#1c1c1e;color:#fff;border-radius:6px;padding:8px 14px;white-space:nowrap;font-weight:650}
+.regal-f2-store button:focus-visible{outline:2px solid white;outline-offset:3px}
+.regal-f2-store .regal-store-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.regal-f2-store .regal-store-tiles button{display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:10px;background:#1c1c1e;color:white;min-width:0;border:1px solid #37373b;border-radius:8px;padding:14px;cursor:pointer;font:inherit;text-align:center}
+.regal-f2-store .regal-store-tiles button:hover{background:#29292c;border-color:#73737a}
+.regal-f2-store .regal-store-tiles img{position:static;display:block;width:100%;height:clamp(70px,12vh,130px);object-fit:contain;max-width:100%;max-height:100%}
+.regal-f2-store .regal-store-tiles strong{font-weight:650}
+.regal-f2-store .regal-store-unique .main-menu__header-element{display:flex;align-items:center;gap:16px;background:#1c1c1e;border:1px solid #3b3b40;border-radius:8px;padding:16px;box-sizing:border-box;min-width:0}
+.regal-f2-store .regal-store-unique .main-menu__star-block{flex:0 0 124px;height:110px}
+.regal-f2-store .regal-store-unique .star-img{width:100%;height:100%;background-size:contain;background-position:center;background-repeat:no-repeat}
+.regal-f2-store .regal-store-unique .main-menu__element-info{min-width:0;flex:1}.regal-f2-store .regal-store-unique .main-menu__timer{color:#aaa;font-size:.84em}.regal-f2-store .regal-store-unique .main-menu__title{font-size:1.35em;font-weight:700;margin:5px 0}.regal-f2-store .regal-store-unique .main-menu__paragraph{color:#c6c6ca;white-space:normal;margin-bottom:8px}
+.regal-f2-store #newdonate #newdonate__shop,.regal-f2-store #newdonate #newdonate__premium,.regal-f2-store #newdonate #newdonate__roulette,.regal-f2-store #newdonate__donatelist{height:auto;min-width:0;margin:0;padding:0;gap:12px}
+.regal-f2-store #newdonate #newdonate__shop .shop-elements{flex:1 1 0;min-width:0;width:auto;max-height:none;overflow:visible;padding:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;gap:12px;align-content:start}
+.regal-f2-store #newdonate #newdonate__shop .shop-element,.regal-f2-store #newdonate__donatelist .donatelist-element{width:100%;height:auto;min-height:132px;background:#1c1c1e;border:1px solid #39393e;border-radius:8px;padding:12px;box-sizing:border-box;gap:10px;justify-content:flex-start;overflow:hidden}
+.regal-f2-store #newdonate #newdonate__shop .shop-element:hover,.regal-f2-store #newdonate__donatelist .donatelist-element:hover{background:#262629}
+.regal-f2-store #newdonate #newdonate__shop .shop-element .star-img,.regal-f2-store #newdonate #newdonate__shop .shop-element .shop-element__icon,.regal-f2-store #newdonate__donatelist .donatelist-element .star-img{flex:0 0 clamp(58px,6vw,104px);width:clamp(58px,6vw,104px);height:clamp(60px,8vh,100px);min-width:0;min-height:0;margin:0;background-size:contain}
+.regal-f2-store #newdonate #newdonate__shop .shop-element .shop-element__info,.regal-f2-store #newdonate__donatelist .donatelist-element__info{flex:1;min-width:0;width:auto;margin:0;gap:6px}
+.regal-f2-store #newdonate #newdonate__shop .shop-element__title,.regal-f2-store #newdonate__donatelist .donatelist-element__title{font:650 clamp(14px,1vw,18px)/1.25 'Regal Inter',Inter,sans-serif;margin:0;overflow-wrap:anywhere;white-space:normal}
+.regal-f2-store #newdonate #newdonate__shop .shop-element__paragraph,.regal-f2-store #newdonate__donatelist .donatelist-element__paragraph{font:400 .85em/1.35 'Regal Inter',Inter,sans-serif;color:#aaa;margin:0;overflow-wrap:anywhere;white-space:normal}
+.regal-f2-store #newdonate #newdonate__shop .shop-element__button-box,.regal-f2-store #newdonate__donatelist .donatelist-element__button-box{width:100%;min-width:0;align-items:flex-start}
+.regal-f2-store #newdonate #newdonate__shop .shop-categorie{flex:0 0 clamp(126px,12vw,200px);min-width:0;width:auto;gap:8px}
+.regal-f2-store #newdonate #newdonate__shop .shop-categorie__element{width:100%;height:auto;min-height:72px;background:#1c1c1e;border:1px solid #38383d;border-radius:6px;padding:8px;box-sizing:border-box}
+.regal-f2-store #newdonate #newdonate__shop .shop-categorie__element.active{border-color:white;background:#2c2c2f}
+.regal-f2-store #newdonate #newdonate__shop .shop-categorie__element .star-img{width:42px;height:42px;min-width:0;min-height:0;margin:0}
+.regal-f2-store #newdonate__donatelist .donatelist-elements{height:auto;max-height:none;overflow:visible;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;gap:12px}
+.regal-f2-store #newdonate #newdonate__premium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.regal-f2-store #newdonate #newdonate__premium .newdonate__premium-element{width:100%;height:auto;min-height:240px;padding:14px;background:#1c1c1e;border:1px solid #3c3c42;border-radius:8px;overflow:hidden}
+.regal-f2-store #newdonate #newdonate__premium .newdonate__premium-element .star-img{position:static;transform:none;width:84px;height:84px;min-width:0;min-height:0;flex:none}
+.regal-f2-store #newdonate #newdonate__premium .newdonate__premium-title{font:700 1.15em/1.3 'Regal Inter',Inter,sans-serif;margin:8px 0}
+.regal-f2-store #newdonate #newdonate__premium .newdonate__premium-text{height:auto;min-height:0;flex:1;margin:6px 0 12px;color:#c7c7cb;font:400 .85em/1.5 'Regal Inter',Inter,sans-serif;text-align:left;width:100%;padding:0}
+.regal-f2-store #newdonate .newdonate__button_small,.regal-f2-store #newdonate__popup .newdonate__button_small,.regal-f2-store #newdonate__premium .newdonate__premium-element .newdonate__button_small{width:auto;min-width:0;max-width:100%;height:auto;min-height:31px;border:0;border-radius:5px;padding:7px 12px;box-sizing:border-box;background:#e6e6e8;color:#121214;box-shadow:none;transform:none;animation:none;margin:0;cursor:pointer}
+.regal-f2-store #newdonate .newdonate__button_small:hover,.regal-f2-store #newdonate__popup .newdonate__button_small:hover{background:white;box-shadow:none}
+.regal-f2-store #newdonate .newdonate__button-text,.regal-f2-store #newdonate__popup .newdonate__button-text{font:650 .83em/1.25 'Regal Inter',Inter,sans-serif;transform:none;color:#171719;white-space:normal;overflow-wrap:anywhere;text-align:center}
+.regal-f2-store #newdonate #sapper{width:100%;height:auto;position:relative;font-family:'Regal Inter',Inter,sans-serif}
+.regal-f2-store #newdonate__popup{inset:0;z-index:2000;background:rgba(0,0,0,.68);font-family:'Regal Inter',Inter,sans-serif}
+.regal-f2-store #newdonate__popup input{font-family:'Regal Inter',Inter,sans-serif}
+.regal-f2-store #newdonate.popupOpened{filter:blur(4px)}
+.regal-f2-store .regal-store-loading,.regal-standalone-store .regal-store-loading{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;min-height:180px;color:#aaa;font:inherit}
+.regal-store-loading button{background:#29292c;border:0;border-radius:5px;color:white;font:inherit;padding:9px 18px;cursor:pointer}
+@media(max-width:1400px){.regal-f2-store #newdonate__donatelist .donatelist-elements,.regal-f2-store #newdonate #newdonate__premium{grid-template-columns:repeat(2,minmax(0,1fr))}.regal-f2-store #newdonate #newdonate__shop .shop-elements{grid-template-columns:repeat(2,minmax(0,1fr))}.regal-f2-store .regal-store-top nav{gap:12px}}
+@media(max-width:1120px){.regal-f2-store .regal-store-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.regal-f2-store #newdonate #newdonate__shop .shop-elements{grid-template-columns:repeat(1,minmax(0,1fr))}}
+/* Confirmation remains the original transaction action, in a compact neutral dialog. */
+.regal-f2-store #newdonate__popup .newdonate__special{padding:0;box-sizing:border-box}
+.regal-f2-store #newdonate__popup .newdonate__special-block{width:min(740px,86vw);min-height:0;margin:0;padding:24px;gap:24px;box-sizing:border-box;background:#1c1c1e;border:1px solid #48484d;border-radius:12px;box-shadow:none}
+.regal-f2-store #newdonate__popup .newdonate__specialblock-left{width:clamp(110px,17vw,250px);height:clamp(110px,20vh,230px);flex:none}
+.regal-f2-store #newdonate__popup .newdonate__special-mainimg{width:100%;height:100%;background:none;animation:none;margin:0}
+.regal-f2-store #newdonate__popup .newdonate__special-sunduk{width:90%;height:90%;background-size:contain}
+.regal-f2-store #newdonate__popup .newdonate__special-info{width:auto;min-width:0;flex:1;padding:0;box-sizing:border-box}
+.regal-f2-store #newdonate__popup .newdonate__special-title{font:700 clamp(20px,2vw,32px)/1.2 'Regal Inter',Inter,sans-serif;overflow-wrap:anywhere;white-space:normal}
+.regal-f2-store #newdonate__popup .newdonate__special-gray{font:400 14px/1.3 'Regal Inter',Inter,sans-serif;color:#b1b1b6}
+.regal-f2-store #newdonate__popup .newdonate__special-nabor{max-height:40vh;overflow-y:auto;padding:8px 0;margin:10px 0}
+.regal-f2-store #newdonate__popup .newdonate__special-text{font:400 14px/1.4 'Regal Inter',Inter,sans-serif;color:#ddd}
+.regal-f2-store #newdonate__popup .newdonate__escape{display:none}
+.regal-f2-store #newdonate__popup .regal-store-popup-close{position:absolute;top:8vh;right:10vw;background:#1c1c1e;border:1px solid #555;color:#fff;border-radius:7px;z-index:10;font:600 14px/1 'Regal Inter',Inter,sans-serif;padding:12px;cursor:pointer}
+.regal-f2-store .regal-store-missing-reward{display:flex;align-items:center;justify-content:center;text-align:center;min-height:50px;padding:4px;font:400 12px/1.3 'Regal Inter',Inter,sans-serif;overflow-wrap:anywhere;color:#ddd}
+.regal-f2-store .regal-store-unique .main-menu__timer-box{display:flex;justify-content:flex-start}
+.regal-f2-store #newdonate #newdonate__premium .newdonate__premium-element.reborn .newdonate__premium-title{margin:8px 0}
+.regal-f2-store #newdonate #newdonate__premium .newdonate__premium-element:is(.reborn,.bronze,.silver,.gold,.platinum) .newdonate__button_small{background:#e6e6e8;box-shadow:none;animation:none;color:#171719}
+.regal-f2-store #newdonate #newdonate__premium .newdonate__premium-element:is(.reborn,.bronze,.silver,.gold,.platinum) .newdonate__button_small:hover{background:#fff;box-shadow:none}
+.regal-f2-store #newdonate #newdonate__premium .newdonate__premium-element.bronze .star-img{filter:grayscale(1)}
+.regal-f2-store #newdonate__donatelist .donatelist-element__button{width:auto;min-width:0;max-width:100%;height:auto;min-height:31px}
+.regal-f2-store #newdonate__donatelist .donatelist-element__button .newdonate__button-text{white-space:nowrap}

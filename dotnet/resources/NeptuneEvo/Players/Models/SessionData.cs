@@ -14,6 +14,8 @@ namespace NeptuneEvo.Players.Models
         public readonly NeptuneEvo.Functions.RequestGate<int> AuthRequests = new NeptuneEvo.Functions.RequestGate<int>();
         public readonly NeptuneEvo.Functions.RequestGate<int> CharacterLoadRequests = new NeptuneEvo.Functions.RequestGate<int>();
         internal readonly Phone.Cars.CatalogLoadGate CarCatalogRequests = new Phone.Cars.CatalogLoadGate();
+        internal readonly Phone.Cars.CatalogLoadGate BattlePassF2Requests = new Phone.Cars.CatalogLoadGate();
+        internal readonly Phone.Cars.CatalogLoadGate StoreF2Requests = new Phone.Cars.CatalogLoadGate();
         public int Value { get; set; } = -1;
         public uint Dimension { get; set; } = 0;
         public string Name { get; set; } = "";

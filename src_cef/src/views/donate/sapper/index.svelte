@@ -7,6 +7,7 @@
     import './main.scss';
     import logo from './images/logo-sapper.png';
 
+    export let onBack=null;
     const betMin=10, betMax=5000;
     const SlotListCoef=[1.1,1.2,1.4,1.6,2,2.5,3];
     let inputCash="10", round=null, IsGame=false, SelectSlot=-1, available=0;
@@ -75,7 +76,7 @@
         send("client.sapper.bet",stake,round?round.Id:"");
     };
     const onGetWin=()=>{if(round&&IsGame&&!pending)send("client.sapper.cashout",round.Id);};
-    const onExit=()=>window.router.setView("DonateMain");
+    const onExit=()=>{if(onBack)onBack();else window.router.setView("DonateMain");};
 </script>
 
 <div id="sapper">

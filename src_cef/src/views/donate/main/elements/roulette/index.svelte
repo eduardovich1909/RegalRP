@@ -1,10 +1,12 @@
 <script>
+    import {rewardArt} from '../../assets/store-art.js';
     import { translateText } from 'lang'
     import { onDestroy } from 'svelte';
     import {executeClient, executeClientAsync} from 'api/rage'
     import { selectCase } from './state.js'
     import { format } from 'api/formatter'
     import { accountRedbucks, accountUnique } from 'store/account'
+    import {caseTotal} from 'api/regal-store-offer.mjs';
     
     let isLoad = false;
     let caseData = {}
@@ -21,26 +23,20 @@
     let toggledFast = false;
 
     const onOpen = (_toggledFast = false) => {
+        const exactPrice=caseTotal(caseData.price,caseData.index,currentCount,$accountUnique);
+        if(exactPrice===null)return;
         if (antiFlud > new Date().getTime())
             return;
-        else if ($accountRedbucks < getPrice (caseData.price * currentCount, caseData.index, $accountUnique))
+        else if ($accountRedbucks < exactPrice)
             return window.notificationAdd(4, 9, `Недостаточно Redbucks!`, 3000);
         antiFlud = new Date().getTime() + 2500;
         toggledFast = _toggledFast;
         executeClient ("client.roullete.buy", caseData.index, currentCount);
     }
 
-    const getPrice = (price, index, unique) => {
-        if (unique && unique.split("_")) {
-            let getData = unique.split("_");
-            if (getData[0] === "cases" && Number (getData[1]) === index && Number (getData[2]) === 0) {
-                price = Math.round (price * 0.7);
-            }
-        }
-        return price;
-    }
-
     const onCurrentCount = (count) => {
+        const exactPrice=caseTotal(caseData.price,caseData.index,count,$accountUnique);
+        if(exactPrice===null)return;
         if (antiFlud > new Date().getTime())
             return;
             
@@ -69,7 +65,7 @@
         {#if caseData.price > 0}
         <div class="newdonate__roulette-buttons">
             <div class="newdonate__button_small" on:click={() => onOpen()}>
-                <div class="newdonate__button-text">{translateText('donate', 'Купить за')} {format("money", getPrice (caseData.price * currentCount, caseData.index, $accountUnique))} RB</div>
+                <div class="newdonate__button-text">{caseTotal(caseData.price,caseData.index,currentCount,$accountUnique)===null?"Недоступно":`${translateText('donate', 'Купить за')} ${format("money", caseTotal(caseData.price,caseData.index,currentCount,$accountUnique))} RB`}</div>
             </div>
         </div>
         {/if}
@@ -79,7 +75,7 @@
         <div class="newdonate__roulette-items">        
             {#each caseData.items as value, index}
             <div class="newdonate__roulette-element {value.color}" tooltip={value.title}>
-                <div class="roulette-element__img" style="background-image: url({document.cloud + `img/roulette/${value.image}.png`})"></div>
+                {#if rewardArt(value.image,value.itemId,value.data)}<div class="roulette-element__img" style="background-image:url({rewardArt(value.image,value.itemId,value.data)})"></div>{:else}<span class="regal-store-missing-reward">{String(value.title).split(" | ")[0]}</span>{/if}
             </div>
             {/each}
         </div>

@@ -33,7 +33,7 @@ with sync_playwright() as p:
     assert page.locator('.regal-character-nav.active').inner_text()=='Персонаж'
     assert shell.locator('.regal-character-sidebar .regal-stat-tab').count()==5
     assert shell.locator('.regal-character-keys').count()==0
-    assert shell.locator('.regal-character-nav svg').count()==4
+    assert shell.locator('.regal-character-nav svg').count()==6
     assert shell.locator('.regal-character-player svg').count()==1
     assert shell.locator('.regal-character-subnav .regal-stat-tab').first.evaluate("e=>getComputedStyle(e,'::before').content") != 'none'
     page.keyboard.press('e');page.keyboard.press('q')

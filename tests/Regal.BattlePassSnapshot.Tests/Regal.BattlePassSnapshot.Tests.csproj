@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/BattlePassData.cs" Link="BattlePassData.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/BattlePassReward.cs" Link="BattlePassReward.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/BattlePassRewardType.cs" Link="BattlePassRewardType.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/BattlePassTask.cs" Link="BattlePassTask.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/MissionData.cs" Link="MissionData.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/SeasonId.cs" Link="SeasonId.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/F2Snapshot.cs" Link="F2Snapshot.cs" />
+  </ItemGroup>
+</Project>

@@ -9,8 +9,10 @@
     const onBuy = () => {
         if ($accountRedbucks < popupData.price)
             return window.notificationAdd(4, 9, `Недостаточно Redbucks!`, 3000);
-        SetPopup ()
-        executeClient ("client.donate.buy.clothes", popupData.id);
+        const id=popupData?.id;
+        if(!Number.isSafeInteger(id)||id<0)return;
+        SetPopup ();
+        executeClient ("client.donate.buy.clothes", id);
     }
 </script>
 <div class="newdonate__special">

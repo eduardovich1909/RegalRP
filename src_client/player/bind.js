@@ -217,7 +217,7 @@ global.userBinder = [ //Тут нужно переписать все досту
         menu: menuType.all
     },
     {//21
-        title: translateText("Меню доната"),
+        title: translateText("Магазин"),
         keyCode: global.Keys.VK_F9,
         keyCodeDefault: global.Keys.VK_F9,
         function: "o_donate",
@@ -622,6 +622,7 @@ global.binderFunctions.openReportInput = () => {
 }
 //Закрытие интерфейса при ESC
 global.binderFunctions.c_globalEscape = (isDeath = false) => {
+    if (!isDeath && global.binderFunctions.StoreF2Escape?.()) return;
     if (global.circleOpen) global.CloseCircle (true);
     if (global.reportactive) global.binderFunctions.c_reports ();
     if (global.BinderStatus) CloseBinder ();

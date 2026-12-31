@@ -56,7 +56,7 @@ const categoryDesc = {
 	"anim": translateText("Анимации"),
 	"awards": translateText("Награды"),
 	"house_table": translateText("Меню дома"),
-	"donate": translateText("Донат"),
+	"donate": translateText("Магазин"),
 	"battlepass": translateText("Боевой пропуск"),
 
 	"fraction_mayormenu": translateText("Управление казной"),

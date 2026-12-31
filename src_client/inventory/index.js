@@ -68,6 +68,10 @@ const OpenGameMenu = (mode = "inventory", page = "Stats", force = false) => {
         }
         if (!global.myStats) mp.events.callRemote("server.gamemenu.updatestats");
         const starting = !global.gamemenu;
+        if (menuMode === "character" && mode !== "character") {
+            mp.events.call("client.battlepass.f2.cancel");
+            mp.events.call("client.donate.f2.cancel");
+        }
         menuMode = mode;
         global.gamemenu = true;
         mp.gui.emmit(`window.router.updateStatic(${JSON.stringify(mode === "inventory" ? "PlayerInventory" : "PlayerGameMenu")});`);
@@ -89,6 +93,7 @@ const OpenGameMenu = (mode = "inventory", page = "Stats", force = false) => {
 global.binderFunctions.InventoryOpen = () => OpenGameMenu("inventory");
 global.binderFunctions.CharacterMenuOpen = (page = "Stats") => OpenGameMenu("character", typeof page === "string" ? page : "Stats");
 global.binderFunctions.GameMenuOpen = global.binderFunctions.InventoryOpen;
+global.binderFunctions.CharacterMenuActive = () => global.gamemenu && menuMode === "character";
 
 gm.events.add(global.renderName["500ms"], () => {
     getDrops();
@@ -270,6 +275,8 @@ global.binderFunctions.GameMenuClose = (toggled = true) => {
 		mp.gui.emmit(`window.events.callEvent("cef.inventory.Close")`);
 		global.gamemenu = false;
         menuMode = null;
+        mp.events.call("client.battlepass.f2.cancel");
+        mp.events.call("client.donate.f2.cancel");
 		global.menuClose();
 		openOtherToggled = false;
 		mp.events.call("sounds.playInterface", "inventory/open_inv", 0.005);

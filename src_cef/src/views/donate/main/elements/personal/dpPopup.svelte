@@ -1,34 +1,32 @@
 <script>
+    import {packArt} from '../../assets/store-art.js';
     import { translateText } from 'lang'
     import { format } from 'api/formatter'
     import { executeClient } from 'api/rage'
     import { accountRedbucks, accountUnique } from 'store/account'
+    import {offerPrice} from 'api/regal-store-offer.mjs';
+    $: price=offerPrice(popupData?.price,'packages',popupData?.id,$accountUnique);
     export let popupData;
     export let SetPopup;
 
     const onBuy = () => {
-        if ($accountRedbucks < getPrice (popupData.price, popupData.id, $accountUnique))
+        const exactPrice=offerPrice(popupData?.price,"packages",popupData?.id,$accountUnique);
+        if(exactPrice===null)return;
+        if ($accountRedbucks < exactPrice)
             return window.notificationAdd(4, 9, `Недостаточно Redbucks!`, 3000);
 
-        SetPopup ()
-        executeClient ("client.donate.buy.set", popupData.id);
+        const id=popupData?.id;
+        if(!Number.isSafeInteger(id)||id<0)return;
+        SetPopup ();
+        executeClient ("client.donate.buy.set", id);
     }
 
-    const getPrice = (price, index, unique) => {
-        if (unique && unique.split("_")) {
-            let getData = unique.split("_");
-            if (getData[0] === "packages" && Number (getData[1]) === index && Number (getData[2]) === 0) {
-                price = Math.round (price * 0.7);
-            }
-        }
-        return price;
-    }
 </script>
 <div class="newdonate__special">
     <div class="newdonate__special-block" on:mouseenter on:mouseleave>
         <div class="newdonate__specialblock-left">
             <div class="newdonate__special-mainimg"></div>
-            <div class="newdonate__special-sunduk" style="background-image: url({document.cloud + `donate/personal/${popupData.id + 1}.png`})"></div>
+            <div class="newdonate__special-sunduk" style="background-image: url({packArt(popupData.id)})"></div>
         </div>
         <div class="newdonate__special-info">
             <div class="newdonate__special-title">{popupData.name}</div>
@@ -39,7 +37,7 @@
                 {/each} 
             </div>
             <div class="newdonate__button_small" on:click={onBuy}>
-                <div class="newdonate__button-text">{translateText('donate', 'Купить за')} {format("money", getPrice (popupData.price, popupData.id, $accountUnique))} RB</div>
+                <div class="newdonate__button-text">{price===null?"Недоступно":`${translateText('donate', 'Купить за')} ${format("money", price)} RB`}</div>
             </div>
         </div>
     </div>

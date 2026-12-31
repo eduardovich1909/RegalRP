@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const handlers=new Map(), rpcs=new Map(), calls=[], emissions=[];let active=true;
+const globals={loggedin:true,binderFunctions:{CharacterMenuActive:()=>active}};
+const context=vm.createContext({global:globals,gm:{events:{add:(name,fn)=>handlers.set(name,fn)}},rpc:{register:(name,fn)=>rpcs.set(name,fn)},mp:{events:{callRemote:(...args)=>calls.push(args)},gui:{emmit:x=>emissions.push(x)}},setTimeout:()=>1,clearTimeout:()=>{}});
+assert.ok(fs.existsSync('src_client/battlepass/f2.js'),'scoped BP native bridge missing');
+vm.runInContext(fs.readFileSync('src_client/battlepass/f2.js','utf8'),context);
+const fire=(name,...args)=>handlers.get('client.battlepass.f2.'+name)(...args);
+const snapshot=()=>JSON.parse(rpcs.get('rpc.battlepass.f2.snapshot')());
+active=false;fire('load',77);assert.equal(calls.length,0);
+active=true;fire('load',77);assert.deepEqual(calls.at(-1),['server.battlepass.f2.load',1,77]);assert.equal(snapshot().state,'loading');
+fire('result',1,78,JSON.stringify({Actor:78}));assert.equal(snapshot().state,'error');
+fire('load',77);fire('result',1,77,JSON.stringify({Actor:77}));assert.equal(snapshot().state,'loading');
+fire('result',2,77,JSON.stringify({Actor:77,Season:4}));assert.equal(snapshot().scope,77);assert.equal(snapshot().state,'ready');
+fire('cancel');assert.equal(snapshot().data,null);assert.equal(snapshot().scope,null);
+fire('load',88);active=false;fire('result',3,88,JSON.stringify({Actor:88}));assert.equal(snapshot().data,null);
+assert.ok(emissions.length>0);console.log('PASS F2 Battle Pass scoped requests, stale results, wrong actor and close');

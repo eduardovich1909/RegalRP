@@ -1,20 +1,9 @@
 var donateOpened = false;
 
-global.binderFunctions.o_donate = () => {// F9
-    if (!global.loggedin || global.chatActive ) return;
-
-    if (global.menuCheck()) {
-        if (donateOpened) {
-            global.menuClose();
-            mp.gui.emmit(`window.router.setHud();`);
-            donateOpened = false;
-        }
-	} else {
-        global.menuOpen();
-        donateOpened = true;
-        mp.gui.emmit(`window.router.setView('DonateMain')`);
-        gm.discord(translateText("Изучает донат-меню"));
-	}
+global.binderFunctions.o_donate = () => { // Existing F9 binding is a shortcut to F2 Store.
+    if (!global.loggedin || global.chatActive) return;
+    if(global.menuCheck() && !global.binderFunctions.CharacterMenuActive?.())return;
+    global.binderFunctions.CharacterMenuOpen?.("Store");
 };
 
 gm.events.add('client.donate.buyVehNumber', (number) => {
@@ -257,6 +246,7 @@ const getCasesData = (item) => {
         name: item[3],
         desc: item[4],
         items: [],
+        itemId: Number.isSafeInteger(item[6]) && item[6]>0 ? item[6] : null,
     }
 
     let items = [];
@@ -265,6 +255,8 @@ const getCasesData = (item) => {
             title: itemData[0],
             image: itemData[1],
             color: colorList[itemData[2]],
+            itemId: Number.isSafeInteger(itemData[3])&&itemData[3]>0?itemData[3]:null,
+            data: typeof itemData[4]==='string'?itemData[4]:'',
         })
     });
 
@@ -466,59 +458,63 @@ let vipLists = [
     },
 ];
 
-gm.events.add('client.donate.init', (premium, priceRb, giveMoney, jsonCategory, jsonKeys) => {
-
-    premium = JSON.parse(premium);
-
-    vipLists.forEach((item) => {
-        item.price = premium[item.id].Price;
-        if (item.id == 0) {
-            item.list[0] = premium[item.id].GiveMoney + translateText("$ каждый день.");
-            item.list[1] = premium[item.id].GiveRb + translateText(" RB каждый день.");
-        } else {
-            item.list[0] = premium[item.id].GiveMoney + translateText("$ прибавка к ежечасной зарплате.");
-        }
-    })
-
-    //
-
-
-
-    priceRb = JSON.parse(priceRb);
-    giveMoney = JSON.parse(giveMoney);
-
-    packList.forEach((item) => {
-        item.price = priceRb[item.id];
-        item.list = giveMoney[item.id];
-    })
-
-
-    //
-
-    jsonCategory = JSON.parse(jsonCategory)
-    rouletteCategoryList = [];
-    jsonCategory.forEach((item) => {
-        rouletteCategoryList.push({
-            title: item[0],
-            image: item[1],
-            cases: item[2],
-        })
-    })
-
-    jsonKeys = JSON.parse(jsonKeys)
-    rouletteCasesData = [];
-    jsonKeys.forEach((item) => {
-        rouletteCasesData.push(getCasesData (item))
-    })
-
-    //
-
-    mp.gui.emmit(`window.listernEvent ('donate.init');`);
-
-
-
+// Validate the full payload before replacing any cached catalog rows. F2
+// accepts only results for its pending actor and request, not the legacy event.
+const catalogInt=(value,positive=false)=>Number.isSafeInteger(value)&&value>= (positive?1:0)&&value<=2147483647;
+function applyDonateCatalog(premium,priceRb,giveMoney,jsonCategory,jsonKeys){
+    const tiers=JSON.parse(premium),prices=JSON.parse(priceRb),packs=JSON.parse(giveMoney),categories=JSON.parse(jsonCategory),cases=JSON.parse(jsonKeys);
+    if(!Array.isArray(tiers)||!Array.isArray(prices)||!Array.isArray(packs)||!Array.isArray(categories)||!Array.isArray(cases))throw Error('catalog shape');
+    const nextVip=vipLists.map(item=>{
+        const row=tiers[item.id];if(!row||!catalogInt(row.Price,true)||!catalogInt(row.GiveMoney)||!catalogInt(row.GiveRb))throw Error('premium price');
+        const copy={...item,price:row.Price,list:[...item.list]};
+        copy.list[0]=row.GiveMoney+translateText(item.id===0?"$ каждый день.":"$ прибавка к ежечасной зарплате.");
+        if(item.id===0)copy.list[1]=row.GiveRb+translateText(" RB каждый день.");return copy;
+    });
+    const nextPacks=packList.map(item=>{
+        const price=prices[item.id],lines=packs[item.id];if(!catalogInt(price,true)||!Array.isArray(lines)||!lines.every(x=>typeof x==='string'))throw Error('pack price');
+        return {...item,price,list:[...lines]};
+    });
+    const seen=new Set();
+    const nextCases=cases.map(row=>{
+        if(!Array.isArray(row)||!catalogInt(row[0])||seen.has(row[0])||!catalogInt(row[1])||typeof row[2]!=='string'||typeof row[3]!=='string'||typeof row[4]!=='string'||!Array.isArray(row[5]))throw Error('case row');
+        seen.add(row[0]);return getCasesData(row);
+    });
+    const nextCategories=categories.map(row=>{
+        if(!Array.isArray(row)||typeof row[0]!=='string'||typeof row[1]!=='string'||!Array.isArray(row[2])||!row[2].every(id=>catalogInt(id)&&seen.has(id)))throw Error('category');
+        return {title:row[0],image:row[1],cases:[...row[2]]};
+    });
+    vipLists=nextVip;packList=nextPacks;rouletteCategoryList=nextCategories;rouletteCasesData=nextCases;
+}
+gm.events.add('client.donate.init',(...args)=>{
+    if(global.binderFunctions.CharacterMenuActive?.())return; // do not overwrite a scoped F2 snapshot
+    try{applyDonateCatalog(...args);mp.gui.emmit("window.listernEvent('donate.init');");}
+    catch{mp.gui.emmit("window.listernEvent('donate.error');");}
 });
-
+let storeCounter=0,storePending=null,storeScope=null,storeTimer=null,storePopup=false;
+const storeActive=()=>global.loggedin&&global.binderFunctions.CharacterMenuActive?.()===true;
+function clearStore(){if(storeTimer!==null)clearTimeout(storeTimer);storeTimer=null;storePending=null;storeScope=null;storePopup=false;}
+const publishStore=(state,actor)=>mp.gui.emmit(`window.listernEvent('donate.f2.result','${state}',${actor});`);
+function storeError(request){if(storePending?.request!==request)return;const actor=storePending.actor;clearStore();if(storeActive())publishStore('error',actor);}
+gm.events.add('client.donate.f2.load',actor=>{
+    if(!storeActive()||!catalogInt(actor,true))return;
+    clearStore();storeCounter=storeCounter>=2147483647?1:storeCounter+1;
+    const request=storeCounter;storePending={request,actor};storeTimer=setTimeout(()=>storeError(request),8000);
+    mp.events.callRemote('server.donate.f2.load',request,actor);
+});
+gm.events.add('client.donate.f2.init',(request,actor,...args)=>{
+    if(storePending?.request!==request)return;
+    if(!storeActive()){clearStore();return;}
+    if(actor!==storePending.actor){storeError(request);return;}
+    try{applyDonateCatalog(...args);clearStore();storeScope=actor;publishStore('ready',actor);}
+    catch{storeError(request);}
+});
+gm.events.add('client.donate.f2.error',storeError);
+gm.events.add('client.donate.f2.cancel',clearStore);
+gm.events.add('client.donate.f2.popup',open=>{storePopup=storeActive()&&storeScope!==null&&open===true;});
+global.binderFunctions.StoreF2Escape=()=>{
+    if(!storeActive()||!storePopup)return false;
+    storePopup=false;mp.gui.emmit("window.listernEvent('donate.f2.escape');");return true;
+};
 
 rpc.register("rpc.donate.getPack", () => {
     return JSON.stringify(packList);

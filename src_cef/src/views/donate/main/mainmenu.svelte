@@ -5,7 +5,7 @@
 
     import ImgShop from './assets/images/menu/shop.png'
     import ImgPackages from './assets/images/menu/packages.png'
-    import ImgCases from './assets/images/menu/cases.png'
+    import {caseArt} from './assets/store-art.js'
     import ImgPremium from './assets/images/menu/premium.png'
 
     import Unique from './bonus/unique.svelte';
@@ -49,7 +49,7 @@
             <div class="main-menu__main-element-text">{translateText('donate', 'Донат-пакеты')}</div>
         </div>
         <div class="main-menu__main-element" on:click={() => SetView("Cases")}>
-            <div class="main-menu__main-element-img star-img" style="background-image: url({ImgCases})"></div>
+            <div class="main-menu__main-element-img star-img" style="background-image: url({caseArt('',250)})"></div>
             <div class="main-menu__main-element-text">{translateText('donate', 'Кейсы')}</div>
         </div>
         <div class="main-menu__main-element" on:click={() => SetView("Premium")}>

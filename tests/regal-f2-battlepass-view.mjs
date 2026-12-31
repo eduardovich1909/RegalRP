@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+assert.ok(existsSync('src_cef/src/api/regal-f2-battlepass.mjs'),'F2 reward projection missing');
+const {parseSnapshot}=await import('../src_cef/src/api/regal-f2-battlepass.mjs');
+const reward=(Id,Type=2,Claimed=false)=>({Id,Type,Count:100,Name:'',ItemId:0,Data:'',Claimed});
+const data={Actor:77,Season:4,Level:3,Exp:12,MaxExp:50,MaxLevel:9,Time:60,BonusMinutes:180,BonusExp:2,IsPremium:false,Free:[reward(4),reward(1,2,true)],Premium:[reward(1,3),reward(7,-1)],Day:[],Week:[],Missions:[]};
+const view=parseSnapshot({state:'ready',scope:77,data},77);
+assert.equal(view.state,'ready');assert.deepEqual(view.columns.map(c=>c.id),[1,4,7]);assert.equal(view.columns[0].free.Claimed,true);assert.equal(view.columns[1].premium,null);assert.equal(view.columns[2].free,null);
+assert.equal(parseSnapshot({state:'ready',scope:77,data},88).state,'error');
+assert.equal(parseSnapshot({state:'ready',scope:77,data:{...data,Free:[reward(1),reward(1)]}},77).state,'error');
+assert.equal(parseSnapshot({state:'closed',scope:77},77).state,'closed');
+assert.equal(parseSnapshot({state:'closed',scope:77},88).state,'error');
+assert.equal(parseSnapshot({state:'ready',scope:77,data:{...data,Free:[reward(1,10)]}},77).state,'error');
+assert.equal(parseSnapshot({state:'ready',scope:77,data:{...data,Exp:'12'}},77).state,'error');
+console.log('PASS F2 Battle Pass aligns sparse actual IDs, rejects stale actor, duplicate/malformed data');

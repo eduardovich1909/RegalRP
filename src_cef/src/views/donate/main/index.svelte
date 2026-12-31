@@ -1,6 +1,16 @@
 <script>
     import { translateText } from 'lang'
     import './assets/main.sass';
+    import './assets/regal-f2-store.css';
+    import {onMount,onDestroy} from 'svelte';
+    import {charUUID} from 'store/chars';
+    import Unique from './bonus/unique.svelte';
+    import Sapper from '../sapper/index.svelte';
+    import ImgShop from './assets/images/menu/shop.png';
+    import ImgPackages from './assets/images/menu/packages.png';
+    import {caseArt} from './assets/store-art.js';
+    import ImgPremium from './assets/images/menu/premium.png';
+    export let embedded=false;
 	import { fade } from 'svelte/transition';
     import { accountRedbucks } from 'store/account'
     import { serverDateTime, serverDonatMultiplier } from 'store/server'
@@ -23,12 +33,17 @@
         Roulette,
         Cases,
         Premium,
+        Sapper,
     }
     let SelectView = "MainMenu";
 
     const SetView = (view) => {
+        if(!Object.prototype.hasOwnProperty.call(Views,view))return;
+        if(embedded)SetPopup();
         SelectView = view;
     }
+    const tabs=[{id:"MainMenu",label:"Обзор"},{id:"Shop",label:"Услуги",image:ImgShop},{id:"Personal",label:"Наборы",image:ImgPackages},{id:"Cases",label:"Кейсы",image:caseArt('',250)},{id:"Premium",label:"Подписки и VIP",image:ImgPremium}];
+    $: tabId=SelectView==='Roulette'?'Cases':SelectView==='Sapper'?'Shop':SelectView;
 
     import PopupChange from './popup/popupchange.svelte';
     import PopupPremium from './elements/premium/popup.svelte';
@@ -59,16 +74,18 @@
     const SetPopup = (popup = null, data = null) => {
         if (popup === -1 && AreaPopup)
             return;
-        SelectPopupData = data;
+        // Keep the selected data alive until the closing transition finishes.
+        // A new popup always replaces it; onBuy snapshots args before close.
+        if(Popups[popup])SelectPopupData = data;
         SelectPopup = popup;
+        if(embedded)executeClient("client.donate.f2.popup",Boolean(Popups[popup]));
     }
 
     const HandleKeyDown = (event) => {
         const { keyCode } = event;
-        if (keyCode !== 27) return;
+        if (embedded || keyCode !== 27) return;
         if (Popups[SelectPopup]) {
-            SelectPopup = "";
-            SelectPopupData = null;
+            SetPopup();
         } else {
             if (SelectView === "MainMenu") {
                 executeClient ("client.donate.close");
@@ -77,26 +94,44 @@
         }
     }
 
-    let isLoad = false;
-    const getData = () => {
-        isLoad = true;
+    let isLoad=false, loadState='loading', expectedActor=null, mounted=false, destroyed=false, timer;
+    function load(actor=$charUUID){
+        clearTimeout(timer);isLoad=false;loadState='loading';expectedActor=actor;
+        if(embedded){
+            if(!Number.isSafeInteger(actor)||actor<=0){loadState='error';return;}
+            executeClient('client.donate.f2.load',actor);
+        }else executeClient('client.donate.load');
+        timer=setTimeout(()=>{if(!destroyed&&!isLoad)loadState='error';},10000);
     }
-
-    executeClient ("client.donate.load");
+    function result(state,actor){
+        if(!embedded||destroyed||actor!==expectedActor||actor!==$charUUID||loadState!=='loading')return;
+        clearTimeout(timer);isLoad=state==='ready';loadState=isLoad?'ready':'error';
+    }
+    $: if(embedded&&mounted&&expectedActor!==$charUUID){SetPopup();SelectView='MainMenu';executeClient('client.donate.f2.cancel');load($charUUID);}
     import { addListernEvent } from 'api/functions';
-    addListernEvent ("donate.init", getData)
+    addListernEvent('donate.init',()=>{if(!embedded&&!destroyed){clearTimeout(timer);isLoad=true;loadState='ready';}});
+    addListernEvent('donate.error',()=>{if(!embedded&&!destroyed){clearTimeout(timer);isLoad=false;loadState='error';}});
+    addListernEvent('donate.f2.result',result);
+    addListernEvent('donate.f2.escape',()=>{if(embedded)SetPopup();});
+    onMount(()=>{mounted=true;load();});
+    onDestroy(()=>{destroyed=true;clearTimeout(timer);if(embedded)executeClient('client.donate.f2.cancel');});
 </script>
 
-<svelte:window on:keyup={HandleKeyDown} />
+<svelte:window onkeyup={HandleKeyDown} />
 
-{#if isLoad}
+<div class={embedded?"regal-f2-store":"regal-standalone-store"}>
+{#if isLoad && (!embedded || expectedActor===$charUUID)}
     {#if Popups[SelectPopup]}
-    <div id="newdonate__popup" class:active={Popups[SelectPopup]} on:click={() => SetPopup (-1)} in:fade={{duration: 250}} out:fade={{duration: 200}}>
+    <div id="newdonate__popup" class={Popups[SelectPopup]?"active":""} onclick={() => SetPopup (-1)} in:fade={{duration: 250}} out:fade={{duration: 200}}>
+        {#if embedded}<button class="regal-store-popup-close" type="button" aria-label="Закрыть окно магазина" onclick={()=>SetPopup()}>ESC ×</button>{/if}
         <svelte:component this={Popups[SelectPopup]} {SetPopup} popupData={SelectPopupData} on:mouseenter={e => AreaPopup = true} on:mouseleave={e => AreaPopup = false} />
     </div>
     {/if}
 
-    <div id="newdonate" class:popupOpened={Popups[SelectPopup]}>
+    <div id="newdonate" class={Popups[SelectPopup]?"popupOpened":""}>
+        {#if embedded}
+          <div class="regal-store-top"><nav aria-label="Разделы магазина">{#each tabs as tab}<button type="button" class={tabId===tab.id?"active":""} onclick={()=>SetView(tab.id)}>{tab.label}</button>{/each}</nav><button type="button" class="regal-store-balance" onclick={()=>SetPopup("PopupInfo")} aria-label="Баланс RedBucks">{format("money",$accountRedbucks)} RB</button></div>
+        {:else}
         <div class="box-date">
             <div class="box-time">
                 <div class="time">{TimeFormat ($serverDateTime, "H:mm")}</div>
@@ -108,7 +143,7 @@
                 <div class="header__title-block">
                     <div class="shop-img"></div>
                     <div class="newdonate__title">{translateText('donate', 'Донат-меню')}</div>
-                    <div class="back-button" class:active={SelectView !== "MainMenu"} on:click={() => SetView("MainMenu")}>
+                    <div class={"back-button"+(SelectView!=="MainMenu"?" active":"")} onclick={() => SetView("MainMenu")}>
                         <span class="back-img"></span>
                         <div>{translateText('donate', 'Назад')}</div>
                     </div>
@@ -119,7 +154,7 @@
             </div>
             <div class="newdonate__header-right">
                 <div class="newdonate__header-coins">
-                    <div class="newdonate__header-coin" on:click={() => SelectPopup = "PopupInfo" }>
+                    <div class="newdonate__header-coin" onclick={() => SelectPopup = "PopupInfo" }>
                         <div class="header-coin__top">
                             <div class="newdonate__coin redbucks"></div>
                             <div class="newdonate__count">{format("money", $accountRedbucks)}</div>
@@ -131,7 +166,7 @@
                             <div class="newdonate__coin bitcoin"/>
                             <div class="newdonate__count">0</div>
                         </div>
-                        <div class="newdonate__header-info" on:click={() => SelectPopup = "PopupPrise" }>Подробнее</div>
+                        <div class="newdonate__header-info" onclick={() => SelectPopup = "PopupPrise" }>Подробнее</div>
                     </div>-->
                 </div>
                <div class="newdonate__button">
@@ -142,6 +177,14 @@
                 </div>
             </div>
         </div>
-        <svelte:component this={Views[SelectView]} {SetView} {SetPopup} isPopup={Popups[SelectPopup]} />
+        {/if}
+        {#if embedded && SelectView==='MainMenu'}
+            <div class="regal-store-overview"><div class="regal-store-tiles">{#each tabs.filter(t=>t.image) as tab}<button type="button" onclick={()=>SetView(tab.id)}><img src={tab.image} alt=""/><strong>{tab.label}</strong></button>{/each}</div><div class="regal-store-unique"><Unique {SetView} {SetPopup}/></div></div>
+        {:else if SelectView==='Sapper'}<Sapper onBack={()=>SetView('Shop')}/>
+        {:else if SelectView==='Shop'}<Shop {SetPopup} OpenSapper={embedded?()=>SetView('Sapper'):null}/>
+        {:else}<svelte:component this={Views[SelectView]} {SetView} {SetPopup} isPopup={Popups[SelectPopup]} />{/if}
     </div>
+{:else if embedded || loadState==='error'}
+    <div class="regal-store-loading" role="status">{#if loadState==='error'}<strong>Не удалось загрузить магазин</strong><button type="button" onclick={()=>load()}>Повторить</button>{:else}Загрузка магазина…{/if}</div>
 {/if}
+</div>

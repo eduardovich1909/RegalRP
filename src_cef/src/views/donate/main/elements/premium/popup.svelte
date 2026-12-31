@@ -1,30 +1,30 @@
 <script>
+    import {premiumArt} from '../../assets/store-art.js';
     import { translateText } from 'lang'
     import { executeClient } from 'api/rage'
     export let popupData;
     export let SetPopup;
-    import { accountSubscribe } from 'store/account'
+    import { accountRedbucks } from 'store/account'
+    import {premiumPrice} from 'api/regal-store-offer.mjs';
+    $: price=premiumPrice(popupData);
 
     const onBuy = () => {
-        SetPopup ()
-        executeClient ("client.donate.buy.premium", popupData.id);
+        const exactPrice=premiumPrice(popupData);
+        if(exactPrice===null)return;
+        if($accountRedbucks<exactPrice)return window.notificationAdd(4,9,"Недостаточно Redbucks!",3000);
+        const id=popupData?.id;
+        if(!Number.isSafeInteger(id)||id<0)return;
+        SetPopup ();
+        executeClient ("client.donate.buy.premium", id);
     }
 
-    const getPrice = (price, index, unique) => {
-        if (!unique) {
-            if (0 === index) {
-                price = Math.round (price * 0.7);
-            }
-        }
-        return price;
-    }
 </script>
 
 <div class="newdonate__special">
     <div class="newdonate__special-block" on:mouseenter on:mouseleave>
         <div class="newdonate__specialblock-left">
             <div class="newdonate__special-mainimg"></div>
-            <div class="newdonate__special-sunduk h-premium" style="background-image: url({document.cloud + `donate/premium/${popupData.img}.svg`})"></div>
+            <div class="newdonate__special-sunduk h-premium" style="background-image: url({premiumArt(popupData.img)})"></div>
         </div>
         <div class="newdonate__special-info">
             <div class="newdonate__special-title">{popupData.name}</div>
@@ -35,7 +35,7 @@
                 {/each} 
             </div>
             <div class="newdonate__button_small" on:click={onBuy}>
-                <div class="newdonate__button-text">{translateText('donate', 'Купить за')} {getPrice (popupData.price, popupData.id, $accountSubscribe)} RB</div>
+                <div class="newdonate__button-text">{price===null?"Недоступно":`${translateText('donate', 'Купить за')} ${price} RB`}</div>
             </div>
         </div>
     </div>

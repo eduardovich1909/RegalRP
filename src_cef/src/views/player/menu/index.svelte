@@ -21,16 +21,20 @@
     import Quests from "./elements/quests/index.svelte";
     import Events from "./elements/events.svelte";
     import RewardsList from "./elements/rewardslist/index.svelte";
+    import BattlePass from "./elements/battlepass/index.svelte";
+    import Store from "@/views/donate/main/index.svelte";
     import Table from "./elements/fractions/index.svelte";
 
     export let visible = false;
     export let inventoryVisible = false;
 
-    const Views = {Stats, Settings, Quests, Events, RewardsList, Fractions:Table, Organization:Table};
+    const Views = {Stats, Settings, Quests, Events, RewardsList, BattlePass, Store, Fractions:Table, Organization:Table};
     const pages = [
         {id:'Stats', label:'Персонаж', icon:'person', detail:'Профиль, имущество, навыки'},
         {id:'Quests', label:'Задания', icon:'quests', detail:'Прогресс заданий'},
         {id:'RewardsList', label:'Награды', icon:'rewards', detail:'Ежедневные награды'},
+        {id:'BattlePass', label:'Боевой пропуск', icon:'battlepass', detail:'Сезонный прогресс'},
+        {id:'Store', label:'Магазин', icon:'store', detail:'Товары и услуги'},
         {id:'Fractions', label:'Фракция', icon:'group', detail:'Состав и управление'},
         {id:'Organization', label:'Организация', icon:'group', detail:'Состав и управление'},
         {id:'Events', label:'Мероприятие', icon:'events', detail:'Активное мероприятие'},
@@ -122,8 +126,8 @@
                             on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={() => executeClient('escape')}><kbd>ESC</kbd><span>×</span></button>
                     </div>
                 </header>
-                <div class="regal-character-content" class:regal-character-legacy={selectView !== 'Stats'}>
-                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else if selectView === "Settings"}<Settings selectedCategory={settingsTab}/>{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
+                <div class="regal-character-content" class:regal-character-legacy={selectView !== 'Stats' && selectView !== 'BattlePass' && selectView !== 'Store'}>
+                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else if selectView === "Settings"}<Settings selectedCategory={settingsTab}/>{:else if selectView === "Store"}<Store embedded={true}/>{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
                 </div>
             </main>
         </section>

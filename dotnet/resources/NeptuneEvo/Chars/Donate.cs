@@ -166,6 +166,38 @@ namespace NeptuneEvo.Chars
             catch(Exception e){Log.Write($"RewardSubscribe failed: {e.GetType().Name}",nLog.Type.Error);}
         }
 
+        // F2 receives the same authoritative catalog, bound to its exact character/request.
+        [RemoteEvent("server.donate.f2.load")]
+        public void LoadF2Catalog(ExtPlayer player, int request, int actor)
+        {
+            if(player==null||!player.Exists||request<=0||actor<=0)return;
+            try
+            {
+                var session=player.GetSessionData();var account=player.GetAccountData();var character=player.GetCharacterData();
+                if(session==null||account==null||character==null||character.UUID!=actor||!session.IsConnect||!session.LoggedIn||!character.IsSpawned||
+                    !ReferenceEquals(Main.GetPlayerByUUID(actor),player)||!session.StoreF2Requests.TryStart(Environment.TickCount64,out _))
+                {Trigger.ClientEvent(player,"client.donate.f2.error",request);return;}
+                lock(Character.Change.Repository.Gate)
+                {
+                    if(!player.Exists||!ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetAccountData(),account)||
+                        !ReferenceEquals(player.GetCharacterData(),character)||character.UUID!=actor||!session.IsConnect||!session.LoggedIn||
+                        !character.IsSpawned||!ReferenceEquals(Main.GetPlayerByUUID(actor),player))
+                    {if(player.Exists)Trigger.ClientEvent(player,"client.donate.f2.error",request);return;}
+                    // Preserve existing case IDs and expose actual item identity for packaged inventory art.
+                    var cases=Repository.RouletteCasesData.Select((row,index)=>new List<object>{
+                        index,row.Price,row.Image,row.Name,row.Desc,
+                        row.RouletteItemsData.Select(item=>new List<object>{
+                            $"{item.Name} | {item.Desc}",item.Image,item.Color,(int)item.ItemId,item.ItemData}).ToList(),
+                        (int)row.ItemId}).ToList();
+                    Trigger.ClientEvent(player,"client.donate.f2.init",request,actor,
+                        JsonConvert.SerializeObject(DonatesPremiumData),JsonConvert.SerializeObject(Main.DonatePack.PriceRB),
+                        JsonConvert.SerializeObject(Main.DonatePack.List),Chars.Repository.RoulleteCategoryListJson,
+                        JsonConvert.SerializeObject(cases));
+                }
+            }
+            catch(Exception e){Log.Write($"LoadF2Catalog Exception: {e.GetType().Name}");if(player.Exists)Trigger.ClientEvent(player,"client.donate.f2.error",request);}
+        }
+
         [RemoteEvent("server.donate.load")]
         public void LoadPack(ExtPlayer player)
         {

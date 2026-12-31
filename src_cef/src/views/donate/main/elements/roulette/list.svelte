@@ -1,9 +1,11 @@
 <script>
+    import {caseArt} from '../../assets/store-art.js';
     import { translateText } from 'lang'
     import {executeClient, executeClientAsync} from 'api/rage'
     import { selectCase } from './state.js'
     import { format } from 'api/formatter'
     import { accountUnique } from 'store/account'
+    import {offerPrice} from 'api/regal-store-offer.mjs';
 
     export let SetView;
 
@@ -19,23 +21,12 @@
     const onSelectCases = (index) => {
         selectIndex = index;
         caseData = [];
-        shopList[selectIndex].cases.forEach((index) => {
+        (shopList[selectIndex]?.cases || []).forEach((index) => {
             const cs = casesData.find(c => c.index === index);
             if (cs)
                 caseData.push(cs);
         })
     }
-
-    const getPrice = (price, index, unique) => {
-        if (unique && unique.split("_")) {
-            let getData = unique.split("_");
-            if (getData[0] === "cases" && Number (getData[1]) === index && Number (getData[2]) === 0) {
-                price = Math.round (price * 0.7);
-            }
-        }
-        return price;
-    }
-
 
     let shopList = [];
     let casesData = [];
@@ -60,14 +51,14 @@
     <div class="shop-elements">
         {#each caseData as item}
             <div class="shop-element" on:click={() => onOpenCase (item.index)}>
-                <div class="star-img" style="background-image: url({document.cloud + `img/roulette/${item.image}.png`})"></div>
+                <div class="star-img" style="background-image: url({caseArt(item.image,item.index!==undefined?item.itemId:null)})"></div>
                 <div class="shop-element__info">
                     <!--<div class="shop-element__condition">До 3 уровня</div>-->
                     <div class="shop-element__title">{item.name}</div>
                     <div class="shop-element__paragraph">{item.desc}</div>
                     <div class="shop-element__button-box">
                         <div class="newdonate__button_small shop-element__button">
-                            <div class="newdonate__button-text">{translateText('donate', 'Купить за')} {format("money", getPrice (item.price, item.index, $accountUnique))} RB</div>
+                            <div class="newdonate__button-text">{offerPrice(item.price,"cases",item.index,$accountUnique)===null?"Недоступно":`${translateText('donate', 'Купить за')} ${format("money", offerPrice(item.price,"cases",item.index,$accountUnique))} RB`}</div>
                         </div>
 
                     </div>
@@ -84,7 +75,7 @@
                 </div>
                 <div class="shop-element__title">{item.title}</div>
             </div>
-            <div class="star-img" style="background-image: url({document.cloud + `img/roulette/${item.image}.png`})"></div>
+            <div class="star-img" style="background-image: url({caseArt(item.image,item.index!==undefined?item.itemId:null)})"></div>
         </div>
         {/each}
     </div>

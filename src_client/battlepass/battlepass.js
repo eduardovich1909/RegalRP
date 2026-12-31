@@ -1,3 +1,4 @@
+require('./f2');
 
 const
     clientName = "client.battlepass.",

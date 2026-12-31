@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const handlers=new Map(),rpcs=new Map(),remote=[],emitted=[],opens=[];let active=false;
+const globals={loggedin:true,chatActive:false,menuCheck:()=>active,binderFunctions:{CharacterMenuActive:()=>active,CharacterMenuOpen:page=>opens.push(page)}};
+vm.runInNewContext(fs.readFileSync('src_client/player/donatemenu.js','utf8'),{global:globals,gm:{events:{add:(n,f)=>handlers.set(n,f)},discord:()=>{}},rpc:{register:(n,f)=>rpcs.set(n,f)},mp:{events:{callRemote:(...v)=>remote.push(v)},gui:{emmit:v=>emitted.push(v)}},translateText:x=>x,setTimeout:()=>1,clearTimeout:()=>{}});
+assert.ok(handlers.has('client.donate.f2.load'),'Scoped store load missing');
+globals.binderFunctions.o_donate();assert.deepEqual(opens,['Store']);assert.ok(!emitted.some(x=>x.includes('DonateMain')));
+const fire=(name,...args)=>handlers.get('client.donate.f2.'+name)(...args);
+fire('load',77);assert.equal(remote.length,0);active=true;fire('load',77);assert.deepEqual(remote.pop(),['server.donate.f2.load',1,77]);
+const premium=Array.from({length:5},(_,i)=>({Price:500+i,GiveMoney:100,GiveRb:5}));
+const price=Array.from({length:11},(_,i)=>500+i),list=Array.from({length:11},()=>['Предмет']);
+const cats=[['Кейсы','case',[4]]],cases=[[4,123,'case','Кейс','Описание',[['Предмет','kit',0,1,'']],254]];
+const args=[premium,price,list,cats,cases].map(JSON.stringify);
+fire('init',1,88,...args);assert.ok(emitted.at(-1).includes("'error'"));
+fire('load',77);fire('init',1,77,...args);assert.ok(!emitted.some(x=>x.includes("'ready'")));
+fire('init',2,77,...args);assert.ok(emitted.at(-1).includes("'ready'"));
+assert.equal(JSON.parse(rpcs.get('rpc.donate.getPack')()).find(x=>x.id===6).price,506);
+assert.equal(JSON.parse(rpcs.get('rpc.donate.vipLists')())[0].price,500);
+const exactCase=JSON.parse(rpcs.get('rpc.donate.roulette.getCase')(4));assert.equal(exactCase.itemId,254);assert.equal(exactCase.items[0].itemId,1);
+fire('popup',true);assert.equal(globals.binderFunctions.StoreF2Escape(),true);assert.equal(globals.binderFunctions.StoreF2Escape(),false);
+fire('cancel');fire('popup',true);assert.equal(globals.binderFunctions.StoreF2Escape(),false);
+fire('load',77);fire('init',3,77,...args.slice(0,4),'[]');assert.ok(emitted.at(-1).includes("'error'"));
+assert.equal(JSON.parse(rpcs.get('rpc.donate.getPack')()).find(x=>x.id===6).price,506); // bad data cannot partially replace catalog
+assert.ok(!remote.some(x=>x[0].includes('buy')));
+console.log('PASS F9 redirects to F2 Store; exact actor/generation, malformed snapshots, atomic catalog and popup escape');

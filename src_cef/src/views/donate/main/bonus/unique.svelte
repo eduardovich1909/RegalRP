@@ -1,85 +1,41 @@
 <script>
-    import { translateText } from 'lang'
-    import { accountUnique } from 'store/account'
-    import { format } from 'api/formatter'
-    export let SetView;
-    export let SetPopup;
-
-
-    let ItemList = {
-        packages: false,
-        cases: false
-    };
-
-
-    executeClientAsync("donate.getPack").then((result) => {
-        if (result && typeof result === "string") {
-            ItemList.packages = JSON.parse(result);
-            getUnique ();
-        }
+    import {packArt,caseArt} from '../assets/store-art.js';
+    import {translateText} from 'lang';
+    import {accountUnique} from 'store/account';
+    import {format} from 'api/formatter';
+    import {executeClientAsync} from 'api/rage';
+    import {onMount,onDestroy} from 'svelte';
+    import {resolveOffer} from 'api/regal-store-offer.mjs';
+    import {selectCase} from '../elements/roulette/state.js';
+    let {SetView,SetPopup}=$props();
+    let packages=$state(null),cases=$state(null),destroyed=false;
+    let offer=$derived(resolveOffer($accountUnique,packages,cases));
+    onMount(()=>{
+        executeClientAsync('donate.getPack').then(raw=>{if(!destroyed&&typeof raw==='string'){const rows=JSON.parse(raw);packages=Array.isArray(rows)?rows:null;}}).catch(()=>{if(!destroyed)packages=null;});
+        executeClientAsync('donate.roulette.getList').then(raw=>{if(!destroyed&&typeof raw==='string'){const data=JSON.parse(raw);cases=Array.isArray(data?.caseData)?data.caseData:null;}}).catch(()=>{if(!destroyed)cases=null;});
     });
-
-    executeClientAsync("donate.roulette.getList").then((result) => {
-        if (result && typeof result === "string") {
-            ItemList.cases = JSON.parse(result).caseData;
-            getUnique ();
-        }
-    });
-
-    let selectListId = {};
-    let isBuy = false;
-
-    const onSelectMenu = () => {
-        getUnique ();
-        if (isBuy)
-            return window.notificationAdd(4, 9, `Вы уже использовали данное предложение`, 3000);
-        let getList = $accountUnique.split("_")[0];
-        if (getList === "cases") SetView("Cases")
-        else SetPopup ("PopupDpPopup", selectListId);
+    onDestroy(()=>{destroyed=true;});
+    function onSelectMenu(){
+        // Re-evaluate the live account state at click time; never use positions
+        // in sparse catalogs or a previously consumed daily offer.
+        const selected=resolveOffer($accountUnique,packages,cases);
+        if(!selected)return;
+        if(selected.category==='cases'){selectCase.set(selected.id);SetView('Roulette');}
+        else SetPopup('PopupDpPopup',selected.item);
     }
-
-    import {executeClientAsync} from "api/rage";
-
-    const getUnique = () => {
-        if ($accountUnique) {
-            let getData = $accountUnique.split("_");
-            if (ItemList[getData[0]][getData[1]]) {
-                selectListId = ItemList[getData[0]][getData[1]];
-                isBuy = Number (getData[2]);
-            } else
-                isBuy = true;
-        } else
-            isBuy = true; 
-    }
-
 </script>
-
-{#if ItemList.cases && ItemList.packages}
-<div class="main-menu__header-element" class:isBuy={isBuy}>
+{#if offer}
+<div class="main-menu__header-element">
     <div class="main-menu__star-block">
-        {#if $accountUnique.split("_")[0] === "cases"}
-        <div class="star-img" style="background-image: url({document.cloud + `img/roulette/${selectListId.image}.png`})"></div>
-        {:else}
-        <div class="star-img" style="background-image: url({document.cloud + `donate/personal/${selectListId.id + 1}.png`})"></div>
-        {/if}
+        {#if offer.category==='cases'}<div class="star-img" style="background-image:url({caseArt(offer.item.image,offer.item.itemId)})"></div>
+        {:else}<div class="star-img" style="background-image:url({packArt(offer.id)})"></div>{/if}
     </div>
     <div class="main-menu__element-info">
-        <div class="main-menu__timer-box">
-            <div class="main-menu__timer box-center">{translateText('donate', 'Предложение дня')} (-30%)</div>
-        </div>
-        <div class="main-menu__title">{selectListId.name}</div>
-        {#if selectListId.list}
-        <div class="main-menu__paragraph">
-        {#each selectListId.list as text, index}
-            <b>- </b>{text}<br />
-        {/each} 
-        </div>
-        {:else if selectListId.desc}
-        <div class="main-menu__paragraph">{selectListId.desc}</div>
-        {/if}
-        <div class="newdonate__button_small" on:click={onSelectMenu}>
-            <div class="newdonate__button-text">{translateText('donate', 'Купить за')} {format("money", Math.round (selectListId.price * 0.7))} RB</div>
-        </div>
+        <div class="main-menu__timer-box"><div class="main-menu__timer box-center">{translateText('donate','Предложение дня')} (-30%)</div></div>
+        <div class="main-menu__title">{offer.item.name}</div>
+        {#if Array.isArray(offer.item.list)}<div class="main-menu__paragraph">{#each offer.item.list as line}<b>- </b>{line}<br />{/each}</div>
+        {:else if offer.item.desc}<div class="main-menu__paragraph">{offer.item.desc}</div>{/if}
+        <button type="button" class="newdonate__button_small" onclick={onSelectMenu}><span class="newdonate__button-text">{translateText('donate','Купить за')} {format('money',offer.price)} RB</span></button>
     </div>
 </div>
 {/if}

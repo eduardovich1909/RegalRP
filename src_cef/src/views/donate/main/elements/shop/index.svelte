@@ -6,6 +6,7 @@
     let selectIndex = 0;
 
     export let SetPopup;
+    export let OpenSapper=null;
     const getDonate = (text) => {
         if (text < 0) text = 0;
         else if (text > 999999) text = 999999;
@@ -486,6 +487,7 @@
             case "onSelectPrice":
                 if (item.btnName === "Купить") SetPopup ("PopupPayment", 0);
                 else if (item.btnName === "Конвертировать") SetPopup ("PopupChange");
+                else if(OpenSapper)OpenSapper();
                 else window.router.setView('DonateSapper');
                 break;
             case "onSelectP":

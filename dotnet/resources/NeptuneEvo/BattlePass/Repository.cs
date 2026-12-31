@@ -311,6 +311,51 @@ namespace NeptuneEvo.BattlePass
             }
         }
 
+        [RemoteEvent("server.battlepass.f2.load")]
+        public static void LoadF2(ExtPlayer player, int request, int actor)
+        {
+            if (player == null || !player.Exists || request <= 0 || actor <= 0) return;
+            try
+            {
+                var session = player.GetSessionData();
+                var account = player.GetAccountData();
+                var character = player.GetCharacterData();
+                if (session == null || account == null || character == null || actor != character.UUID ||
+                    !session.IsConnect || !session.LoggedIn || !character.IsSpawned ||
+                    !ReferenceEquals(Main.GetPlayerByUUID(actor), player) ||
+                    !session.BattlePassF2Requests.TryStart(Environment.TickCount64, out _))
+                {
+                    Trigger.ClientEvent(player, "client.battlepass.f2.error", request);
+                    return;
+                }
+                lock (Character.Change.Repository.Gate)
+                {
+                    if (!player.Exists || !ReferenceEquals(player.GetSessionData(), session) ||
+                        !ReferenceEquals(player.GetAccountData(), account) || !ReferenceEquals(player.GetCharacterData(), character) ||
+                        !session.IsConnect || !session.LoggedIn || !character.IsSpawned || character.UUID != actor ||
+                        !ReferenceEquals(Main.GetPlayerByUUID(actor), player))
+                    {
+                        if (player.Exists) Trigger.ClientEvent(player, "client.battlepass.f2.error", request);
+                        return;
+                    }
+                    if (SeasonId == SeasonId.Close)
+                    {
+                        Trigger.ClientEvent(player, "client.battlepass.f2.closed", request, actor);
+                        return;
+                    }
+                    var data = F2Snapshot.Build(actor, SeasonId, character.Gender, player.BattlePassData,
+                        player.MissionData, BattlePassAwards, BattlePassAwardsPremium, BattlePassTask,
+                        MaxExp, MaxLvl, MaxTime, TimeExp, OneMissionExp, id => isActiveBox(player, id));
+                    Trigger.ClientEvent(player, "client.battlepass.f2.result", request, actor, JsonConvert.SerializeObject(data));
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Write($"LoadF2 Exception: {e}");
+                if (player.Exists) Trigger.ClientEvent(player, "client.battlepass.f2.error", request);
+            }
+        }
+
         [RemoteEvent("server.battlepass.open")]
         public static void Open(ExtPlayer player, bool isInit)
         {

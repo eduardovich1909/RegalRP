@@ -111,6 +111,9 @@ node scripts/generate-safe-zones.mjs
 node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs
 node tests/ems-heal-zone-reference.mjs
 node tests/client-regressions.mjs
+node tests/regal-store-offer.mjs
+node tests/regal-f2-store-native.mjs
+python3 tests/check_f2_store_contract.py
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs
 node tests/regal-character-statistics.mjs
 node --test tests/regal-phone-recents.mjs tests/regal-phone-display.mjs
@@ -125,6 +128,10 @@ node --test tests/regal-starter-route.mjs
 node --test tests/regal-realtor-payment.mjs
 python3 tests/check_tent_offer_contract.py
 python3 tests/check_f2_subpages_contract.py
+python3 tests/check_f2_battlepass_contract.py
+node tests/regal-f2-battlepass-client.mjs
+node tests/regal-f2-battlepass-view.mjs
+dotnet run --project tests/Regal.BattlePassSnapshot.Tests/Regal.BattlePassSnapshot.Tests.csproj
 python3 tests/check_regal_catalog_death_contract.py
 node tests/regal-tent-offer-client.mjs
 dotnet run --project tests/Regal.TentOffer.Tests/Regal.TentOffer.Tests.csproj

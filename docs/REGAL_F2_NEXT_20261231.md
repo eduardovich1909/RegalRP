@@ -1,8 +1,12 @@
 # Следующая итерация F2: Battle Pass, магазин, достижения (аудит)
 
-**Не реализовано в текущем пакете.** Существующие самостоятельные экраны и их экономика остаются без изменений.
+**Итерация F2: read-only боевой пропуск подключён к меню персонажа.** Отдельные существующие экраны и экономика остаются без изменений.
 
-## Боевой пропуск
+- Новый серверный снимок проверяет точного активного персонажа и сессию, сезон, авторитетные награды обоих треков по Id и полу, уровень/EXP, задачи и фактическую доступность миссий. Нативная часть не захватывает фокус и не сохраняет данные закрытого/сменившегося персонажа.
+- Новый экран F2 показывает фактические данные; отсутствующая награда остаётся пустой. Миссии отображают действительные +2 BP XP и сумму. Скролл по наградам мышью/колёсиком, без страниц и CTA премиума.
+- Не подключены действия получения/покупки/выбора миссии: старый standalone экран остаётся доступен, пока его транзакционные ограничения не устранены. Не считать текущий F2 полноценным заменителем старого UI. Полный каталог достижений и бухгалтерский ledger остаются следующими задачами.
+
+## Боевой пропуск: исходный аудит и оставшиеся работы
 - `src_cef/src/views/player/battlepass/index.svelte` использует глобальную `api/rage.setGroup('.battlepass.')`, полноэкранный router и Escape. Нельзя просто вставить его в F2. `src_client/battlepass/battlepass.js open/show` закрывает GameMenu, забирает игровой фокус, открывает PlayerBattlePass; cache не сбрасывается по персонажу/полу; награды привязаны к позициям массива вместо Id.
 - Выделить независимый embedded-компонент F2 с явными `executeClient('client.battlepass.f2.load',request)` и `executeClientAsync('battlepass.f2.snapshot')`, точной текущей UUID, поколением запроса, guard `CharacterMenuActive` из `inventory/index.js`; встроенный компонент не использует глобальный `setGroup`, router или второй захват фокуса. F2/старый radial переводят в существующий F2-хост. Сохранять отдельный I.
 - `BattlePass/Repository.cs:314 Open` отдаёт неполные данные при `isInit`; добавить полный авторитетный scoped read-only snapshot, exact season, gender-filtered rewards по Id, lvl/exp, isPremium, actual time, TookReward обоих треков, реальные daily/weekly и mission definitions/state, error/closed. XP threshold 50, пассивно +2 XP каждые 180 учтённых минут; level cap из actual наград. `UpdateReward`/passive AddExp не всегда обновляют native; refresh при открытии, подтверждённом действии, bounded interval.
@@ -10,7 +14,13 @@
 - Визуал: один overflow-x scroller, колонки по объединению истинных Id, уровень Id+1 без ведущих нулей, одинаковые free/premium cells; отсутствующие — пустые, не выдуманные награды. `getPngToItemId` из inventory/getPng.js (реальное искусство предметов), existing assets/free.png и prime.png. Зимняя сезонная графика без AI-картинок, premium отличим цветом, убрать CTA покупки премиума, pagination, Q/E. Wheel->horizontal только когда rail может двигаться; drag с click-suppression, доступность фокуса; tooltip ? с task.Text, count/max, точный MissionMoney +2 EXP, без listener leaks.
 - **Блокер:** `Take/TakeAll` используют void `GiveBonus` с поглощением исключений, затем добавляют claimed flags; не crash-atomic, нет exact live actor gate. До подключения новых мутаций: durable one-use receipt (UUID,SeasonId,track,rewardId) в одной транзакции с выдачей, exact replay/concurrency/ownership/failure handling. Не менять экономику, не расширять доступ, не выдавать демонстрационные награды. Read-only snapshot или отдельная безопасная реализация сначала.
 
-## Магазин
+## Магазин: реализовано в новой итерации
+- В F2 подключён существующий магазин с отдельной навигацией, F9 и существующий вызов radial открывают тот же F2; сохранён индекс бинда 21. Сохраняются текущие услуги, наборы, кейсы, подписки/VIP и действующие подтверждения, включая возврат из сапёра в магазин. Не создан новый платёжный маршрут.
+- Каталог загружается полным авторитетным снимком по точному текущему персонажу, сессии и номеру запроса; просроченный/невалидный ответ не публикуется. Цены наборов/кейсов, их скидки и подтверждения сверены с PurchaseStore, включая разреженные Id, разовую отметку и целочисленное округление. Подписка показывается по server config без ложной скидки. Аргументы прежних покупок фиксируются до закрытия popup (иначе Svelte удалял popupData).
+- Фирменные изображения кейсов/предметов по действительным ItemId из server catalog; отсутствующие legacy изображения заменены имеющейся категорией или подписью. Старые описания VIP остаются существующими; полный аудит их условий отдельный.
+- Не менялась экономика и не выполнялись реальные оплаты; smoke проверяет только записи вызовов.
+
+### Исходный аудит магазина
 - `DonateMain` existing view uses explicit bridge; extract embedded mode and scoped black layout without own Escape/global router and without existing 140px paddings/UniNeue. Preserve actual Shop/Personal/Cases/Roulette/Premium and existing confirmations/pricing, no new payment behavior or fake top-up receipt.
 - `src_client/player/donatemenu.js o_donate`, F9 binder index21, radial circle; preserve binder index because stored key indexes, default remove/redirect to F2 Store through existing F2 focus. `server.donate.load` full scoped actual catalog VIP/packs/cases with loading/current actor/request. Update Season4Models/Repository.cs task id3 F9 instruction and Main.cs F9 hint to F2 Магазин, no objective change. Existing top-up CTA has no onclick.
 
