@@ -30,3 +30,19 @@ assert 'isnapitask: true' in queue_open, 'native callback must run on main threa
 assert 'MatchesStarterSnapshot(' in queue_open and 'ConversationScope.IsCurrent(' in queue_open and 'player.GetQuest() != null' in queue_open, 'stale callback must not retarget actor, row, or dialogue'
 assert 'UpdateQuestsComplete(' not in queue_open and 'UpdateQuestsStage(' not in queue_open and 'UpdateQuestsLine(' not in queue_open, 'delayed callback cannot apply acceptance progress'
 print('Starter acceptance and delayed presentation contract passed.')
+# All real Stage11 payout paths must credit only their accepted payment, after
+# the existing payout mechanism, and never rely on a resettable session counter.
+jobs = {'Bus':2,'Collector':1,'Electrician':1,'Gopostal':1,'Lawnmower':2,'Lumberjack':1,'Miner':1,'Truckers':1}
+import re
+for job,count in jobs.items():
+    source=(root/f'dotnet/resources/NeptuneEvo/Jobs/{job}.cs').read_text(encoding='utf-8-sig')
+    calls=re.findall(r'if \((quest(?:Bonus)?Paid)\)\s+qMain.RecordStarterEarnings\(player, characterData, sessionData, (payment|bonusPay|totalmoney)\);',source)
+    assert len(calls)==count and 'WorkData.PointsCount' not in source, f'{job}: credit must use persisted progress following successful payment'
+    for flag, amount in calls:
+        assert re.search(rf'(?:var|bool) {flag} = (?:MoneySystem\.)?Wallet.Change\(player, {amount}\);',source), f'{job}: missing exact payout result'
+taxi=(root/'dotnet/resources/NeptuneEvo/Players/Phone/Taxi/Orders/Repository.cs').read_text(encoding='utf-8-sig')
+mechanic=(root/'dotnet/resources/NeptuneEvo/Core/MechanicService.cs').read_text(encoding='utf-8-sig')
+assert 'WorkData.PointsCount' not in taxi and 'WorkData.PointsCount' not in mechanic
+assert taxi.index('if(!committed)') < taxi.index('qMain.RecordStarterEarnings(player, characterData, sessionData, price);')
+assert 'Quests.qMain.RecordStarterEarnings(seller, sc, ss, receipt.Price, notifyProgress: false);' in mechanic
+print('Starter earnings payout entry points passed.')

@@ -210,19 +210,7 @@ namespace NeptuneEvo.Core
             Notify.Send(seller,NotifyType.Info,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.PlayerPayedRepair,buyer.Value),3000);
             Commands.RPChat("sme",seller,LangFunc.GetText(LangType.Ru,DataName.RepairVehi));
             BattlePass.Repository.UpdateReward(seller,91);BattlePass.Repository.UpdateReward(seller,58);
-            if(Quests.qMain.GetQuestsLine(seller,Quests.Zdobich.QuestName)==(int)Quests.zdobich_quests.Stage11)
-            {
-                int saved=Quests.qMain.GetQuestsData(seller,Quests.Zdobich.QuestName,(int)Quests.zdobich_quests.Stage11);
-                ss.WorkData.PointsCount=(int)Math.Min(int.MaxValue,(long)Math.Max(saved,ss.WorkData.PointsCount)+receipt.Price);
-                // Preserve the existing $500 goal for the mechanic—not the customer.
-                if(ss.WorkData.PointsCount>=500)
-                {
-                    Quests.qMain.UpdateQuestsStage(seller,Quests.Zdobich.QuestName,(int)Quests.zdobich_quests.Stage11,1,isUpdateHud:true);
-                    Quests.qMain.UpdateQuestsComplete(seller,Quests.Zdobich.QuestName,(int)Quests.zdobich_quests.Stage11,true);
-                    Trigger.SendChatMessage(seller,"!{#fc0}"+LangFunc.GetText(LangType.Ru,DataName.QuestPartComplete));
-                }
-                else Quests.qMain.UpdateQuestsData(seller,Quests.Zdobich.QuestName,(int)Quests.zdobich_quests.Stage11,ss.WorkData.PointsCount.ToString());
-            }
+            Quests.qMain.RecordStarterEarnings(seller, sc, ss, receipt.Price, notifyProgress: false);
             if(ss.WorkData.LastClientTime<DateTime.Now)
             {
                 if(sc.JobSkills.ContainsKey(5)){if(sc.JobSkills[5]<250)sc.JobSkills[5]+=1;}

@@ -684,7 +684,7 @@ namespace NeptuneEvo.Jobs
                         (byte, float) jobLevelInfo = characterData.JobSkills.ContainsKey((int)JobsId.Bus) ? Main.GetPlayerJobLevelBonus((int)JobsId.Bus, characterData.JobSkills[(int)JobsId.Bus]) : (0, 1);
                         if (jobLevelInfo.Item1 >= 1) payment = Convert.ToInt32(payment * jobLevelInfo.Item2);
 
-                        MoneySystem.Wallet.Change(player, payment);
+                        bool questPaid = MoneySystem.Wallet.Change(player, payment);
                         GameLog.Money($"server", $"player({characterData.UUID})", payment, $"busCheck");
                         BattlePass.Repository.UpdateReward(player, 64);
                         BattlePass.Repository.UpdateReward(player, 160);
@@ -696,25 +696,7 @@ namespace NeptuneEvo.Jobs
                         }
                         else characterData.JobSkills.Add((int)JobsId.Bus, 1);
                         
-                        if (qMain.GetQuestsLine(player, Zdobich.QuestName) == (int)zdobich_quests.Stage11)
-                        {
-                            sessionData.WorkData.PointsCount += payment;
-                            if (sessionData.WorkData.PointsCount < qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11))
-                                sessionData.WorkData.PointsCount = qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11) + payment;
-                    
-                            if (sessionData.WorkData.PointsCount >= 500)
-                            {
-                                qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, 1, isUpdateHud: true);
-                                qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage11, true);
-                                Trigger.SendChatMessage(player, "!{#fc0}" + LangFunc.GetText(LangType.Ru, DataName.QuestPartComplete));
-                            }
-                            else
-                            {
-                                qMain.UpdateQuestsData(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, sessionData.WorkData.PointsCount.ToString());
-                                //todo translate (было DataName.PointsQuestGot)
-                                Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.YouEarnedJob, sessionData.WorkData.PointsCount, 500 - sessionData.WorkData.PointsCount));
-                            }
-                        }
+                        if (questPaid) qMain.RecordStarterEarnings(player, characterData, sessionData, payment);
                     }
                     else
                     {
@@ -762,7 +744,7 @@ namespace NeptuneEvo.Jobs
                 (byte, float) jobLevelInfo = characterData.JobSkills.ContainsKey((int)JobsId.Bus) ? Main.GetPlayerJobLevelBonus((int)JobsId.Bus, characterData.JobSkills[(int)JobsId.Bus]) : (0, 1);
                 if (jobLevelInfo.Item1 >= 1) payment = Convert.ToInt32(payment * jobLevelInfo.Item2);
 
-                MoneySystem.Wallet.Change(player, payment);
+                bool questPaid = MoneySystem.Wallet.Change(player, payment);
                 GameLog.Money($"server", $"player({characterData.UUID})", payment, $"busCheck");
                 if (check + 1 != BusWays[way].Count) check++;
                 else check = 0;
@@ -782,25 +764,7 @@ namespace NeptuneEvo.Jobs
                 }
                 else characterData.JobSkills.Add((int)JobsId.Bus, 1);
                 
-                if (qMain.GetQuestsLine(player, Zdobich.QuestName) == (int)zdobich_quests.Stage11)
-                {
-                    sessionData.WorkData.PointsCount += payment;
-                    if (sessionData.WorkData.PointsCount < qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11))
-                        sessionData.WorkData.PointsCount = qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11) + payment;
-                    
-                    if (sessionData.WorkData.PointsCount >= 500)
-                    {
-                        qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, 1, isUpdateHud: true);
-                        qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage11, true);
-                        Trigger.SendChatMessage(player, "!{#fc0}" + LangFunc.GetText(LangType.Ru, DataName.QuestPartComplete));
-                    }
-                    else
-                    {
-                        qMain.UpdateQuestsData(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, sessionData.WorkData.PointsCount.ToString());
-                        //todo translate (было DataName.PointsQuestGot)
-                        Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.YouEarnedJob, sessionData.WorkData.PointsCount, 500 - sessionData.WorkData.PointsCount));
-                    }
-                }
+                if (questPaid) qMain.RecordStarterEarnings(player, characterData, sessionData, payment);
 
                 foreach (ExtPlayer foreachPlayer in Main.GetPlayersInRadiusOfPosition(mypos, 30))
                 {

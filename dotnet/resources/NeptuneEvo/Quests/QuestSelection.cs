@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using NeptuneEvo.Character.Models;
 
 namespace NeptuneEvo.Quests
@@ -59,6 +60,25 @@ namespace NeptuneEvo.Quests
             => expected != null && ReferenceEquals(FindActive(rows, "npc_zdobich"), expected) &&
                expected.Line == line && expected.Time == time && expected.Status == status &&
                expected.Complete == complete;
+
+        // $500 of actual job earnings are accumulated in the quest row, not
+        // in WorkData (which resets on job changes and reconnects).
+        public const int StarterEarningsGoal = 500;
+        public static QuestData TryRecordStarterEarnings(IReadOnlyList<QuestData> rows, int amount)
+        {
+            var row = FindActive(rows, "npc_zdobich");
+            if (row == null || row.Line != 11 || row.Complete ||
+                (row.Status != 0 && row.Status != 1) || amount <= 0 ||
+                !int.TryParse(row.Data, NumberStyles.None, CultureInfo.InvariantCulture, out int saved)) return null;
+            int progress = (int)Math.Min(StarterEarningsGoal, (long)saved + amount);
+            row.Data = progress.ToString(CultureInfo.InvariantCulture);
+            if (progress >= StarterEarningsGoal)
+            {
+                row.Stage = (sbyte)Math.Max(1, (int)row.Stage);
+                row.Complete = true;
+            }
+            return row;
+        }
 
         public static bool TryMarkComplete(IReadOnlyList<QuestData> rows, string actor)
         {

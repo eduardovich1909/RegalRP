@@ -61,3 +61,34 @@ foreach(short line in new short[]{0,3,12,34,35,-1}){
     AcceptCheck(QuestSelection.TryAcceptStarter(new[]{q},line,time,0,false)==null,"not a reward line");
 }
 Console.WriteLine($"{acceptanceChecks} exact starter acceptance and deferred row checks passed.");
+int earningsChecks=0;
+void EarnCheck(bool ok,string name){if(!ok)throw new Exception(name);earningsChecks++;}
+QuestData EarnRow(string data="0",bool accepted=true) {
+    var q=Q("npc_zdobich",11);q.Data=data;q.Status=(sbyte)(accepted?1:0);q.Time=time;return q;
+}
+var earning=EarnRow("400",false);
+EarnCheck(ReferenceEquals(QuestSelection.TryRecordStarterEarnings(new[]{earning},450),earning),"saved 400 plus paid 450 completes even after reconnect");
+EarnCheck(earning.Data=="500"&&earning.Complete&&earning.Stage==1&&earning.Status==0&&earning.Time==time&&earning.AutoId==42,"bounded completed progress before acceptance preserves metadata");
+EarnCheck(QuestSelection.TryRecordStarterEarnings(new[]{earning},100)==null,"completed row cannot credit twice");
+earning=EarnRow("125");earning.Stage=2;
+EarnCheck(QuestSelection.TryRecordStarterEarnings(new[]{earning},150)!=null&&earning.Data=="275"&&!earning.Complete&&earning.Stage==2,"partial earns from persisted data, no stage regression");
+EarnCheck(QuestSelection.TryRecordStarterEarnings(new[]{earning},225)!=null&&earning.Data=="500"&&earning.Stage==2&&earning.Complete,"exact threshold preserves higher stage");
+earning=EarnRow("499");
+EarnCheck(QuestSelection.TryRecordStarterEarnings(new[]{earning},int.MaxValue)!=null&&earning.Data=="500"&&earning.Complete,"no addition overflow");
+foreach(var data in new[]{"-1","bad","",null,"2147483648"}) {
+    var e=EarnRow(data);
+    EarnCheck(QuestSelection.TryRecordStarterEarnings(new[]{e},1)==null&&e.Data==data&&!e.Complete,"invalid persisted progress not overwritten");
+}
+foreach(var amount in new[]{0,-1,int.MinValue}) {
+    var e=EarnRow("399");
+    EarnCheck(QuestSelection.TryRecordStarterEarnings(new[]{e},amount)==null&&e.Data=="399"&&!e.Complete,"nonpositive payment denied");
+}
+earning=EarnRow("400");earning.Use=false;
+EarnCheck(QuestSelection.TryRecordStarterEarnings(new[]{earning},100)==null&&earning.Data=="400","inactive row denied");
+earning.Use=true;
+EarnCheck(QuestSelection.TryRecordStarterEarnings(new[]{earning,EarnRow("0")},100)==null&&earning.Data=="400","duplicate row denied");
+earning.Line=10;
+EarnCheck(QuestSelection.TryRecordStarterEarnings(new[]{earning},100)==null&&earning.Data=="400","other quest line denied");
+earning.Line=11;earning.Status=2;
+EarnCheck(QuestSelection.TryRecordStarterEarnings(new[]{earning},100)==null&&earning.Data=="400","unknown acceptance state denied");
+Console.WriteLine($"{earningsChecks} persisted starter earnings checks passed.");

@@ -235,32 +235,14 @@ namespace NeptuneEvo.Jobs
                     var coef = Group.GroupPayAdd[accountData.VipLvl];
                     var payment = Players.Phone.Property.Businesses.Orders.Repository.GetPrice(bizOrder.Amount, bizOrder.Name, coef);
 
-                    MoneySystem.Wallet.Change(player, payment);
+                    bool questPaid = MoneySystem.Wallet.Change(player, payment);
                     GameLog.Money($"server", $"player({characterData.UUID})", payment, $"truckerCheck");
                     var ow = (ExtPlayer) NAPI.Player.GetPlayerFromName(biz.Owner);
                     sessionData.OrderData.WayPoint = null;
                     if (ow != null)
                         Notify.Send(ow, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouOrderDeliveried, bizOrder.Name), 3000);
 
-                    if (qMain.GetQuestsLine(player, Zdobich.QuestName) == (int)zdobich_quests.Stage11)
-                    {
-                        sessionData.WorkData.PointsCount += payment;
-                        if (sessionData.WorkData.PointsCount < qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11))
-                            sessionData.WorkData.PointsCount = qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11) + payment;
-
-                        if (sessionData.WorkData.PointsCount >= 500)
-                        {
-                            qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, 1, isUpdateHud: true);
-                            qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage11, true);
-                            Trigger.SendChatMessage(player, "!{#fc0}" + LangFunc.GetText(LangType.Ru, DataName.QuestPartComplete));
-                        }
-                        else
-                        {
-                            qMain.UpdateQuestsData(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, sessionData.WorkData.PointsCount.ToString());
-                            //todo translate (было DataName.PointsQuestGot)
-                            Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.YouEarnedJob, sessionData.WorkData.PointsCount, 500 - sessionData.WorkData.PointsCount));
-                        }
-                    }
+                    if (questPaid) qMain.RecordStarterEarnings(player, characterData, sessionData, payment);
 
                     var product = biz.Products.FirstOrDefault(p => p.Name == bizOrder.Name);
                     if (product != null)

@@ -725,7 +725,7 @@ namespace NeptuneEvo.Jobs
                     Chars.Repository.Remove(player, $"char_{characterData.UUID}", "inventory", item_type, amount);
 
                     int totalmoney = Convert.ToInt32(price * amount);
-                    Wallet.Change(player, totalmoney);
+                    bool questPaid = Wallet.Change(player, totalmoney);
                     GameLog.Money($"server", $"player({characterData.UUID})", totalmoney, $"sellOre({stock_item_index},{amount})");
 
                     Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SellResources, Wallet.Format(totalmoney)), 3000);
@@ -736,25 +736,7 @@ namespace NeptuneEvo.Jobs
 
                     Perform(player);
                     
-                    if (qMain.GetQuestsLine(player, Zdobich.QuestName) == (int)zdobich_quests.Stage11)
-                    {
-                        sessionData.WorkData.PointsCount += totalmoney;
-                        if (sessionData.WorkData.PointsCount < qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11))
-                            sessionData.WorkData.PointsCount = qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11) + totalmoney;
-                    
-                        if (sessionData.WorkData.PointsCount >= 500)
-                        {
-                            qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, 1, isUpdateHud: true);
-                            qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage11, true);
-                            Trigger.SendChatMessage(player, "!{#fc0}" + LangFunc.GetText(LangType.Ru, DataName.QuestPartComplete));
-                        }
-                        else
-                        {
-                            qMain.UpdateQuestsData(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, sessionData.WorkData.PointsCount.ToString());
-                            //todo translate (было DataName.PointsQuestGot)
-                            Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.YouEarnedJob, sessionData.WorkData.PointsCount, 500 - sessionData.WorkData.PointsCount));
-                        }
-                    }
+                    if (questPaid) qMain.RecordStarterEarnings(player, characterData, sessionData, totalmoney);
                 }
             }
             catch (Exception e)

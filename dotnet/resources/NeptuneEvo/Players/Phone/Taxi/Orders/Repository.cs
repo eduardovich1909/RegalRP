@@ -357,25 +357,7 @@ namespace NeptuneEvo.Players.Phone.Taxi.Orders
             GameLog.Money($"player({targetCharacterData.UUID})", $"player({characterData.UUID})", price, $"taxiPay");
             
 
-            if (qMain.GetQuestsLine(player, Zdobich.QuestName) == (int)zdobich_quests.Stage11)
-            {
-                sessionData.WorkData.PointsCount += price;
-                if (sessionData.WorkData.PointsCount < qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11))
-                    sessionData.WorkData.PointsCount = qMain.GetQuestsData(player, Zdobich.QuestName, (int) zdobich_quests.Stage11) + price;
-                
-                if (sessionData.WorkData.PointsCount >= 500)
-                {
-                    qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, 1, isUpdateHud: true);
-                    qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage11, true);
-                    Trigger.SendChatMessage(player, "!{#fc0}" + LangFunc.GetText(LangType.Ru, DataName.QuestPartComplete));
-                }
-                else
-                {
-                    qMain.UpdateQuestsData(player, Zdobich.QuestName, (int)zdobich_quests.Stage11, sessionData.WorkData.PointsCount.ToString());
-                    //todo translate (было DataName.PointsQuestGot)
-                    Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.YouEarnedJob, sessionData.WorkData.PointsCount, 500 - sessionData.WorkData.PointsCount));
-                }
-            }
+            qMain.RecordStarterEarnings(player, characterData, sessionData, price);
         }
     }
 }

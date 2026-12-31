@@ -21,6 +21,7 @@ using NeptuneEvo.Character.Models;
 using NeptuneEvo.Fractions;
 using NeptuneEvo.Functions;
 using NeptuneEvo.Players;
+using NeptuneEvo.Players.Models;
 
 namespace NeptuneEvo.Quests
 {
@@ -472,6 +473,44 @@ namespace NeptuneEvo.Quests
                 Log.Write($"InitQuests Exception: {e.ToString()}");
             }
         }
+        // Called only by existing server payout paths after successful payment.
+        // Match the exact character and session that earned the payment.
+        internal static void RecordStarterEarnings(ExtPlayer player, CharacterData character,
+            SessionData session, int amount, bool notifyProgress = true)
+        {
+            try
+            {
+                if (player == null || character == null || session == null || amount <= 0) return;
+                bool complete;
+                int progress;
+                lock (character)
+                {
+                    if (!player.Exists || !character.IsSpawned || !session.IsConnect ||
+                        !ReferenceEquals(player.GetCharacterData(), character) ||
+                        !ReferenceEquals(player.GetSessionData(), session) ||
+                        !ReferenceEquals(Main.GetPlayerByUUID(character.UUID), player)) return;
+                    var row = QuestSelection.TryRecordStarterEarnings(character.QuestsData, amount);
+                    if (row == null) return;
+                    complete = row.Complete;
+                    progress = int.Parse(row.Data, System.Globalization.CultureInfo.InvariantCulture);
+                }
+                if (!ReferenceEquals(player.GetCharacterData(), character) ||
+                    !ReferenceEquals(player.GetSessionData(), session) || !session.IsConnect) return;
+                if (complete)
+                {
+                    InitQuests(player, character.QuestsData);
+                    Trigger.SendChatMessage(player, "!{#fc0}" + LangFunc.GetText(LangType.Ru, DataName.QuestPartComplete));
+                }
+                else if (notifyProgress)
+                    Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.YouEarnedJob,
+                        progress, QuestSelection.StarterEarningsGoal - progress));
+            }
+            catch (Exception e)
+            {
+                Log.Write($"RecordStarterEarnings Exception: {e}");
+            }
+        }
+
         public static bool UpdateQuestsStage(ExtPlayer player, string ActorName, int Line, sbyte Stage, bool isUpdateHud = false)
         {
             try
