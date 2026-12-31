@@ -105,12 +105,22 @@ python3 tests/check_phone_gps_contract.py
 node tests/regal-phone-gps.mjs
 python3 tests/check_phone_notification_contract.py
 node tests/regal-phone-notifications.mjs
+node --test tests/regal-camera-close.mjs
 python3 tests/check_mayor_treasury_contract.py
 node scripts/generate-safe-zones.mjs
 node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs
 node tests/ems-heal-zone-reference.mjs
 node tests/client-regressions.mjs
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs
+node tests/regal-character-statistics.mjs
+node --test tests/regal-phone-recents.mjs tests/regal-phone-display.mjs
+node --test tests/regal-property-catalog.mjs tests/regal-phone-bank.mjs tests/regal-phone-gallery.mjs tests/regal-gallery-capture.mjs
+python3 tests/check_phone_bank_transfer_contract.py
+dotnet run --project tests/Regal.Gallery.Tests/Regal.Gallery.Tests.csproj
+node --test tests/regal-weather-forecast.mjs
+dotnet run --project tests/Regal.WeatherForecast.Tests/Regal.WeatherForecast.Tests.csproj
+node tests/regal-daily-reward-calendar.mjs
+dotnet run --project tests/Regal.DailyRewardCalendar.Tests/Regal.DailyRewardCalendar.Tests.csproj
 node --test tests/regal-starter-route.mjs
 node --test tests/regal-realtor-payment.mjs
 python3 tests/check_tent_offer_contract.py

@@ -3,6 +3,7 @@
     import { charWorkID } from 'store/chars';
     import Header from './header.svelte';
     import AppIcon from './appicon.svelte';
+    import WeatherWidget from './weather/widget.svelte';
     import { currentPage, selectNumber } from '../stores';
     import { currentView } from './calls/stores';
     import { fade } from 'svelte/transition';
@@ -14,8 +15,7 @@
         {name:'Радио',key:'radio',link:'radio'},
         {name:'Weazel News',key:'news',link:'news'},
         {name:'Такси',key:'taxi',link:'taxi'},
-        {name:'Камера',key:'camera',link:'camera'},
-        {name:'GPS',key:'maps',link:'maps'},
+        {name:'Контакты',key:'contacts',link:'contacts'},
         {name:'Фото',label:'Галерея',key:'gallery',link:'gallery'},
         {name:'Погода',key:'weather',link:'weather'},
         {name:'Банк',key:'bank',link:'bank'},
@@ -30,7 +30,7 @@
     const dock=[
         {name:'Телефон',key:'call',link:'call'},
         {name:'Сообщения',key:'messages',link:'messages'},
-        {name:'Контакты',key:'contacts',link:'contacts'},
+        {name:'Камера',key:'camera',link:'camera'},
         {name:'Настройки',key:'settings',link:'settings'}
     ];
 
@@ -43,7 +43,8 @@
         }
         if(pageName==='camera'){
             executeClientAsyncToGroup('getGallery').then(result=>{
-                let photos=[];try{photos=JSON.parse(result)||[];}catch{}
+                let photos;try{photos=JSON.parse(result);}catch{}
+                if(!Array.isArray(photos)){window.notificationAdd(4,9,'Галерея ещё не загружена. Попробуйте снова.',3000);return;}
                 if(photos.length>=25){
                     currentPage.set('gallery');
                     window.notificationAdd(4,9,'На телефоне закончилось место, сначала удалите фотографии',3000);
@@ -52,13 +53,14 @@
         }
         currentPage.set(pageName);
     };
-    const wallpapers=Array.from({length:6},(_,i)=>document.cloud+`img/iphone/wallpapers/${i+1}.svg`);
+    const wallpapers=Array.from({length:7},(_,i)=>document.cloud+`img/iphone/wallpapers/${i+1}.svg`);
     let background=wallpapers[0];
     executeClientAsyncToGroup('settings.wallpaper').then(value=>{if(wallpapers.includes(value))background=value;}).catch(()=>{});
 </script>
 
 <div class="newphone__background regal-phone-home" in:fade={{duration:160}} style:background-image={`url(${JSON.stringify(background)})`}>
     <Header light={true}/>
+    <WeatherWidget />
     <div class="regal-app-grid" aria-label="Приложения телефона">
         {#each apps as app (app.key)}
             {#if app.jobId===undefined||app.jobId===$charWorkID}

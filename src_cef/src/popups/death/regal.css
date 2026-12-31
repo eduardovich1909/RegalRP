@@ -18,3 +18,16 @@
 .regal-unconscious-action small{color:#b5b5bf;font-size:12px}
 .regal-unconscious-time{margin-top:10px;border-top:1px solid rgba(255,255,255,.1);width:100%;padding-top:12px;color:#d4d4d8;font-weight:600;font-size:16px}
 @media(max-width:700px){.regal-unconscious-actions{grid-template-columns:1fr;margin-top:15px;gap:8px}.regal-unconscious-action{display:grid;grid-template-columns:40px 1fr auto;align-items:center;padding:12px}.regal-unconscious-action-icon{grid-row:span 2;margin:0}.regal-unconscious-action small{grid-column:2}.regal-unconscious-time{grid-column:3;grid-row:1/span 2;margin:0;padding:0;border:0}}
+/* Graphite; the game remains visible beneath a subdued loss-of-consciousness overlay. */
+#popup__death.regal-unconscious{background:rgba(11,13,18,.74);color:#f4f1ed}
+.regal-unconscious-panel{max-width:890px;gap:8px;padding:26px 18px}
+.regal-unconscious-icon{width:64px;height:64px;border-radius:9px;background:#542b3a52;border:1px solid #d66b8078;color:#d66b80;margin-bottom:8px}
+.regal-unconscious-icon svg{width:42px;height:42px}
+.regal-unconscious h1{font-size:clamp(32px,3vw,54px);letter-spacing:-.04em;margin:4px 0}
+.regal-unconscious-actions{margin-top:24px;gap:14px}
+.regal-unconscious-action{background:rgba(22,25,30,.42);border:1px solid #c5c6cf29;border-top-color:#e4e1dc42;border-radius:9px;padding:20px;gap:9px}
+.regal-unconscious-action.primary{background:#542b3a52;border-color:#d66b8078}
+.regal-unconscious-action.primary .regal-unconscious-action-icon{background:#542b3a90;color:#d66b80}
+.regal-unconscious-action-icon{background:#a2aab00b;border:1px solid #c5c6cf29;border-radius:5px}
+.regal-unconscious-action:focus-visible,.regal-unconscious-action:hover{border-color:#d66b80;background:#542b3a52}
+.regal-unconscious-time{color:#f4f1ed;font-size:19px;border-color:#c5c6cf29}

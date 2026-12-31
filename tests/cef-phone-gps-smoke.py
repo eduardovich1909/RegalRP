@@ -1,4 +1,4 @@
-"""Actual F3 phone GPS route, with synthetic native/server catalogue data."""
+"""Actual standalone F3 GPS route, with synthetic native/server catalogue data."""
 import os
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
@@ -26,33 +26,30 @@ with sync_playwright() as p:
         if(req.name==='rpc.phone.gps.catalog')result=JSON.stringify(window.__gps);
         if(req.name==='rpc.getStreetName'){result='Демо-улица';}
         if(req.name==='rpc.getAreaName')result='Демонстрационный район';
-        if(req.name==='rpc.phone.gps.setRoute'){window.__routeCalls.push(req);result=JSON.stringify({ok:true});}
+        if(req.name==='rpc.navigation.setRoute'){window.__routeCalls.push(req);result=JSON.stringify({ok:req.args.session===1&&req.args.revision===window.__gps.revision&&window.__gps.rows.some(row=>row.key===req.args.key)});}
         if(result!==undefined)setTimeout(()=>window['__rpc:process'](JSON.stringify({ret:1,id:req.id,env:'client',res:result})),0);
      },invoke:()=>{}};""")
     page.goto(URL,wait_until="domcontentloaded",timeout=60000)
     page.wait_for_function("typeof window.router==='object'")
-    def open_phone():
-        page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.hudStore.isHudNewPhone(true,'maps')")
-        page.locator("#regal-phone-gps").wait_for(timeout=10000)
-    def close_phone():
-        page.evaluate("window.hudStore.isHudNewPhone(false)")
-        page.locator("#newphone").wait_for(state="detached",timeout=10000)
-    open_phone()
-    root=page.locator("#regal-phone-gps");rows=root.locator(".gps-row")
+    def open_nav(session):
+        page.evaluate(f"window.FadeScreen(false,0);window.router.setHud();window.regalNavigation.setOpen(true,{session})")
+        page.locator("#regal-navigation").wait_for(timeout=10000)
+    def close_nav(session):
+        page.evaluate(f"window.regalNavigation.setOpen(false,{session})")
+        page.locator("#regal-navigation").wait_for(state="detached",timeout=10000)
+    open_nav(1)
+    root=page.locator("#regal-navigation");rows=root.locator(".nav-row")
     rows.first.wait_for();assert rows.count()==3
-    root.get_by_text("Демо-улица",exact=True).wait_for();assert root.get_by_text("Ваше местоположение",exact=True).count()==1
-    assert root.locator(".gps-map-image").count()==1
-    image=root.locator(".gps-map-image")
-    page.wait_for_function(r"""new Promise(resolve=>{const el=document.querySelector('#regal-phone-gps .gps-map-image');if(!el)return resolve(false);const match=el.style.backgroundImage.match(/url\(["']?(.*?)["']?\)/);if(!match)return resolve(false);const im=new Image();im.onload=()=>resolve(im.naturalWidth===8192);im.onerror=()=>resolve(false);im.src=match[1];})""")
+    assert page.locator("#newphone").count()==0
+    assert root.locator(".gps-map-image").count()==0
+    box=root.bounding_box();assert box["width"]<450 and box["x"]<100 and box["y"]+box["height"]<900
     if os.environ.get("REGAL_PHONE_GPS_LIST_SNAPSHOT"):
-        page.locator("#newphone .newphone__image").screenshot(path=os.environ["REGAL_PHONE_GPS_LIST_SNAPSHOT"])
-    old=image.evaluate("e=>e.style.transform")
-    root.get_by_role("button",name="Приблизить карту",exact=True).click()
-    assert image.evaluate("e=>e.style.transform")!=old
+        page.screenshot(path=os.environ["REGAL_PHONE_GPS_LIST_SNAPSHOT"])
     cat=root.get_by_role("button",name="Аренда транспорта",exact=True);cat.focus()
     page.keyboard.down("Space");assert rows.count()==3
     page.keyboard.up("Space");assert rows.count()==1
-    root.get_by_role("button",name="Все",exact=True).click();assert rows.count()==3
+    assert root.locator(".gps-map-image").count()==0
+    root.get_by_role("button",name="Назад",exact=True).click();assert rows.count()==3
     search=root.get_by_role("searchbox",name="Поиск места")
     search.fill("парков");assert rows.count()==1
     row=root.get_by_role("button",name="Место Демо парковка",exact=True);row.focus()
@@ -60,11 +57,11 @@ with sync_playwright() as p:
     assert page.evaluate("window.__routeCalls.length")==0
     page.keyboard.up("Enter")
     root.get_by_role("button",name="Построить маршрут",exact=True).wait_for()
-    assert root.get_by_text("Точка назначения",exact=True).count()==1
     assert root.get_by_text("28 м по прямой",exact=True).count()==1
-    assert page.evaluate("window.__routeCalls.length")==0
+    assert root.locator(".gps-map-image").count()==1
+    page.wait_for_function(r"""new Promise(resolve=>{const el=document.querySelector('#regal-navigation .gps-map-image');if(!el)return resolve(false);const match=el.style.backgroundImage.match(/url\(["']?(.*?)["']?\)/);if(!match)return resolve(false);const im=new Image();im.onload=()=>resolve(im.naturalWidth===8192);im.onerror=()=>resolve(false);im.src=match[1];})""")
     if os.environ.get("REGAL_PHONE_GPS_SNAPSHOT"):
-        page.locator("#newphone .newphone__image").screenshot(path=os.environ["REGAL_PHONE_GPS_SNAPSHOT"])
+        page.screenshot(path=os.environ["REGAL_PHONE_GPS_SNAPSHOT"])
     route=root.get_by_role("button",name="Построить маршрут",exact=True);route.focus()
     page.keyboard.down("Space");assert page.evaluate("window.__routeCalls.length")==0
     page.keyboard.up("Space")
@@ -72,12 +69,19 @@ with sync_playwright() as p:
     page.wait_for_timeout(150);assert page.evaluate("window.__routeCalls.length")==1
     req=page.evaluate("window.__routeCalls[0]")
     assert '"revision": 12' in __import__("json").dumps(req,ensure_ascii=False)
+    assert '"session": 1' in __import__("json").dumps(req,ensure_ascii=False)
     assert '2:0:0' in __import__("json").dumps(req,ensure_ascii=False)
-    page.wait_for_function("window.__regalCalls.some(x=>x[0]==='client.phone.close')")
-    close_phone()
+    page.wait_for_function("window.__regalCalls.some(x=>x[0]==='client.navigation.close'&&x[1]===1)")
+    close_nav(1)
     page.evaluate("window.__gps={state:'error',revision:13,position:null,categories:[],rows:[]}")
-    open_phone();root.get_by_text("Не удалось загрузить навигатор",exact=True).wait_for();assert root.locator(".gps-map-image").count()==0
+    open_nav(2);root.get_by_text("Не удалось загрузить навигатор",exact=True).wait_for()
+    assert root.locator(".gps-map-image").count()==0
     assert rows.count()==0;assert page.evaluate("window.__routeCalls.length")==1
-    print("PASS actual F3 phone navigation: real map asset, current position, categories/search, exact selected waypoint and no fake coordinates/error route")
+    close_nav(2)
+    page.evaluate("window.hudStore.isHudNewPhone(true)")
+    phone=page.locator("#newphone");phone.wait_for()
+    phone.get_by_role("button",name="Разблокировать телефон",exact=True).click()
+    assert phone.get_by_role("button",name="GPS",exact=True).count()==0
+    print("PASS standalone F3: categories, search, map only on selection, guarded route, no phone GPS")
     assert not errors,errors
     browser.close()

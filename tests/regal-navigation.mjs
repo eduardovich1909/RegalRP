@@ -10,8 +10,8 @@ function phone() {
   let now = 1000;
   const sandbox = {
     require: path => path==='../../shared/phone-integrity.cjs' ? phoneIntegrity : undefined, translateText: x => x, binderFunctions: {}, loggedin: true,
-    localplayer: {}, menuCheck: () => sandbox.isPhoneOpen,
-    menuOpen: () => {}, menuClose: () => {},
+    localplayer: {}, menuCheck: () => sandbox.isPhoneOpen || sandbox.isNavigationOpen || sandbox.otherMenu,
+    menuOpen: () => { sandbox.menuOpened = true; }, menuClose: () => { sandbox.menuOpened = false; },
     gm: { events: { add: (n, cb) => handlers.set(n, cb) } },
     rpc: { register: () => {} },
     mp: { events: { call: (n, ...a) => handlers.get(n)?.(...a), callRemote: (...a) => remote.push(a) },
@@ -22,32 +22,64 @@ function phone() {
   vm.runInNewContext(read('src_client/phone/index.js'), sandbox);
   return { sandbox, handlers, emitted, remote, advance: () => now += 600 };
 }
-test('F3 opens GPS while ordinary phone emits its default route and respects gameplay restrictions', () => {
-  const { sandbox:s, handlers, emitted, remote, advance } = phone();
-  assert.equal(typeof s.binderFunctions.openNavigation, 'function');
-  s.chatActive = true; s.binderFunctions.openNavigation();
-  assert.equal(emitted.length, 0);
-  s.chatActive = false; s.binderFunctions.openNavigation();
-  assert.equal(emitted.pop(), 'window.hudStore.isHudNewPhone (true, "maps")');
-  assert.equal(s.isPhoneOpen, true);
-  assert.deepEqual(remote.pop(), ['server.phone.open']);
-  advance(); handlers.get('client.phone.close')();
-  advance(); s.binderFunctions.openPlayerMenu();
-  assert.equal(emitted.pop(), 'window.hudStore.isHudNewPhone (true, "mainmenu")');
+test('F3 opens standalone HUD navigation without creating a phone or calling its server open/close', () => {
+  const {sandbox:s,handlers,emitted,remote,advance}=phone();
+  s.chatActive=true;s.binderFunctions.openNavigation();assert.equal(emitted.length,0);
+  s.chatActive=false;s.otherMenu=true;s.binderFunctions.openNavigation();assert.equal(emitted.length,0);
+  s.otherMenu=false;s.binderFunctions.openNavigation();
+  assert.equal(emitted.pop(),'window.regalNavigation.setOpen(true, 1)');
+  assert.equal(s.isNavigationOpen,true);assert.equal(s.isPhoneOpen,false);assert.equal(remote.length,0);
+  s.binderFunctions.openNavigation();
+  assert.equal(emitted.pop(),'window.regalNavigation.setOpen(false, 1)');
+  assert.equal(s.isNavigationOpen,false);assert.equal(remote.length,0);
+  handlers.get('client.navigation.close')(1);assert.equal(emitted.length,0);
+  s.binderFunctions.openNavigation();assert.equal(s.isNavigationOpen,true);
+  handlers.get('client.navigation.close')(1);assert.equal(s.isNavigationOpen,true);
+  handlers.get('client.navigation.inputFocus')(1,true);assert.equal(s.menuOpened,true);
+  handlers.get('client.navigation.close')(2);assert.equal(s.isNavigationOpen,false);
+  assert.equal(emitted.pop(),'window.regalNavigation.setOpen(false, 2)');emitted.length=0;
+  advance();s.binderFunctions.openPlayerMenu();
+  assert.equal(emitted.pop(),'window.hudStore.isHudNewPhone (true, "mainmenu")');
+  assert.equal(s.isPhoneOpen,true);assert.deepEqual(remote.pop(),['server.phone.open']);
+  s.binderFunctions.openNavigation();assert.equal(s.isNavigationOpen,false);
 });
-test('existing binder indices remain stable; F3 is appended and CEF receives initial route', () => {
-  const binding = read('src_client/player/bind.js');
-  assert.match(binding, /\{\/\/62\s+title:.*?GPS.*?\n\s*keyCode: global.Keys.VK_F3,\s*keyCodeDefault: global.Keys.VK_F3,\s*function: "openNavigation"/s);
-  assert.match(read('src_cef/src/views/player/hudevo/index.svelte'), /<Phone \{phoneNotification\} initialPage=\{phoneInitialPage\}/);
-  const phoneView = read('src_cef/src/views/player/hudevo/phonenew/index.svelte');
-  assert.match(phoneView, /currentPage\.set\(initialPage === "maps" \? "maps" : "lockscreen"\)/);
-  assert.match(phoneView, /\{#if \$currentPage === "lockscreen"\}\s*<LockScreen \/>/);
-  const lock = read('src_cef/src/views/player/hudevo/phonenew/components/lockscreen.svelte');
-  assert.match(lock, /const unlock=\(\)=>currentPage\.set\('mainmenu'\);/);
-  assert.match(lock, /<button[^>]*class="regal-lock-unlock"[^>]*onclick=\{unlock\}/);
+test('native Escape fallback and stale focus/close cannot release a newer panel',()=>{
+  const {sandbox:s,handlers,emitted}=phone();
+  s.binderFunctions.openNavigation();
+  s.mp.game.controls={isDisabledControlJustReleased:(_g,key)=>key===200};
+  handlers.get('render')();
+  assert.equal(s.isNavigationOpen,false);
+  assert.equal(emitted.pop(),'window.regalNavigation.setOpen(false, 1)');
+  s.binderFunctions.openNavigation();
+  handlers.get('client.navigation.close')(1);
+  assert.equal(s.isNavigationOpen,true);
+  s.mp.game.controls.isDisabledControlJustReleased=()=>false;
+  handlers.get('client.navigation.inputFocus')(1,true);
+  assert.equal(s.isNavigationOpen,true);
+  s.isDeath=true;handlers.get('render')();
+  assert.equal(s.isNavigationOpen,false);
+  assert.equal(emitted.pop(),'window.regalNavigation.setOpen(false, 2)');
+});
+test('existing F3 bind is retained; phone cannot render GPS, standalone HUD renders it', () => {
+  const binding=read('src_client/player/bind.js');
+  assert.match(binding,/\{\/\/62\s+title:.*?GPS.*?\n\s*keyCode: global.Keys.VK_F3,\s*keyCodeDefault: global.Keys.VK_F3,\s*function: "openNavigation"/s);
+  const phoneView=read('src_cef/src/views/player/hudevo/phonenew/index.svelte');
+  assert.doesNotMatch(phoneView,/import maps from|\bmaps,/);
+  assert.match(phoneView,/currentPage\.set\("lockscreen"\)/);
+  assert.doesNotMatch(read('src_cef/src/views/player/hudevo/phonenew/components/mainmenu.svelte'),/link:'maps'/);
+  const app=read('src_cef/src/App.svelte');
+  assert.match(app,/PlayerNavigation/);assert.match(app,/window\.regalNavigation/);
+  const nav=read('src_cef/src/views/player/navigation/index.svelte');
+  assert.match(nav,/executeClientAsync\('phone.gps.catalog'\)/);
+  assert.match(nav,/executeClientAsync\('navigation.setRoute'/);
+  assert.doesNotMatch(nav,/executeClientToGroup|setGroup|PhoneButton|HomeButton/);
+  const lock=read('src_cef/src/views/player/hudevo/phonenew/components/lockscreen.svelte');
+  assert.match(lock,/const unlock=\(\)=>currentPage\.set\('mainmenu'\);/);
 });
 test('server catalog exposes school under important category using actual NPC coordinates', () => {
   const server = read('dotnet/resources/NeptuneEvo/Players/Phone/Gps/Repository.cs');
+  const refresh=server.slice(server.indexOf('public static void Refresh('),server.indexOf('public static void OnPointDefault('));
+  assert.doesNotMatch(refresh,/getPhoneData/);assert.match(refresh,/IsSpawned/);assert.match(refresh,/IsConnect/);assert.match(refresh,/ReferenceEquals/);assert.match(refresh,/RefreshGates/);
   assert.match(server, /importantCategory.Name = "Важное"/);
   assert.match(server, /importantCategory.Items.Add\(new GpsItem\("Автошкола", DrivingSchool.Position.X, DrivingSchool.Position.Y\)\)/);
   assert.match(read('dotnet/resources/NeptuneEvo/Core/DrivingSchool.cs'), /public static Vector3 Position => enterSchool/);
@@ -66,6 +98,13 @@ test('GPS catalog to category to actual waypoint resolves the school', () => {
   assert.deepEqual(item.pos,{x:435.8382,y:-984.11847,z:0});
   handlers.get('gps.name')('Автошкола');
   assert.deepEqual(calls,[['createWaypoint',435.8382,-984.11847]]);
+  const catalog=JSON.parse(rpcs.get('rpc.phone.gps.catalog')());
+  const sel={revision:catalog.revision,key:catalog.rows[0].key,session:7};
+  assert.equal(JSON.parse(rpcs.get('rpc.navigation.setRoute')(sel)).ok,false);
+  sandbox.global.isNavigationOpen=true;sandbox.global.navigationSession=8;
+  assert.equal(JSON.parse(rpcs.get('rpc.navigation.setRoute')(sel)).ok,false);
+  sel.session=8;assert.equal(JSON.parse(rpcs.get('rpc.navigation.setRoute')(sel)).ok,true);
+  assert.equal(calls.length,2);
 });
 test('driving exam owns separate marker/blip and stale clear does not touch new exam or GPS', () => {
     const handlers = new Map(), markers = [], blips = [], calls = [];

@@ -5,11 +5,11 @@
 
     import { onMount } from 'svelte';
     import { setGroup, executeClientAsyncToGroup, executeClientToGroup } from 'api/rage'
-    import {currentPage, selectedImage, selectedImageFunc, selectNumber} from './stores'
+    import {currentPage, selectedImage, selectedImageFunc, selectNumber, phoneDisplayPrefs, acceptPhoneDisplayPrefs} from './stores'
 
     export let initialPage = "mainmenu";
     setGroup (".phone.");
-    currentPage.set(initialPage === "maps" ? "maps" : "lockscreen");
+    currentPage.set("lockscreen");
 
     const isPhoneCall = () => {
         executeClientAsyncToGroup("isCall").then((result) => {
@@ -26,12 +26,12 @@
     import './main.sass';
     import '@/views/assets/fonts/regal-inter/font.sass';
     import './regal-phone.sass';
+    import './regal-phone-approved.sass';
     import LockScreen from './components/lockscreen.svelte';
 
     import mainmenu from './components/mainmenu.svelte'
     import weather from './components/weather/index.svelte'
     import bank from './components/bank/index.svelte'
-    import maps from './components/gps/index.svelte'
     import gallery from './components/gallery/index.svelte'
     import Popup from './components/gallery/popup.svelte'
     import camera from './components/camera/index.svelte'
@@ -74,7 +74,6 @@
         messages,
         weather,
         bank,
-        maps,
         gallery,
         taxi,
         cars,
@@ -92,9 +91,13 @@
     }
 
     let isLoad = true;
+    let activePhone=true;
+    phoneDisplayPrefs.set({brightness:100,doNotDisturb:false,ready:false});
+    addListernEvent('phoneDisplaySettings',value=>{if(activePhone)acceptPhoneDisplayPrefs(value);});
 
     onMount(async () => {
         isLoad = false;
+        executeClientAsyncToGroup("settings.display").then(value=>{if(activePhone)acceptPhoneDisplayPrefs(value);}).catch(()=>{});
     });
 
     const onKeyUp = (event) => {
@@ -111,6 +114,7 @@
     }
 
     onDestroy(() => {
+        activePhone=false;phoneDisplayPrefs.set({brightness:100,doNotDisturb:false,ready:false});
         currentPage.set("mainmenu");
         selectNumber.set(null);
         selectedImage.set(false);
@@ -124,7 +128,7 @@
 <svelte:window on:keyup={onKeyUp} />
 
 <div id="newphone" in:fly={{ y: phoneNotification ? 100 : 200, duration: phoneNotification ? 250 : 500 }} out:fly={{ y: 200, duration: phoneNotification ? 0 : 250 }}>
-    <div class="newphone__image" class:regal-phone-is-locked={$currentPage === "lockscreen"} class:regal-phone-has-notification={Boolean(phoneNotification)}>
+    <div class="newphone__image" style:filter={$phoneDisplayPrefs.brightness<100?`brightness(${$phoneDisplayPrefs.brightness/100})`:undefined} class:regal-phone-is-locked={$currentPage === "lockscreen"} class:regal-phone-has-notification={Boolean(phoneNotification)}>
         {#if phoneNotification}
             <Notification {phoneNotification} />
         {/if}

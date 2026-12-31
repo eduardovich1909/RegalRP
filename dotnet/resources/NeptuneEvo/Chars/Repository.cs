@@ -8559,6 +8559,9 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 else
                     charData.Add(0);//40          
                 
+                // Append only: legacy profile fields retain their original indices.
+                charData.Add(targetCharacterData.Time.WeekTime);//41
+
                 var statsData = JsonConvert.SerializeObject(charData);
 
                 var sessionData = player.GetSessionData();

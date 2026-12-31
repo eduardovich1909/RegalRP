@@ -1,34 +1,32 @@
 <script>
-    import { executeClientAsyncToGroup } from "api/rage";
-    import { currentPage } from './../../stores'
+    import { executeClientAsyncToGroup } from 'api/rage';
+    import { currentPage } from '../../stores';
+    import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
+    import { addListernEvent } from 'api/functions';
+    import { onMount,onDestroy } from 'svelte';
+    import { parse,current,degrees } from 'api/weather-forecast.mjs';
+    import { weatherName,getWeatherIdToName } from './data';
+    import WeatherIcon from './icon.svelte';
+    import './widget.sass';
 
-    import { weatherName, formatTime, getWeatherIdToName } from './data'
-
-    let currentWeather = {}
-
-    executeClientAsyncToGroup("getCurrentWeather").then((result) => {
-        if (result && typeof result === "string") {
-            currentWeather = JSON.parse(result);
-        }
-    });
+    let currentWeather=null, generation=0, destroyed=false;
+    async function refresh(){
+        const request=++generation;
+        try{
+            const row=current(parse(await executeClientAsyncToGroup('getCurrentWeather')));
+            if(!destroyed&&request===generation)currentWeather=row;
+        }catch{if(!destroyed&&request===generation)currentWeather=null;}
+    }
+    addListernEvent('phoneWeatherWidget',refresh);
+    onMount(refresh);
+    onDestroy(()=>{destroyed=true;generation++;});
+    $: label=weatherName[getWeatherIdToName(currentWeather?.weatherId,currentWeather?.hour)];
 </script>
-
-<div class="newphone__mainmenu_weather" on:click={() => currentPage.set("weather")} style={getWeatherIdToName(currentWeather.weatherId, currentWeather.hour) == ("night" || "nightcloud" || "nightfog" || "nightrain" || "nightthunder" || "nightsnow") ? "color:black" : ""}>
-    <div class="newphone__mainmenu_currentweather newphone__weather_image{getWeatherIdToName(currentWeather.weatherId, currentWeather.hour)}">
-        <div class="box-flex">
-            Los Santos <span class="phoneicons-location"></span>
-        </div>
-        <div class="newphone__weather_gradus">
-            {#if currentWeather.temp}
-                -{currentWeather.temp}&#176;C
-            {:else}
-                5&#176;C
-            {/if}
-        </div>
-        <div class="box-flex">
-            <div class="newphone__weather_icon {getWeatherIdToName(currentWeather.weatherId, currentWeather.hour)}"></div>
-            <div class="newphone__weather_text">{weatherName[getWeatherIdToName(currentWeather.weatherId, currentWeather.hour)]}</div>
-        </div>
-    </div>
-    <div class="newphone__mainmenu_name">Погода</div>
-</div>
+<button type="button" class="regal-weather-widget" aria-label="Открыть погоду" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>currentPage.set('weather')}>
+    <span class="weather-widget-copy">
+        <b>Лос-Сантос</b>
+        <strong>{degrees(currentWeather?.temp)}</strong>
+        <small>{label}</small>
+    </span>
+    <span class="weather-widget-icon"><WeatherIcon weatherId={currentWeather?.weatherId} hour={currentWeather?.hour}/></span>
+</button>

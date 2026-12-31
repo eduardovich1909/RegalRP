@@ -67,7 +67,43 @@ with sync_playwright() as p:
     tab=page.get_by_role('button',name='Статистика',exact=True)
     tab.focus();page.keyboard.down('Enter');assert tab.get_attribute('aria-current')!='page'
     page.keyboard.up('Enter');assert tab.get_attribute('aria-current')=='page'
-    assert 'Уровень розыска' in shell.inner_text() and 'Предупреждения' in shell.inner_text()
+    overview=shell.locator('.regal-stat-overview')
+    assert overview.locator('.regal-stat-metric').count()==10
+    labels=overview.locator('.regal-stat-metric .regal-stat-label').all_inner_texts()
+    assert labels==['Баланс','Уровень','До +1 EXP','Заработано','Потрачено','Время в игре','Дата регистрации','Промокод','Розыск','Предупреждения'],labels
+    assert overview.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')==5
+    assert page.locator('#box-menu').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(0, 0, 0)'
+    cards=overview.locator('.regal-stat-metric')
+    assert cards.first.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(28, 28, 30)'
+    assert ''.join(filter(str.isdigit,cards.nth(0).locator('strong').inner_text()))=='778777'
+    page.evaluate('window.charStore.charMoney(2500)')
+    assert ''.join(filter(str.isdigit,cards.nth(0).locator('strong').inner_text()))=='780277'
+    assert cards.nth(1).locator('.regal-stat-progress-track span').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(255, 255, 255)'
+    assert cards.nth(3).locator('strong').inner_text()=='—' and cards.nth(4).locator('strong').inner_text()=='—'
+    assert cards.nth(5).locator('strong').inner_text()=='2 ч. 5 мин.'
+    for card in (cards.nth(3),cards.nth(4),cards.nth(5)):
+        assert card.locator('.regal-stat-periods button').count()==5
+        assert card.get_by_role('button',name='День',exact=True).get_attribute('aria-pressed')=='true'
+    cards.nth(3).get_by_role('button',name='Месяц',exact=True).click()
+    assert cards.nth(3).get_by_role('button',name='Месяц',exact=True).get_attribute('aria-pressed')=='true'
+    assert cards.nth(4).get_by_role('button',name='День',exact=True).get_attribute('aria-pressed')=='true'
+    assert cards.nth(5).get_by_role('button',name='День',exact=True).get_attribute('aria-pressed')=='true'
+    cards.nth(5).get_by_role('button',name='Неделя',exact=True).click()
+    assert cards.nth(5).locator('strong').inner_text()=='—'
+    page.evaluate("window.charStore.updateNameWithJSON('WeekTime',JSON.stringify(180))")
+    assert cards.nth(5).locator('strong').inner_text()=='3 ч. 0 мин.'
+    cards.nth(5).get_by_role('button',name='Месяц',exact=True).click()
+    assert cards.nth(5).locator('strong').inner_text()=='10 ч. 0 мин.'
+    assert cards.nth(5).get_by_role('button',name='Месяц',exact=True).evaluate('e=>getComputedStyle(e).color')=='rgb(255, 255, 255)'
+    assert cards.nth(7).locator('strong').inner_text()=='—'
+    assert cards.nth(8).locator('strong').inner_text()=='2' and cards.nth(9).locator('strong').inner_text()=='1'
+    if os.environ.get('REGAL_F2_STATS_SNAPSHOT'):page.screenshot(path=os.environ['REGAL_F2_STATS_SNAPSHOT'])
+    page.set_viewport_size({'width':1280,'height':1024})
+    assert overview.evaluate('e=>e.scrollWidth<=e.clientWidth+2')
+    assert overview.locator('.regal-stat-metric').count()==10
+    for card in cards.all():assert card.evaluate('e=>e.scrollWidth<=e.clientWidth+2&&e.scrollHeight<=e.clientHeight+2')
+    if os.environ.get('REGAL_F2_STATS_SNAPSHOT_1280'):page.screenshot(path=os.environ['REGAL_F2_STATS_SNAPSHOT_1280'])
+    page.set_viewport_size({'width':1920,'height':1080})
     page.get_by_role('button',name='Имущество',exact=True).click()
     assert '#12' in shell.inner_text() and 'Гаражных мест' in shell.inner_text()
     page.evaluate("window.charStore.updateNameWithJSON('housePaid','null');window.charStore.updateNameWithJSON('houseCopiesHour',JSON.stringify('$0'));window.charStore.updateNameWithJSON('BizPaid','null');window.charStore.updateNameWithJSON('BizCash','null')")

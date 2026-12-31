@@ -1,49 +1,45 @@
-const
-    clientName = "client.phone.",
-    rpcName = "rpc.phone.",
-    serverName = "server.phone.";
+const {snapshot,legacy,current}=require('../../shared/weather-forecast.cjs');
+const clientName="client.phone.",rpcName="rpc.phone.";
+phoneData.weatherList=[];
+let forecast=null;
+const publish=()=>{
+    if(mp.gui&&typeof mp.gui.emmit==="function"){
+        mp.gui.emmit("window.listernEvent('phoneWeatherForecast')");
+        mp.gui.emmit("window.listernEvent('phoneWeatherWidget')");
+        mp.gui.emmit("window.listernEvent('phoneWeatherLock')");
+    }
+};
 
-phoneData.weatherList = [];
-
-gm.events.add(clientName + "initWeather", (json) => {
-    phoneData.weatherList = [];
-
-    json = JSON.parse(json);
-
-    let weatherList = [];
-
-    json.forEach((item) => {
-        weatherList.push({
-            weatherId: item[0],
-            hour: item[1],
-            minute: item[2],
-            temp: item[3]
-        });
-    });
-
-    phoneData.weatherList = weatherList;
+gm.events.add(clientName+"initWeather",json=>{
+    const rows=legacy(json);
+    if(rows!==null&&!forecast){phoneData.weatherList=rows;publish();}
 });
-
-rpc.register(rpcName + "getWeather", () => {
-    return JSON.stringify(phoneData.weatherList.slice(0, 6));
+gm.events.add(clientName+"weatherSnapshot",json=>{
+    const value=snapshot(json);
+    if(!value||(forecast&&value.revision<forecast.revision))return;
+    forecast=value;
+    // Keep old consumers compatible, but derive them from this same authoritative projection.
+    phoneData.weatherList=[value.current,...value.slots];
+    publish();
 });
+rpc.register(rpcName+"getWeatherForecast",()=>JSON.stringify(forecast));
+rpc.register(rpcName+"getWeather",()=>JSON.stringify(phoneData.weatherList.slice(0,6)));
+rpc.register(rpcName+"getCurrentWeather",()=>JSON.stringify(forecast?forecast.current:phoneData.weatherList[0]||null));
 
-rpc.register(rpcName + "getCurrentWeather", () => {
-    return JSON.stringify(phoneData.weatherList [0]);
+// Compatibility with an older server. Once an authoritative revision has arrived,
+// an undated legacy packet cannot mutate the week or overwrite the effective condition.
+gm.events.add(clientName+"addWeather",(weatherId,hour,minute,temp)=>{
+    if(forecast)return;
+    const row=current({weatherId,hour,minute,temp});
+    if(!row||row.minute===null||row.temp===null)return;
+    if(phoneData.weatherList.length)phoneData.weatherList.shift();
+    phoneData.weatherList.push(row);
+    publish();
 });
-
-gm.events.add(clientName + "addWeather", (weatherId, hour, minute, temp) => {
-    phoneData.weatherList.splice(0, 1);
-
-    phoneData.weatherList.push({
-        weatherId: weatherId,
-        hour: hour,
-        minute: minute,
-        temp: temp
-    });
-});
-
-gm.events.add(clientName + "updWeather", (weatherId, temp) => {
-    phoneData.weatherList [0].weatherId = weatherId;
-    phoneData.weatherList [0].temp = temp;
+gm.events.add(clientName+"updWeather",(weatherId,temp)=>{
+    if(forecast||!phoneData.weatherList.length)return;
+    const row=current({...phoneData.weatherList[0],weatherId,temp});
+    if(!row)return;
+    phoneData.weatherList[0]=row;
+    publish();
 });

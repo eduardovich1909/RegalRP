@@ -1,15 +1,12 @@
 <script>
     import './main.sass'
+    import '@/views/assets/fonts/regal-inter/font.sass';
     import { translateText } from 'lang'
     import { onMount, onDestroy } from 'svelte'
 
     export let popupData;
     import router from "router";
     import { executeClient } from "api/rage";
-
-    const onFreeMode = () => {
-        executeClient ("camera.freemode")
-    }
 
     const onClose = () => {
         executeClient ("camera.close")
@@ -24,9 +21,6 @@
             return;
         const { keyCode } = event;
 
-        if (keyCode == 9)
-            onFreeMode ()
-
         if (keyCode == 13)
             onScreen ()
 
@@ -35,6 +29,7 @@
     }
 
     const updateCameraClose = (isScreen) => {
+        if(isScreen===true)window.regalCameraCaptureBegin?.();
         if (typeof popupData === "function")
             popupData (isScreen);
 
@@ -67,94 +62,39 @@
 
 <svelte:window on:keyup={onKeyUp} />
 
-<div id="photo">
-    <div class="photo__buttons">
-        {#if !cameraData.isPhoneThisFrame}
-        <div class="photo__bottom_buttons center">
-            <div class="photo__bottom_button">TAB</div>
-            <div>{!cameraData.isFreeMode ? 'Убрать камеру' : 'Достать камеру'}</div>
-        </div>
+<div id="photo" class="regal-camera">
+    <div class="camera-viewfinder" aria-hidden="true">
+        <i class="camera-corner tl"></i><i class="camera-corner tr"></i>
+        <i class="camera-corner bl"></i><i class="camera-corner br"></i>
+        <i class="camera-grid vertical first"></i><i class="camera-grid vertical second"></i>
+        <i class="camera-grid horizontal first"></i><i class="camera-grid horizontal second"></i>
+    </div>
+    <div class="camera-top">
+        {#if cameraData.isDofEnabled || cameraData.isPhoneThisFrame}
+            <div class="camera-hint"><kbd>↑</kbd><span>{translateText('popups', 'Вид')}</span></div>
         {/if}
-        <div class="box-flex">
-
-            {#if !cameraData.isFreeMode}
-                {#if cameraData.isPhoneThisFrame}
-                <div class="photo__absolute_leftbottom">
-                    <div class="photo__bottom_buttons center">
-                        <div class="photo__bottom_button">ENTER</div>
-                        <div>{translateText('popups', 'Фото')}</div>
-                    </div>
-                    <div class="photo__bottom_buttons center">
-                        <div class="photo__bottom_button mr-5">W</div>
-                        <div class="photo__bottom_button">S</div>
-                        <div>{cameraData.timeCycle}</div>
-                    </div>
-                    <div class="photo__bottom_buttons center">
-                        <div class="photo__bottom_button mr-5">A</div>
-                        <div class="photo__bottom_button">D</div>
-                        <div>{translateText('popups', 'Смена действия')}</div>
-                    </div>
-                    <div class="photo__bottom_buttons center">
-                        <div class="photo__bottom_button">SHIFT</div>
-                        <div>{cameraData.animName}</div>
-                    </div>
-                    <div class="photo__bottom_buttons center">
-                        <div class="photo__bottom_button mr-5">Q</div>
-                        <div class="photo__bottom_button">E</div>
-                        <div>{cameraData.emotion}</div>
-                    </div>
-                </div>
-                <div class="photo__absolute_rightbottom">
-                    <div class="photo__bottom_buttons center">
-                        <div class="photo__bottom_button">&#x2191;</div>
-                        <div>{translateText('popups', 'Вид')}</div>
-                    </div>
-                    <div class="photo__bottom_buttons center">
-                        <div class="photo__bottom_button">V</div>
-                        <div>{translateText('popups', 'Боке')}</div>
-                    </div>
-                    <div class="photo__bottom_buttons center">
-                        <div class="photo__mouseleft"></div>
-                        <div>{translateText('popups', 'Ракурс')}</div>
-                    </div>
-                    <div class="photo__bottom_buttons center">
-                        <div class="photo__mouseright"></div>
-                        <div>{translateText('popups', 'Профиль')}</div>
-                    </div>
-                    <div class="photo__bottom_buttons esc">
-                        <div class="photo__bottom_button">ESC</div>
-                        <div>{translateText('popups', 'Назад')}</div>
-                    </div>
-                </div>
-                {:else}
-                    <div class="photo__absolute_leftbottom">
-                        <div class="photo__bottom_buttons center">
-                            <div class="photo__bottom_button">ENTER</div>
-                            <div>{translateText('popups', 'Фото')}</div>
-                        </div>
-                        <div class="photo__bottom_buttons center">
-                            <div class="photo__bottom_button mr-5">W</div>
-                            <div class="photo__bottom_button">S</div>
-                            <div>{cameraData.timeCycle}</div>
-                        </div>
-                        <div class="photo__bottom_buttons center">
-                            <div class="photo__mousemiddle"></div>
-                            <div>{translateText('popups', 'Зум')}</div>
-                        </div>
-                    </div>
-                    <div class="photo__absolute_rightbottom">
-                        {#if cameraData.isDofEnabled}
-                        <div class="photo__bottom_buttons center">
-                            <div class="photo__bottom_button">&#x2191;</div>
-                            <div>{translateText('popups', 'Вид')}</div>
-                        </div>
-                        {/if}
-                        <div class="photo__bottom_buttons esc">
-                            <div class="photo__bottom_button">ESC</div>
-                            <div>{translateText('popups', 'Назад')}</div>
-                        </div>
-                    </div>
-                {/if}
+        <div class="camera-hint"><kbd>ESC</kbd><span>{translateText('popups', 'Назад')}</span></div>
+    </div>
+    <div class="camera-bottom">
+        <div class="camera-hints left">
+            <div class="camera-hint"><kbd>W</kbd><kbd>S</kbd><span>{cameraData.timeCycle}</span></div>
+            {#if cameraData.isPhoneThisFrame}
+                <div class="camera-hint"><kbd>A</kbd><kbd>D</kbd><span>{translateText('popups', 'Смена действия')}</span></div>
+                <div class="camera-hint"><kbd>SHIFT</kbd><span>{cameraData.animName}</span></div>
+                <div class="camera-hint"><kbd>Q</kbd><kbd>E</kbd><span>{cameraData.emotion}</span></div>
+            {/if}
+        </div>
+        <div class="camera-capture">
+            <div class="camera-shutter" aria-hidden="true"></div>
+            <div class="camera-hint"><kbd>ENTER</kbd><span>{translateText('popups', 'Фото')}</span></div>
+        </div>
+        <div class="camera-hints right">
+            {#if cameraData.isPhoneThisFrame}
+                <div class="camera-hint"><kbd>V</kbd><span>{translateText('popups', 'Боке')}</span></div>
+                <div class="camera-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="5"/><path d="M12 2v9H7"/></svg><span>{translateText('popups', 'Ракурс')}</span></div>
+                <div class="camera-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="5"/><path d="M12 2v9h5"/></svg><span>{translateText('popups', 'Профиль')}</span></div>
+            {:else}
+                <div class="camera-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="5"/><path d="M12 5v5"/></svg><span>{translateText('popups', 'Зум')}</span></div>
             {/if}
         </div>
     </div>

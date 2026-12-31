@@ -6,7 +6,7 @@
 
     export let onSelectedView;
 
-    const wallpapers = Array.from({length:6}, (_, i) => document.cloud + `img/iphone/wallpapers/${i+1}.svg`);
+    const wallpapers = Array.from({length:7}, (_, i) => document.cloud + `img/iphone/wallpapers/${i+1}.svg`);
 
     let selectWallpaper = wallpapers[0]
     let defaultWallpaper = wallpapers[0]

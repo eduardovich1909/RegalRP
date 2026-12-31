@@ -1,6 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using NeptuneEvo.Accounts;
 using NeptuneEvo.Character;
+using NeptuneEvo.Core;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Houses;
 using Newtonsoft.Json;
@@ -9,45 +11,37 @@ namespace NeptuneEvo.Players.Phone.Property
 {
     public class Repository
     {
-        public static void LoadProperty(ExtPlayer player)
+        public static void LoadProperty(ExtPlayer player, int request)
         {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null)
-                return;
-            
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-
-            var propertyList = new List<List<object>>();
-            
-            var house = HouseManager.GetHouse(player);
-
-            if (house != null)
+            if(player==null||!player.Exists||request<=0)return;
+            try
             {
-                propertyList.Add(new List<object>
+                var session=player.GetSessionData();
+                var account=player.GetAccountData();
+                var character=player.GetCharacterData();
+                if(session==null||account==null||character==null||!session.IsConnect||!character.IsSpawned||
+                   !ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player))
+                {Trigger.ClientEvent(player,"client.phone.propertyError",request);return;}
+                lock(Character.Change.Repository.Gate)
                 {
-                    0,
-                    house.Owner.Equals(sessionData.Name),
-                    house.ID
-                });
-            }
-
-            if (characterData.BizIDs.Count > 0)
-            {
-                foreach (var bizId in characterData.BizIDs)
-                {
-                    propertyList.Add(new List<object>
+                    if(!player.Exists||!ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetAccountData(),account)||
+                       !ReferenceEquals(player.GetCharacterData(),character)||!session.IsConnect||!character.IsSpawned||
+                       session.Name!=player.Name||!ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player))
+                    {if(player.Exists)Trigger.ClientEvent(player,"client.phone.propertyError",request);return;}
+                    var rows=new List<List<object>>();
+                    var house=HouseManager.GetHouse(player);
+                    if(house!=null&&(house.Owner==session.Name||house.Roommates.ContainsKey(session.Name)))
+                        rows.Add(new List<object>{0,house.Owner==session.Name,house.ID});
+                    var seen=new HashSet<int>();
+                    foreach(var id in character.BizIDs)
                     {
-                        1,
-                        true,
-                        bizId,
-                        
-                    });
+                        if(seen.Add(id)&&BusinessManager.BizList.TryGetValue(id,out var biz)&&biz!=null&&!biz.IsDeleted&&biz.Owner==session.Name)
+                            rows.Add(new List<object>{1,true,id});
+                    }
+                    Trigger.ClientEvent(player,"client.phone.propertyInit",JsonConvert.SerializeObject(rows),character.UUID,request);
                 }
             }
-            
-            Trigger.ClientEvent(player, "client.phone.propertyInit", JsonConvert.SerializeObject(propertyList));
+            catch{if(player.Exists)Trigger.ClientEvent(player,"client.phone.propertyError",request);}
         }
     }
 }

@@ -181,3 +181,83 @@
 #box-menu .regal-inventory .regal-legacy-slots {display:grid;grid-template-columns:repeat(2,var(--inv-slot));gap:5px;margin-top:8px;}
 #box-menu .regal-inventory .regal-legacy-slots>span {grid-column:1/-1;color:#e7bc57;font-size:11px;}
 #box-menu .regal-inventory .regal-legacy-slots .box-item {height:var(--inv-slot);}
+
+/* Owner-approved Graphite layout. Slot capacities are server-defined. The
+   mass display remains unavailable until authoritative item kg data exists. */
+#box-menu .regal-inventory {
+    --inv-slot:clamp(35px,5.7vh,65px);
+    --inv-gap:clamp(4px,.45vh,6px);
+    --inv-pad:clamp(10px,1.3vh,16px);
+    --inv-red:#d66b80;
+    background:rgba(7,9,13,.44);
+}
+#box-menu .regal-inventory .regal-inv-columns {
+    grid-template-columns:minmax(0,374fr) minmax(0,466fr) minmax(0,616fr);
+    gap:clamp(9px,1.5vh,18px);
+    width:min(93vw,148.8vh);
+    height:min(80vh,94vh);
+    background:transparent;border:0;border-radius:0;
+}
+#box-menu .regal-inventory .regal-panel {
+    background:rgba(22,25,30,.42);
+    border:1px solid rgba(197,198,207,.18);
+    border-top-color:rgba(228,225,220,.25);
+    border-radius:9px;
+}
+#box-menu .regal-inventory .regal-inv-left {gap:clamp(9px,1.3vh,16px)}
+#box-menu .regal-inventory .regal-panel-head {margin-bottom:clamp(8px,1.1vh,14px)}
+#box-menu .regal-inventory .regal-panel-head h2 {font-size:clamp(15px,1.85vh,21px);font-weight:700;color:#f4f1ed}
+#box-menu .regal-inventory .regal-storage-weight {font-size:clamp(11px,1.2vh,13px);color:#bebcc4;white-space:nowrap;font-variant-numeric:tabular-nums;}
+#box-menu .regal-inventory .regal-other,#box-menu .regal-inventory .regal-backpack {flex:0 1 auto}
+#box-menu .regal-inventory .regal-ground-grid,#box-menu .regal-inventory .regal-backpack-grid {grid-auto-rows:clamp(30px,4.7vh,54px);max-height:calc(6 * clamp(30px,4.7vh,54px) + 5 * var(--inv-gap))}
+#box-menu .regal-inventory .regal-personal-grid {grid-auto-rows:clamp(37px,6.45vh,75px)}
+#box-menu .regal-inventory .regal-weight-track {height:4px;flex-shrink:0;border-radius:2px;background:#a5a9b426;margin-bottom:12px}
+#box-menu .regal-inventory .box-item {background:rgba(34,39,47,.70);border-color:#c5c6cf2d;border-radius:4px;aspect-ratio:auto}
+#box-menu .regal-inventory .box-item.gray {background:rgba(34,39,47,.38);border-color:#c5c6cf22}
+#box-menu .regal-inventory .box-item.active,#box-menu .regal-inventory .box-item:hover,#box-menu .regal-inventory .box-item.hover,#box-menu .regal-inventory .box-item:focus-visible {border-color:#d66b80;background:rgba(113,44,59,.18)}
+#box-menu .regal-inventory .box-item.noUse {background:rgba(34,39,47,.22);border-color:#c5c6cf1d}
+#box-menu .regal-inventory .regal-equip {grid-template-columns:clamp(48px,7.3vh,84px) minmax(0,1fr) clamp(48px,7.3vh,84px);gap:10px;}
+#box-menu .regal-inventory .regal-equip-top {grid-template-columns:repeat(3,clamp(48px,7.3vh,84px));gap:var(--inv-gap);margin-bottom:var(--inv-gap)}
+#box-menu .regal-inventory .regal-equip .box-item.gray,#box-menu .regal-inventory .regal-equip-top .box-item.gray {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px}
+#box-menu .regal-inventory .regal-equip .box-item-name,#box-menu .regal-inventory .regal-equip-top .box-item-name {display:block;position:static;color:#b8bac2;font-size:clamp(8px,1.0vh,11px);text-align:center;line-height:1.15;white-space:normal;max-width:100%;margin:0}
+#box-menu .regal-inventory .regal-equip .icon,#box-menu .regal-inventory .regal-equip-top .icon {position:static;transform:none;opacity:.7}
+#box-menu .regal-inventory .regal-vitals {flex-direction:row;gap:7px;margin:10px 0 12px}
+#box-menu .regal-inventory .regal-vital {flex:1;min-width:0;display:grid;grid-template-columns:18px minmax(0,1fr);grid-template-rows:auto 3px;padding:8px;gap:7px;background:rgba(17,19,24,.53);border:1px solid #c5c6cf26;border-radius:4px}
+#box-menu .regal-inventory .regal-vital.health {order:0;--vital:#d66b80}
+#box-menu .regal-inventory .regal-vital.hunger {order:1}
+#box-menu .regal-inventory .regal-vital.thirst {order:2}
+#box-menu .regal-inventory .regal-health-icon {color:#d66b80}
+#box-menu .regal-inventory .regal-vital b {grid-column:2;grid-row:1}
+#box-menu .regal-inventory .regal-vital-line {grid-column:1/3;grid-row:2;height:3px;border-radius:2px}
+#box-menu .regal-inventory .regal-active-label,#box-menu .regal-inventory .regal-quick-label {text-transform:uppercase;letter-spacing:.025em;font-size:clamp(10px,1.1vh,12px);color:#b9b7bf;font-weight:650;margin:5px 0 6px}
+#box-menu .regal-inventory .regal-active-item {display:flex;align-items:center;gap:12px;background:rgba(99,43,58,.21);border:1px solid #d66b8055;border-radius:4px;padding:4px 10px;margin-bottom:12px;min-height:var(--inv-slot);}
+#box-menu .regal-inventory .regal-active-item .box-item {width:calc(var(--inv-slot) * 1.15);height:calc(var(--inv-slot) * .85);background:transparent;border:0;flex-shrink:0;}
+#box-menu .regal-inventory .regal-active-item small {font-size:13px;font-weight:700;color:#f4f1ed;align-self:center;}
+#box-menu .regal-inventory .regal-equip-bottom {gap:12px}
+#box-menu .regal-inventory .regal-equip-card .box-item {height:calc(var(--inv-slot) * 1.02)}
+#box-menu .regal-inventory .regal-quick-label {margin-top:12px}
+#box-menu .regal-inventory .regal-quick {gap:8px}
+#box-menu .regal-inventory .regal-quick .fastslots .id {padding:4px 6px;background:#14161a;border:1px solid #c5c6cf25;border-radius:3px;top:6px;left:6px;font-weight:700}
+@media(max-aspect-ratio:5/4), (max-height:720px) {
+    #box-menu .regal-inventory {--inv-slot:clamp(30px,4.75vh,49px)}
+    #box-menu .regal-inventory .regal-inv-columns {height:86vh;width:94vw;gap:8px}
+    #box-menu .regal-inventory .regal-equip {grid-template-columns:clamp(38px,5.6vh,60px) minmax(0,1fr) clamp(38px,5.6vh,60px);gap:5px}
+    #box-menu .regal-inventory .regal-equip-top {grid-template-columns:repeat(3,clamp(38px,5.6vh,60px))}
+    #box-menu .regal-inventory .regal-vital {padding:5px;gap:4px}
+}
+/* Maintain readable Graphite glass over bright daylight as well as night. */
+#box-menu .regal-inventory {--inv-slot:clamp(35px,6.35vh,71px);background:rgba(7,9,13,.70)}
+#box-menu .regal-inventory .regal-panel {background:rgba(22,25,30,.50)}
+#box-menu .regal-inventory .regal-equip .box-item-name,#box-menu .regal-inventory .regal-equip-top .box-item-name {letter-spacing:0;overflow-wrap:anywhere;padding:0 2px}
+#box-menu .regal-inventory .regal-equip-card .box-item {justify-content:flex-start;padding-left:9px}
+#box-menu .regal-inventory .regal-equip-card .box-item .item-png {width:37%;height:94%}
+#box-menu .regal-inventory .regal-equip-card .box-item .icon {position:static;width:37%;text-align:center;transform:none}
+#box-menu .regal-inventory .regal-equip-caption {position:absolute;left:40%;right:5px;top:50%;transform:translateY(-50%);font-size:clamp(10px,1.08vh,12px);font-weight:700;color:#f4f1ed;pointer-events:none;overflow-wrap:anywhere}
+#box-menu .regal-inventory .regal-armor-slot .regal-equip-caption {top:42%}
+#box-menu .regal-inventory .regal-armor-meter {left:40%;width:47%;bottom:22%;border-radius:1px}
+#box-menu .regal-inventory .regal-active-item:has(.box-item.gray) {border-color:#c5c6cf26;background:rgba(34,39,47,.35)}
+@media(max-aspect-ratio:5/4), (max-height:720px) {
+    #box-menu .regal-inventory {--inv-slot:clamp(31px,5.75vh,58px)}
+    #box-menu .regal-inventory .regal-equip .box-item-name,#box-menu .regal-inventory .regal-equip-top .box-item-name {font-size:clamp(7px,.9vh,10px)}
+    #box-menu .regal-inventory .regal-equip-caption {font-size:10px}
+}

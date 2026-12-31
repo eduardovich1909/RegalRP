@@ -1,81 +1,97 @@
 <script>
-    import { translateText } from 'lang'
+    import {onMount,onDestroy,tick} from 'svelte';
+    import {buttonKeyDown,buttonKeyUp} from 'api/keyboard-access.mjs';
+    import {addListernEvent} from 'api/functions';
+    import {executeClientAsyncToGroup} from 'api/rage';
+    import {orderedRows,groupRows,photoDate} from 'api/phone-gallery.mjs';
+    import Header from '../header.svelte';
+    import HomeButton from '../homebutton.svelte';
+    import Photo from './photo.svelte';
+    import './gallery.sass';
 
-    import { TimeFormat } from 'api/moment'
-    import { loadImage } from 'api/functions'
-
-    import moment from 'moment';
-    import { executeClientAsyncToGroup, executeClientToGroup } from "api/rage";
-
-    let data = []
-
-    executeClientAsyncToGroup("getGallery").then((result) => {
-        if (result && typeof result === "string")
-            data = JSON.parse(result);
-    });
-
-    import Header from '../header.svelte'
-    import HomeButton from '../homebutton.svelte'
-
-
-    let selectedImage = null;
-    let isDeletePopup = false;
-
-
-    const onDell = (link) => {
-
-        executeClientToGroup ("dellGallery", link);
-
-        const index = data.findIndex(a => a[0] === link);
-        if (data [index])
-            data.splice(index, 1);
-
-        selectedImage = null;
-        isDeletePopup = false;
+    let data=[],loading=true,error='',selectedLink=null,confirm=false,deleting=false;
+    let generation=0,disposed=false,trashButton,cancelButton;
+    $: groups=groupRows(data);
+    $: selected=data.find(row=>row[0]===selectedLink)||null;
+    $: details=selected?photoDate(selected):null;
+    async function refresh(){
+        const request=++generation;
+        let timer;
+        try{
+            const raw=await Promise.race([executeClientAsyncToGroup('getGallery'),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('timeout')),6000)})]);
+            const rows=orderedRows(raw);
+            if(disposed||request!==generation)return;
+            if(rows===null){error='Не удалось загрузить фото';return;}
+            data=rows;error='';
+            if(selectedLink!==null&&!data.some(row=>row[0]===selectedLink)){selectedLink=null;confirm=false;}
+        }catch{if(!disposed&&request===generation)error='Не удалось загрузить фото';}
+        finally{clearTimeout(timer);if(!disposed&&request===generation)loading=false;}
     }
-    
-    const getImagePlace = (images, selectImage) => {
-
+    function select(row){if(!deleting){selectedLink=row[0];error='';}}
+    async function openConfirm(){if(!selected||deleting)return;confirm=true;error='';await tick();cancelButton?.focus();}
+    async function closeConfirm(){if(deleting)return;confirm=false;await tick();trashButton?.focus();}
+    function closePhoto(){if(!deleting){selectedLink=null;confirm=false;error='';}}
+    async function remove(){
+        if(!confirm||!selected||deleting)return;
+        const link=selected[0];deleting=true;error='';
+        let timer;
+        try{
+            const accepted=await Promise.race([executeClientAsyncToGroup('deleteGallery',link),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),10000)})]);
+            if(disposed)return;
+            if(accepted!==true){error='Не удалось удалить фото. Попробуйте ещё раз.';return;}
+            // Success was explicitly confirmed by the owning character's server.
+            // Its native cache now contains the authoritative updated list.
+            selectedLink=null;confirm=false;await refresh();
+        }catch{if(!disposed){error='Не удалось удалить фото. Попробуйте ещё раз.';}}
+        finally{clearTimeout(timer);if(!disposed)deleting=false;}
     }
-    import { fade } from 'svelte/transition'
+    addListernEvent('phoneGalleryUpdated',refresh);
+    onMount(refresh);
+    onDestroy(()=>{disposed=true;generation++;});
 </script>
-<div class="newphone__gallery" style={selectedImage ? "background: linear-gradient(180deg, rgba(180,180,180,1) 0%, rgba(247,247,239,1) 10%)" : "background: #FEFEFE"} in:fade>
-    <Header />
-    {#if selectedImage == null}
-        <div class="newphone__gallery_title">{translateText('player2', 'Галерея')}</div>
-        <div class="newphone__gallery_grid">
-            {#each data as item}
-                <div class="newphone__gallery_item" use:loadImage={item[0]} on:click={() => selectedImage = item}></div>
-            {/each}
-        </div>
-        <div class="newphone__gallery_count">{data.length} {translateText('player2', 'фото')}</div>
-    {:else}
-        {#if isDeletePopup}
-            <div class="newphone__popup">
-                <div class="newphone__popup_element red" on:click={() => onDell (selectedImage[0])}>{translateText('player2', 'Удалить фото')}</div>
-                <div class="newphone__popup_element" on:click={() => isDeletePopup = false}>{translateText('player2', 'Отмена')}</div>
-            </div>
-        {/if}
-        <div class="newphone__gallery_header">
-            <div class="phoneicons-Button newphone__backicon" on:click={() => selectedImage = null}></div>
-            <div class="newphone__gallery_date">
-                <div class="newphone__gallery_month">{TimeFormat (selectedImage[1], "DD.MM")}</div>
-                <div class="newphone__gallery_time">{TimeFormat (selectedImage[1], "HH:mm")}</div>
-            </div>
-            <div class="phoneicons-Button" style="opacity: 0"></div>
-        </div>
-        <div class="newphone__gallery_image" use:loadImage={selectedImage[0]}></div>
-        <div class="newphone__gallery_footer">
-            <div class="newphone__gallery_last">
-                {#each data as item}
-                    <div class="newphone__galleryfooter_item" use:loadImage={item[0]} on:click={() => selectedImage = item}></div>
+<section class="newphone__gallery regal-photo-app" aria-label="Фото">
+    <div class="regal-photo-surface" inert={confirm}>
+        <Header light={true}/>
+        {#if !selected}
+            <h1>Фото</h1>
+            <div class="regal-photo-scroll">
+                {#if loading}<p class="regal-photo-state" role="status">Загрузка фото…</p>
+                {:else if error&&data.length===0}
+                    <p class="regal-photo-state" role="alert">{error}</p>
+                    <button class="regal-photo-retry" type="button" onclick={()=>{loading=true;refresh();}} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>Повторить</button>
+                {:else if data.length===0}<p class="regal-photo-state">Нет фотографий</p>
+                {/if}
+                {#each groups as group (group.day)}
+                    <h2>{group.title}</h2>
+                    <div class="regal-photo-grid">
+                        {#each group.rows as row,index}
+                            <button type="button" class="regal-photo-tile" aria-label={`Открыть фото ${index+1}, ${group.title} ${photoDate(row).time}`} onclick={()=>select(row)} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}><Photo link={row[0]}/></button>
+                        {/each}
+                    </div>
                 {/each}
             </div>
-            <div class="box-between">
-                <div class="phoneicons-upload" style="opacity:0"></div>
-                <div class="phoneicons-trash"  on:click={() => isDeletePopup = true}></div>
+            {#if data.length>0}<div class="regal-photo-count">{data.length} фото</div>{/if}
+        {:else}
+            <div class="regal-photo-header">
+                <button class="regal-photo-round" type="button" aria-label="Назад к фотографиям" onclick={closePhoto} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg></button>
+                <div class="regal-photo-date"><strong>{details.title}</strong>{#if details.time}<small>{details.time}</small>{/if}</div>
+                <span aria-hidden="true"></span>
             </div>
+            <div class="regal-photo-view"><Photo link={selected[0]} fit="contain"/></div>
+            <div class="regal-photo-strip" aria-label="Другие фотографии">
+                {#each data as row,index}
+                    <button type="button" class="regal-photo-thumb" class:active={row[0]===selectedLink} aria-label={`Фото ${index+1}`} aria-pressed={row[0]===selectedLink} onclick={()=>select(row)} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}><Photo link={row[0]}/></button>
+                {/each}
+            </div>
+            <div class="regal-photo-tools"><button bind:this={trashButton} class="regal-photo-round regal-photo-trash" type="button" aria-label="Удалить фотографию" onclick={openConfirm} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3m3 0-1 16H7L6 6M10 10v8m4-8v8"/></svg></button></div>
+        {/if}
+        <HomeButton/>
+    </div>
+    {#if confirm&&selected}
+        <div class="regal-photo-scrim" role="dialog" aria-modal="true" aria-label="Удаление фотографии">
+            {#if error}<p class="regal-photo-error" role="alert">{error}</p>{/if}
+            <button type="button" class="regal-photo-delete" disabled={deleting} onclick={remove} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>Удалить фото</button>
+            <button bind:this={cancelButton} type="button" disabled={deleting} onclick={closeConfirm} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>Отмена</button>
         </div>
     {/if}
-    <HomeButton />
-</div>
+</section>

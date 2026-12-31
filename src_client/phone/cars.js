@@ -18,19 +18,30 @@ const cancelRetry = () => {
     if (retryTimer !== null) clearTimeout(retryTimer);
     retryTimer = null;
 };
-const categories = new Set(["personal", "rent", "homeowner", "resident"]);
+const categories = new Set(["personal", "rent", "homeowner", "resident", "key"]);
 const statuses = new Set(["road", "occupied", "stored", "garage", "assigned", "impound", "air-service", "pending", "unavailable"]);
-const categoryLabel = (category) => translateText({personal:"Личный",rent:"Аренда",homeowner:"Домовладельца",resident:"Подселённого"}[category]);
+const categoryLabel = (category) => translateText({personal:"Личный",rent:"Аренда",homeowner:"Домовладельца",resident:"Подселённого",family:"Семейный",key:"Доступ по ключу"}[category]);
 
 // House parking also consumes vehicle rows, but never shares the
 // Auto Plus request/cache. Garage slot changes must not clobber the phone.
 let houseCars = [];
-function parseRows(rows,isOwner) {
+function parseRows(rows,isOwner,phoneCatalog=false) {
     if (!Array.isArray(rows)) throw new Error("Invalid vehicle list");
     const cars=[];
     const ids = new Set();
     for (const item of rows) {
         if (!Array.isArray(item) || typeof item[1] !== "string" || !item[1].trim() || typeof item[2] !== "string" || !item[2].trim()) continue;
+        const family = item[0] === "family";
+        if (family) {
+            if (!phoneCatalog || !Number.isSafeInteger(item[3]) || item[3] <= 0 || item[4]?.category !== "family") continue;
+            const key = `family:${item[3]}:${item[2]}`;
+            if(ids.has(key))continue;
+            ids.add(key);
+            const status=statuses.has(item[4]?.status)?item[4].status:"unavailable";
+            cars.push({model:item[1],number:item[2],organizationId:item[3],category:"family",header:categoryLabel("family"),status,
+                canLocate:item[4]?.canLocate===true&&["road","occupied"].includes(status),canDeliver:false});
+            continue;
+        }
         const rent = item[0] === "rent";
         if (!rent && (!Number.isSafeInteger(item[0]) || item[0] <= 0)) continue;
         const id = rent ? `rent:${item[2]}` : item[0];
@@ -38,14 +49,16 @@ function parseRows(rows,isOwner) {
         ids.add(id);
         const meta = rent ? item[6] : item[10];
         const fallback = rent ? "rent" : typeof item[9] === "number" ? "personal" : isOwner ? "resident" : "homeowner";
+        if(!phoneCatalog&&meta?.category==="key")continue;
         const category = !rent && categories.has(meta?.category) && meta.category !== "rent" ? meta.category : fallback;
         const status = statuses.has(meta?.status) ? meta.status : rent ? "unavailable" : item[5] ? "impound" : item[3] ? "garage" : item[7] ? "road" : "unavailable";
-        const canLocate = typeof meta?.canLocate === "boolean" ? meta.canLocate : rent || !item[3] && !!item[7];
-        const common = {model:item[1],number:item[2],category,status,canLocate,header:categoryLabel(category)};
+        const canLocate = typeof meta?.canLocate === "boolean" ? meta.canLocate : category==="key"?false:rent || !item[3] && !!item[7];
+        const canDeliver=category==="personal"&&(!rent)&&["stored","road","occupied"].includes(status)&&meta?.canDeliver!==false;
+        const common = {model:item[1],number:item[2],category,status,canLocate,canDeliver,header:categoryLabel(category)};
         if (rent) {
             cars.push({...common,isRent:true,date:item[3],rentPrice:item[4],isJob:item[5]});
         } else {
-            cars.push({...common,sqlId:item[0],isCarGarage:item[3],place:item[4],ticket:item[5],isAir:item[6],isCreate:item[7],color:item[8],sell:item[9]});
+            cars.push({...common,sqlId:item[0],isCarGarage:item[3],place:item[4],ticket:item[5],isAir:item[6],isCreate:item[7],color:item[8],sell:category==="personal"?item[9]:null});
         }
     }
     return cars;
@@ -91,7 +104,7 @@ gm.events.add(clientName + "init", (vehiclesJson, _inGarage, _isOwner, infoJson,
         if (!Array.isArray(rows)) throw new Error("Invalid vehicle list");
         inGarage = !!_inGarage;
         isOwner = !!_isOwner;
-        vehiclesList = parseRows(rows,isOwner);
+        vehiclesList = parseRows(rows,isOwner,true);
         filterData = [...new Set(vehiclesList.map(car=>car.header))];
         if (typeof infoJson === "string") {
             const info = JSON.parse(infoJson);
@@ -138,3 +151,11 @@ rpc.register(rpcName + "getCarsList", () => JSON.stringify(vehiclesList));
 rpc.register(rpcName + "catalogData", () => JSON.stringify({state,cars:vehiclesList,capacity,scope,inGarage}));
 rpc.register(rpcName + "inGarage", () => !!inGarage);
 rpc.register(rpcName + "isOwner", () => !!isOwner);
+
+// The separate family action has no personal-car mutation fallback. The server
+// independently revalidates the live membership/rank/asset and registry.
+gm.events.add(clientName+"familyGps",(organizationId,number)=>{
+    if(state!=="ready"||!Number.isSafeInteger(organizationId)||typeof number!=="string")return;
+    if(!vehiclesList.some(car=>car.category==="family"&&car.organizationId===organizationId&&car.number===number&&car.canLocate))return;
+    mp.events.callRemote(serverName+"familyGps",organizationId,number);
+});

@@ -6,7 +6,24 @@ const
 let settingData = {}
 
 gm.events.add(clientName + "init", (json) => {
-    settingData = JSON.parse(json);
+    try {const value=JSON.parse(json);settingData=value&&typeof value==='object'?value:{};}
+    catch {settingData={};}
+});
+
+const displayPrefs=()=>({
+    brightness:Number.isSafeInteger(settingData.Brightness)&&settingData.Brightness>=30&&settingData.Brightness<=100?settingData.Brightness:100,
+    doNotDisturb:settingData.DoNotDisturb===true
+});
+global.phoneDoNotDisturb=()=>displayPrefs().doNotDisturb;
+rpc.register(rpcName+"display",()=>JSON.stringify(displayPrefs()));
+gm.events.add(clientName+"display",(brightness,dnd)=>{
+    if(!Number.isSafeInteger(brightness)||brightness<30||brightness>100||typeof dnd!=="boolean")return;
+    mp.events.callRemote(serverName+"display",brightness,dnd);
+});
+gm.events.add(clientName+"displayAccepted",(brightness,dnd)=>{
+    if(!Number.isSafeInteger(brightness)||brightness<30||brightness>100||typeof dnd!=="boolean")return;
+    settingData.Brightness=brightness;settingData.DoNotDisturb=dnd;
+    mp.gui.emmit(`window.listernEvent('phoneDisplaySettings', ${JSON.stringify(displayPrefs())})`);
 });
 
 rpc.register(rpcName + "isAir", () => {

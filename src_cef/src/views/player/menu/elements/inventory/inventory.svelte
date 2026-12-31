@@ -3,7 +3,7 @@
     import { tick } from 'svelte';
     import { translateText } from 'lang'
     export let visible;
-    import { charGender, charMoney, charSurvivalNeeds, charName } from 'store/chars'
+    import { charGender, charMoney, charSurvivalNeeds } from 'store/chars'
     import thirstIcon from '../../../hudevo/images/regal-thirst.svg';
     import './regal-inventory.css';
     import { executeClient } from 'api/rage'
@@ -103,7 +103,6 @@
         top: [["Ears", "Серьги"], ["Glasses", "Очки"], ["Bracelets", "Браслеты"]],
         bottom: [["Armors", "Бронежилет"], ["Bags", "Рюкзак"]]
     };
-    const occupied = items => items.filter(item => item && item.ItemId !== 0).length;
     const dropOnGround = event => {
         if (event.button !== 0 || !visible || tradeInfo.Active || selectItem.use !== stageItem.move ||
             !["inventory","backpack","accessories"].includes(selectItem.arrayName) ||
@@ -2083,8 +2082,8 @@
         <div class="regal-inv-left">
             <section class="regal-panel regal-other" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
                 <div class="regal-panel-head">
-                    <div><h2>{OtherInfo.Id > otherType.None && OtherInfo.Id !== otherType.Nearby ? (otherName[OtherInfo.Id]?.name || OtherInfo.Name || "Хранилище") : "Окружение"}</h2><p>{OtherInfo.Id > otherType.None && OtherInfo.Id !== otherType.Nearby ? OtherInfo.Name || "Доступное хранилище" : "На земле рядом с вами"}</p></div>
-                    <span class="regal-storage-count">{OtherInfo.Id > otherType.None ? occupied(ItemsData.other) : 0}<i>/</i>{OtherInfo.Id > otherType.None && OtherInfo.Id !== otherType.Nearby ? ItemsData.other.length : 30}</span>
+                    <h2>{OtherInfo.Id > otherType.None && OtherInfo.Id !== otherType.Nearby ? (otherName[OtherInfo.Id]?.name || OtherInfo.Name || "Хранилище") : "Окружение"}</h2>
+                    <span class="regal-storage-weight" title="Масса предметов пока не рассчитывается сервером">— кг</span>
                 </div>
                 <div class="regal-slot-grid regal-ground-grid" aria-label="Предметы в окружении">
                     {#if OtherInfo.Id > otherType.None}
@@ -2102,8 +2101,8 @@
             {#if ItemsData.accessories[clothes.Bags.slotId]?.ItemId === ItemId.Bag && maxSlotBackpack > 0 && ItemsData.backpack[0]?.use !== undefined}
                 <section class="regal-panel regal-backpack" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
                     <div class="regal-panel-head">
-                        <div><h2>Рюкзак</h2><p>Переносное хранилище</p></div>
-                        <span class="regal-storage-count">{occupied(ItemsData.backpack)}<i>/</i>{maxSlotBackpack}</span>
+                        <h2>Рюкзак</h2>
+                        <span class="regal-storage-weight" title="Масса предметов пока не рассчитывается сервером">— кг</span>
                     </div>
                     <div class="regal-slot-grid regal-backpack-grid" aria-label="Предметы в рюкзаке" style:opacity={ItemsData.backpack[0].use ? 1 : .55}>
                         {#each ItemsData.backpack as item, index}
@@ -2193,9 +2192,6 @@
 
         {/if}
         <section class="regal-panel regal-character" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
-            <div class="regal-panel-head">
-                <div><h2>{$charName || "Персонаж"}</h2></div>
-            </div>
             <div class="regal-equip-top" onmouseup={setAccessories}>
                 {#each equipment.top as [key,label]}{@render equipmentSlot(key,label)}{/each}
             </div>
@@ -2222,18 +2218,20 @@
                     <b>{$charSurvivalNeeds === null ? "—" : $charSurvivalNeeds.thirst+"%"}</b><div class="regal-vital-line"><span style:width={$charSurvivalNeeds === null ? "0%" : $charSurvivalNeeds.thirst+"%"}></span></div>
                 </div>
             </div>
+            <div class="regal-active-label">Активный предмет</div>
             <div class="regal-active-item" aria-label="Активный предмет">
-                <span>Активный предмет</span>
-                <Slot item={activeItem} defaultName="В руках ничего нет" defaultIcon="inventoryicons-hand" />
-                <small>{activeItem.ItemId ? (window.getItem(activeItem.ItemId)?.Name || "Предмет") : "Нет предмета"}</small>
+                <Slot item={activeItem} defaultName="Нет предмета" defaultIcon="inventoryicons-hand" />
+                {#if activeItem.ItemId}<small>{window.getItem(activeItem.ItemId)?.Name || "Предмет"}</small>{/if}
             </div>
             <div class="regal-equip-bottom" onmouseup={setAccessories}>
                 <div class="regal-equip-card regal-armor-slot" aria-label="Бронежилет">
                     {@render equipmentSlot("Armors","Бронежилет")}
+                    <span class="regal-equip-caption">Бронежилет</span>
                     <div class="regal-armor-meter" role="progressbar" aria-label="Состояние брони" aria-valuemin="0" aria-valuemax="100" aria-valuenow={armor ?? undefined}><span style:width={armor === null ? "0%" : armor+"%"}></span></div>
                 </div>
                 <div class="regal-equip-card regal-bag-slot" aria-label="Рюкзак">
                     {@render equipmentSlot("Bags","Рюкзак")}
+                    <span class="regal-equip-caption">Рюкзак</span>
                 </div>
             </div>
             <div class="regal-quick-label">Быстрые слоты</div>
@@ -2254,8 +2252,9 @@
         <section class="regal-panel regal-personal" onmouseenter={() => mainInventoryArea = true} onmouseleave={() => mainInventoryArea = false}>
             <div class="regal-panel-head">
                 <h2>Инвентарь</h2>
-                <div class="regal-personal-actions"><span class="regal-storage-count">{occupied(ItemsData.inventory)}<i>/</i>{ItemsData.inventory.length}</span><button class="regal-inv-close" aria-label="Закрыть инвентарь" title="Закрыть" onclick={() => executeClient("client.inventory.Close")}>×</button></div>
+                <div class="regal-personal-actions"><span class="regal-storage-weight" title="Масса предметов пока не рассчитывается сервером">— кг</span><button class="regal-inv-close" aria-label="Закрыть инвентарь" title="Закрыть" onclick={() => executeClient("client.inventory.Close")}>×</button></div>
             </div>
+            <div class="regal-weight-track" aria-hidden="true"></div>
             <div class="regal-slot-grid regal-personal-grid" aria-label="Личные предметы">
                 {#each ItemsData.inventory as item,index}
                     {@render storageSlot(item,index,"inventory")}

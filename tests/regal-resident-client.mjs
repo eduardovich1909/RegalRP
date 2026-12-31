@@ -13,5 +13,5 @@ const action=name=>events['client.phone.house.action'](name);
 init({});action('leavehouse');assert.deepEqual(calls.splice(0),[]);
 init({'$self':{leave:token}});action('leavehouse');action('leavehouse');assert.deepEqual(calls.splice(0),[['server.house.resident.leave',token]]);
 init({'$self':{leave:token}});init({'$self':{leave:next}});action('leavehouse');assert.deepEqual(calls.splice(0),[['server.house.resident.leave',next]]);
-action('openhouse');assert.deepEqual(calls.splice(0),[['server.house.action','openhouse']]);
+events['client.phone.house.load'](5);assert.deepEqual(calls.splice(0),[['server.phone.house.load',5]]);events['client.phone.house.init']('[]','[]','{}','{"id":5}','{}','{}','[]','{}',null,'{}','{}');action('openhouse');assert.deepEqual(calls.splice(0),[['server.house.action','openhouse',5]]);
 console.log('House resident phone bridge: target/action and exact self-leave one-use capabilities passed.');

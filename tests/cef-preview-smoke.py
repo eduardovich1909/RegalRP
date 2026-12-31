@@ -32,10 +32,10 @@ with sync_playwright() as p:
   };
   // Reflect the real client contract: resolve the current catalogue revision and
   // exact row key, never CEF-supplied arbitrary coordinates.
-  if(req.name==="rpc.phone.gps.setRoute"){
+  if(req.name==="rpc.navigation.setRoute"){
    window.__gpsSelections.push(req.args);
    const row=req.args?.revision===window.__gpsCatalog.revision &&
-      Object.keys(req.args).sort().join(",")==="key,revision" ?
+      req.args.session===1 && Object.keys(req.args).sort().join(",")==="key,revision,session" ?
       window.__gpsCatalog.rows.find(row=>row.key===req.args.key):null;
    if(row)window.__gpsWaypoints.push(row.pos);
    mock[req.name]=JSON.stringify({ok:!!row});
@@ -73,7 +73,7 @@ with sync_playwright() as p:
  page.locator('#newauthentication form button[type=submit]').click()
  assert page.evaluate("window.__regalCalls.some(x=>x[0]==='restorepass'&&x[1]===0&&x[2]==='preview_user')")
  page.evaluate("window.events.callEvent('cef.authentication.restoreStep',1)")
- page.locator('.regal-auth-form').get_by_label('8 цифр',exact=True).fill('12345678')
+ page.locator('.regal-auth-form').get_by_label('Код из письма',exact=True).fill('12345678')
  page.get_by_label('Новый пароль',exact=True).fill('NewSecret12345')
  page.get_by_label('Повторите пароль',exact=True).fill('NewSecret12345')
  page.locator('#newauthentication form button[type=submit]').click()
@@ -337,11 +337,11 @@ with sync_playwright() as p:
  page.keyboard.up('Enter')
  assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.clothesEditor.update').length")==1
  print('PASS clothing component arrow sends one scoped update on key release')
- page.evaluate("window.router.setHud(); window.hudStore.isHudNewPhone(true, 'maps')")
- gps=page.locator('#regal-phone-gps')
+ page.evaluate("window.router.setHud(); window.regalNavigation.setOpen(true,1)")
+ gps=page.locator('#regal-navigation')
  important=gps.get_by_role('button',name='Важное',exact=True)
  important.wait_for(timeout=10000)
- rows=gps.locator('.gps-row')
+ rows=gps.locator('.nav-row')
  assert rows.count()==2
  important.focus();page.keyboard.down('Enter')
  assert rows.count()==2,'category acted before release'
@@ -362,13 +362,13 @@ with sync_playwright() as p:
  assert page.evaluate("window.__gpsSelections.length")==0
  page.keyboard.up('Enter')
  page.wait_for_function("window.__gpsSelections.length===1")
- page.wait_for_function("window.__regalCalls.some(x=>x[0]==='client.phone.close')")
- assert page.evaluate("window.__gpsSelections")==[{'revision':12,'key':'0:0:0'}]
+ page.wait_for_function("window.__regalCalls.some(x=>x[0]==='client.navigation.close'&&x[1]===1)")
+ assert page.evaluate("window.__gpsSelections")==[{'session':1,'revision':12,'key':'0:0:0'}]
  assert page.evaluate("window.__gpsWaypoints")==[{'x':435.8382,'y':-984.11847,'z':0}]
  assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='createWaypoint')"),'CEF bypassed the guarded client route RPC'
  print('PASS GPS direct-open, Important, driving school exact catalogue revision/key and resolved waypoint on keyboard release')
- page.evaluate("window.hudStore.isHudNewPhone(false)")
- page.locator('#newphone').wait_for(state='detached',timeout=10000)
+ page.evaluate("window.regalNavigation.setOpen(false,1)")
+ gps.wait_for(state='detached',timeout=10000)
  page.evaluate("window.hudStore.isHudNewPhone(true)")
  phone=page.locator('#newphone')
  phone.wait_for(timeout=10000)
@@ -383,6 +383,9 @@ with sync_playwright() as p:
  assert not row.get_attribute('role')
  page.evaluate("window.__regalCalls=[]")
  info.focus(); page.keyboard.press('Enter')
+ phone.locator('.regal-recent-detail').get_by_text('Preview Contact',exact=True).wait_for(timeout=10000)
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.phone.call')")
+ phone.get_by_role('button',name='Контакт',exact=True).click()
  phone.locator('.newphone__contacts_name').get_by_text('Preview Contact',exact=True).wait_for(timeout=10000)
  assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.phone.call')"),'info key unexpectedly initiated call'
  phone.get_by_role('button',name='Добавить контакт',exact=True).focus(); page.keyboard.press('Space')

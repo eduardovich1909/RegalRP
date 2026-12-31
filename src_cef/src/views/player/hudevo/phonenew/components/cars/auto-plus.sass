@@ -284,3 +284,98 @@
         color: #838892
         @include fluid('font-size',11)
         margin: 8px 0
+
+// Owner-approved graphite Auto Plus. Keep legacy fluid responsive sizing.
+#newphone #regal-auto-plus
+    background: #000
+    color: #fff
+    .newphone__header
+        .newphone__header_text, .time, .phoneicons-location, .newphone__header_battery
+            color: #fff
+    .newphone__homebutton .newphone__homebutton_button
+        background: #fff
+    button:focus-visible
+        outline-color: #fff
+    .ap-eyebrow, .ap-current-category, .ap-capacity, .ap-data-line, .ap-explainer, .ap-empty
+        color: #a7a7ac
+    .ap-capacity strong, .ap-data-line strong, .ap-empty strong
+        color: #fff
+    .ap-filters button
+        background: #1c1c1e
+        border-color: #1c1c1e
+        color: #a7a7ac
+        &.ap-active
+            background: #1c1c1e
+            color: #fff
+            border-color: #fff
+    .ap-search
+        background: #1c1c1e
+        color: #aaa
+        input
+            color: #fff
+        &:focus-within
+            box-shadow: inset 0 0 0 1px #fff
+    .ap-card
+        background: #1c1c1e
+        border: 0
+        .ap-card-action:hover
+            background: #252527
+        .ap-card-text .ap-status
+            color: #b6b6bd
+            &.ap-busy
+                color: #ff453a
+        .ap-card-text .ap-plate, .ap-plate
+            color: #17171a
+        .ap-favorite
+            color: #a7a7ac
+            display: grid
+            place-items: center
+            svg
+                width: 60%
+                max-width: 22px
+            &:hover:not(:disabled)
+                background: #29292c
+            &.ap-saved
+                color: #fff
+    .ap-plate, .ap-data-line strong.ap-plate
+        display: inline-block
+        background: #ececef
+        color: #17171a
+        border: 1px solid #77777a
+        font-weight: 700
+        @include fluid('border-radius',3)
+        @include fluid('padding-top',3)
+        @include fluid('padding-bottom',3)
+        @include fluid('padding-left',7)
+        @include fluid('padding-right',7)
+        max-width: 100%
+    .ap-rl
+        display: inline-block
+        color: #fff
+        border: 1px solid #5b5b5f
+        border-radius: 3px
+        padding: 1px 5px
+        font-size: .64em
+        line-height: 1.3
+        vertical-align: middle
+    .ap-detail-picture
+        background: #1c1c1e
+        border: 0
+    .ap-data-line
+        border: 0
+        background: #1c1c1e
+        @include fluid('margin-top',6)
+        @include fluid('padding-left',10)
+        @include fluid('padding-right',10)
+        @include fluid('border-radius',8)
+    .ap-primary, .ap-primary.ap-deliver
+        background: #fff
+        color: #000
+        &:hover
+            background: #e6e6e6
+    .ap-secondary
+        background: #1c1c1e
+        border-color: #343436
+        color: #fff
+        &:hover
+            background: #252527

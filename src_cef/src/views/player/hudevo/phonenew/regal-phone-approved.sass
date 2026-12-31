@@ -1,0 +1,313 @@
+@import '@/views/assets/css/main.sass'
+
+// Owner-approved black phone surfaces; weather has its own responsive sky.
+#newphone
+    .regal-phone-home
+        .regal-app-grid
+            @include fluid('margin-top',11)
+            @include fluid('row-gap',13)
+            flex: 1 1 auto
+        .regal-phone-dock
+            flex-shrink: 0
+            .regal-app-button > span
+                display: none
+    .newphone__call, .newphone__settings
+        --phone-text: #f5f5f7
+        --phone-muted: #9298a4
+        --phone-panel: #1c1c1e
+        --phone-line: #ffffff14
+        --phone-accent: #ffffff
+        background: #000
+        color: var(--phone-text)
+        .blue
+            color: #2997ff
+        .red
+            color: #ff3b30
+        .gray, .contactgray
+            color: var(--phone-muted)
+        .newphone__homebutton_button
+            background: #f5f5f7
+        .newphone__contacts_circle
+            color: #fff
+            &:hover
+                color: #ccc
+        .newphone__maps_header
+            color: #fff
+        .newphone__contacts_inputblock
+            background: #1c1c1e
+            border-color: transparent
+            color: #9298a4
+            .newphone__contacts_input
+                color: #f5f5f7
+                &::placeholder
+                    color: #9298a4
+    .newphone__call
+        .newphone__dial, .newphone__contacts, .newphone__messages
+            background: #000
+            color: #f5f5f7
+        .newphone__dial
+            @include fluid('padding-top',18)
+            .newphone__dial_input
+                background: transparent
+                border: 0
+                outline: 0
+                color: #fff
+                @include fluid('font-size',30)
+            .newphone__dial_button
+                color: #2997ff
+        .newphone__dial_grid
+            @include fluid('padding-bottom',12)
+        .newphone__dial_element
+            color: #fff
+            background: #1c1c1e
+            font-weight: 400
+            &:hover
+                background: #343438
+            &.hidden
+                background: transparent
+            &.call
+                color: #fff
+                background: #24c860
+                &:hover
+                    background: #30d96f
+        .newphone__dial_remove
+            color: #f5f5f7
+            background: #1c1c1e
+            &::after
+                @include fluid('border-right',10,'solid #1c1c1e')
+        .nephone__call_selectors
+            background: #000
+            box-shadow: none
+            border: 0
+            .newphone__call_selector
+                color: #9298a4
+                font-weight: 700
+                &.active, &:active
+                    color: #fff
+        .newphone__contacts_info
+            color: #f5f5f7
+            .newphone__contacts_avatar
+                background: #1c1c1e
+                color: #b7bcc6
+        .newphone__contacts_categorie
+            background: #000
+            color: #9298a4
+        .newphone__contacts_element
+            color: #f5f5f7
+            border-color: var(--phone-line)
+            &:hover
+                background: #1c1c1e
+        .newphone__contacts_bigicon
+            color: #9298a4
+        .newphone__contacts_number
+            color: #f5f5f7
+            border-color: var(--phone-line)
+        .newphone__contacts_box, .newphone__contacts_button
+            background: #1c1c1e
+            color: #2997ff
+            border-color: transparent
+            &:hover
+                background: #343438
+            &.red
+                color: #ff3b30
+        .newphone__recent_element
+            color: #f5f5f7
+            border-color: var(--phone-line)
+            .gray
+                color: #9298a4
+            .phoneicons-call
+                color: #9298a4
+            .newphone__recent_name.regal-recent-missed
+                color: #ff3b30
+            .newphone__recent_info
+                color: #2997ff
+                border-color: #2997ff
+        .newphone__dial_popupback
+            background: #1c1c1e
+            color: #fff
+            .newphone__addcontact_element
+                background: #1c1c1e
+                color: #fff
+            input
+                background: #303033
+                color: #fff
+        .regal-recent-detail
+            width: 100%
+            min-height: 0
+            overflow-y: auto
+            @include fluid('padding',13)
+            .regal-recent-head
+                display: flex
+                justify-content: space-between
+                align-items: center
+                button
+                    border: 0
+                    background: transparent
+                    color: #2997ff
+                    cursor: pointer
+                    font: inherit
+            .regal-recent-avatar
+                background: #1c1c1e
+                border-radius: 50%
+                @include fluid('width',60)
+                @include fluid('height',60)
+                @include fluid('margin-top',18)
+                @include fluid('margin-bottom',8)
+                display: grid
+                place-items: center
+                margin-left: auto
+                margin-right: auto
+                @include fluid('font-size',22)
+            h2
+                color: #fff
+                @include fluid('font-size',20)
+                text-align: center
+                margin: 0
+            .regal-recent-number
+                color: #9298a4
+                text-align: center
+                @include fluid('margin-top',8)
+            .regal-recent-actions
+                display: flex
+                @include fluid('gap',8)
+                @include fluid('margin-top',16)
+                @include fluid('margin-bottom',12)
+                button
+                    flex: 1
+                    background: #1c1c1e
+                    border: 0
+                    border-radius: 8px
+                    color: #2997ff
+                    @include fluid('height',42)
+                    cursor: pointer
+                    font: inherit
+            .regal-recent-log
+                background: #1c1c1e
+                border-radius: 9px
+                @include fluid('padding',12)
+                b, span, small
+                    display: block
+                    @include fluid('margin-bottom',5)
+                small
+                    color: #9298a4
+                .missed
+                    color: #ff3b30
+        .newphone__messages_list
+            .newphone__messages_element
+                background: #000
+                color: #f5f5f7
+                border-color: var(--phone-line)
+                &:hover
+                    background: #1c1c1e
+                .newphone__messages_name
+                    color: #f5f5f7
+                .newphone__messages_message, .newphone__messages_time
+                    color: #9298a4
+                .newphone__circle_count
+                    background: #2997ff
+                .newphone__settings_bigicon
+                    background-color: #1c1c1e
+                    color: #9298a4
+        .newphone__messages_chat
+            border-color: var(--phone-line)
+            min-height: 0
+            flex: 1 1 auto
+            .newphone__messages_sms
+                color: #f5f5f7
+                background: #1c1c1e
+                &.me
+                    color: #fff
+                    background: #24a85a
+                .message__time, &.me .message__time
+                    color: #d3d5da
+                    opacity: 1
+                    &.message__error
+                        color: #ff3b30
+                &.map .message__time, &.image .message__time
+                    color: #9298a4
+        .newphone__messages_input
+            background: #1c1c1e
+            color: #f5f5f7
+            border-color: #ffffff20
+        .newphone__messages_smallicon
+            color: #2997ff
+    .newphone__settings
+        .newphone__contacts_info.b-white, .newphone__contacts_list.n-p
+            background: #1c1c1e
+            color: #f5f5f7
+            border: 0
+        .newphone__contacts_info .newphone__contacts_avatar
+            background: #353538
+            color: #ddd
+        .newphone__settings_element, .newphone__settings_element.bot
+            background: #1c1c1e
+            color: #f5f5f7
+            .box-between
+                border-color: var(--phone-line)
+            .newphone__chevron-back
+                color: #9298a4
+        .newphone__settings_flex
+            color: #fff
+            .box-flex
+                color: #2997ff
+        .newphone__settings_imageselector
+            border-radius: 9px
+            &.active
+                border-color: #fff
+        .switch
+            background: #1c1c1e
+            .slider
+                background: #515157
+                border: 0
+                &::before
+                    background: #fff
+                    box-shadow: none
+            input:checked + .slider
+                background: #24c860
+                border: 0
+                &::before
+                    background: #fff
+                    box-shadow: none
+#newphone .newphone__call .regal-contact-initial
+    @include fluid('width',30)
+    @include fluid('height',30)
+    @include fluid('margin-right',8)
+    display: grid
+    place-items: center
+    flex: none
+    background: #1c1c1e
+    border-radius: 50%
+    color: #e6e6e8
+    @include fluid('font-size',11)
+    font-weight: 700
+#newphone .newphone__settings
+    .newphone__settings_content
+        min-height: 0
+        flex: 1 1 auto
+    .newphone__contacts_list.n-p
+        background: #000
+        gap: 1px
+        flex: 1 1 auto
+        min-height: 0
+        overflow-y: auto
+    .newphone__settings_element
+        flex-shrink: 0
+        &.bot
+            border-radius: 9px
+    .regal-settings-spacer
+        @include fluid('height',12)
+        background: #000
+        width: 100%
+        flex-shrink: 0
+    .regal-dnd-icon, .regal-brightness-icon
+        border-radius: 7px
+        background: #766abd
+        color: #fff
+        @include fluid('font-size',19)
+    .regal-brightness-icon
+        background: #2488e9
+    .regal-brightness-slider
+        accent-color: #fff
+        @include fluid('width',76)
+        cursor: pointer
+        margin: 0

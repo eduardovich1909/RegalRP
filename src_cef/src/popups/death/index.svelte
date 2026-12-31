@@ -12,7 +12,7 @@
 <div id="popup__death" class="regal-unconscious" role="dialog" aria-label="Вы без сознания">
     <section class="regal-unconscious-panel">
         <div class="regal-unconscious-icon"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 25h9l5-12 8 24 6-16 4 4h10"/></svg></div>
-        <div class="regal-unconscious-status"><span></span>Критическое состояние</div>
+
         <h1>{translateText('popups','Вы без сознания')}</h1>
         <p class="regal-unconscious-description">{@html popupData?.text || ''}</p>
         <div class="regal-unconscious-actions">

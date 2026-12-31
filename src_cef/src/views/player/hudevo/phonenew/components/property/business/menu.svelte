@@ -1,4 +1,5 @@
 <script>
+    import PropertyIcon from '../icon.svelte';
     import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     export let onMainPage;
@@ -16,19 +17,19 @@
     const updateData = () => {
         executeClientAsyncToGroup("business.getStats").then((result) => {
             if (hasJsonStructure(result))
-                stats = JSON.parse(result);
+                {const parsed=JSON.parse(result);stats=parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:{};}
         });
         executeClientAsyncToGroup("business.getOrders").then((result) => {
             if (hasJsonStructure(result)) {
                 result = JSON.parse(result);
-                isOrder = result.length > 0;
+                isOrder = Array.isArray(result)&&result.length>0;
             }
         });
 
         executeClientAsyncToGroup("business.getProducts").then((result) => {
             if (hasJsonStructure(result)) {
                 result = JSON.parse(result);
-                isProductList = result.length > 1;
+                isProductList = Array.isArray(result)&&result.length>1;
             }
         });
     }
@@ -44,30 +45,16 @@
 
         executeClientToGroup ("business.sell")
     }
-    import { fade } from 'svelte/transition'
+    const money=value=>Number.isFinite(value)?'$ '+format('money',value):'—';
+    $: profit=Number.isFinite(stats.pribil)&&Number.isFinite(stats.zatratq)?Math.round(stats.pribil-stats.zatratq):null;
 </script>
-<div class="newphone__rent_list" in:fade>
-    <div class="newphone__rent_none hover">
-        <div class="box-column">
-            <div class="box-flex">
-                <div class="violet">{translateText('player2', 'Бизнес')} #{selectedId}</div>
-            </div>
-            <div class="gray">{translateText('player2', 'Прибыль сегодня')}: <div class="green">${format("money", Math.round(stats.pribil - stats.zatratq))}</div></div>
-            <div class="gray mt-5">{translateText('player2', 'На счету')}: <div class="green">${format("money", stats.cash)}</div></div>
-        </div>
-        <div class="newphone__rent_noneimage business"></div>
-    </div>
-
-    <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewBusiness("Stocks")}>{translateText('player2', 'Склад')}</div>
-    {#if isOrder}
-        <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewBusiness("Orders")}>{translateText('player2', 'Активные заказы')}</div>
-    {/if}
-    <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewBusiness("Stats")}>{translateText('player2', 'Статистика за месяц')}</div>
-    {#if isProductList}
-        <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewBusiness("TopOrders")}>{translateText('player2', 'Рейтинг покупок')}</div>
-    {/if}
-    <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedViewBusiness("TopClients")}>{translateText('player2', 'Рейтинг покупателей')}</div>
-    <div class="newphone__project_button property" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => executeClient ("gps.pointDefault", "biz")}>{translateText('player2', 'Показать на карте')}</div>
-    <div class="newphone__project_button" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onSell}>{translateText('player2', 'Продать за')} ${format("money", stats.sellPrice)}</div>
-    <div class="violet box-center m-top10" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => onSelectedView ()}>{translateText('player2', 'Назад')}</div>
+<div class="rp-detail-list">
+    <div class="rp-detail-hero rp-business-hero"><small>На счету</small><strong>{money(stats.cash)}</strong><div class="rp-profit"><span>Прибыль сегодня</span><b class:positive={profit!==null&&profit>0} class:negative={profit!==null&&profit<0}>{profit===null?'—':(profit>0?'+ ':profit<0?'− ':'')+money(Math.abs(profit))}</b></div></div>
+    <button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectedViewBusiness('Stocks')}><PropertyIcon kind="box"/><span>Склад</span><span class="rp-chevron">›</span></button>
+    {#if isOrder}<button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectedViewBusiness('Orders')}><PropertyIcon kind="box"/><span>Активные заказы</span><span class="rp-chevron">›</span></button>{/if}
+    <button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectedViewBusiness('Stats')}><PropertyIcon kind="chart"/><span>Статистика за месяц</span><span class="rp-chevron">›</span></button>
+    {#if isProductList}<button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectedViewBusiness('TopOrders')}><PropertyIcon kind="chart"/><span>Рейтинг покупок</span><span class="rp-chevron">›</span></button>{/if}
+    <button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectedViewBusiness('TopClients')}><PropertyIcon kind="people"/><span>Рейтинг покупателей</span><span class="rp-chevron">›</span></button>
+    <button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>executeClient('gps.pointDefault','biz')}><PropertyIcon kind="pin"/><span>Показать на карте</span><span class="rp-chevron">›</span></button>
+    {#if Number.isFinite(stats.sellPrice)}<button type="button" data-keyboard-control class="rp-action rp-danger" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onSell}>Продать за {money(stats.sellPrice)}</button>{/if}
 </div>

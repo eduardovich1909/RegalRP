@@ -1710,7 +1710,7 @@ namespace NeptuneEvo.Houses
         }
 
         [RemoteEvent("server.house.action")]
-        private void OnHouseAction(ExtPlayer player, string action)
+        private void OnHouseAction(ExtPlayer player, string action,int expectedHouseId)
         {
             try
             {
@@ -1741,7 +1741,7 @@ namespace NeptuneEvo.Houses
                         return;
                     }
                 }
-                if(NeptuneEvo.Core.StateHousePurchase.IsHousePending(house.ID))return;
+                if(house.ID!=expectedHouseId||NeptuneEvo.Core.StateHousePurchase.IsHousePending(house.ID))return;
                 switch (action)
                 {
                     case "leavehouse": // Only the exact typed self-resident offer can leave.

@@ -1,90 +1,131 @@
-@import @/views/assets/css/main.sass
-
-#photo
-  z-index: 1000
+#photo.regal-camera
   position: absolute
-  width: 100%
-  height: 100%
-  display: flex
-  flex-direction: column
-  align-items: center
-  justify-content: center
-  /** background: url('./images/photo.png') **/
-  background-repeat: no-repeat
-  background-position: center
-  background-size: cover
-  font-family: 'TTNorms-Regular'
-  color: white
-  font-weight: 500
-  .photo__buttons
-    height: 100%
+  inset: 0
+  z-index: 1000
+  color: #f4f1ed
+  font-family: 'Regal Inter', Inter, sans-serif
+  font-weight: 400
+  pointer-events: none
+  text-shadow: 0 1px 3px #000, 0 0 5px #000
+  .camera-viewfinder
+    position: absolute
+    inset: 10.55vh 4vw 14vh
+    pointer-events: none
+  .camera-corner
+    position: absolute
+    width: clamp(18px, 1.77vw, 34px)
+    height: clamp(18px, 3.15vh, 34px)
+    border: 0 solid rgba(255,255,255,.62)
+    &.tl
+      left: 0
+      top: 0
+      border-top-width: 2px
+      border-left-width: 2px
+    &.tr
+      right: 0
+      top: 0
+      border-top-width: 2px
+      border-right-width: 2px
+    &.bl
+      left: 0
+      bottom: 0
+      border-bottom-width: 2px
+      border-left-width: 2px
+    &.br
+      right: 0
+      bottom: 0
+      border-bottom-width: 2px
+      border-right-width: 2px
+  .camera-grid
+    position: absolute
+    background: rgba(255,255,255,.07)
+    &.vertical
+      top: 0
+      bottom: 0
+      width: 1px
+      &.first
+        left: 33.333%
+      &.second
+        left: 66.666%
+    &.horizontal
+      left: 0
+      right: 0
+      height: 1px
+      &.first
+        top: 33.333%
+      &.second
+        top: 66.666%
+  .camera-top
+    position: absolute
+    top: 4vh
+    right: 2.6vw
+    display: flex
+    align-items: center
+    gap: clamp(12px, 1.6vw, 32px)
+  .camera-hint
+    display: flex
+    align-items: center
+    gap: clamp(5px, .42vw, 8px)
+    font-size: clamp(11px, 1.2vh, 14px)
+    line-height: 1.25
+    white-space: nowrap
+    background: transparent
+    border: 0
+    kbd
+      display: inline-grid
+      place-items: center
+      box-sizing: border-box
+      min-width: clamp(23px, 1.5vw, 29px)
+      height: clamp(21px, 2.4vh, 26px)
+      padding: 0 6px
+      border: 1px solid rgba(255,255,255,.63)
+      border-radius: 4px
+      color: #fff
+      background: transparent
+      font: 700 clamp(10px, 1.1vh, 12px)/1 'Regal Inter', Inter, sans-serif
+      filter: drop-shadow(0 1px 2px #000)
+    svg
+      width: clamp(17px, 1vw, 21px)
+      height: clamp(17px, 1.9vh, 21px)
+      stroke: currentColor
+      fill: none
+      stroke-width: 1.55
+      stroke-linecap: round
+      stroke-linejoin: round
+  .camera-bottom
+    position: absolute
+    left: 2.6vw
+    right: 2.6vw
+    bottom: 3.5vh
+    display: grid
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)
+    align-items: end
+    gap: 20px
+  .camera-hints
+    display: flex
+    flex-direction: column
+    gap: 8px
+    align-items: flex-start
+    &.right
+      align-items: flex-end
+  .camera-capture
     display: flex
     flex-direction: column
     align-items: center
-    justify-content: space-between
-    @include fluid("padding-top", 60)
-    @include fluid("padding-bottom", 60)
-  .photo__bottom_buttons
-    z-index: 1
-    display: flex
-    align-items: center
-    justify-content: space-between
-    @include fluid("font-size", 18)
-    white-space: nowrap
-    @include fluid("margin-right", 15)
-    .photo__bottom_button
-      font-weight: bold
-      color: black
-      background: #FDFFFC
-      @include fluid("border-radius", 6)
-      @include fluid("padding-left", 10)
-      @include fluid("padding-right", 10)
-      @include fluid("padding-top", 10)
-      @include fluid("padding-bottom", 10)
-      @include fluid("margin-right", 12)
-      @include fluid("min-width", 39)
-      @include fluid("min-height", 39)
-      display: flex
-      align-items: center
-      justify-content: center
-    &.ml-20
-      @include fluid("margin-left", 20)
-  .photo__absolute_rightbottom
-    display: flex
-    justify-content: space-between
-    align-items: center
-    position: absolute
-    @include fluid("right", 60)
-    @include fluid("bottom", 60)
-  .photo__absolute_leftbottom
-    display: flex
-    justify-content: space-between
-    align-items: center
-    position: absolute
-    @include fluid("left", 60)
-    @include fluid("bottom", 60)
-  .mr-5
-    @include fluid("margin-right", 5)
-  .mr-10
-    @include fluid("margin-right", 10)
-  .photo__mouseleft
-    @include fluid("width", 40)
-    @include fluid("height", 40)
-    background: url('./images/mouse.png')
-    background-repeat: no-repeat
-    background-position: center
-    background-size: cover
-  .photo__mousemiddle
-    @include fluid("width", 40)
-    @include fluid("height", 40)
-    background: url('./images/mouse__middle.png')
-    background-repeat: no-repeat
-    background-position: center
-    background-size: cover
-  .photo__mouseright
-    @include fluid("width", 40)
-    @include fluid("height", 40)
-    background: url('./images/mouse_back.png')
-    background-repeat: no-repeat
-    background-position: center
-    background-size: cover
+    gap: 9px
+    .camera-hint
+      font-weight: 700
+  .camera-shutter
+    display: grid
+    place-items: center
+    height: clamp(52px, 7.13vh, 77px)
+    width: clamp(52px, 7.13vh, 77px)
+    border: 3px solid #fff
+    border-radius: 50%
+    background: transparent
+    &::before
+      content: ''
+      height: 83%
+      width: 83%
+      border-radius: 50%
+      background: #fff

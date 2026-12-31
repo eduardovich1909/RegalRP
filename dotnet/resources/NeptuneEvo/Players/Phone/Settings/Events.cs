@@ -17,6 +17,10 @@ namespace NeptuneEvo.Players.Phone.Settings
         public void OnUpdateForbesVisible(ExtPlayer player) => 
             Repository.OnUpdateForbesVisible(player);
         
+        [RemoteEvent("server.phone.settings.display")]
+        public void OnUpdateDisplay(ExtPlayer player, int brightness, bool doNotDisturb) =>
+            Repository.OnUpdateDisplay(player, brightness, doNotDisturb);
+
         [RemoteEvent("server.phone.settings.avatar")]
         public void OnUpdateAvatar(ExtPlayer player, string avatar) => 
             Repository.OnUpdateAvatar(player, avatar);

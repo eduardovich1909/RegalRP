@@ -307,7 +307,7 @@ gm.events.add(clientName + "msgAdd", (number, text, date, type) => {
         else if (type === messageType.img)
             notifyText = translateText("Вложение: фотография");
 
-        mp.events.call('phone.notify', number, notifyText, 5);
+        if(!global.phoneDoNotDisturb?.())mp.events.call('phone.notify', number, notifyText, 5);
     }
 
     updateListData (number, JSON.parse(date), text, type, false, isStatus);

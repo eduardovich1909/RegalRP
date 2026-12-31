@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+test('display settings: canonical defaults, explicit requests, confirmed state, SIM replacement and bounds',()=>{
+ const events=new Map(),rpcs=new Map(),remote=[],emitted=[];
+ const s={global:{},gm:{events:{add:(n,f)=>events.set(n,f)}},rpc:{register:(n,f)=>rpcs.set(n,f)},mp:{events:{callRemote:(...v)=>remote.push(v)},gui:{emmit:v=>emitted.push(v)}}};
+ vm.runInNewContext(read('src_client/phone/settings.js'),s);
+ const get=()=>JSON.parse(rpcs.get('rpc.phone.settings.display')());
+ assert.deepEqual(get(),{brightness:100,doNotDisturb:false});
+ events.get('client.phone.settings.init')(JSON.stringify({Brightness:65,DoNotDisturb:true}));
+ assert.deepEqual(get(),{brightness:65,doNotDisturb:true});
+ assert.equal(s.global.phoneDoNotDisturb(),true);
+ for(const args of [[0,true],[101,true],[30.5,true],[60,'true']])events.get('client.phone.settings.display')(...args);
+ assert.equal(remote.length,0);
+ events.get('client.phone.settings.display')(80,false);
+ assert.deepEqual(remote,[['server.phone.settings.display',80,false]]);
+ assert.equal(get().brightness,65);
+ events.get('client.phone.settings.displayAccepted')(80,false);
+ assert.equal(remote.length,1);assert.deepEqual(get(),{brightness:80,doNotDisturb:false});
+ assert.ok(emitted[0].includes('phoneDisplaySettings'));
+ events.get('client.phone.settings.init')('{}');assert.deepEqual(get(),{brightness:100,doNotDisturb:false});
+ events.get('client.phone.settings.init')('{bad');assert.deepEqual(get(),{brightness:100,doNotDisturb:false});
+});
+test('settings server guard and actual quiet call/message behavior',()=>{
+ const repo=read('dotnet/resources/NeptuneEvo/Players/Phone/Settings/Repository.cs');
+ const method=repo.slice(repo.indexOf('public static void OnUpdateDisplay'),repo.indexOf('public static void OnUpdateWallpaper'));
+ for(const required of ['brightness<30','brightness>100','IsSpawned','IsConnect','ReferenceEquals(Main.GetPlayerByUUID','Character.Change.Repository.Gate','client.phone.settings.displayAccepted'])assert.ok(method.includes(required),required);
+ assert.equal((repo.match(/if \(phoneData.Settings.DoNotDisturb\) return;/g)||[]).length,2);
+ for(const path of ['src_client/phone/call.js','src_client/phone/message.js'])assert.ok(read(path).includes("if(!global.phoneDoNotDisturb?.())mp.events.call('phone.notify'"));
+ assert.ok(read('src_cef/src/views/player/hudevo/phonenew/index.svelte').includes('style:filter={$phoneDisplayPrefs.brightness<100'));
+});

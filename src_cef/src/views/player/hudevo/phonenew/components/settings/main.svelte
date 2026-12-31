@@ -4,7 +4,22 @@
     import { fade } from 'svelte/transition'
     import { charSim, charName } from 'store/chars';
     import { executeClientAsyncToGroup, executeClientToGroup } from "api/rage";
+    import { phoneDisplayPrefs } from '../../stores';
     export let onSelectedView;
+
+    function updateBrightness(event) {
+        const brightness=Number(event.currentTarget.value);
+        if(!Number.isSafeInteger(brightness)||brightness<30||brightness>100||!$phoneDisplayPrefs.ready)return;
+        phoneDisplayPrefs.update(v=>({...v,brightness}));
+    }
+    function commitDisplay(){
+        if($phoneDisplayPrefs.ready)executeClientToGroup("settings.display",$phoneDisplayPrefs.brightness,$phoneDisplayPrefs.doNotDisturb);
+    }
+    function updateDnd(event){
+        if(!$phoneDisplayPrefs.ready)return;
+        phoneDisplayPrefs.update(v=>({...v,doNotDisturb:event.currentTarget.checked}));
+        commitDisplay();
+    }
 
     // Native checkbox keyboard activation remains intact; stop the game bridge
     // receiving the same Space release as a shortcut.
@@ -78,19 +93,21 @@
             </div>
         </div>
         <div class="newphone__settings_element">
-            <div class="newphone__settings_icon forbes">
-                <div class="forbes"></div>
-            </div>
-            <div class="box-between w-1">
-                <div>{translateText('player2', 'Приватность в Forbes')}</div>
-                <div class="sound__input-block switch-box">
-                    <label class="switch">
-                        <input type="checkbox" role="switch" class="native-phone-switch" aria-label="Приватность в Forbes" checked={forbesVisible} onchange={updateForbesVisible} onkeydown={stopSwitchKey} onkeyup={stopSwitchKey}>
-                        <span class="slider round"></span>
-                    </label>
-                </div>
+            <div class="newphone__settings_icon regal-dnd-icon" aria-hidden="true">☾</div>
+            <div class="box-between w-1"><div>Не беспокоить</div>
+                <div class="sound__input-block switch-box"><label class="switch">
+                    <input type="checkbox" role="switch" class="native-phone-switch" aria-label="Не беспокоить" checked={$phoneDisplayPrefs.doNotDisturb} onchange={updateDnd} disabled={!$phoneDisplayPrefs.ready} onkeydown={stopSwitchKey} onkeyup={stopSwitchKey}>
+                    <span class="slider round"></span>
+                </label></div>
             </div>
         </div>
+        <div class="newphone__settings_element">
+            <div class="newphone__settings_icon regal-brightness-icon" aria-hidden="true">☀</div>
+            <div class="box-between w-1"><div>Яркость</div>
+                <input class="regal-brightness-slider" type="range" min="30" max="100" step="1" value={$phoneDisplayPrefs.brightness} aria-label="Яркость" disabled={!$phoneDisplayPrefs.ready} oninput={updateBrightness} onchange={commitDisplay}>
+            </div>
+        </div>
+        <div class="regal-settings-spacer"></div>
         <div class="newphone__settings_element" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=> onSelectedView("Wallpaper")}>
             <div class="newphone__settings_icon wallpaper"></div>
             <div class="box-between w-1">
@@ -112,6 +129,22 @@
                 <div class="phoneicons-Button newphone__chevron-back"></div>
             </div>
         </div>
+        <div class="regal-settings-spacer"></div>
+        <div class="newphone__settings_element">
+            <div class="newphone__settings_icon forbes">
+                <div class="forbes"></div>
+            </div>
+            <div class="box-between w-1">
+                <div>{translateText('player2', 'Приватность в Forbes')}</div>
+                <div class="sound__input-block switch-box">
+                    <label class="switch">
+                        <input type="checkbox" role="switch" class="native-phone-switch" aria-label="Приватность в Forbes" checked={forbesVisible} onchange={updateForbesVisible} onkeydown={stopSwitchKey} onkeyup={stopSwitchKey}>
+                        <span class="slider round"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+        <div class="regal-settings-spacer"></div>
         {#if $charSim !== -1}
         <div class="newphone__settings_element bot" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onRemoveSim}>
             <div class="red">

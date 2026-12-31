@@ -1,10 +1,12 @@
 <script>
+    import LicenseIcon from './license-icon.svelte';
     import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
     import { experienceThreshold } from 'api/progression.mjs';
     import { translateText } from 'lang';
     import { otherStatsData } from 'store/account';
     import { charData, charEXP, charLVL, charMoney, charBankMoney, charWanted, charWorkID, passiveXpMilliseconds, passiveXpActive } from 'store/chars';
     import { passiveMinutesRemaining } from 'api/passive-progress.mjs';
+    import { combinedBalance, onlineMinutes, financialPeriod, periods } from 'api/regal-character-statistics.mjs';
     import { format } from 'api/formatter';
     import moment from 'moment';
     import fraction from 'json/fraction.js';
@@ -15,6 +17,11 @@
     export let selectedTab = 'Основное';
     let showLogin = false;
     let LicId = 0;
+    let earnedPeriod='today', spentPeriod='today', onlinePeriod='today';
+    $: totalBalance=combinedBalance(cash,bankBalance);
+    $: totalEarned=financialPeriod(data,earnedPeriod,'earned');
+    $: totalSpent=financialPeriod(data,spentPeriod,'spent');
+    $: playedMinutes=onlineMinutes(data,onlinePeriod);
     $: isOther = Boolean($otherStatsData?.Name);
     // Always consume the real game stores, including live bank/cash and XP updates.
     $: data = isOther ? $otherStatsData : $charData;
@@ -45,7 +52,6 @@
     };
     const rank = item => Math.max(0, Math.min(5, Number(item.currentLevel) || 0));
     const skillProgress = item => rank(item) >= 5 ? 100 : Math.max(0, Math.min(100, rank(item) * 20 + (Number(item.nextLevel)>0 ? Math.min(1,Math.max(0,Number(item.current)/Number(item.nextLevel))) * 20 : 0)));
-    const licenseIcons = ['inv-lic-moto','inv-lic-car','inv-lic-truck','inv-lic-boat','inv-lic-helipad','inv-lic-drone','inv-lic-gun','inv-lic-medical','inv-lic-health'];
     const LicData = [
         [translateText('player2', 'Лицензия на мотоцикл'), translateText('player2', 'Получить данную лицензию можно в здании автошколы. Полиция может оштрафовать за езду без лицензии.')],
         [translateText('player2', 'Лицензия на легковой транспорт'), translateText('player2', 'Получить данную лицензию можно в здании автошколы. Требуется для работы таксистом, почтальоном и механиком. Полиция может оштрафовать за езду без лицензии.')],
@@ -85,10 +91,11 @@
 
 {#if ready}
     <section class="regal-stats">
+        {#if selectedTab !== 'Статистика'}
         <div class="regal-stat-hero">
             <div class="regal-stat-identity">
                 <div class="regal-stat-avatar" aria-hidden="true">{initials}</div>
-                <div><span class="regal-stat-small">ПЕРСОНАЖ / #{data.UUID}</span><h2>{data.Name}</h2><p>{jobs[work] || 'Безработный'} <span>·</span> {vipinfo[data.VipLvl] || 'Игрок'}</p></div>
+                <div><span class="regal-stat-small">#{data.UUID}</span><h2>{data.Name}</h2><p>{jobs[work] || 'Безработный'} <span>·</span> {vipinfo[data.VipLvl] || 'Игрок'}</p></div>
             </div>
             <div class="regal-stat-progress">
                 <div class="regal-stat-progress-top"><span>Уровень <strong>{level}</strong></span><span>{experience} / {threshold} EXP</span></div>
@@ -96,42 +103,40 @@
                 {#if minutes !== null}<small>До +1 EXP: {minutes} мин.{$passiveXpActive === false ? ' (пауза)' : ''}</small>{/if}
             </div>
         </div>
+        {/if}
         {#if selectedTab === 'Основное'}
             <div class="regal-stat-balance-grid">
-                <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Наличные</div><strong>{money(cash)}</strong><small>На руках</small></article>
+                <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Наличные</div><strong>{money(cash)}</strong></article>
                 <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Банковский счёт</div><strong>{money(bankBalance)}</strong><small>Счёт #{valueOrDash(data.Bank)}</small></article>
-                <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Время в игре сегодня</div><strong>{duration(data.TodayTime)}</strong><small>Фактический онлайн</small></article>
+                <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Время в игре сегодня</div><strong>{duration(data.TodayTime)}</strong></article>
             </div>
-            <div class="regal-stat-tiles" aria-label="Данные персонажа">
-                {#each profileRows as [name,val]}
-                    <article class="regal-stat-card regal-stat-tile">
-                        <span class="regal-stat-label">{name}</span><strong>{valueOrDash(val)}</strong>
-                    </article>
-                {/each}
-                {#each accountRows as [name,val]}
-                    <article class="regal-stat-card regal-stat-tile">
-                        <span class="regal-stat-label">{name}</span>
-                        {#if name === 'Логин'}<div class="regal-stat-private"><strong>{showLogin ? valueOrDash(val) : '••••••••'}</strong><button type="button" aria-label={showLogin?'Скрыть логин':'Показать логин'} on:click={()=>showLogin=!showLogin}>{showLogin?'Скрыть':'Показать'}</button></div>{:else}<strong>{valueOrDash(val)}</strong>{/if}
-                    </article>
-                {/each}
-                <article class="regal-stat-card regal-stat-tile"><span class="regal-stat-label">Недвижимость</span><strong>{hasHome ? '#'+data.houseId : 'Нет'}</strong></article>
-                <article class="regal-stat-card regal-stat-tile"><span class="regal-stat-label">Бизнес</span><strong>{hasBusiness ? '#'+data.BizId : 'Нет'}</strong></article>
-                {#if hasHome}<article class="regal-stat-card regal-stat-tile"><span class="regal-stat-label">Гаражных мест</span><strong>{valueOrDash(data.maxcars)}</strong></article>{/if}
+            <div class="graphite-profile-groups">
+                <article class="regal-stat-card"><h3>Личные данные</h3><dl class="regal-stat-rows">
+                    {#each profileRows as [name,val]}<div><dt>{name}</dt><dd>{valueOrDash(val)}</dd></div>{/each}
+                </dl></article>
+                <article class="regal-stat-card"><h3>Аккаунт</h3><dl class="regal-stat-rows">
+                    {#each accountRows as [name,val]}<div><dt>{name}</dt><dd>
+                        {#if name === 'Логин'}<div class="regal-stat-private"><strong>{showLogin ? valueOrDash(val) : '••••••••'}</strong><button type="button" aria-label={showLogin?'Скрыть логин':'Показать логин'} on:click={()=>showLogin=!showLogin}>{showLogin?'Скрыть':'Показать'}</button></div>{:else}{valueOrDash(val)}{/if}
+                    </dd></div>{/each}
+                </dl></article>
+            </div>
+            <div class="graphite-property-summary">
+                <article class="regal-stat-card"><span class="regal-stat-label">Недвижимость</span><strong>{hasHome ? '#'+data.houseId : 'Нет'}</strong></article>
+                <article class="regal-stat-card"><span class="regal-stat-label">Бизнес</span><strong>{hasBusiness ? '#'+data.BizId : 'Нет'}</strong></article>
+                {#if hasHome}<article class="regal-stat-card"><span class="regal-stat-label">Гаражных мест</span><strong>{valueOrDash(data.maxcars)}</strong></article>{/if}
             </div>
         {:else if selectedTab === 'Статистика'}
-            <div class="regal-stat-grid">
-                <article class="regal-stat-card"><h3>Игровая активность</h3><dl class="regal-stat-rows">
-                    <div><dt>Онлайн сегодня</dt><dd>{duration(data.TodayTime)}</dd></div>
-                    <div><dt>Онлайн за месяц</dt><dd>{duration(data.MonthTime)}</dd></div>
-                    <div><dt>Онлайн за год</dt><dd>{duration(data.YearTime)}</dd></div>
-                    <div><dt>Общий онлайн</dt><dd>{duration(data.TotalTime)}</dd></div>
-                    <div><dt>Дата создания</dt><dd>{date(data.CreateDate)}</dd></div>
-                </dl></article>
-                <article class="regal-stat-card"><h3>Статус и нарушения</h3><dl class="regal-stat-rows">
-                    <div><dt>Уровень розыска</dt><dd class:regal-stat-alert={Number(wanted)>0}>{Number(wanted)>0 ? wanted : 'Нет'}</dd></div>
-                    <div><dt>Предупреждения</dt><dd class:regal-stat-alert={Number(data.Warns)>0}>{valueOrDash(data.Warns)}</dd></div>
-                    {#if Number(data.Warns)>0}<div><dt>Действуют до</dt><dd>{date(data.Unwarn)}</dd></div>{/if}
-                </dl></article>
+            <div class="regal-stat-overview" aria-label="Статистика персонажа">
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Баланс</span><strong>{money(totalBalance)}</strong></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Уровень</span><strong>{valueOrDash(level)}</strong><div class="regal-stat-progress-track" role="progressbar" aria-label="Прогресс уровня" aria-valuenow={progress} aria-valuemax="100" aria-valuemin="0"><span style:width={progress+'%'}></span></div><small>{valueOrDash(experience)} / {threshold || '—'} EXP</small></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">До +1 EXP</span><strong>{minutes===null?'—':minutes+' мин.'}</strong>{#if minutes!==null&&$passiveXpActive===false}<small>Пауза</small>{/if}</article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Заработано</span><strong title={totalEarned===null?'История доходов пока недоступна':undefined}>{money(totalEarned)}</strong><div class="regal-stat-periods" aria-label="Период доходов">{#each periods as [id,label]}<button type="button" aria-pressed={earnedPeriod===id} class:active={earnedPeriod===id} on:click={()=>earnedPeriod=id}>{label}</button>{/each}</div></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Потрачено</span><strong title={totalSpent===null?'История расходов пока недоступна':undefined}>{money(totalSpent)}</strong><div class="regal-stat-periods" aria-label="Период расходов">{#each periods as [id,label]}<button type="button" aria-pressed={spentPeriod===id} class:active={spentPeriod===id} on:click={()=>spentPeriod=id}>{label}</button>{/each}</div></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Время в игре</span><strong title={playedMinutes===null?'Данные за этот период недоступны':undefined}>{duration(playedMinutes)}</strong><div class="regal-stat-periods" aria-label="Период игрового времени">{#each periods as [id,label]}<button type="button" aria-pressed={onlinePeriod===id} class:active={onlinePeriod===id} on:click={()=>onlinePeriod=id}>{label}</button>{/each}</div></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Дата регистрации</span><strong>{data.CreateDate&&moment(data.CreateDate).isValid()?moment(data.CreateDate).format('DD.MM.YYYY'):'—'}</strong></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Промокод</span><strong title="Связанный с персонажем промокод пока недоступен">—</strong></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Розыск</span><strong class:regal-stat-alert={Number(wanted)>0}>{wanted==null?'—':Number(wanted)>0?wanted:'Нет'}</strong></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Предупреждения</span><strong class:regal-stat-alert={Number(data.Warns)>0}>{valueOrDash(data.Warns)}</strong></article>
             </div>
         {:else if selectedTab === 'Имущество'}
             <div class="regal-stat-grid">
@@ -160,7 +165,7 @@
                 <div class="regal-license-grid">
                     {#each LicData as license, index}
                         <button class="regal-license-button" class:active={LicId===index} type="button" on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>LicId=index}>
-                            <span class={licenseIcons[index]} aria-hidden="true"></span>
+                            <span class="regal-license-pictogram" aria-hidden="true"><LicenseIcon {index}/></span>
                             <strong>{license[0]}</strong>
                             <small class:regal-license-valid={bool(licenses[index])}>{bool(licenses[index])?'Получена':'Не получена'}</small>
                         </button>

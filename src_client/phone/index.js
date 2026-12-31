@@ -28,6 +28,7 @@ require("./recents");
 require("./cars");
 require("./job/index");
 require("./settings");
+require("./bank");
 require("./forbes");
 require("./notify");
 require("./auction");
@@ -60,9 +61,37 @@ global.binderFunctions.openPlayerMenu = () => {// M key
     mp.events.call(clientName + "open")
 };
 
+// F3 is an independent HUD panel: no physical phone, phone animation or SIM required.
+global.isNavigationOpen = false;
+global.navigationSession = 0;
+const navigationBlocked = () => !global.loggedin || global.chatActive || global.editing ||
+    global.cuffed || global.isDeath === true || global.isDemorgan === true ||
+    global.attachedtotrunk || global.phoneCameraOpen || global.isPhoneOpen;
+function closeNavigation(token=global.navigationSession) {
+    if (!global.isNavigationOpen || token!==global.navigationSession) return;
+    global.isNavigationOpen = false;
+    mp.gui.emmit(`window.regalNavigation.setOpen(false, ${token})`);
+    if (global.menuOpened) global.menuClose();
+}
 global.binderFunctions.openNavigation = () => {
-    mp.events.call(clientName + "open", "maps");
+    if (global.isNavigationOpen) {closeNavigation();return;}
+    if (navigationBlocked() || global.menuCheck()) return;
+    global.menuOpen(true);
+    global.isNavigationOpen = true;
+    global.navigationSession++;
+    mp.gui.emmit(`window.regalNavigation.setOpen(true, ${global.navigationSession})`);
 };
+gm.events.add('client.navigation.close',token=>{if(Number.isSafeInteger(token))closeNavigation(token);});
+gm.events.add('client.navigation.inputFocus',(token,toggled)=>{
+    if (!global.isNavigationOpen || token!==global.navigationSession || typeof toggled !== 'boolean') return;
+    global.menuOpen(!toggled);
+});
+gm.events.add('render',()=>{
+    if(!global.isNavigationOpen)return;
+    if(navigationBlocked()||!global.menuOpened){closeNavigation();return;}
+    // CEF keyboard events can be absent while the game control is disabled.
+    if(mp.game.controls?.isDisabledControlJustReleased?.(0,200))closeNavigation();
+});
 
 let inFocus = false;
 gm.events.add(clientName + "inputFocus", (toggled) => {
@@ -75,12 +104,12 @@ gm.events.add(clientName + "inputFocus", (toggled) => {
 
 let phoneOpenAntiFlood = 0;
 
-gm.events.add(clientName + "open", (initialPage = "mainmenu") => {
+gm.events.add(clientName + "open", () => {
     if (!global.loggedin || global.chatActive || global.editing || global.cuffed || global.isDeath == true || global.isDemorgan == true || global.attachedtotrunk || inFocus || phoneOpenAntiFlood > Date.now() || global.phoneCameraOpen) return;
 
     if (!global.isPhoneOpen) {
         if (global.menuCheck()) return;
-        mp.gui.emmit(`window.hudStore.isHudNewPhone (true, "${initialPage === "maps" ? "maps" : "mainmenu"}")`);
+        mp.gui.emmit(`window.hudStore.isHudNewPhone (true, "mainmenu")`);
         mp.events.callRemote(serverName + "open");
         global.menuOpen(true);
         global.isPhoneOpen = true;

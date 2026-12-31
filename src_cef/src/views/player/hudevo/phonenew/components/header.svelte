@@ -4,7 +4,7 @@
     import { charSim } from 'store/chars';
     import { currentPage } from '../stores';
     export let light=undefined;
-    $: whiteText=light??['mainmenu','lockscreen','callView','camera','weather','radio','maps'].includes($currentPage);
+    $: whiteText=light??['mainmenu','lockscreen','callView','camera','weather','radio','call','messages','settings','cars'].includes($currentPage);
 </script>
 <div class="newphone__header regal-status-bar" class:regal-white={whiteText}>
     <span class="regal-status-time">{TimeFormat($serverDateTime,'H:mm')}</span>

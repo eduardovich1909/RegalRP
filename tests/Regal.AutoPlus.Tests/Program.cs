@@ -37,3 +37,11 @@ Parallel.For(0, 1000, i => { if (gate.TryStart(1000, out _)) System.Threading.In
 Check(admitted == 1, "1000 concurrent same-tick requests admit exactly one");
 Check(gate.TryStart(long.MaxValue, out delay) && !gate.TryStart(long.MaxValue, out delay) && delay == 500, "timestamp boundary cannot overflow window");
 Console.WriteLine($"{checks} Auto Plus snapshot and throttle checks passed");
+
+Check(KeyAccessRules.TryIdentity("123_0",out var vehicle,out var generation)&&vehicle==123&&generation==0,"exact issued key payload");
+Check(KeyAccessRules.Matches("123_8",123,8),"current duplicate key succeeds");
+Check(!KeyAccessRules.Matches("123_8",123,9),"lock revision invalidates duplicate");
+Check(!KeyAccessRules.Matches("123_8",124,8),"other asset identity invalidates duplicate");
+foreach(var token in new string[]{null,"","0_0","-1_0","12_-1","12_00","012_1","12_+1","12_1_2"," 12_1","12_1 ","12_2147483648","2147483648_0"})
+    Check(!KeyAccessRules.TryIdentity(token,out _,out _),"malformed key cannot become a candidate: "+token);
+Console.WriteLine($"{checks} Auto Plus exact key, native plate and throttle checks passed");

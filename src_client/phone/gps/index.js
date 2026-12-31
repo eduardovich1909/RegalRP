@@ -131,9 +131,15 @@ rpc.register(rpcName+"catalog",()=>{
     });
     return JSON.stringify({state:catalogState,revision,position,categories,rows});
 });
-rpc.register(rpcName+"setRoute",selection=>{
+function confirmRoute(selection){
     if(catalogState!=="ready"||selection?.revision!==revision||typeof selection.key!=="string")return JSON.stringify({ok:false});
     return JSON.stringify({ok:waypoint(activeRows.get(selection.key))});
+}
+rpc.register(rpcName+"setRoute",confirmRoute);
+// Standalone F3 only accepts a route from the currently open panel session.
+rpc.register("rpc.navigation.setRoute",selection=>{
+    if(!global.isNavigationOpen||selection?.session!==global.navigationSession)return JSON.stringify({ok:false});
+    return confirmRoute(selection);
 });
 
 // Keep legacy RPC contracts for existing screens/help and regression tests;

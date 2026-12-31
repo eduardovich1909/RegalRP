@@ -40,6 +40,24 @@ namespace NeptuneEvo.Players.Phone.Settings
             phoneData.Settings.Avatar = avatar;
         }
         
+        // A phone setting belongs only to the current connected, spawned character/SIM.
+        public static void OnUpdateDisplay(ExtPlayer player, int brightness, bool doNotDisturb)
+        {
+            if(player==null||!player.Exists || brightness<30 || brightness>100) return;
+            lock(Character.Change.Repository.Gate)
+            {
+                var character=player.GetCharacterData();
+                var session=player.GetSessionData();
+                if(character?.IsSpawned!=true||session?.IsConnect!=true||
+                    !ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player)) return;
+                var phoneData=player.getPhoneData();
+                if(phoneData?.Settings==null)return;
+                phoneData.Settings.Brightness=brightness;
+                phoneData.Settings.DoNotDisturb=doNotDisturb;
+                Trigger.ClientEvent(player,"client.phone.settings.displayAccepted",brightness,doNotDisturb);
+            }
+        }
+
         public static void OnUpdateWallpaper(ExtPlayer player, string wallpaper)
         {
             var phoneData = player.getPhoneData();
@@ -116,7 +134,7 @@ namespace NeptuneEvo.Players.Phone.Settings
             if (phoneData == null || phoneData.Settings == null) 
                 return;
 
-            phoneData.Settings.BellId = bellId;
+            if (bellId >= 0 && bellId < SoundsCall.Count) phoneData.Settings.BellId = bellId;
         }
         
         public static void OnUpdateSmsId(ExtPlayer player, int smsId)
@@ -125,7 +143,7 @@ namespace NeptuneEvo.Players.Phone.Settings
             if (phoneData == null || phoneData.Settings == null) 
                 return;
 
-            phoneData.Settings.SmsId = smsId;
+            if (smsId >= 0 && smsId < SoundsNotify.Count) phoneData.Settings.SmsId = smsId;
         }
 
         private static List<string> SoundsCall = new List<string>
@@ -245,7 +263,10 @@ namespace NeptuneEvo.Players.Phone.Settings
             if (phoneData == null || phoneData.Settings == null) 
                 return;
             
-            Sounds.PlayPlayer3d(player, SoundsCall[phoneData.Settings.BellId], new SoundData
+            if (phoneData.Settings.DoNotDisturb) return;
+            int id=phoneData.Settings.BellId;
+            if(id<0||id>=SoundsCall.Count)id=0;
+            Sounds.PlayPlayer3d(player, SoundsCall[id], new SoundData
             {
                 volume = 0.15
             }); 
@@ -280,7 +301,10 @@ namespace NeptuneEvo.Players.Phone.Settings
             if (phoneData == null || phoneData.Settings == null) 
                 return;
             
-            Sounds.PlayPlayer3d(player, SoundsNotify[phoneData.Settings.SmsId], new SoundData
+            if (phoneData.Settings.DoNotDisturb) return;
+            int id=phoneData.Settings.SmsId;
+            if(id<0||id>=SoundsNotify.Count)id=0;
+            Sounds.PlayPlayer3d(player, SoundsNotify[id], new SoundData
             {
                 volume = 0.25
             }); 

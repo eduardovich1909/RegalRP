@@ -79,7 +79,7 @@
     <Header />
     <div class="ap-content">
         <div class="ap-list-view" class:ap-hidden={!!chosen}>
-            <div class="ap-heading"><div><div class="ap-eyebrow">REGAL</div><h2>Auto Plus</h2></div><button type="button" class="ap-refresh" onclick={load} title="Обновить список" aria-label="Обновить список">↻</button></div>
+            <div class="ap-heading"><h2>Auto Plus</h2></div>
             {#if catalog.state==='loading'}
                 <div class="ap-empty" role="status">Загрузка транспорта…</div>
             {:else if catalog.state==='error'}

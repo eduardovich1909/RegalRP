@@ -261,6 +261,7 @@ namespace NeptuneEvo.MoneySystem
             var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
             if(account==null||character==null||session==null||quote==null)return false;
             Data source,destination;
+            var phone=quote.IsPhone?player.getPhoneData():null;
             lock(Character.Change.Repository.Gate)
             lock(account)
             lock(character)
@@ -271,7 +272,9 @@ namespace NeptuneEvo.MoneySystem
                     session.IsConnect&&session.BalanceWritesOpen&&!character.PurchaseProgressUncertain&&!account.PurchaseStateUncertain&&!account.ReferralVipUncertain&&
                     character.UUID==quote.Actor&&account.Chars.Contains(quote.Actor)&&string.Equals(account.Login,quote.Login,StringComparison.OrdinalIgnoreCase)&&
                     character.Bank==quote.Source&&player.Name==quote.SourceHolder&&character.LVL>=1&&character.DemorganTime<=0&&
-                    (character.WantedLVL==null||character.WantedLVL.Level<=0)&&(quote.DestinationType==1||quote.Admin&&character.AdminLVL>0);
+                    (character.WantedLVL==null||character.WantedLVL.Level<=0)&&(quote.DestinationType==1||quote.Admin&&character.AdminLVL>0)&&
+                    (!quote.IsPhone||Players.Phone.Fleeca.Repository.CurrentPhone(player,phone,quote.SourcePhone)&&
+                        Players.Phone.Fleeca.Repository.CurrentRecipient(quote));
                 if(!Current()||DateTime.UtcNow>=quote.ExpiresUtc||!RenameBanksAvailable(new[]{quote.Source,quote.Destination})||
                     !Accounts.TryGetValue(quote.Source,out source)||!Accounts.TryGetValue(quote.Destination,out destination)||
                     source.Type!=1||source.Holder!=quote.SourceHolder||destination.Type!=quote.DestinationType||destination.Holder!=quote.DestinationHolder||

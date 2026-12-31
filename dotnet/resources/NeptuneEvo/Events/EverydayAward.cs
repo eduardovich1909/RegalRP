@@ -15,6 +15,7 @@ using System.Globalization;
 using System.Linq;
 using Localization;
 using NeptuneEvo.Players.Phone.Messages.Models;
+using NeptuneEvo.Players;
 
 namespace NeptuneEvo.Events
 {
@@ -265,12 +266,12 @@ namespace NeptuneEvo.Events
             {
                 var award = new List<object>();
                 
-                var everyDayAward = EverydayAwardsData[WeekBonusSlotId];
-                award.Add(everyDayAward.Desc);//0
-                award.Add(everyDayAward.Type);//1
-                award.Add(everyDayAward.ItemId);//2
-                award.Add(everyDayAward.Data);//3
-                award.Add(everyDayAward.Img);//4
+                // Login HUD announces the weekly event, not the unclaimed contents.
+                award.Add("Сюрприз");
+                award.Add(null);
+                award.Add(null);
+                award.Add(null);
+                award.Add(null);
                 
                 if (characterData.Time.WeekTime >= WeekGameTime) 
                     award.Add(0); //5
@@ -282,6 +283,28 @@ namespace NeptuneEvo.Events
         }
         
         
+        // F2 calendar trusts current account/character state, not a CEF status or slot argument.
+        private static bool UpdateCalendarContext(ExtPlayer player)
+        {
+            if (player == null || !player.Exists || player.GetSessionData()?.IsConnect != true ||
+                player.GetCharacterData()?.IsSpawned != true ||
+                !ReferenceEquals(Main.GetPlayerByUUID(player.GetCharacterData().UUID), player) ||
+                InitDayOfWeek != DateTime.Now.DayOfWeek) return false;
+            var accountData = player.GetAccountData();
+            var characterData = player.GetCharacterData();
+            if (accountData == null || characterData == null) return false;
+            characterData.Time = Main.GetCurrencyTime(player, characterData.Time);
+            if (accountData.ReceivedAward == null || accountData.ReceivedAward.Count <= WeekBonusSlotId) return false;
+            if (Main.WeekInfo != accountData.ReceivedAwardWeek)
+            {
+                if (accountData.ReceivedAward.Count <= IsInitOpenSlotId) return false;
+                accountData.ReceivedAwardWeek = Main.WeekInfo;
+                accountData.ReceivedAward = new List<int>() { 0, 0, 0, 0, 0, 0, 0, 0, accountData.ReceivedAward[IsInitOpenSlotId], 0, 0, 0, 0, 0, 0 };
+                accountData.ReceivedAwardDonate = 0;
+            }
+            return true;
+        }
+
         [RemoteEvent("server.rl.day.load")]
         public static void OnRewardsList(ExtPlayer player)
         {
@@ -290,67 +313,35 @@ namespace NeptuneEvo.Events
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FunctionOffByAdmins), 3000);
                 return;
             }
-            
-            var accountData = player.GetAccountData();
-            if (accountData == null) 
-                return;
-            
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-            
-            characterData.Time = Main.GetCurrencyTime(player, characterData.Time);
-            if (Main.WeekInfo != accountData.ReceivedAwardWeek)
-            {
-                accountData.ReceivedAwardWeek = Main.WeekInfo;
-                accountData.ReceivedAward = new List<int>() { 0, 0, 0, 0, 0, 0, 0, 0, accountData.ReceivedAward[IsInitOpenSlotId], 0, 0, 0, 0, 0, 0 };
-                accountData.ReceivedAwardDonate = 0;
-            }
-            
-            //
-            int slotId = WeekToInt[InitDayOfWeek];
-            var playerAwards = new List<List<object>>();
-            for(var week = 0; week <= WeekBonusSlotId; week++)
-            {
-                var everyDayAward = EverydayAwardsData[week];
-                
-                var award = new List<object>();
-                
-                award.Add(week);//0
-                //award.Add(everyDayAward.Title);//1
-                award.Add(everyDayAward.Desc);//2
-                award.Add(everyDayAward.Type);//3
-                award.Add(everyDayAward.ItemId);//4
-                award.Add(everyDayAward.Data);//5
-                award.Add(everyDayAward.Img);//6
 
-                if (Convert.ToBoolean(accountData.ReceivedAward[week]))
-                    award.Add(1);//7
-                else if (slotId == week)
+            try
+            {
+                if (!UpdateCalendarContext(player)) return;
+                var accountData = player.GetAccountData();
+                var characterData = player.GetCharacterData();
+                int slotId = WeekToInt[InitDayOfWeek];
+                var playerAwards = new List<List<object>>();
+                for (int week = 0; week <= WeekBonusSlotId; week++)
                 {
-                    if (characterData.Time.TodayTime >= GameTime) award.Add(2); //7
-                    else
-                    {
-                        award.Add(4); //7
-                        award.Add(GameTime - characterData.Time.TodayTime); //8
-                    }
+                    if (week >= EverydayAwardsData.Count) break;
+                    var everyDayAward = EverydayAwardsData[week];
+                    int status = DailyRewardCalendarRules.Status(week, slotId,
+                        Convert.ToBoolean(accountData.ReceivedAward[week]), characterData.Time.TodayTime,
+                        characterData.Time.WeekTime, GameTime, WeekGameTime);
+                    int remaining = DailyRewardCalendarRules.Remaining(week, characterData.Time.TodayTime,
+                        characterData.Time.WeekTime, GameTime, WeekGameTime);
+                    playerAwards.Add(DailyRewardCalendarRules.Project(week, status, remaining,
+                        DailyRewardCalendarRules.DateForSlot(DateTime.Now, slotId, week),
+                        week == WeekBonusSlotId ? WeekGameTime : GameTime,
+                        everyDayAward.Desc, everyDayAward.Type, everyDayAward.ItemId,
+                        everyDayAward.Data, everyDayAward.Img));
                 }
-                else if (WeekBonusSlotId == week)
-                {
-                    if (characterData.Time.WeekTime >= WeekGameTime) award.Add(2); //7
-                    else
-                    {
-                        award.Add(4); //7
-                        award.Add(WeekGameTime - characterData.Time.WeekTime); //8
-                    }
-                }
-                else if (slotId > week)
-                    award.Add(3);//7
-                
-                playerAwards.Add(award);
+                Trigger.ClientEvent(player, "client.rewardslist.day.init", JsonConvert.SerializeObject(playerAwards));
             }
-            
-            Trigger.ClientEvent(player, "client.rewardslist.day.init", JsonConvert.SerializeObject(playerAwards));
+            catch (Exception e)
+            {
+                Log.Write($"OnRewardsList Exception: {e}");
+            }
         }
 
         [RemoteEvent("server.rl.day.take")]
@@ -361,31 +352,37 @@ namespace NeptuneEvo.Events
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FunctionOffByAdmins), 3000);
                 return;
             }
-            
-            var accountData = player.GetAccountData();
-            if (accountData == null) 
-                return;
-            
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-            
-            if (!Convert.ToBoolean(accountData.ReceivedAward[slotId]))
+
+            try
             {
-                if (characterData.Time.TodayTime >= GameTime)
+                if (!DailyRewardCalendarRules.IsCalendarSlot(slotId) || !UpdateCalendarContext(player) ||
+                    slotId >= EverydayAwardsData.Count) return;
+                var accountData = player.GetAccountData();
+                var characterData = player.GetCharacterData();
+                // Only the current day or the separately eligible weekly slot may be claimed.
+                int status = DailyRewardCalendarRules.Status(slotId, WeekToInt[InitDayOfWeek],
+                    Convert.ToBoolean(accountData.ReceivedAward[slotId]), characterData.Time.TodayTime,
+                    characterData.Time.WeekTime, GameTime, WeekGameTime);
+                if (status != 2)
                 {
-                    accountData.ReceivedAward[slotId] = 1;
-                    GiveBonus(player, slotId);
+                    if (status == 1)
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyEveryDayGet), 3000);
+                    else if (status == 4 && slotId != WeekBonusSlotId)
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Everyday6h), 3000);
                     OnRewardsList(player);
-                    Accounts.Save.Repository.SaveReceived(player);
+                    return;
                 }
-                else 
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Everyday6h), 3000);
+                accountData.ReceivedAward[slotId] = 1;
+                GiveBonus(player, slotId);
+                Accounts.Save.Repository.SaveReceived(player);
+                OnRewardsList(player);
             }
-            else 
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyEveryDayGet), 3000);
+            catch (Exception e)
+            {
+                Log.Write($"OnTakeDay Exception: {e}");
+            }
         }
-        
+
         //
 
         [RemoteEvent("server.rl.donate.load")]
@@ -513,6 +510,21 @@ namespace NeptuneEvo.Events
         
         //-------------------------
         
+        private static EverydayAwardData CalendarLegacyProjection(EverydayAwardData reward, bool received)
+        {
+            // Legacy popup contract retained without leaking unclaimed calendar contents or mutating shared reward data.
+            return new EverydayAwardData
+            {
+                Day = reward.Day,
+                Active = received,
+                Title = received ? reward.Title : "Сюрприз",
+                Desc = received ? reward.Desc : null,
+                Img = received ? reward.Img : null,
+                ItemId = received ? reward.ItemId : 0,
+                Data = received ? reward.Data : null
+            };
+        }
+
         [RemoteEvent("server.everydayaward.open")]
         public static void LoadEverydayAwardInfo(ExtPlayer player, bool isInit = false)
         {
@@ -558,14 +570,12 @@ namespace NeptuneEvo.Events
                 var playerAward = new EverydayAwardData();
                 foreach (int week in WeekToInt.Values)
                 {
-                    playerAward = EverydayAwardsData[week];
-                    playerAward.Active = Convert.ToBoolean(accountData.ReceivedAward[week]);
-                    playerAwards.Add(playerAward);
+                    playerAwards.Add(CalendarLegacyProjection(EverydayAwardsData[week],
+                        Convert.ToBoolean(accountData.ReceivedAward[week])));
                 }
                 //
-                playerAward = EverydayAwardsData[WeekBonusSlotId];
-                playerAward.Active = Convert.ToBoolean(accountData.ReceivedAward[WeekBonusSlotId]);
-                playerAwards.Add(playerAward);
+                playerAwards.Add(CalendarLegacyProjection(EverydayAwardsData[WeekBonusSlotId],
+                    Convert.ToBoolean(accountData.ReceivedAward[WeekBonusSlotId])));
                 //
                 playerAward = new EverydayAwardData();
                 playerAward.Active = Convert.ToBoolean(accountData.ReceivedAward[IsInitOpenSlotId]);

@@ -40,7 +40,17 @@ with sync_playwright() as p:
     assert page.locator('.box-nav').count()==0,'I must not include navigation tabs'
     assert inv.locator('.regal-personal .regal-inv-close').count()==1
     assert inv.locator('.regal-inv-header').count()==0
-    assert inv.locator('.regal-personal-grid').evaluate('e=>parseFloat(getComputedStyle(e).gap)')<=2
+    assert inv.locator('.regal-storage-count').count()==0,'slot counts must not be presented as storage weight'
+    assert inv.locator('.regal-character .regal-panel-head').count()==0,'no duplicate character heading'
+    assert inv.locator('.regal-personal .regal-storage-weight').inner_text()=='— кг','no fabricated mass'
+    assert inv.locator('.regal-other .regal-storage-weight').inner_text()=='— кг'
+    assert inv.locator('.regal-backpack .regal-storage-weight').inner_text()=='— кг'
+    assert inv.locator('.regal-personal-grid').evaluate('e=>parseFloat(getComputedStyle(e).gap)')>=4
+    assert inv.locator('.regal-vitals').evaluate('e=>getComputedStyle(e).flexDirection')=='row'
+    assert inv.evaluate('e=>parseFloat(getComputedStyle(e).backgroundColor.split(",").at(-1))>=.65'),'bright world must not obscure inventory'
+    assert inv.locator('.regal-armor-slot .regal-equip-caption').inner_text()=='Бронежилет'
+    assert inv.locator('.regal-bag-slot .regal-equip-caption').inner_text()=='Рюкзак'
+
     assert inv.locator('.regal-personal-grid .box-item').count()==100
     assert inv.locator('.regal-ground-grid .box-item').count()==30
     assert inv.locator('.regal-backpack-grid .box-item').count()==20

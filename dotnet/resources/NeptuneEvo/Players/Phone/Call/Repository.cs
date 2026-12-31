@@ -80,6 +80,7 @@ namespace NeptuneEvo.Players.Phone.Call
                             {
                                 IsCall = false,
                                 Number = characterData.Sim,
+                                StartedAt = time,
                                 Type = CallType.Call,
                                 Target = player
                             };
@@ -94,6 +95,7 @@ namespace NeptuneEvo.Players.Phone.Call
 
                 callData.IsCall = true;
                 callData.Number = number;
+                callData.StartedAt = time;
                 callData.Type = CallType.Calling;
             
                 phoneData.Call = callData;
@@ -199,13 +201,13 @@ namespace NeptuneEvo.Players.Phone.Call
             
             if (isTalk)
             {
-                Recents.Repository.UpdateConfirm(callData.Target, time);
-                Recents.Repository.UpdateConfirm(player, time);
+                Recents.Repository.UpdateConfirm(callData.Target, characterData.Sim, callData.StartedAt, time);
+                Recents.Repository.UpdateConfirm(player, callData.Number, callData.StartedAt, time);
             }
             else
             {
-                Recents.Repository.UpdateEnd(callData.Target);
-                Recents.Repository.UpdateEnd(player);
+                Recents.Repository.UpdateEnd(callData.Target, characterData.Sim, callData.StartedAt);
+                Recents.Repository.UpdateEnd(player, callData.Number, callData.StartedAt);
             }
         }
         

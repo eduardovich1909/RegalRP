@@ -1,71 +1,24 @@
 <script>
-    import { translateText } from 'lang'
-    import {currentPage} from '../../stores'
-    import {executeClient, executeClientAsyncToGroup, executeClientToGroup} from "api/rage";
-    import { hasJsonStructure } from "api/functions";
-    export let onSelectedView;
-    export let onSelectedId;
-
-    /*{
-        type: 0,
-        isOwner: false,
-        id: 1
-    }*/
-
-    let propertyList = [{
-        id: 5,
-        type: 1
-    }]
-
-    executeClientAsyncToGroup("getProperty").then((result) => {
-        if (hasJsonStructure(result))
-            propertyList = JSON.parse(result);
-    });
-
-    const onSelectItem = (item) => {
-        if (item.type === 0) {
-            onSelectedId (item.id)
-            onSelectedView ('Houses')
-        } else if (item.type === 1) {
-            onSelectedId (item.id)
-            onSelectedView ('Business')
-        }
-    }
-    import { fade } from 'svelte/transition'
-
-    const setPoint = () => {
-        executeClient ("gps.name", translateText('player2', 'Риэлторское агентство'));
-        executeClientToGroup ("close");
-    }
+    import { currentPage } from '../../stores';
+    import { executeClient, executeClientToGroup } from 'api/rage';
+    import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
+    import PropertyIcon from './icon.svelte';
+    export let propertyList=[];
+    export let onSelect;
+    let filter='all';
+    const tabs=[['all','Все'],['house','Дома'],['business','Бизнес']];
+    $: visible=propertyList.filter(row=>filter==='all'||row.type===(filter==='house'?0:1));
+    function setPoint(){executeClient('gps.name','Риэлторское агентство');executeClientToGroup('close');}
 </script>
-<div class="newphone__rent_list" in:fade>
-    {#if propertyList && typeof propertyList === "object" && propertyList.length > 0}
-        {#each propertyList as item}
-            <div class="newphone__rent_none hover" on:click={() => onSelectItem(item)}>
-                <div class="box-column">
-                    <div class="box-flex">
-                        <div class="violet">{item.type === 0 ? "Дом" : "Бизнес"}</div>
-                        {#if item.isowner}
-                            <div class="newphone__rent_status">{item.isOwner ? "Личный" : "Подселенный"}</div>
-                        {/if}
-                    </div>
-                    <div class="gray">{translateText('player2', 'Номер')}:</div>
-                    <div class="date">
-                        №{item.id}
-                    </div>
-                </div>
-                <div class="newphone__rent_noneimage" class:house={item.type === 0} class:business={item.type === 1}></div>
-            </div>
-        {/each}
+<div class="rp-filters" aria-label="Категории имущества">{#each tabs as [id,label]}<button type="button" data-keyboard-control class:active={filter===id} aria-pressed={filter===id} onclick={()=>filter=id} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>{label}</button>{/each}</div>
+<div class="rp-list">
+    {#each visible as item (`${item.type}:${item.id}`)}
+        <button type="button" data-keyboard-control class="rp-item" onclick={()=>onSelect(item)} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>
+            <span class="rp-art"><PropertyIcon kind={item.type===0?'house':'business'}/></span>
+            <span class="rp-copy"><strong>{item.type===0?'Дом':'Бизнес'} № {item.id}</strong><small>{item.isOwner?'Личный':'Подселённый'}</small></span><span class="rp-chevron" aria-hidden="true">›</span>
+        </button>
     {:else}
-        <div class="newphone__rent_none">
-            <div class="box-column">
-                <div class="violet mb-4">{translateText('player2', 'Имущества нет')}</div>
-                <div class="gray">{translateText('player2', 'Но вы можете присмотреть что нибудь в риэлторском агенстве')}</div>
-            </div>
-            <div class="newphone__rent_noneimage"></div>
-        </div>
-        <div class="newphone__project_button property" on:click={setPoint}>{translateText('player2', 'Как добраться?')}</div>
-        <div class="newphone__project_button property" on:click={()=> currentPage.set("taxi")}>{translateText('player2', 'Вызвать такси')}</div>
-    {/if}
+        <div class="rp-empty" role="status">{propertyList.length?'В этой категории нет имущества':'Имущества нет'}</div>
+        {#if !propertyList.length}<button type="button" data-keyboard-control class="rp-action" onclick={setPoint} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>Риэлторское агентство</button><button type="button" data-keyboard-control class="rp-action" onclick={()=>currentPage.set('taxi')} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>Вызвать такси</button>{/if}
+    {/each}
 </div>

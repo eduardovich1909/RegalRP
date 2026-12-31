@@ -449,7 +449,7 @@ class Regression(unittest.TestCase):
   self.assertIn('aria-current={selectView === page.id',menu)
   self.assertIn('<Inventory visible={inventoryVisible}',menu)
   self.assertIn('{#if visible && !inventoryVisible}',menu)
-  components.update({phone+name:count for name,count in {'calls/dial.svelte':13,'calls/call.svelte':3,'calls/callView.svelte':3,'calls/contacts.svelte':3,'gps/categories.svelte':2,'gps/index.svelte':4,'gps/item.svelte':3,'gps/list.svelte':3,'property/business/menu.svelte':8,'property/houses/menu.svelte':10,'settings/main.svelte':4,'settings/soundList.svelte':2,'settings/soundSms.svelte':2,'settings/wallpaper.svelte':2,'homebutton.svelte':1}.items()})
+  components.update({phone+name:count for name,count in {'calls/dial.svelte':13,'calls/call.svelte':3,'calls/callView.svelte':3,'calls/contacts.svelte':3,'gps/categories.svelte':2,'gps/index.svelte':4,'gps/item.svelte':3,'gps/list.svelte':3,'property/business/menu.svelte':7,'property/houses/menu.svelte':9,'settings/main.svelte':4,'settings/soundList.svelte':2,'settings/soundSms.svelte':2,'settings/wallpaper.svelte':2,'homebutton.svelte':1}.items()})
   for name,count in components.items():
    text=read(base+name)
    self.assertGreaterEqual(text.count('data-keyboard-control'),count,name)
@@ -457,9 +457,13 @@ class Regression(unittest.TestCase):
     # Native buttons already supply role/focus. Require marker and release handlers on the same native control.
     controls=[tag.split('onclick=',1)[0] for tag in text.split('<button')[1:]]
     self.assertGreaterEqual(sum('type="button"' in tag and 'data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} ' in tag for tag in controls),count,name)
+   elif name in [phone+'property/business/menu.svelte',phone+'property/houses/menu.svelte']:
+    self.assertGreaterEqual(text.count('<button type="button" data-keyboard-control'),count,name)
    else:
     self.assertGreaterEqual(text.count('role="button" tabindex="0" data-keyboard-control'),count,name)
    self.assertGreaterEqual(text.count('onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick='),count,name+' activates on key release')
+  property_host=read(base+phone+'property/index.svelte')
+  self.assertRegex(property_host,r'<button type="button" data-keyboard-control aria-label="Назад к имуществу"[^>]*onkeydown=\{buttonKeyDown\} onkeyup=\{buttonKeyUp\}')
   # The new home screen renders native buttons from actual apps and dock arrays.
   home=read(base+phone+'mainmenu.svelte')
   self.assertIn('{#each apps as app (app.key)}',home)
@@ -509,7 +513,7 @@ class Regression(unittest.TestCase):
   self.assertIn('newphone__recent_call" role="button"',recent)
   self.assertIn('newphone__recent_info" role="button"',recent)
   settings=read(base+'settings/main.svelte')
-  self.assertEqual(settings.count('type="checkbox" role="switch"'),2)
+  self.assertEqual(settings.count('type="checkbox" role="switch"'),3)
   self.assertIn('event.currentTarget.checked = isAir;',settings)
   self.assertIn('event.currentTarget.checked = forbesVisible;',settings)
  def test_inventory_context_and_trade_keyboard_scope(self):

@@ -3,20 +3,24 @@ const
     rpcName = "rpc.phone.business.",
     serverName = "server.phone.business.";
 
+let expectedBiz=null;
 gm.events.add(clientName + "load", (bizId) => {
+    if(!Number.isSafeInteger(bizId)||bizId<0)return;
+    expectedBiz=bizId;stats={};stocks=[];orders=[];clearJsonStats();
     mp.events.callRemote(serverName + "load", bizId);
-
-    clearJsonStats ();
 });
+gm.events.add(clientName+'close',()=>{expectedBiz=null;stats={};stocks=[];orders=[];clearJsonStats();});
 
 let stats = {}
 let stocks = []
 let orders = []
 
-gm.events.add(clientName + "init", (statsJson, stocksJson, ordersJson) => {
+gm.events.add(clientName + "init", (statsJson, stocksJson, ordersJson, bizId, scope) => {
+    if(expectedBiz===null||bizId!==expectedBiz||!Number.isSafeInteger(scope)||scope<=0)return;
     statsJson = JSON.parse(statsJson);
 
     stats = {
+        id:bizId,scope,
         type: statsJson[0],
         tax: statsJson[1],
         cash: statsJson[2],

@@ -20,22 +20,15 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
         public static void GetData(ExtPlayer player, int bizId)
         {
             var sessionData = player.GetSessionData();
-            if (sessionData == null) 
-                return;
-            
             var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-
-            if (!characterData.BizIDs.Contains(bizId))
+            if(sessionData==null||characterData==null||player.GetAccountData()==null||!sessionData.IsConnect||!characterData.IsSpawned||
+               sessionData.Name!=player.Name||!ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID),player)) return;
+            if(!characterData.BizIDs.Contains(bizId)||!BusinessManager.BizList.TryGetValue(bizId,out var biz)||biz==null||biz.IsDeleted||biz.Owner!=sessionData.Name)
             {
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouHaveNoBusiness), 3000);
                 return;
             }
-
-            sessionData.SelectData.SelectedBiz = bizId;
-                
-            var biz = BusinessManager.BizList[bizId];
+            sessionData.SelectData.SelectedBiz=bizId;
 
             var whCount = 0;
             var whMaxCount = 0;
@@ -118,9 +111,9 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
             
             //Console.WriteLine(JsonConvert.SerializeObject(stats));
             //Console.WriteLine(JsonConvert.SerializeObject(stocks));
-            //Console.WriteLine(JsonConvert.SerializeObject(orders));
+            //Console.WriteLine(JsonConvert.SerializeObject(orders),bizId,characterData.UUID);
             
-            Trigger.ClientEvent(player, "client.phone.business.init", JsonConvert.SerializeObject(stats), JsonConvert.SerializeObject(stocks), JsonConvert.SerializeObject(orders));
+            Trigger.ClientEvent(player, "client.phone.business.init", JsonConvert.SerializeObject(stats), JsonConvert.SerializeObject(stocks), JsonConvert.SerializeObject(orders),bizId,characterData.UUID);
         }
         
         private static int GetPriceMin(string productName, int bizType, int price)

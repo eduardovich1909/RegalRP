@@ -57,8 +57,12 @@ namespace NeptuneEvo.Players.Phone
                 return;
 
             AnimStop(player);
-            
-            phoneData.IsOpen = false;
+
+            lock(Character.Change.Repository.Gate)
+            {
+                phoneData.IsOpen = false;
+                NeptuneEvo.Players.Phone.Fleeca.Repository.Clear(phoneData);
+            }
         }
         
         public static void AnimStop(ExtPlayer player)
@@ -273,7 +277,7 @@ namespace NeptuneEvo.Players.Phone
                 
                 //
                 
-                Trigger.ClientEvent(player, "client.phone.initWeather", World.Weather.Repository.WeatherJson);
+                World.Weather.Repository.SendPhoneSnapshot(player);
                 
                 //
                 

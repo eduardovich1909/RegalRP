@@ -13,7 +13,6 @@ let isPhoneThisFrame = false,
     headHeight = 0.0;
 
 let selectTimeCycle = 0;
-let isFreeMode = false;
 
 let selectAnim = 0,
     isTaskAnim = false,
@@ -30,7 +29,7 @@ const updateInterfaceState = () => {
         animName: animationList[selectAnim].name,
         emotion: translateText("Эмоция ({0})", faceAnimList[selectFaceAnim].name),
         isPhoneThisFrame: isPhoneThisFrame,
-        isFreeMode: isFreeMode,
+        isFreeMode: false,
         isDofEnabled: isDofEnabled
     }
 
@@ -38,10 +37,16 @@ const updateInterfaceState = () => {
 }
 
 global.phoneCameraOpen = false;
+let phoneOrigin=false;
 
-gm.events.add('camera.open', (_isDofEnabled = true) => {
+gm.events.add('camera.open', (_isDofEnabled = true, fromPhone = false) => {
+    if (global.phoneCameraOpen) return;
+    if (capturing||screenshotsBrowser!==null||(fromPhone===true&&!global.isPhoneOpen)) {
+        mp.gui.emmit('window.events.callEvent("camera.close", false)');
+        return;
+    }
+
     isPhoneThisFrame = false;
-    isFreeMode = false;
     isMode = false;
     isDofEnabled = _isDofEnabled;
     dofEnabled = false;
@@ -55,6 +60,7 @@ gm.events.add('camera.open', (_isDofEnabled = true) => {
     selectTimeCycle = 0;
 
     global.phoneCameraOpen = true;
+    phoneOrigin=fromPhone===true;
     global.menuClose (true);
     global.menuOpened = true;
 
@@ -65,9 +71,12 @@ gm.events.add('camera.open', (_isDofEnabled = true) => {
 
 });
 
-const onDestroy = (_isScreen) => {
+const onDestroy = (_isScreen = false) => {
+    if (!global.phoneCameraOpen) return;
+    global.phoneCameraOpen = false;
+    phoneOrigin=false;
     DestroyMobile ();
-    mp.gui.emmit(`window.events.callEvent("camera.close", ${_isScreen})`);
+    mp.gui.emmit(`window.events.callEvent("camera.close", ${_isScreen === true})`);
     mp.events.callRemote("server.phone.anim", 0);
 
     mp.events.remove("render", onRender);
@@ -76,56 +85,49 @@ const onDestroy = (_isScreen) => {
         global.menuOpen (true);
     else
         global.menuOpen ();
-
-    global.phoneCameraOpen = false;
 }
 gm.events.add("camera.close", onDestroy);
 
 let screenshotsBrowser = null;
-let nameImg = null;
+let nameImg = null, screenshotTimer=null, capturing=false;
 
+function clearScreenshot(failed=false){
+    if(screenshotTimer!==null){clearTimeout(screenshotTimer);screenshotTimer=null;}
+    const browser=screenshotsBrowser;screenshotsBrowser=null;nameImg=null;
+    try{browser?.destroy();}catch{}
+    mp.game.ui.displayRadar(true);
+    mp.gui.emmit(`window.router.opacity(1)`);
+    if(failed)mp.gui.emmit(`window.regalCameraCaptureFailed?.()`);
+}
 const onScreen = async () => {
+    if(!global.phoneCameraOpen||capturing||screenshotsBrowser!==null)return;
+    capturing=true;
     mp.gui.emmit(`window.router.opacity(0)`);
     mp.game.ui.displayRadar(false);
-
-    await mp.game.waitAsync(25);
-
-    nameImg = Date.now() + ".jpg";
-    mp.gui.takeScreenshot(nameImg, 0, 100, 0);
-
-    screenshotsBrowser = mp.browsers.new(`http://screenshots/${nameImg}`);
-
-    onDestroy (true);
-
-    mp.game.audio.playSoundFrontend(-1, "Camera_Shoot", "Phone_SoundSet_Michael", true);
-    return;
-}
+    try{
+        await mp.game.waitAsync(25);
+        if(!global.phoneCameraOpen){clearScreenshot();return;}
+        nameImg=Date.now()+".jpg";
+        mp.gui.takeScreenshot(nameImg,0,100,0);
+        screenshotsBrowser=mp.browsers.new(`http://screenshots/${nameImg}`);
+        if(!screenshotsBrowser)throw new Error('screenshot browser unavailable');
+        screenshotTimer=setTimeout(()=>clearScreenshot(true),12000);
+        onDestroy(true);
+        mp.game.audio.playSoundFrontend(-1,"Camera_Shoot","Phone_SoundSet_Michael",true);
+    }catch{
+        onDestroy(false);
+        clearScreenshot(true);
+    }finally{capturing=false;}
+};
 gm.events.add("camera.screen", onScreen);
 
-gm.events.add('browserDomReady', (browser) => {
-    if (screenshotsBrowser === browser) {
-        mp.game.ui.displayRadar(true);
-        mp.gui.emmit(`window.router.opacity(1)`);
-        mp.gui.emmit(`window.screenshot_getbase64 ('http://screenshots/${nameImg}')`);
-        nameImg = null;
-        screenshotsBrowser.destroy();
-        screenshotsBrowser = null;
+gm.events.add('browserDomReady', browser => {
+    if(screenshotsBrowser!==null&&screenshotsBrowser===browser&&nameImg){
+        const imageName=nameImg;
+        clearScreenshot();
+        mp.gui.emmit(`window.screenshot_getbase64('http://screenshots/${imageName}')`);
     }
 });
-
-const onFreeMode = () => {
-    if (isPhoneThisFrame)
-        return;
-
-    isFreeMode = !isFreeMode;
-    updateInterfaceState();
-
-    if (isFreeMode)
-        DestroyMobile ();
-    else
-        CreateMobile();
-};
-gm.events.add("camera.freemode", onFreeMode);
 
 const CreateMobile = () => {
     mp.game.ui.displayRadar(false);
@@ -222,6 +224,8 @@ const initPhone = () => {
 }
 
 const onRender = async () => {
+    if (!global.phoneCameraOpen) return;
+    if(phoneOrigin&&!global.isPhoneOpen){onDestroy(false);return;}
     mp.game.controls.disableControlAction(0, 44, true);
     mp.game.controls.disableControlAction(0, 156, true);
     mp.game.controls.disableControlAction(0, 199, true);
@@ -229,6 +233,11 @@ const onRender = async () => {
     mp.game.controls.disableControlAction(2, 156, true);
     mp.game.controls.disableControlAction(2, 199, true);
     mp.game.controls.disableControlAction(2, 200, true);
+
+    // The native camera hides the CEF cursor. The browser may not receive
+    // Escape, so cancel on the disabled native pause-alternate release.
+    if (mp.game.controls.isDisabledControlJustReleased(0, 200))
+        return onDestroy(false);
 
     const health = global.localplayer.getHealth();
 
@@ -245,101 +254,99 @@ const onRender = async () => {
         return void onDestroy();
 
     playerHealth = health;
-    if (!isFreeMode) {
 
-        if (mp.game.controls.isControlJustPressed(0, 87) || mp.game.controls.isControlJustPressed(0, 88)) {
-            const number = mp.game.controls.isControlJustPressed(0, 87) ? 1 : -1;
-            selectTimeCycle += number;
+    if (mp.game.controls.isControlJustPressed(0, 87) || mp.game.controls.isControlJustPressed(0, 88)) {
+        const number = mp.game.controls.isControlJustPressed(0, 87) ? 1 : -1;
+        selectTimeCycle += number;
 
-            if (selectTimeCycle >= timeCycle.length)
-                selectTimeCycle = 0;
-            else if (0 > selectTimeCycle)
-                selectTimeCycle = timeCycle.length - 1;
+        if (selectTimeCycle >= timeCycle.length)
+            selectTimeCycle = 0;
+        else if (0 > selectTimeCycle)
+            selectTimeCycle = timeCycle.length - 1;
 
-            mp.game.graphics.setTimecycleModifierStrength(1);
-            mp.game.graphics.setTimecycleModifier(timeCycle[selectTimeCycle]);
+        mp.game.graphics.setTimecycleModifierStrength(1);
+        mp.game.graphics.setTimecycleModifier(timeCycle[selectTimeCycle]);
+        updateInterfaceState();
+    }
+
+    if (isDofEnabled) {
+        if (await changeView()) {
+            if (initPhone()) {
+                const {x: posX, y: posY, z: posZ} = global.localplayer.position,
+                    cameraCoord = global.cameraManager.gameplayCam().getCoord();
+
+                mp.players.forEachInStreamRange((player) => {
+                    if (player === global.localplayer || (5 > mp.game.system.vdist(posX, posY, posZ, player.position.x, player.position.y, player.position.z))) {
+                        nativeInvoke("TASK_LOOK_AT_COORD", player.handle, cameraCoord.x, cameraCoord.y, cameraCoord.z, 2500, 2048, 3);
+                    }
+                });
+            }
+        }
+
+        if (mp.game.controls.isControlJustPressed(0, 89) || mp.game.controls.isControlJustPressed(0, 90)) {
+            const number = mp.game.controls.isControlJustPressed(0, 89) ? -1 : 1;
+            selectAnim += number;
+
+            if (selectAnim >= animationList.length)
+                selectAnim = 0;
+            else if (0 > selectAnim)
+                selectAnim = animationList.length - 1;
+
+            updateInterfaceState();
+        }
+        if (mp.game.controls.isControlJustPressed(0, 51) || mp.game.controls.isControlJustPressed(0, 52)) {
+            const number = mp.game.controls.isControlJustPressed(0, 51) ? -1 : 1;
+
+            selectFaceAnim += number;
+            if (selectFaceAnim >= faceAnimList.length)
+                selectFaceAnim = 0;
+            else if (0 > selectFaceAnim)
+                selectFaceAnim = faceAnimList.length - 1;
+
+            if (null == faceAnimList[selectFaceAnim].animName)
+                global.localplayer.clearFacialIdleAnimOverride()
+            else
+                nativeInvoke("SET_FACIAL_IDLE_ANIM_OVERRIDE", global.localplayer.handle, faceAnimList[selectFaceAnim].animName, 0);
+
             updateInterfaceState();
         }
 
-        if (isDofEnabled) {
-            if (await changeView()) {
-                if (initPhone()) {
-                    const {x: posX, y: posY, z: posZ} = global.localplayer.position,
-                        cameraCoord = global.cameraManager.gameplayCam().getCoord();
+        const isBtnMoveUp = mp.game.controls.isControlPressed(0, 61);
 
-                    mp.players.forEachInStreamRange((player) => {
-                        if (player === global.localplayer || (5 > mp.game.system.vdist(posX, posY, posZ, player.position.x, player.position.y, player.position.z))) {
-                            nativeInvoke("TASK_LOOK_AT_COORD", player.handle, cameraCoord.x, cameraCoord.y, cameraCoord.z, 2500, 2048, 3);
-                        }
-                    });
-                }
-            }
+        if (isBtnMoveUp && !isTaskAnim) {
+            const anim = animationList[selectAnim];
+            if (anim) {
+                isTaskAnim = true;
 
-            if (mp.game.controls.isControlJustPressed(0, 89) || mp.game.controls.isControlJustPressed(0, 90)) {
-                const number = mp.game.controls.isControlJustPressed(0, 89) ? -1 : 1;
-                selectAnim += number;
+                await global.requestAnimDict(anim.dict);
 
-                if (selectAnim >= animationList.length)
-                    selectAnim = 0;
-                else if (0 > selectAnim)
-                    selectAnim = animationList.length - 1;
+                if (anim.anim) {
 
-                updateInterfaceState();
-            }
-            if (mp.game.controls.isControlJustPressed(0, 51) || mp.game.controls.isControlJustPressed(0, 52)) {
-                const number = mp.game.controls.isControlJustPressed(0, 51) ? -1 : 1;
+                    global.localplayer.taskPlayAnim(anim.dict, anim.anim, 4, 4, -1, 128, -1, false, false, false);
 
-                selectFaceAnim += number;
-                if (selectFaceAnim >= faceAnimList.length)
-                    selectFaceAnim = 0;
-                else if (0 > selectFaceAnim)
-                    selectFaceAnim = faceAnimList.length - 1;
-
-                if (null == faceAnimList[selectFaceAnim].animName)
-                    global.localplayer.clearFacialIdleAnimOverride()
-                else
-                    nativeInvoke("SET_FACIAL_IDLE_ANIM_OVERRIDE", global.localplayer.handle, faceAnimList[selectFaceAnim].animName, 0);
-
-                updateInterfaceState();
-            }
-
-            const isBtnMoveUp = mp.game.controls.isControlPressed(0, 61);
-
-            if (isBtnMoveUp && !isTaskAnim) {
-                const anim = animationList[selectAnim];
-                if (anim) {
-                    isTaskAnim = true;
-
-                    await global.requestAnimDict(anim.dict);
-
-                    if (anim.anim) {
-
-                        global.localplayer.taskPlayAnim(anim.dict, anim.anim, 4, 4, -1, 128, -1, false, false, false);
-
-                        useDict = anim.dict;
-                        useAnim = anim.anim;
-                    } else {
-                        global.localplayer.taskPlayAnim(anim.dict, "enter", 4, 4, -1, 128, -1, false, false, false);
-
-                        await mp.game.waitAsync(1000 * mp.game.entity.getEntityAnimDuration(anim.dict, "enter"));
-
-                        global.localplayer.taskPlayAnim(anim.dict, "idle_a", 8, 4, -1, 129, -1, false, false, false);
-
-                        useDict = anim.dict;
-                        useAnim = "";
-                    }
-                }
-            } else if (isTaskAnim && !isBtnMoveUp) {
-                isTaskAnim = false;
-
-                if (useDict && !useAnim) {
-                    global.localplayer.taskPlayAnim(useDict, "exit", 4, 4, -1, 128, -1, false, false, false);
-                    await mp.game.waitAsync(1000 * mp.game.entity.getEntityAnimDuration(useDict, "exit"));
-                    global.localplayer.taskPlayAnim("", "", 4, 4, -1, 128, -1, false, false, false);
+                    useDict = anim.dict;
+                    useAnim = anim.anim;
                 } else {
-                    global.localplayer.stopAnimTask(useDict, useAnim, 3);
-                    global.localplayer.taskPlayAnim("", "", 4, 4, -1, 128, -1, false, false, false);
+                    global.localplayer.taskPlayAnim(anim.dict, "enter", 4, 4, -1, 128, -1, false, false, false);
+
+                    await mp.game.waitAsync(1000 * mp.game.entity.getEntityAnimDuration(anim.dict, "enter"));
+
+                    global.localplayer.taskPlayAnim(anim.dict, "idle_a", 8, 4, -1, 129, -1, false, false, false);
+
+                    useDict = anim.dict;
+                    useAnim = "";
                 }
+            }
+        } else if (isTaskAnim && !isBtnMoveUp) {
+            isTaskAnim = false;
+
+            if (useDict && !useAnim) {
+                global.localplayer.taskPlayAnim(useDict, "exit", 4, 4, -1, 128, -1, false, false, false);
+                await mp.game.waitAsync(1000 * mp.game.entity.getEntityAnimDuration(useDict, "exit"));
+                global.localplayer.taskPlayAnim("", "", 4, 4, -1, 128, -1, false, false, false);
+            } else {
+                global.localplayer.stopAnimTask(useDict, useAnim, 3);
+                global.localplayer.taskPlayAnim("", "", 4, 4, -1, 128, -1, false, false, false);
             }
         }
     }

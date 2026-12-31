@@ -16,7 +16,9 @@ with sync_playwright() as p:
  {sqlId:1,model:'bati2',number:'BA123',category:'personal',header:'Личный',status:'occupied',canLocate:true,isCreate:true,isCarGarage:false,place:2,sell:12000},
  {sqlId:2,model:'sanchez',number:'RA321',category:'homeowner',header:'Домовладельца',status:'garage',canLocate:true,isCreate:true,isCarGarage:true,place:1,sell:null},
  {model:'faggio',number:'RENT1',category:'rent',header:'Аренда',status:'road',canLocate:true,isRent:true,isJob:false,date:'2026-12-30T00:00:00Z',rentPrice:150},
- {sqlId:3,model:'unknown_model',number:'Z900',category:'resident',header:'Подселённого',status:'pending',canLocate:false,isCreate:false,isCarGarage:false,place:3,sell:null}];
+ {sqlId:3,model:'unknown_model',number:'Z900',category:'resident',header:'Подселённого',status:'pending',canLocate:false,isCreate:false,isCarGarage:false,place:3,sell:null},
+ {organizationId:71,model:'bmwm5',number:'FAM007',category:'family',status:'road',canLocate:true,canDeliver:false},
+ {sqlId:4,model:'vati_unknown',number:'KEY007',category:'key',status:'road',canLocate:true,canDeliver:false,isCreate:true,sell:null}];
  window.__autoPlusSnapshot={state:'ready',cars:rows,scope:123,capacity:{garageCapacity:6,garageOccupied:2},inGarage:false};
  window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>{
  window.__regalCalls.push(args);
@@ -50,14 +52,18 @@ with sync_playwright() as p:
   page.locator('#newphone').wait_for(state='detached',timeout=10000)
  open_phone()
  root=page.locator('#regal-auto-plus');root.wait_for(timeout=10000)
- cards=root.locator('.ap-card');cards.first.wait_for();assert cards.count()==4
+ cards=root.locator('.ap-card');cards.first.wait_for();assert cards.count()==6
  tabs=root.locator('.ap-filters button')
  assert tabs.count()==6
  assert tabs.locator('svg[viewBox="0 0 24 24"]').count()==6, 'each category must have a semantic vector icon'
  assert tabs.locator('svg[aria-hidden="true"]').count()==6
- assert [tabs.nth(i).get_attribute('aria-label') for i in range(6)]==['Все','Избранное','Личные','Аренда','Домовладельца','Подселённого']
+ assert [tabs.nth(i).get_attribute('aria-label') for i in range(6)]==['Все','Избранное','Личные','Аренда','Семейные','Доступ по ключу']
  assert len(set(tabs.locator('svg').evaluate_all("(nodes)=>nodes.map(n=>n.innerHTML)")))==6
  assert tabs.nth(0).get_attribute('aria-pressed')=='true'
+ assert root.locator('.ap-refresh').count()==0
+ assert root.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(0, 0, 0)'
+ assert cards.first.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(28, 28, 30)'
+ assert cards.first.locator('.ap-plate').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(236, 236, 239)'
  assert '2 из 6' in root.locator('.ap-capacity').inner_text()
  assert cards.nth(0).get_by_text('Bati 801RR',exact=True).count()==1
  assert cards.nth(0).get_by_text('Транспорт занят',exact=True).count()==1
@@ -66,9 +72,30 @@ with sync_playwright() as p:
  if os.environ.get('REGAL_AUTO_PLUS_SNAPSHOT'):
   page.locator('#newphone .newphone__image').screenshot(path=os.environ['REGAL_AUTO_PLUS_SNAPSHOT'])
  root.get_by_role('button',name='Аренда',exact=True).click();assert cards.count()==1
- root.get_by_role('button',name='Все',exact=True).click();assert cards.count()==4
+ root.get_by_role('button',name='Все',exact=True).click();assert cards.count()==6
  search=root.get_by_role('searchbox',name='Поиск транспорта');search.fill('ra321');assert cards.count()==1
  search.fill('Bati 801RR');assert cards.count()==1;search.fill('')
+ root.get_by_role('button',name='Семейные',exact=True).click();assert cards.count()==1
+ assert cards.first.get_by_text('RL',exact=True).count()==1
+ root.get_by_role('button',name='Транспорт FAM007',exact=True).click()
+ family=root.locator('.ap-details');family.wait_for()
+ assert family.get_by_text('RL',exact=True).count()==1
+ assert family.get_by_role('button',name='Доставить на парковку',exact=True).count()==0
+ assert family.get_by_text('Продать',exact=False).count()==0 and family.get_by_text('Сменить замки',exact=False).count()==0
+ assert family.get_by_text('—',exact=True).count()==2
+ page.evaluate("window.__regalCalls=[]");family.get_by_role('button',name='Построить маршрут',exact=True).click()
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.phone.cars.familyGps')")==[['client.phone.cars.familyGps',71,'FAM007']]
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.vehicle.action').length")==0
+ family.get_by_role('button',name='Назад к списку',exact=True).click()
+ root.get_by_role('button',name='Доступ по ключу',exact=True).click();assert cards.count()==1
+ root.get_by_role('button',name='Транспорт KEY007',exact=True).click();key_detail=root.locator('.ap-details')
+ assert key_detail.get_by_text('RL',exact=True).count()==0
+ assert key_detail.get_by_role('button',name='Доставить на парковку',exact=True).count()==0
+ assert key_detail.get_by_text('Продать',exact=False).count()==0 and key_detail.get_by_text('Сменить замки',exact=False).count()==0
+ page.wait_for_timeout(1100);page.evaluate("window.__regalCalls=[]");key_detail.get_by_role('button',name='Построить маршрут',exact=True).click()
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.vehicle.action')")==[['client.vehicle.action','KEY007','gps']]
+ key_detail.get_by_role('button',name='Назад к списку',exact=True).click();root.get_by_role('button',name='Все',exact=True).click()
+ page.wait_for_timeout(1100)
  root.get_by_role('button',name='В избранное: BA123',exact=True).click()
  root.get_by_role('button',name='Избранное',exact=True).click();assert cards.count()==1
  root.get_by_role('button',name='Все',exact=True).click()
@@ -81,7 +108,7 @@ with sync_playwright() as p:
  assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.vehicle.action')")==[['client.vehicle.action','BA123','gps'],['client.vehicle.action','BA123','deliver']]
  assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.phone.close')")
  # Phone close is requested through the mocked RAGE bridge; back navigation remains testable in this mock.
- detail.get_by_role('button',name='Назад к списку',exact=True).click();assert cards.count()==4
+ detail.get_by_role('button',name='Назад к списку',exact=True).click();assert cards.count()==6
  print('PASS actual phone route, photos, true status, search, categories, favorite and guarded GPS bridge')
  close_phone();open_phone();root.get_by_role('button',name='Избранное',exact=True).click();assert cards.count()==1
  close_phone();page.evaluate("window.__autoPlusSnapshot.scope=222")

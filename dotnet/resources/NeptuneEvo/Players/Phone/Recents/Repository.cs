@@ -28,44 +28,38 @@ namespace NeptuneEvo.Players.Phone.Recents
                 Duration = duration
             });
 
-            if (phoneData.Recents.Count >= MaxRecent)
+            if (phoneData.Recents.Count > MaxRecent)
                 phoneData.Recents.RemoveAt(0);
             
             Trigger.ClientEvent(player,"client.phone.addRecent", number, isCall, JsonConvert.SerializeObject(time), duration);
         }
         
-        public static void UpdateEnd(ExtPlayer player)
+        private static RecentsData FindPending(ExtPlayer player, int number, DateTime startedAt)
         {
+            if (player == null || !player.Exists || number <= 0 || startedAt == default) return null;
             var phoneData = player.getPhoneData();
-            if (phoneData == null || phoneData.Recents == null || phoneData.Recents.Count == 0) 
-                return;
-
-            var recents = phoneData.Recents.LastOrDefault();
-            
-            if (recents == null) 
-                return;
-
-            recents.Duration = 0;
-            Trigger.ClientEvent(player,"client.phone.updateRecent", 0);
+            return phoneData?.Recents?.LastOrDefault(r => r.Number == number && r.Time == startedAt && r.Duration == -1);
         }
-        
-        public static void UpdateConfirm(ExtPlayer player, DateTime time)
+
+        public static void UpdateEnd(ExtPlayer player, int number, DateTime startedAt)
         {
-            var phoneData = player.getPhoneData();
-            if (phoneData == null || phoneData.Recents == null || phoneData.Recents.Count == 0) 
-                return;
-
-            var recents = phoneData.Recents.LastOrDefault();
-            
-            if (recents == null) 
-                return;
-
-            var duration = Convert.ToInt32(TimeSpan.FromTicks(time.Ticks - recents.Time.Ticks).TotalSeconds);
-
-            recents.Duration = duration;
-            Trigger.ClientEvent(player,"client.phone.updateRecent", duration);
+            var recent = FindPending(player, number, startedAt);
+            if (recent == null) return;
+            recent.Duration = 0;
+            Trigger.ClientEvent(player, "client.phone.updateRecent", number, JsonConvert.SerializeObject(startedAt), 0);
         }
-        
+
+        public static void UpdateConfirm(ExtPlayer player, int number, DateTime startedAt, DateTime time)
+        {
+            var recent = FindPending(player, number, startedAt);
+            if (recent == null) return;
+            var seconds = (time - startedAt).TotalSeconds;
+            if (seconds < 0 || seconds > int.MaxValue) return;
+            var duration = Math.Max(1, Convert.ToInt32(seconds));
+            recent.Duration = duration;
+            Trigger.ClientEvent(player, "client.phone.updateRecent", number, JsonConvert.SerializeObject(startedAt), duration);
+        }
+
         public static void Clear(ExtPlayer player)
         {
             var phoneData = player.getPhoneData();

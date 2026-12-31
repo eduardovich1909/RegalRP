@@ -2,7 +2,9 @@
 let authenticationSceneClock = false;
 let updateGameWeather = true;
 
-let unixtime = 0;
+let weatherClockUnix=null,weatherClockAt=0;
+const serverWeatherUnix=()=>weatherClockUnix===null?Date.now()/1000:weatherClockUnix+Math.max(0,Date.now()-weatherClockAt)/1000;
+const weatherEpoch=value=>typeof value==='number'&&Number.isSafeInteger(value)?value:typeof value==='string'&&/^\d+$/.test(value)&&Number.isSafeInteger(Number(value))?Number(value):null;
 
 let nowDate = {
 	hours: 0,
@@ -32,15 +34,9 @@ gm.events.add('SetTime', (hours, minutes, unix) => {
 	if (updateGameTime && !authenticationSceneClock)
 		mp.game.time.setClockTime(nowDate.hours, nowDate.minutes, 0);
 
-	unixtime = unix;
 	updateWeather ();
 })
 
-/*
-gm.events.add(global.renderName ["1s"], () => {
-	unixtime++;
-});
-*/
 
 const weatherArray = [ "EXTRASUNNY", "CLEAR", "CLOUDS", "SMOG", "FOGGY", "OVERCAST", "RAIN", "THUNDER", "CLEARING", "NEUTRAL", "SNOW", "BLIZZARD", "SNOWLIGHT", "XMAS", "HALLOWEEN" ];
 
@@ -52,7 +48,11 @@ let weatherNextTime = null;
 let weatherName1=null, weatherName2=null, lastHudWeather=null;
 const publishHudWeather=(name)=>{if(!global.loggedin||!weatherArray.includes(name)||lastHudWeather===name)return;lastHudWeather=name;mp.gui.emmit(`window.hudStore.worldWeather(${JSON.stringify(name)})`);};
 
-gm.events.add('SetWeather', (w1, w2, wTime) => {
+gm.events.add('SetWeather', (w1, w2, wTime, serverUnix) => {
+	wTime=weatherEpoch(wTime);
+	if(!weatherArray[w1]||!weatherArray[w2]||wTime===null)return;
+	weatherClockUnix=weatherEpoch(serverUnix)??Date.now()/1000;
+	weatherClockAt=Date.now();
 	weatherName1=weatherArray[w1];weatherName2=weatherArray[w2];
 	weather1 = mp.game.gameplay.getHashKey(weatherArray[w1]);
 	weather2 = mp.game.gameplay.getHashKey(weatherArray[w2]);
@@ -81,7 +81,8 @@ gm.events.add('weatherinfo', () => {
 		if (mp.game.gameplay.getHashKey(weatherArray [i]) === weather2)
 			wId2 = i;
 	}
-	const time = weatherNextTime - unixtime;
+	if(weatherNextTime===null||weather1===null||weather2===null)return;
+	const time = weatherNextTime - serverWeatherUnix();
 	let progress = 1.0 - time / 1800;
 
 	if (progress > 1.0)
@@ -89,13 +90,12 @@ gm.events.add('weatherinfo', () => {
 	else if (progress < 0.0)
 		progress = 0.0;
 
-	mp.gui.chat.push(`${weatherArray [wId1]} (${wId1}) | ${weatherArray [wId2]}  (${wId2}) | ${progress} (${1.0 - time / 1800}) | ${weatherNextTime} - ${unixtime} = ${time}`);
+	mp.gui.chat.push(`${weatherArray [wId1]} (${wId1}) | ${weatherArray [wId2]}  (${wId2}) | ${progress} (${1.0 - time / 1800}) | ${weatherNextTime} - ${serverWeatherUnix()} = ${time}`);
 })
 
 gm.events.add(global.renderName ["1s"], () => {
 
 	if (authenticationSceneClock) mp.game.time.setClockTime(22, 15, 0);
-	unixtime -= 1;
 
 });
 
@@ -114,7 +114,8 @@ const updateWeather = () => {
 		return;
 	}
 
-	const time = weatherNextTime - unixtime;
+	if(weatherNextTime===null||weather1===null||weather2===null)return;
+	const time = weatherNextTime - serverWeatherUnix();
 	let progress = 1.0 - time / 1800;
 
 	if (progress > 1.0)

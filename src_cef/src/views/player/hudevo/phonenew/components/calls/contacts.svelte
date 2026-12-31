@@ -51,19 +51,9 @@
             executeClientToGroup("messageDefault", number);
     }
 
-    const filterCheck = (data, text) => {
-        if (!text || !text.length)
-            return true;
-
-        text = text.toUpperCase();
-        let success = false;
-        data.forEach(el => {
-            if (el.Name.toString().toUpperCase().includes(text)) {
-                success = true;
-            }
-        });
-        return success;
-    }
+    const matchesContact=(row,text)=>!text?.trim()||[row.Name,row.Number].some(value=>String(value??'').toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()));
+    const filterCheck=(rows,text)=>rows.some(row=>matchesContact(row,text));
+    const initials=name=>String(name??'').trim().split(/\s+/).slice(0,2).map(s=>s[0]??'').join('').toUpperCase()||'•';
     import { fade } from 'svelte/transition'
     import { onInputFocus, onInputBlur } from "@/views/player/hudevo/phonenew/data";
 
@@ -97,7 +87,7 @@
             <div class="newphone__contacts_categorie">{translateText('player2', 'Службы')}</div>
             {#each contactsSystemData as letterData}
                 {#each letterData.List as contactData}
-                    {#if !contactData.IsNotShow}
+                    {#if !contactData.IsNotShow && matchesContact(contactData,searchText)}
                     <div class="newphone__contacts_element"
                          role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=> onSelectContact (contactData.Number, true)}>{contactData.Name}</div>
                     {/if}
@@ -105,9 +95,9 @@
             {/each}
             {#each contactsData.filter(el => filterCheck(el.List, searchText)) as letterData}
                 <div class="newphone__contacts_categorie">{letterData.Name}</div>
-                {#each letterData.List as contactData}
+                {#each letterData.List.filter(row=>matchesContact(row,searchText)) as contactData}
                     <div class="newphone__contacts_element"
-                         role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=> onSelectContact (contactData.Number)}>{contactData.Name}</div>
+                         role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=> onSelectContact (contactData.Number)}><span class="regal-contact-initial" aria-hidden="true">{initials(contactData.Name)}</span>{contactData.Name}</div>
                 {/each}
             {/each}
         </div>

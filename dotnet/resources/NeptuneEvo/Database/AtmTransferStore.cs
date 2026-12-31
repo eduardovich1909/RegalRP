@@ -20,8 +20,13 @@ namespace NeptuneEvo.Database
         public int Amount {get;}
         public bool Admin {get;}
         public DateTime ExpiresUtc {get;}
-        private AtmTransferQuote(int actor,string login,int source,string from,int destination,string to,int type,int amount,bool admin,DateTime now)
+        public int SourcePhone {get;}
+        public int DestinationPhone {get;}
+        public int DestinationActor {get;}
+        public bool IsPhone=>SourcePhone>0;
+        private AtmTransferQuote(int actor,string login,int source,string from,int destination,string to,int type,int amount,bool admin,DateTime now,int sourcePhone=0,int destinationPhone=0,int destinationActor=0)
         {
+            SourcePhone=sourcePhone;DestinationPhone=destinationPhone;DestinationActor=destinationActor;
             Actor=actor;Login=login;Source=source;SourceHolder=from;Destination=destination;DestinationHolder=to;DestinationType=type;
             Amount=amount;Admin=admin;ExpiresUtc=now.AddSeconds(30);
         }
@@ -31,6 +36,14 @@ namespace NeptuneEvo.Database
                 string.IsNullOrWhiteSpace(from)||to==null||amount<=0||type<sbyte.MinValue||type>sbyte.MaxValue||
                 type!=1&&!admin||type==1&&string.IsNullOrWhiteSpace(to))return null;
             return new AtmTransferQuote(actor,login,source,from,destination,to,type,amount,admin,now);
+        }
+        // A phone number transfer always targets the exact personal SIM owner.
+        public static AtmTransferQuote CreatePhone(int actor,string login,int source,string from,int destination,string to,int amount,int sourcePhone,int destinationPhone,int destinationActor,DateTime now)
+        {
+            if(Create(actor,login,source,from,destination,to,1,amount,false,now)==null||
+                !PurchaseStore.ValidSimNumber(sourcePhone)||!PurchaseStore.ValidSimNumber(destinationPhone)||
+                sourcePhone==destinationPhone||destinationActor<=0||destinationActor==actor)return null;
+            return new AtmTransferQuote(actor,login,source,from,destination,to,1,amount,false,now,sourcePhone,destinationPhone,destinationActor);
         }
     }
 
@@ -80,6 +93,15 @@ namespace NeptuneEvo.Database
             {
                 var recipients=owners.Where(c=>c.Bank==q.Destination).ToArray();
                 if(recipients.Length!=1||recipients[0].Firstname+"_"+recipients[0].Lastname!=q.DestinationHolder)return null;
+                if(q.IsPhone)
+                {
+                    if(actor.Sim!=q.SourcePhone||recipients[0].Uuid!=q.DestinationActor||recipients[0].Sim!=q.DestinationPhone)return null;
+                    // Same ordering as SIM install/remove: account and character
+                    // row locks precede sorted identifier mutexes.
+                    foreach(int number in new[]{q.SourcePhone,q.DestinationPhone}.OrderBy(n=>n))
+                        if(!PurchaseStore.AcquireSimMutex(db,number)||db.Characters.Count(c=>c.Sim==number)!=1||
+                            PurchaseStore.CountSimItems(db,number)!=0||PurchaseStore.HasPendingSim(db,number))return null;
+                }
             }
             var banks=db.Query<Moneys>("SELECT * FROM money WHERE id IN (@source,@destination) ORDER BY id FOR UPDATE",
                 new DataParameter("source",q.Source),new DataParameter("destination",q.Destination)).ToArray();

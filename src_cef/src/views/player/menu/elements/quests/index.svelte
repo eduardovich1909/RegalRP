@@ -53,18 +53,22 @@
         <section class="regal-quest-steps"><h3>Этапы задания</h3>
             {#each quest.Tasks as task,index}
                 <div class="regal-quest-step" class:done={index<quest.Stage} class:current={index===quest.Stage}>
-                    <span class="regal-quest-step-index">{index<quest.Stage?'✓':String(index+1).padStart(2,'0')}</span>
+                    <span class="regal-quest-step-index" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        {#if index<quest.Stage}<path d="m6 12 4 4 8-8"/>{:else}<circle cx="12" cy="12" r="7"/>{#if index===quest.Stage}<circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/>{/if}{/if}
+                        </svg>
+                    </span>
                     <div><strong>{String(task).replace(/^\d+\.\s*/,'')}</strong><small>{index<quest.Stage?'Выполнено':index===quest.Stage?'Текущая задача':'Ожидает'}</small></div>
                 </div>
             {/each}
         </section>
         {#if quest.Reward}
-            <section class="regal-quest-rewards"><h3>Награда за выполнение</h3>
+            <section class="regal-quest-rewards"><h3>Награда</h3>
                 <div class="regal-quest-reward-grid">
-                    {#if quest.Reward.Money}<div><small>Деньги</small><strong>${format('money',quest.Reward.Money)}</strong></div>{/if}
-                    {#if quest.Reward.Exp}<div><small>Опыт</small><strong>+{quest.Reward.Exp} <em>EXP</em></strong></div>{/if}
+                    {#if quest.Reward.Money}<div><span class="regal-quest-reward-art">$</span><strong>${format('money',quest.Reward.Money)}</strong></div>{/if}
+                    {#if quest.Reward.Exp}<div><span class="regal-quest-reward-art"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="m16 2 3.8 9.9 10.6.7-8.2 6.7 2.7 10.3-8.9-5.8-8.9 5.8 2.7-10.3-8.2-6.7 10.6-.7Z"/></svg></span><strong>+{quest.Reward.Exp} XP</strong></div>{/if}
                     {#each (quest.Reward.Items || []) as id}
-                        <div class="regal-quest-item">{#if itemArt(id)}<img src={itemArt(id)} alt=""/>{:else}<span class={itemInfo(id)?.Icon || 'questsnewdialogicon-exp'}></span>{/if}<small>{itemInfo(id)?.Name || 'Предмет'}</small></div>
+                        <div class="regal-quest-item"><span class="regal-quest-reward-art">{#if itemArt(id)}<img src={itemArt(id)} alt=""/>{:else}<span class={itemInfo(id)?.Icon || 'questsnewdialogicon-exp'}></span>{/if}</span><strong>{itemInfo(id)?.Name || 'Предмет'}</strong></div>
                     {/each}
                 </div>
             </section>

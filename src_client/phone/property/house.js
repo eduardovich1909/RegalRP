@@ -3,8 +3,12 @@ const
     rpcName = "rpc.phone.house.",
     serverName = "server.phone.house.";
 
-gm.events.add(clientName + "load", () => {
-    mp.events.callRemote(serverName + "load");
+let expectedHouse=null;
+gm.events.add(clientName + "load", (houseId) => {
+    if(!Number.isSafeInteger(houseId)||houseId<0)return;
+    expectedHouse=houseId;houseData={};menuAccess=[];residentsData={};garagesData={};houseFurnitures=[];
+    paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);residentTokens=Object.create(null);
+    mp.events.callRemote(serverName + "load",houseId);
 });
 
 let menuAccess = {};
@@ -21,9 +25,11 @@ const residentAction=(name,action)=>{const token=residentTokens[name]?.[action];
 let isCloseRemote = false;
 
 gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _houseData, housePos, _garagesData, _houseFurnitures, upgradeOffers, garageOffer, furnitureOffers, residentOffers) => {
+    let candidate;try{candidate=JSON.parse(_houseData);}catch{return;}
+    if((expectedHouse!==null||candidate?.id!==undefined)&&candidate?.id!==expectedHouse)return;
     menuAccess = JSON.parse(_menuAccess)
     residentsData = JSON.parse(_residentsData);
-    houseData = JSON.parse(_houseData);
+    houseData = candidate;
     garagesData = JSON.parse(_garagesData);
     houseFurnitures = JSON.parse(_houseFurnitures);
     mp.events.call("client.garage.upgrade.offer",garageOffer);
@@ -33,7 +39,7 @@ gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _hous
 
 
 
-    houseData = JSON.parse (_houseData);
+    houseData = candidate;
     if (houseData && Object.values (houseData) && Object.values (houseData).length) {
         housePos = JSON.parse (housePos);
 
@@ -55,6 +61,7 @@ gm.events.add(clientName + "close", () => {//+
         mp.events.callRemote('server.house.close');
 
     isCloseRemote = false;
+    expectedHouse=null;houseData={};menuAccess=[];
 });
 
 rpc.register(rpcName + "getStats", () => {
@@ -91,10 +98,11 @@ gm.events.add(clientName + "fUse", (id, type) => {//+
 });
 
 gm.events.add(clientName + "action", (action) => {//+
+    const exactHouse=houseData?.id, matches=expectedHouse===exactHouse;
     mp.events.call('client.phone.close');
 
     if(action==='leavehouse'){const token=residentTokens['$self']?.leave;residentTokens=Object.create(null);if(token)mp.events.callRemote('server.house.resident.leave',token);return;}
-    mp.events.callRemote('server.house.action', action);
+    if(Number.isSafeInteger(exactHouse)&&exactHouse>=0&&matches)mp.events.callRemote('server.house.action', action,exactHouse);
 });
 
 gm.events.add(clientName + "openPark", () => {//+

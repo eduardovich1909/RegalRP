@@ -19,10 +19,13 @@ namespace NeptuneEvo.Players.Phone.Settings.Models
                 if(index<0)return;
                 string file=value.Substring(index+prefix.Length);
                 int dot=file.LastIndexOf('.');
-                if(dot>0&&int.TryParse(file.Substring(0,dot),out int id)&&id>=1&&id<=6)
+                if(dot>0&&int.TryParse(file.Substring(0,dot),out int id)&&id>=1&&id<=7)
                     wallpaper=prefix+id+".svg";
             }
         }
+        private int brightness = 100;
+        public int Brightness { get => brightness; set => brightness = Math.Max(30, Math.Min(100,value)); }
+        public bool DoNotDisturb { get; set; }
         public int BellId = 0;
         public int SmsId = 0;
         public bool IsAir = false;

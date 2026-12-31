@@ -5,6 +5,14 @@ export const isMapLoad = writable(false);
 
 export const isSim = writable(false);
 
+export const phoneDisplayPrefs=writable({brightness:100,doNotDisturb:false,ready:false});
+export function acceptPhoneDisplayPrefs(value){
+    try{
+        const data=typeof value==='string'?JSON.parse(value):value;
+        if(!data||!Number.isSafeInteger(data.brightness)||data.brightness<30||data.brightness>100||typeof data.doNotDisturb!=='boolean')return;
+        phoneDisplayPrefs.set({brightness:data.brightness,doNotDisturb:data.doNotDisturb,ready:true});
+    }catch{}
+}
 export const selectedImage = writable(false);
 export const selectedImageFunc = writable(false);
 export const radioState = writable(false);

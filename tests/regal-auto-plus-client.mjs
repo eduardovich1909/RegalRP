@@ -58,3 +58,36 @@ retry(seventh,250);init(JSON.stringify([[99,'asea','NEW',true,0,false,false,true
 assert.equal(timers.size,0,'successful response cancels pending retry');assert.equal(snapshot().scope,333);
 load();const eighth=remote.at(-1)[1];retry(eighth,-100);assert.equal(timers.size,0);assert.equal(snapshot().state,'error','malformed retry fails closed');
 console.log('PASS scoped rate-limit retries: duplicate/stale/invalid hints, bounded retries and cancellation');
+
+load();const ninth=remote.at(-1)[1];
+init(JSON.stringify([
+ ['family','bmwm5','F123',71,{category:'family',status:'road',canLocate:true,canDeliver:true}],
+ ['family','bmwm5','F123',71,{category:'family',status:'road',canLocate:true}],
+ ['family','bati2','INVALID',0,{category:'family',status:'road',canLocate:true}],
+ ['family','bati2','BADTAG',71,{category:'personal',status:'road',canLocate:true}],
+ ['family','bati2','PARKED',71,{category:'family',status:'garage',canLocate:true}],
+ [123,'bati2','KEY123',false,-1,false,false,true,0,500,{category:'key',status:'road',canLocate:true,canDeliver:true}],
+ [124,'bati2','NOGPS',false,-1,false,false,true,0,500,{category:'key',status:'road'}],
+ [125,'sanchez','HOUSE123',true,1,false,false,true,0,null,{category:'resident',status:'garage',canLocate:true}],
+]),false,false,JSON.stringify({scope:333}),ninth);
+assert.equal(snapshot().state,'ready');
+assert.deepEqual(list().map(x=>x.number),['F123','PARKED','KEY123','NOGPS','HOUSE123']);
+assert.equal(list()[0].organizationId,71);
+assert.equal(list()[0].canDeliver,false);
+assert.equal(list()[1].canLocate,false);
+assert.equal(list()[2].category,'key');
+assert.equal(list()[2].sell,null);
+assert.equal(list()[2].canDeliver,false);
+assert.equal(list()[3].canLocate,false);
+assert.equal(list()[4].category,'resident');
+const familyGps=handlers['client.phone.cars.familyGps'];
+const beforeFamily=remote.length;
+familyGps(70,'F123');familyGps(71,'PARKED');familyGps(71,'KEY123');familyGps('71','F123');
+assert.equal(remote.length,beforeFamily,'no family route for forged or parked/mixed category');
+familyGps(71,'F123');
+assert.deepEqual(remote.at(-1),['server.phone.cars.familyGps',71,'F123']);
+handlers['client.phone.cars.houseInit'](JSON.stringify([['family','bmwm5','F123',71,{category:'family',status:'road',canLocate:true}],[123,'bati2','KEY123',false,-1,false,false,true,0,null,{category:'key'}],[125,'sanchez','HOUSE123',true,1,false,false,true,0,null,{category:'resident',status:'garage',canLocate:true}]]),false,true);
+assert.deepEqual(houseList().map(x=>x.number),['HOUSE123']);
+load();const beforeStaleFamily=remote.length;familyGps(71,'F123');
+assert.equal(remote.length,beforeStaleFamily,'loading clears stale family route');
+console.log('PASS family/key projection identity, category separation, restricted family GPS and stale catalogue');

@@ -3,20 +3,20 @@
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout *{box-sizing:border-box}
 .regal-character-legacy #rewardslist>.regal-reward-tabs{display:flex;flex-direction:row;align-items:center;gap:8px;width:100%;padding:0 0 8px;border-bottom:1px solid rgba(255,255,255,.1);height:auto}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewardslist__subtitle{font:600 clamp(13px,.9vw,17px)/1.3 'Regal Inter',Inter,sans-serif;margin:0;padding:12px 16px;border:1px solid rgba(255,255,255,.08);border-radius:5px;background:rgba(255,255,255,.04);color:#bdbdc5;cursor:pointer}
-#rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewardslist__subtitle.active{background:rgba(214,41,62,.12);color:#fff;border-color:rgba(214,41,62,.65)}
+#rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewardslist__subtitle.active{background:rgba(255,255,255,.09);color:#fff;border-color:rgba(255,255,255,.55)}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewards{width:100%;height:auto;margin:0;min-width:0;padding:12px 8px}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewards__title{font:700 clamp(22px,1.8vw,33px)/1.2 'Regal Inter',Inter,sans-serif;letter-spacing:-.04em;margin:0 0 8px}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewards__subtitle{font:400 clamp(12px,.85vw,16px)/1.5 'Regal Inter',Inter,sans-serif;color:#b3b3bd;max-width:620px}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;width:100%;max-height:none;overflow:visible;margin:22px 0 0;padding:0}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:12px;width:100%;height:auto;min-height:174px;margin:0;padding:15px 13px;border:1px solid rgba(255,255,255,.09);background:rgba(38,39,43,.34);border-radius:6px}
-#rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element.current{border-color:rgba(214,41,62,.7);background:rgba(214,41,62,.08)}
+#rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element.current{border-color:rgba(255,255,255,.55);background:rgba(255,255,255,.06)}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element_title{font:650 clamp(13px,1vw,18px)/1.25 'Regal Inter',Inter,sans-serif;margin:0 0 5px;overflow-wrap:anywhere}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element_subtitle{width:auto;max-width:100%;white-space:normal;font:400 12px/1.3 'Regal Inter',Inter,sans-serif;color:#aaaab5}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element_box{width:100%;margin:0;justify-content:center}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element_reward{width:100%;height:72px;margin:0;display:grid;place-items:center;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.055);border-radius:5px}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element_img{width:68px;height:60px;background-size:contain}
-#rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-state{width:100%;height:auto;min-height:29px;margin:0;padding:7px 5px;font:600 clamp(10px,.77vw,14px)/1.25 'Regal Inter',Inter,sans-serif;border:1px solid rgba(255,255,255,.08);border-radius:4px;background:#D6293E;color:#fff;white-space:normal;text-align:center}
-#rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-state.time{background:rgba(214,41,62,.16);color:#ffd7dd;cursor:default}
+#rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-state{width:100%;height:auto;min-height:29px;margin:0;padding:7px 5px;font:600 clamp(10px,.77vw,14px)/1.25 'Regal Inter',Inter,sans-serif;border:1px solid rgba(255,255,255,.08);border-radius:4px;background:#ffffff;color:#fff;white-space:normal;text-align:center}
+#rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-state.time{background:rgba(255,255,255,.10);color:#ffffff;cursor:default}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-state.missed{background:rgba(255,255,255,.045);color:#a5a5ad;opacity:1;cursor:default}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-state.taked{background:rgba(128,179,148,.1);color:#acd1b8;opacity:1;cursor:default}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-state.upcoming{background:rgba(255,255,255,.035);color:#8e8e98;cursor:default}
@@ -26,4 +26,64 @@
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element_title{min-height:2.5em}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element_reward{height:88px}
 #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element_img{width:96px;height:82px}
-#rewardslist.regal-reward-layout .regal-reward-currency{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;font:700 19px/1 'Regal Inter',Inter,sans-serif;letter-spacing:-.06em;color:#ef7886;background:rgba(214,41,62,.12);border:1px solid rgba(214,41,62,.51)}
+#rewardslist.regal-reward-layout .regal-reward-currency{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;font:700 19px/1 'Regal Inter',Inter,sans-serif;letter-spacing:-.06em;color:#ffffff;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.45)}
+#box-menu .regal-character-legacy #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout{padding:0;gap:14px}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewards{padding:0}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewardslist__subtitle{background:#a2aab00b;border-color:#c5c6cf29;min-height:43px}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewardslist__subtitle.active{background:#ffffff12;border-color:#ffffff65}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-grid{margin:15px 0 0;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element{background:var(--graphite-card);border-color:var(--graphite-border);padding:16px;min-height:236px;gap:10px}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element.current{background:#ffffff12;border-color:#ffffff65}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element_reward{height:112px;background:#a2aab00b;border:1px solid #c5c6cf29}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element_img{width:125px;height:108px}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-state{background:#ffffff22;border-color:#ffffff65}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout :is(.regal-reward-state.missed,.regal-reward-state.upcoming){background:#a2aab00b;border-color:#c5c6cf29;color:#b1aeb3}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-state.taked{background:#a7c7b111;border-color:#a7c7b133;color:#a7c7b1}
+#box-menu #rewardslist.regal-reward-layout .regal-reward-currency{color:#ffffff;background:#ffffff12;border-color:#ffffff65}
+@media(max-width:1200px){#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element{padding:12px;min-height:200px}}
+/* The selected tab already identifies the page; no second headline. */
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewards__title,#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewards__subtitle{display:none}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-grid{margin:0}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element,
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element.current{background:#1c1c1e}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element.current{border-color:#ffffff80}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout button.regal-reward-state:not(.missed):not(.upcoming):not(.taked):not(.time){background:#fff;color:#000;border-color:#fff}
+
+/* Advent calendar: server dates, seven day cards; prize content exists only after receipt. */
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-calendar-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px;padding:0 2px;font:400 14px/1.3 'Regal Inter',Inter,sans-serif;color:#f5f5f7}
+#box-menu #rewardslist .regal-calendar-head>span{color:#a0a0a5}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;width:100%;margin:0;padding:0}
+#box-menu #rewardslist .regal-calendar-column{min-width:0;display:grid;gap:8px;grid-template-rows:auto 1fr}
+#box-menu #rewardslist .regal-calendar-weekday{text-align:center;font-size:12px;color:#b1b1b7;overflow-wrap:anywhere}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-calendar-day{display:flex;flex-direction:column;gap:8px;padding:10px;justify-content:space-between;background:#1c1c1e;min-width:0;min-height:188px;height:auto}
+#box-menu #rewardslist .regal-calendar-day.current{border-color:#fff9}
+#box-menu #rewardslist .regal-calendar-date{display:flex;justify-content:space-between;align-items:center;color:#fff}
+#box-menu #rewardslist .regal-calendar-date strong{font:700 23px/1 'Regal Inter',Inter,sans-serif}
+#box-menu #rewardslist .regal-calendar-date svg{width:20px;height:20px}
+#box-menu #rewardslist .regal-calendar-day.locked .regal-calendar-date{color:#84848a}
+#box-menu #rewardslist .regal-calendar-art{display:grid;place-items:center;min-height:78px;color:#c5c5ca}
+#box-menu #rewardslist .regal-calendar-art svg{width:42px;height:42px}
+#box-menu #rewardslist .regal-calendar-day.locked .regal-calendar-art{color:#75757b}
+#box-menu #rewardslist .regal-calendar-day.current .regal-calendar-art{color:#fff}
+#box-menu #rewardslist .regal-calendar-received-art{display:grid;place-items:center;max-width:100%;min-width:0}
+#box-menu #rewardslist .regal-calendar-received-art img{width:84px;max-width:100%;height:84px;object-fit:contain}
+#box-menu #rewardslist .regal-calendar-state{font-size:11px;color:#a8a8ad;text-align:center;line-height:1.35;overflow-wrap:anywhere}
+#box-menu #rewardslist .regal-calendar-day.current .regal-calendar-state{color:#fff}
+#box-menu #rewardslist .regal-calendar-claim{background:#fff;color:#161616;border:0;border-radius:4px;padding:8px 6px;font:600 11px/1.25 'Regal Inter',Inter,sans-serif;cursor:pointer;white-space:normal;overflow-wrap:anywhere;min-width:0}
+#box-menu #rewardslist .regal-calendar-claim:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#box-menu #rewardslist .regal-calendar-weekly{display:flex;align-items:center;gap:15px;margin-top:14px;background:#1c1c1e;border:1px solid #ffffff1a;border-radius:6px;padding:14px;min-height:91px}
+#box-menu #rewardslist .regal-calendar-weekly-art{display:grid;place-items:center;width:60px;height:60px;flex:none;border:1px solid #ffffff10;border-radius:4px;background:#ffffff06;color:#b3b3b8}
+#box-menu #rewardslist .regal-calendar-weekly-art svg{width:36px;height:36px}
+#box-menu #rewardslist .regal-calendar-weekly-art img{height:56px;width:56px}
+#box-menu #rewardslist .regal-calendar-weekly-art .regal-reward-currency{width:44px;height:44px;font-size:16px}
+#box-menu #rewardslist .regal-calendar-weekly-copy{display:grid;gap:7px;flex:1;min-width:0;max-width:350px;color:#fff}
+#box-menu #rewardslist .regal-calendar-weekly-copy strong{font-size:15px}
+#box-menu #rewardslist .regal-calendar-weekly-copy small{color:#a8a8ad;font-size:12px}
+#box-menu #rewardslist .regal-calendar-progress{height:5px;border-radius:3px;background:#ffffff22;overflow:hidden}
+#box-menu #rewardslist .regal-calendar-progress i{display:block;height:100%;background:#fff;border-radius:3px}
+#box-menu #rewardslist .regal-calendar-weekly-state{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none;font-size:13px;color:#b8b8be}
+#box-menu #rewardslist .regal-calendar-weekly-state svg{height:18px;width:18px}
+#box-menu #rewardslist .regal-calendar-weekly>.regal-calendar-claim{margin-left:auto;padding:10px 18px;font-size:13px}
+#box-menu #rewardslist .regal-calendar-empty{color:#a8a8ad;margin:20px 0}
+@media(max-width:1250px){#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-grid{gap:6px}#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-calendar-day{padding:7px;min-height:172px}#box-menu #rewardslist .regal-calendar-weekday{font-size:10px}}
+@media(max-width:960px){#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}

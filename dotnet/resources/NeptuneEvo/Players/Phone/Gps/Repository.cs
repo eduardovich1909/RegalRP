@@ -373,7 +373,7 @@ namespace NeptuneEvo.Players.Phone.Gps
             try
             {
                 if(player.GetCharacterData()?.IsSpawned!=true||player.GetSessionData()?.IsConnect!=true||
-                    !ReferenceEquals(Main.GetPlayerByUUID(player.GetUUID()),player)||player.getPhoneData()==null)
+                    !ReferenceEquals(Main.GetPlayerByUUID(player.GetUUID()),player))
                 {Trigger.ClientEvent(player,"client.phone.gps.error",request);return;}
                 var gate=RefreshGates.GetValue(player,p=>new RefreshGate());
                 lock(gate)

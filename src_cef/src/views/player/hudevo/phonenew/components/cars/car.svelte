@@ -4,12 +4,12 @@
     import { format } from 'api/formatter';
     import { executeClient, executeClientToGroup } from 'api/rage';
     import { getVehicleArt } from 'api/vehicle-art.mjs';
-    import { statusLabel, categoryLabels } from './data';
+    import { statusLabel, categoryLabels, isRealLifeVehicle } from './data';
     export let selectedCar;
     export let inGarage=false;
     export let onBack;
     let photoFailed=false;
-    $: canDeliver=selectedCar?.canDeliver===true || (selectedCar?.canDeliver===undefined && selectedCar?.category==='personal' && !selectedCar.isRent && ['road','stored','occupied'].includes(selectedCar.status));
+    $: canDeliver=selectedCar?.category==='personal'&&!selectedCar.isRent&&['road','stored','occupied'].includes(selectedCar.status)&&selectedCar.canDeliver!==false;
     $: art=getVehicleArt(selectedCar.model);
     $: if(selectedCar)photoFailed=false;
     // Original economic and recovery actions/parameters. The server still
@@ -22,7 +22,7 @@
         {name:'Продать за $',func:'sell',sell:true}
     ];
     function visible(action,car,nearGarage){
-        if (!car || car.status==='pending') return false;
+        if (!car || car.category!=='personal' || car.status==='pending') return false;
         if (action.sell && !(typeof car.sell==='number' && car.sell>0)) return false;
         if (!car.isCreate && action.func!=='sell')return false;
         if (car.ticket) return false;
@@ -51,7 +51,8 @@
         if(!selectedCar.canLocate)return;
         if(selectedCar.isRent){rent('gpstrack');return;}
         if(!allowAction())return;
-        executeClient('client.vehicle.action',selectedCar.number,'gps');
+        if(selectedCar.category==='family')executeClientToGroup('cars.familyGps',selectedCar.organizationId,selectedCar.number);
+        else executeClient('client.vehicle.action',selectedCar.number,'gps');
         executeClientToGroup('close');
     }
 </script>
@@ -59,9 +60,11 @@
     <button type="button" class="ap-back" aria-label="Назад к списку" onclick={onBack}>‹ Все машины</button>
     <div class="ap-detail-scroll">
         <div class="ap-eyebrow">{categoryLabels[selectedCar.category]||selectedCar.header}</div>
-        <h2>{art.name}</h2>
+        <h2>{art.name}{#if isRealLifeVehicle(selectedCar.model)} <span class="ap-rl">RL</span>{/if}</h2>
         <div class="ap-detail-picture">{#if art.photo&&!photoFailed}<img class="ap-photo" src={art.photo} alt={art.name} onerror={()=>photoFailed=true}/>{:else}<span>Нет изображения</span>{/if}</div>
-        <div class="ap-data-line"><span>Госномер</span><strong>{selectedCar.number}</strong></div>
+        <div class="ap-data-line"><span>Госномер</span><strong class="ap-plate">{selectedCar.number}</strong></div>
+        <div class="ap-data-line"><span>Пробег</span><strong title="Общий пробег пока не хранится на сервере">—</strong></div>
+        <div class="ap-data-line"><span>Топливо</span><strong title="Тип топлива не определён для модели">—</strong></div>
         <div class="ap-data-line"><span>Статус</span><strong>{statusLabel(selectedCar)}</strong></div>
         {#if selectedCar.isRent && !selectedCar.isJob}<div class="ap-data-line"><span>Аренда до</span><strong>{TimeFormat(selectedCar.date,"H:mm DD.MM.YYYY")}</strong></div>{/if}
         {#if canDeliver}<button type="button" class="ap-primary ap-deliver" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={deliver}>Доставить на парковку</button>{/if}

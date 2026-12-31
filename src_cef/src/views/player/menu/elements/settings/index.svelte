@@ -431,7 +431,9 @@
         
     }
 
+    export let selectedCategory = "Main";
     let SelectCategorie = "Main";
+    $: SelectCategorie = selectedCategory;
 
     let UseListButton = -1;
     let isUpdate = false;
@@ -623,16 +625,6 @@
 <svelte:window on:keydown={handleKeyDown}/>
 
 <div id ="sound__settings" class="regal-settings-layout">
-    <div class="settings__nav regal-settings-tabs">
-        <div class="settings__title">{translateText('settings', 'Основные настройки')}</div>
-        <button type="button" class="settings__subtitle" on:click={() => SelectCategorie = "Main"} class:active={SelectCategorie == "Main"}>{translateText('settings', 'Настройки персонажа')}</button>
-        <button type="button" class="settings__subtitle" on:click={() => SelectCategorie = "Hud"} class:active={SelectCategorie == "Hud"}>{translateText('settings', 'Настройки худа')}</button>
-        <button type="button" class="settings__subtitle" on:click={() => SelectCategorie = "Chat"} class:active={SelectCategorie == "Chat"}>{translateText('settings', 'Настройки чата')}</button>
-        <button type="button" class="settings__subtitle" on:click={() => SelectCategorie = "Sound"} class:active={SelectCategorie == "Sound"}>{translateText('settings', 'Настройки игры и звуков')}</button>
-        <div class="settings__title">{translateText('settings', 'Дополнительные настройки')}</div>
-        <button type="button" class="settings__subtitle" on:click={() => SelectCategorie = "Pricel"} class:active={SelectCategorie == "Pricel"}>{translateText('settings', 'Настройки прицела')}</button>
-        <button type="button" class="settings__subtitle" on:click={() => SelectCategorie = "Acc"} class:active={SelectCategorie == "Acc"}>{translateText('settings', 'Настройки аккаунта')}</button>
-    </div>
     <div class="settings__background">
         <div class="settings__header">
             <span class="settings__icon"></span>
@@ -641,7 +633,7 @@
                 <button type="button" class="settings__header_subtitle" on:click={onDefaultButton}>{translateText('settings', 'Сбросить по умолчанию')}</button>
             </div>
         </div>
-        <div class="sound__scroll">
+        <div class={SelectCategorie === "Sound" || SelectCategorie === "Pricel" ? "sound__scroll graphite-compact" : "sound__scroll"}>
             {#if SelectCategorie == "Acc"}
                 <div class="sound__element">
                     <div class="sound__description">

@@ -11,8 +11,13 @@ using NeptuneEvo.Character;
 using NeptuneEvo.Core;
 using NeptuneEvo.Database;
 using NeptuneEvo.Fractions;
+using NeptuneEvo.Fractions.Models;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Houses;
+using NeptuneEvo.Chars.Models;
+using NeptuneEvo.Organizations.Player;
+using NeptuneEvo.Organizations.Models;
+using OrgManager = NeptuneEvo.Organizations.Manager;
 using NeptuneEvo.VehicleData.LocalData.Models;
 using Newtonsoft.Json;
 
@@ -54,7 +59,7 @@ namespace NeptuneEvo.Players.Phone.Cars
                     var ownerName = house?.Owner ?? sessionData.Name;
                     var vehiclesNumber = VehicleManager.GetVehiclesCarAndAirNumberToPlayer(sessionData.Name);
                     if (house != null && garage != null && house.CanPark(sessionData.Name) && !garage.ReleaseBlocked && !house.IsAuction)
-                        vehiclesNumber = house.GetVehiclesCarAndAirNumber();
+                        vehiclesNumber = vehiclesNumber.Concat(house.GetVehiclesCarAndAirNumber()).Distinct().ToList();
                     var inPark = garage != null && (garage.Type == -1 || garage.Type == 6);
                     var inGarage = garage != null && house.CanPark(sessionData.Name) && garage.InGarage(player) && !garage.ReleaseBlocked && !house.IsAuction;
                     int? garageCapacity = null, garageOccupied = null;
@@ -76,7 +81,13 @@ namespace NeptuneEvo.Players.Phone.Cars
                             Rentcar.GetRentCarCash(accountData.VipLvl, characterData.LVL, car.Price), car.IsJob,
                             new {category="rent",status,canLocate=located}});
                     }
-                    carsOwnerData.AddRange(GetCarToHouse(player, ownerName, vehiclesNumber, garage, inPark));
+                    // One native world index shared by all authorized groups.
+                    var nativeSnapshot = CaptureNativeSnapshot();
+                    var keyTokens = HeldKeyTokens(player);
+                    carsOwnerData.AddRange(GetCarToHouse(player, ownerName, vehiclesNumber, garage, inPark, nativeSnapshot, keyTokens));
+                    var existingIds = new HashSet<int>(carsOwnerData.Where(row=>row[0] is int).Select(row=>(int)row[0]));
+                    carsOwnerData.AddRange(KeyRows(player, house, garage, nativeSnapshot, keyTokens, existingIds));
+                    carsOwnerData.AddRange(FamilyRows(player, nativeSnapshot));
                     Trigger.ClientEvent(player, "client.phone.cars.init", JsonConvert.SerializeObject(carsOwnerData), inGarage,
                         ownerName == sessionData.Name, JsonConvert.SerializeObject(new {scope=characterData.UUID,garageCapacity,garageOccupied}),request);
                 }
@@ -96,6 +107,141 @@ namespace NeptuneEvo.Players.Phone.Cars
             return house != null && garage != null && ReferenceEquals(HouseManager.GetHouse(player), house) &&
                 ReferenceEquals(house.GetGarageData(), garage) && !house.IsAuction && !garage.ReleaseBlocked &&
                 house.CanPark(sessionData.Name) && house.CanPark(car.Holder) && garage.CarSlots.Values.Contains(car.SqlId);
+        }
+
+        private static bool CurrentActor(ExtPlayer player)
+        {
+            if(player==null||!player.Exists)return false;
+            var character=player.GetCharacterData();
+            var session=player.GetSessionData();
+            return player.GetAccountData()!=null&&character!=null&&character.IsSpawned&&session!=null&&session.IsConnect&&
+                session.Name==player.Name&&ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player);
+        }
+
+        // Candidate IDs come only from the same carried inventory/key-ring locations
+        // consumed by VehicleManager.canAccessByNumber. Never scan all personal cars
+        // looking for a key or search dropped/storage/other characters' items.
+        private static HashSet<string> HeldKeyTokens(ExtPlayer player)
+        {
+            var tokens=new HashSet<string>(StringComparer.Ordinal);
+            var character=player.GetCharacterData();
+            if(character==null)return tokens;
+            if(!Chars.Repository.ItemsData.TryGetValue($"char_{character.UUID}",out var locations))return tokens;
+            void Add(IEnumerable<InventoryItemData> items)
+            {
+                foreach(var item in items)
+                    if(item!=null&&item.SqlId>0&&item.Count>0&&item.Price==0&&item.ItemId==ItemId.CarKey&&KeyAccessRules.TryIdentity(item.Data,out _,out _))
+                        tokens.Add(item.Data);
+            }
+            foreach(var location in new[]{"inventory","fastSlots"})
+                if(locations.TryGetValue(location,out var entries))Add(entries.Values);
+            // Precisely the first currently accessible ring chosen by the existing door/engine rule.
+            var ring=Chars.Repository.isItem(player,"inventory",ItemId.KeyRing)?.Item;
+            if(ring!=null&&ring.SqlId>0&&ring.Count>0&&ring.Price==0&&
+                Chars.Repository.ItemsData.TryGetValue($"CarKey_{ring.SqlId}",out var contents)&&contents.TryGetValue("CarKey",out var keys))
+                Add(keys.Values);
+            return tokens;
+        }
+
+        private static bool HasKeyAccess(ExtPlayer player,VehicleData.Models.VehicleData car,ISet<string> tokens)
+        {
+            if(!CurrentActor(player)||car==null||car.SqlId<=0||car.KeyNum<0||
+               !ReferenceEquals(VehicleManager.GetVehicleToAutoId(car.SqlId),car)||!ReferenceEquals(VehicleManager.GetVehicleToNumber(car.Number),car))return false;
+            var expected=$"{car.SqlId}_{car.KeyNum}";
+            return tokens.Contains(expected)&&VehicleManager.canAccessByNumber(player,car.Number);
+        }
+
+        private static IEnumerable<List<object>> KeyRows(ExtPlayer player,House house,Garage garage,NativePlateSnapshot<ExtVehicle> snapshot,ISet<string> tokens,HashSet<int> existing)
+        {
+            foreach(var token in tokens)
+            {
+                if(!KeyAccessRules.TryIdentity(token,out var id,out var generation)||existing.Contains(id))continue;
+                var car=VehicleManager.GetVehicleToAutoId(id);
+                if(car==null||car.Holder==player.Name||car.KeyNum!=generation||!HasKeyAccess(player,car,tokens))continue;
+                var status=Status(player,car,house,garage,out var point,snapshot);
+                if(!HasKeyAccess(player,car,tokens))continue;
+                // Only visible state and a permitted route; no sale value, garage slot,
+                // or owner-only management metadata on key-only rows.
+                existing.Add(id);
+                yield return new List<object>{car.SqlId,car.Model,car.Number,false,-1,status=="impound",VehicleModel.AirAutoRoom.isAirCar(car.Model),false,0,null,
+                    new {category="key",status,canLocate=ValidPoint(point),canDeliver=false}};
+            }
+        }
+
+        private static OrganizationData FamilyFor(ExtPlayer player,int organizationId)
+        {
+            if(!CurrentActor(player)||organizationId<=0||OrganizationDissolution.IsOrgPending(organizationId)||OrganizationOptions.IsOrgPending(organizationId))return null;
+            var character=player.GetCharacterData();
+            var member=player.GetOrganizationMemberData();
+            var organization=OrgManager.GetOrganizationData(organizationId);
+            return member!=null&&member.Id==organizationId&&member.UUID==character.UUID&&member.Name==player.Name&&organization!=null&&organization.Status&&
+                ReferenceEquals(OrgManager.GetOrganizationMemberData(character.UUID,organizationId),member)?organization:null;
+        }
+
+        private static bool FamilyAccess(ExtPlayer player,OrganizationData family,string number,OrganizationVehicleData asset)
+        {
+            return family!=null&&asset!=null&&ReferenceEquals(FamilyFor(player,family.Id),family)&&
+                player.GetOrganizationMemberData().Rank>=asset.rank&&OrgManager.IsExactGovernmentVehicle(family,number,asset)&&
+                !OrgVehicleGovSale.IsBlocked(family.Id,number)&&!OrgVehicleGovSale.IsRetiredNumber(number)&&
+                asset.garageId<family.Used.Length&&family.Used[asset.garageId]&&family.Vehicles.Values.Count(v=>v.garageId==asset.garageId)==1;
+        }
+
+        private static string FamilyStatus(ExtPlayer player,OrganizationData family,string number,OrganizationVehicleData asset,NativePlateSnapshot<ExtVehicle> snapshot,out Vector3 destination)
+        {
+            destination=null;
+            if(Ticket.IsVehicleTickets(number,VehicleTicketType.Organization))return "impound";
+            if(OrgVehicleGovSale.IsBlocked(family.Id,number)||OrgVehicleGovSale.IsRetiredNumber(number))return "pending";
+            ExtVehicle vehicle=null;
+            foreach(var access in new[]{VehicleAccess.Organization,VehicleAccess.OrganizationGarage})
+            {
+                if(!VehicleData.LocalData.Repository.VehicleNumberToHandle.TryGetValue(access,out var map))return "unavailable";
+                if(!map.TryGetValue(number,out var native))continue;
+                if(vehicle!=null||native==null||!native.Exists||VehicleStreaming.VehiclesDelele.Contains(native))return "unavailable";
+                vehicle=native;
+            }
+            if(!snapshot.Matches(PurchaseStore.CanonicalPlate(number),vehicle)||vehicle==null)return "unavailable";
+            var local=vehicle.GetVehicleLocalData();
+            if(local==null||local.NumberPlate!=number||vehicle.NumberPlate!=number||local.Fraction!=family.Id||local.MinRank!=asset.rank||vehicle.Model!=NAPI.Util.GetHashKey(asset.model))return "unavailable";
+            if(local.Access==VehicleAccess.OrganizationGarage&&vehicle.Dimension==family.GetDimension())return "garage";
+            if(local.Access!=VehicleAccess.Organization||vehicle.Dimension!=0||vehicle.Health<=0)return "unavailable";
+            destination=vehicle.Position;
+            return local.Occupants==null||local.Occupants.Count>0||NAPI.Pools.GetAllPlayers().Any(p=>p.IsInVehicle&&p.Vehicle==vehicle)?"occupied":"road";
+        }
+
+        private static IEnumerable<List<object>> FamilyRows(ExtPlayer player,NativePlateSnapshot<ExtVehicle> snapshot)
+        {
+            var member=player.GetOrganizationMemberData();
+            var family=member==null?null:FamilyFor(player,member.Id);
+            if(family==null)yield break;
+            foreach(var pair in family.Vehicles.ToArray())
+            {
+                if(!FamilyAccess(player,family,pair.Key,pair.Value))continue;
+                var status=FamilyStatus(player,family,pair.Key,pair.Value,snapshot,out var point);
+                if(!FamilyAccess(player,family,pair.Key,pair.Value))continue;
+                yield return new List<object>{"family",pair.Value.model,pair.Key,family.Id,new {category="family",status,canLocate=ValidPoint(point),canDeliver=false}};
+            }
+        }
+
+        // Separate family identity avoids any fall-through into personal sale or
+        // parking actions, even if a stale plate has since been reused.
+        public static void LocateFamily(ExtPlayer player,int organizationId,string number)
+        {
+            try
+            {
+                if(!CurrentActor(player)||string.IsNullOrWhiteSpace(number))return;
+                var actorCharacter=player.GetCharacterData();var actorSession=player.GetSessionData();
+                lock(Character.Change.Repository.Gate)
+                {
+                    if(!ReferenceEquals(player.GetCharacterData(),actorCharacter)||!ReferenceEquals(player.GetSessionData(),actorSession))return;
+                    var family=FamilyFor(player,organizationId);
+                    if(family==null||!family.Vehicles.TryGetValue(number,out var asset)||!FamilyAccess(player,family,number,asset))return;
+                    var status=FamilyStatus(player,family,number,asset,CaptureNativeSnapshot(),out var point);
+                    if(!FamilyAccess(player,family,number,asset)||!ValidPoint(point)||status!="road"&&status!="occupied")return;
+                    Trigger.ClientEvent(player,"createWaypoint",point.X,point.Y);
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Маршрут к семейному транспорту построен.",3000);
+                }
+            }
+            catch { /* No route for stale family state. */ }
         }
 
         // This is a read-only snapshot. An ambiguous/missing native registration is
@@ -129,7 +275,7 @@ namespace NeptuneEvo.Players.Phone.Cars
             var snapshot = new NativePlateSnapshot<ExtVehicle>();
             foreach (var vehicle in RAGE.Entities.Vehicles.All.OfType<ExtVehicle>())
                 if (vehicle.Exists && vehicle.GetVehicleLocalData() is VehicleLocalData local &&
-                    (local.Access == VehicleAccess.Personal || local.Access == VehicleAccess.Garage))
+                    (local.Access == VehicleAccess.Personal || local.Access == VehicleAccess.Garage || local.Access == VehicleAccess.Organization || local.Access == VehicleAccess.OrganizationGarage))
                     snapshot.Add(PurchaseStore.CanonicalPlate(local.NumberPlate), vehicle);
             return snapshot;
         }
@@ -184,9 +330,11 @@ namespace NeptuneEvo.Players.Phone.Cars
         {
             try
             {
-                if (player==null || !player.Exists || string.IsNullOrWhiteSpace(number) || player.GetCharacterData()?.IsSpawned!=true || player.GetSessionData()?.IsConnect!=true) return;
+                if (!CurrentActor(player) || string.IsNullOrWhiteSpace(number)) return;
+                var actorCharacter=player.GetCharacterData();var actorSession=player.GetSessionData();
                 lock(Character.Change.Repository.Gate)
                 {
+                    if(!ReferenceEquals(player.GetCharacterData(),actorCharacter)||!ReferenceEquals(player.GetSessionData(),actorSession))return;
                     var house=HouseManager.GetHouse(player);
                     var garage=house?.GetGarageData();
                     var car=VehicleManager.GetVehicleToNumber(number);
@@ -195,13 +343,14 @@ namespace NeptuneEvo.Players.Phone.Cars
                     lock((object)garage??car)
                     lock(car)
                     {
-                        if(!CanAccessVehicle(player,car,house,garage)) return;
+                        if(!CurrentActor(player)||!CanAccessVehicle(player,car,house,garage)&&!HasKeyAccess(player,car,HeldKeyTokens(player))) return;
                         var status=Status(player,car,house,garage,out var point);
                         if(!ValidPoint(point))
                         {
                             Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Местоположение транспорта недоступно.",3000);
                             return;
                         }
+                        if(!CurrentActor(player)||!CanAccessVehicle(player,car,house,garage)&&!HasKeyAccess(player,car,HeldKeyTokens(player)))return;
                         Trigger.ClientEvent(player,"createWaypoint",point.X,point.Y);
                         var text=status=="stored"?"Маршрут к автосервису парковки построен.":status=="impound"?"Маршрут к штрафстоянке построен.":status=="garage"||status=="assigned"?"Маршрут к гаражу построен.":status=="air-service"?"Маршрут к площадке воздушного транспорта построен.":"Маршрут к транспорту построен.";
                         Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,text,3000);
@@ -218,18 +367,19 @@ namespace NeptuneEvo.Players.Phone.Cars
         {
             try
             {
-                if(player==null||!player.Exists||player.GetCharacterData()?.IsSpawned!=true||player.GetSessionData()?.IsConnect!=true||
-                    string.IsNullOrWhiteSpace(number))return;
+                if(!CurrentActor(player)||string.IsNullOrWhiteSpace(number))return;
+                var actorCharacter=player.GetCharacterData();var actorSession=player.GetSessionData();
                 lock(Character.Change.Repository.Gate)
                 lock(Players.Phone.Auction.Repository.AuctionGate)
                 {
+                    if(!ReferenceEquals(player.GetCharacterData(),actorCharacter)||!ReferenceEquals(player.GetSessionData(),actorSession))return;
                     var house=HouseManager.GetHouse(player);var garage=house?.GetGarageData();var car=VehicleManager.GetVehicleToNumber(number);
                     if(car==null||car.Number!=number)return;
                     lock((object)house??car)
                     lock((object)garage??car)
                     lock(car)
                     {
-                        if(!CanAccessVehicle(player,car,house,garage)||!VehicleIdleLifecycle.AssetAvailable(car))return;
+                        if(!CurrentActor(player)||!CanAccessVehicle(player,car,house,garage)||!VehicleIdleLifecycle.AssetAvailable(car))return;
                         if(VehicleIdleLifecycle.Route(player,car))return;
                         var status=Status(player,car,house,garage,out var destination);
                         if(status=="stored")
@@ -256,7 +406,10 @@ namespace NeptuneEvo.Players.Phone.Cars
             catch { /* Fail closed on ambiguous or changing vehicle state. */ }
         }
 
-        public static List<List<object>> GetCarToHouse(ExtPlayer player, string ownerName, List<string> vehiclesNumber, Garage garage = null, bool inPark = false)
+        public static List<List<object>> GetCarToHouse(ExtPlayer player, string ownerName, List<string> vehiclesNumber, Garage garage = null, bool inPark = false) =>
+            GetCarToHouse(player, ownerName, vehiclesNumber, garage, inPark, null, null);
+
+        private static List<List<object>> GetCarToHouse(ExtPlayer player, string ownerName, List<string> vehiclesNumber, Garage garage, bool inPark, NativePlateSnapshot<ExtVehicle> sharedSnapshot, ISet<string> keyTokens)
         {
             try
             {
@@ -269,7 +422,7 @@ namespace NeptuneEvo.Players.Phone.Cars
                 var carsOtherData = new List<List<object>>();
                 
                 if (vehiclesNumber == null || vehiclesNumber.Count == 0) return carsOwnerData;
-                var nativeSnapshot = CaptureNativeSnapshot();
+                var nativeSnapshot = sharedSnapshot ?? CaptureNativeSnapshot();
                 foreach (var number in vehiclesNumber)
                 {
                     var vehicleData = VehicleManager.GetVehicleToNumber(number);
@@ -326,8 +479,10 @@ namespace NeptuneEvo.Players.Phone.Cars
                     }
                     else carData.Add(null);
                     var status = Status(player, vehicleData, house, garage, out var point, nativeSnapshot);
-                    var category = vehicleData.Holder == sessionData.Name ? "personal" : vehicleData.Holder == ownerName ? "homeowner" : "resident";
-                    carData.Add(new { category, status, canLocate=ValidPoint(point) });
+                    var category = vehicleData.Holder == sessionData.Name ? "personal" :
+                        keyTokens!=null&&HasKeyAccess(player,vehicleData,keyTokens) ? "key" :
+                        vehicleData.Holder == ownerName ? "homeowner" : "resident";
+                    carData.Add(new { category, status, canLocate=ValidPoint(point), canDeliver=category=="personal"&&new[]{"road","stored","occupied"}.Contains(status) });
 
                     if (ownerName == vehicleData.Holder)
                         carsOwnerData.Add(carData);

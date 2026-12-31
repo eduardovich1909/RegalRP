@@ -62,3 +62,31 @@
 @media(max-width:1150px){#rielt.regal-realty{padding:18px}.regal-realty-panel{padding:16px}.regal-realty-main{gap:10px}.regal-realty-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .regal-realty-shop-icon svg{width:25px;height:25px;display:block}
 .regal-realty-card-art svg,.regal-realty-detail header .regal-realty-shop-icon svg{width:44px;height:44px;display:block}
+/* Graphite */
+#rielt.regal-realty{background:rgba(11,13,18,.28);color:#f4f1ed}
+#rielt .regal-realty-panel{background:rgba(22,25,30,.42);border:1px solid #c5c6cf29;border-top-color:#e4e1dc42;border-radius:9px;max-width:1536px;height:min(85vh,880px);padding:22px}
+#rielt .regal-realty-header{padding-bottom:15px;border-color:#c5c6cf29}
+#rielt .regal-realty-header h1{font-size:clamp(23px,1.8vw,33px);margin:0;color:#f4f1ed}
+#rielt .regal-realty-headright strong{font-size:23px}
+#rielt .regal-realty-main{grid-template-columns:minmax(178px,21%) minmax(0,1fr);gap:14px}
+#rielt .regal-realty-nav{background:rgba(36,41,49,.55);border:1px solid #c5c6cf29;border-radius:6px;padding:14px}
+#rielt .regal-realty-nav button{background:#a2aab00b;border-color:#c5c6cf29;min-height:64px}
+#rielt .regal-realty-nav button.active,#rielt .regal-realty-filters button.active{background:#542b3a52;border-color:#d66b8078}
+#rielt .regal-realty-nav button.active>span:first-child{color:#d66b80}
+#rielt .regal-realty-note{border-color:#c5c6cf29}
+#rielt .regal-realty-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;overflow:auto}
+#rielt .regal-realty-card{background:rgba(36,41,49,.55);border:1px solid #c5c6cf29;border-radius:6px;padding:14px;min-height:170px;gap:8px}
+#rielt .regal-realty-card:hover,#rielt .regal-realty-card:focus-visible{background:#542b3a52;border-color:#d66b8078}
+#rielt .regal-realty-card-art{height:60px;background:#a2aab00b;border:1px solid #c5c6cf1d}
+#rielt .regal-realty-card-bottom>strong{font-variant-numeric:tabular-nums}
+#rielt .regal-realty-detail header,#rielt .regal-realty-detail dl>div{background:rgba(36,41,49,.55);border-color:#c5c6cf29}
+#rielt .regal-realty-fee,#rielt .regal-realty-buy{background:#542b3a90;border-color:#d66b8078}
+#rielt .regal-realty-close,#rielt .regal-realty-back{background:#a2aab00b;border-color:#c5c6cf29}
+#rielt .regal-realty-footer:empty{display:none}
+@media(max-width:1250px){#rielt .regal-realty-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#rielt.regal-realty{background:rgba(11,13,18,.64)}
+#rielt .regal-realty-panel{width:min(1536px,calc(100vw - 64px))}
+#rielt .regal-realty-panel.detail-view{height:auto;max-height:min(85vh,880px)}
+#rielt .regal-realty-panel.detail-view .regal-realty-main{flex:none}
+#rielt .regal-realty-panel.detail-view .regal-realty-footer{margin-top:0}
+@media(max-width:1150px){#rielt .regal-realty-panel{width:calc(100vw - 36px)}}

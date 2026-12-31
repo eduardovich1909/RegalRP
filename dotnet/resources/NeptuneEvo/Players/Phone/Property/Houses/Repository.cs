@@ -12,7 +12,7 @@ namespace NeptuneEvo.Players.Phone.Property.House
 {
     public class Repository
     {
-        public static void GetHouseData(ExtPlayer player)
+        public static void GetHouseData(ExtPlayer player,int houseId)
         {                
             var sessionData = player.GetSessionData();
             if (sessionData == null)
@@ -45,6 +45,8 @@ namespace NeptuneEvo.Players.Phone.Property.House
             //
             
             var house = HouseManager.GetHouse(player);
+            if(house==null||house.ID!=houseId||!sessionData.IsConnect||!characterData.IsSpawned||
+                !ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID),player))return;
             
             var garage = house?.GetGarageData();
             var inPark = false;
@@ -59,6 +61,8 @@ namespace NeptuneEvo.Players.Phone.Property.House
                 
                 isOwner = house.Owner.Equals(sessionData.Name);
                 
+                houseData.Add("id",house.ID);
+                houseData.Add("scope",characterData.UUID);
                 houseData.Add("isOwner", isOwner);
                 
                 var inGarage = garage != null && garage.InGarage(player);

@@ -1,4 +1,14 @@
 <script>
+    import CameraArt from '../assets/images/regal-camera.svg';
+    import PhoneArt from '../assets/images/regal-phone.svg';
+    import MessagesArt from '../assets/images/regal-messages.svg';
+    import SettingsArt from '../assets/images/regal-settings.svg';
+    import AutoPlusArt from '../assets/images/regal-autoplus.svg';
+    import WeatherArt from '../assets/images/regal-weather.svg';
+    import PhotosArt from '../assets/images/regal-photos.svg';
+    import FleecaArt from '../assets/images/regal-fleeca.svg';
+    import PropertyArt from '../assets/images/regal-property.svg';
+    const approvedIcons = {camera:CameraArt,call:PhoneArt,messages:MessagesArt,settings:SettingsArt,cars:AutoPlusArt,weather:WeatherArt,gallery:PhotosArt,bank:FleecaArt,property:PropertyArt};
     export let app = 'settings';
     const palette = {
         cars:'#136FE3', bank:'#267B54', radio:'#FFFFFF', news:'#D6293E', taxi:'#F9CB3B',
@@ -9,8 +19,10 @@
     };
     $: color = ['radio','gallery','maps','camera','taxi','contacts','settings'].includes(app) ? '#20262E' : '#FFFFFF';
 </script>
-<div class="regal-app-icon" style:background={palette[app] || '#22272F'} style:color={color} aria-hidden="true">
-    {#if app === 'cars'}
+<div class="regal-app-icon" style:background={approvedIcons[app] ? 'transparent' : palette[app] || '#22272F'} style:color={color} aria-hidden="true">
+    {#if approvedIcons[app]}
+        <img class="regal-approved-icon" src={approvedIcons[app]} alt="">
+    {:else if app === 'cars'}
         <span class="auto-logo">A<span>+</span></span>
     {:else if app === 'bank'}
         <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16 3 3 10v3h26v-3L16 3ZM6 15h4v11H6zm8 0h4v11h-4zm8 0h4v11h-4zM3 27h26v3H3z"/></svg>
@@ -42,6 +54,7 @@
 <style>
     .regal-app-icon{width:min(calc(48 / 1080 * 100vh),calc(48 / 1920 * 100vw));height:min(calc(48 / 1080 * 100vh),calc(48 / 1920 * 100vw));border-radius:calc(12 / 1080 * 100vh);display:grid;place-items:center;overflow:hidden;flex:none;}
     svg{width:61%;height:61%;}
+    .regal-approved-icon{width:100%;height:100%;object-fit:contain;display:block;}
     .auto-logo{font-size:calc(30 / 1080 * 100vh);font-weight:700;letter-spacing:-.12em;line-height:1;font-style:italic;transform:translateX(-1px)}
     .auto-logo span{font-size:.64em;vertical-align:baseline}
     .news-logo{font-size:calc(10 / 1080 * 100vh);text-align:center;line-height:1.04;font-weight:700;letter-spacing:-.035em;}

@@ -1,0 +1,233 @@
+@import '@/views/assets/css/main.sass'
+
+#newphone #regal-fleeca-bank
+    background: #000
+    color: #f5f5f7
+    font-family: 'Regal Inter', Arial, sans-serif
+    display: flex
+    flex-direction: column
+    .newphone__homebutton
+        flex-shrink: 0
+        .newphone__homebutton_button
+            background: #f5f5f7
+    .regal-bank-content
+        @include fluid('padding',13)
+        @include fluid('padding-top',9)
+        flex: 1 1 auto
+        min-height: 0
+        overflow-y: auto
+    button
+        font: inherit
+        border: 0
+        color: inherit
+        cursor: pointer
+        &:disabled
+            opacity: .43
+            cursor: default
+        &:focus-visible
+            outline: 2px solid #fff
+            outline-offset: -2px
+    .fleeca-brand
+        @include fluid('font-size',19)
+        @include fluid('line-height',24)
+        font-weight: 700
+        @include fluid('margin-bottom',19)
+        span
+            color: #25bc78
+    .regal-bank-card
+        background: #1c1c1e
+        @include fluid('padding',16)
+        @include fluid('border-radius',15)
+        @include fluid('margin-bottom',17)
+        @include fluid('gap',8)
+        small
+            color: #a3a3a8
+            @include fluid('font-size',12)
+        strong
+            @include fluid('font-size',28)
+            @include fluid('line-height',34)
+            color: #f5f5f7
+        .fleeca-card-owner
+            display: flex
+            align-items: center
+            justify-content: space-between
+            @include fluid('margin-top',8)
+            @include fluid('padding-top',13)
+            border-top: 1px solid #303034
+            div
+                display: flex
+                flex-direction: column
+                gap: 5px
+                min-width: 0
+                overflow-wrap: anywhere
+                @include fluid('font-size',12)
+            svg
+                color: #25bc78
+                @include fluid('width',23)
+                @include fluid('height',23)
+                flex-shrink: 0
+                stroke-width: 1.7
+    .regal-bank-action
+        display: flex
+        align-items: center
+        justify-content: flex-start
+        background: #1c1c1e
+        color: #f5f5f7
+        @include fluid('min-height',51)
+        @include fluid('gap',10)
+        @include fluid('padding',10)
+        @include fluid('border-radius',11)
+        @include fluid('margin-bottom',8)
+        &:hover:not(:disabled)
+            background: #29292b
+        i
+            font-style: normal
+            color: #a3a3a8
+            @include fluid('font-size',19)
+        .fleeca-action-icon
+            background: #303034
+            @include fluid('width',30)
+            @include fluid('height',30)
+            @include fluid('border-radius',8)
+            display: grid
+            place-items: center
+            flex-shrink: 0
+            svg
+                @include fluid('width',20)
+                @include fluid('height',20)
+                stroke-width: 1.7
+                stroke-linejoin: round
+                stroke-linecap: round
+        .fleeca-action-copy
+            flex: 1
+            min-width: 0
+            display: flex
+            flex-direction: column
+            @include fluid('gap',3)
+            b
+                @include fluid('font-size',13)
+            small
+                color: #a3a3a8
+                @include fluid('font-size',10)
+    .fleeca-head
+        display: flex
+        justify-content: center
+        align-items: center
+        position: relative
+        @include fluid('height',35)
+        @include fluid('margin-bottom',14)
+        @include fluid('font-size',14)
+        button
+            position: absolute
+            left: 0
+            background: #1c1c1e
+            @include fluid('height',30)
+            @include fluid('width',30)
+            @include fluid('font-size',23)
+            border-radius: 50%
+    .fleeca-field, .fleeca-summary, .fleeca-recipient
+        @include fluid('padding',13)
+        @include fluid('border-radius',13)
+        @include fluid('margin-bottom',11)
+        background: #1c1c1e
+        display: flex
+        flex-direction: column
+        @include fluid('gap',9)
+        small, span
+            color: #a3a3a8
+            @include fluid('font-size',11)
+        input
+            background: transparent
+            border: 0
+            outline: 0
+            color: #f5f5f7
+            min-width: 0
+            width: 100%
+            font: inherit
+            font-weight: 700
+            @include fluid('font-size',18)
+            &::placeholder
+                color: #75757c
+                font-weight: 400
+            &:focus-visible
+                outline: none
+        &.active.fleeca-field
+            box-shadow: inset 0 0 0 1px #25bc78
+    .amount-field
+        > div
+            display: flex
+            align-items: center
+            @include fluid('gap',5)
+            em, input
+                font-style: normal
+                font-weight: 700
+                @include fluid('font-size',25)
+    .fleeca-primary, .fleeca-secondary
+        width: 100%
+        display: grid
+        place-items: center
+        @include fluid('height',42)
+        @include fluid('margin-top',9)
+        @include fluid('border-radius',10)
+        @include fluid('font-size',13)
+        font-weight: 700
+    .fleeca-primary
+        background: #25bc78
+        color: #000
+    .fleeca-secondary
+        background: #1c1c1e
+        color: #fff
+    .fleeca-keypad
+        display: grid
+        grid-template-columns: repeat(3,minmax(0,1fr))
+        @include fluid('margin-top',15)
+        @include fluid('gap',5)
+        button
+            display: grid
+            place-items: center
+            background: transparent
+            @include fluid('height',44)
+            @include fluid('border-radius',9)
+            @include fluid('font-size',21)
+            &:hover
+                background: #1c1c1e
+    .fleeca-error
+        color: #ff453a
+        @include fluid('font-size',11)
+        @include fluid('line-height',15)
+        margin: 8px 0 0
+    .fleeca-recipient
+        align-items: center
+        text-align: center
+        @include fluid('padding-top',17)
+        @include fluid('padding-bottom',17)
+        overflow-wrap: anywhere
+        b
+            @include fluid('font-size',16)
+        strong
+            @include fluid('font-size',28)
+            @include fluid('line-height',34)
+            @include fluid('margin-top',5)
+        .fleeca-person
+            background: #263b31
+            color: #25bc78
+            border-radius: 50%
+            display: grid
+            place-items: center
+            @include fluid('width',46)
+            @include fluid('height',46)
+            @include fluid('font-size',25)
+            svg
+                @include fluid('width',24)
+                @include fluid('height',24)
+                stroke-width: 1.7
+                stroke-linecap: round
+    .fleeca-summary
+        > div
+            display: flex
+            justify-content: space-between
+            @include fluid('font-size',12)
+            gap: 4px
+        .fleeca-fee
+            border-top: 1px solid #303034
+            @include fluid('padding-top',8)

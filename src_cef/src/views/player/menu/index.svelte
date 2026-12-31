@@ -39,6 +39,8 @@
 
     let selectView = 'Stats';
     let profileTab = 'Основное';
+    let settingsTab = 'Main';
+    const settingsTabs = [{id:'Main',label:'Персонаж',aria:'Настройки персонажа'},{id:'Hud',label:'HUD',aria:'Настройки худа'},{id:'Chat',label:'Чат',aria:'Настройки чата'},{id:'Sound',label:'Игра и звук',aria:'Настройки игры и звуков'},{id:'Pricel',label:'Прицел',aria:'Настройки прицела'},{id:'Acc',label:'Аккаунт',aria:'Настройки аккаунта'}];
     const profileTabs = ['Основное', 'Статистика', 'Имущество', 'Навыки', 'Лицензии'];
     let wasVisible = false;
     $: availablePages = pages.filter(page =>
@@ -60,6 +62,7 @@
         if (!visible) {
             selectView = 'Stats';
             profileTab = 'Основное';
+            settingsTab = 'Main';
             onInputBlur();
         }
     }
@@ -95,6 +98,12 @@
                                     <button type="button" class="regal-stat-tab" class:active={profileTab===tab} aria-current={profileTab===tab?'page':undefined} on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>profileTab=tab}>{tab}</button>
                                 {/each}
                             </div>
+                        {:else if page.id === 'Settings' && selectView === 'Settings'}
+                            <div class="regal-character-subnav" role="navigation" aria-label="Разделы настроек">
+                                {#each settingsTabs as tab (tab.id)}
+                                    <button type="button" class="regal-stat-tab" class:active={settingsTab===tab.id} aria-current={settingsTab===tab.id?'page':undefined} aria-label={tab.aria} on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>settingsTab=tab.id}>{tab.label}</button>
+                                {/each}
+                            </div>
                         {/if}
                     {/each}
                 </nav>
@@ -102,7 +111,7 @@
             <main class="regal-character-main">
                 <header class="regal-character-header">
                     <div>
-                        <h1>{selectView === "Stats" ? profileTab : currentPage.label}</h1>
+                        <h1>{selectView === "Stats" ? profileTab : selectView === "Settings" ? settingsTabs.find(tab=>tab.id===settingsTab)?.label : currentPage.label}</h1>
                     </div>
                     <div class="regal-character-header-right">
                         <div class="regal-character-clock">
@@ -114,7 +123,7 @@
                     </div>
                 </header>
                 <div class="regal-character-content" class:regal-character-legacy={selectView !== 'Stats'}>
-                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
+                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else if selectView === "Settings"}<Settings selectedCategory={settingsTab}/>{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
                 </div>
             </main>
         </section>

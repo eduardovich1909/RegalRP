@@ -203,6 +203,7 @@ const getStatsData = (json) => {
 		//
 		Licenses: json[39],
 		Wanted: json[40],
+		WeekTime: Number.isSafeInteger(json[41]) && json[41] >= 0 ? json[41] : null,
 	}
 }
 

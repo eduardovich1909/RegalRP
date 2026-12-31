@@ -1,0 +1,44 @@
+@import '@/views/assets/css/main.sass'
+
+#newphone .regal-weather-widget
+    appearance: none
+    border: 0
+    color: #fff
+    background: #1c1c1e
+    display: flex
+    width: auto
+    align-items: center
+    justify-content: space-between
+    text-align: left
+    font-family: inherit
+    flex-shrink: 0
+    box-sizing: border-box
+    cursor: pointer
+    @include fluid('margin-top',8)
+    @include fluid('margin-left',11)
+    @include fluid('margin-right',11)
+    @include fluid('height',90)
+    @include fluid('padding',11)
+    @include fluid('border-radius',14)
+    &:focus-visible
+        outline: 2px solid #fff
+        outline-offset: 1px
+    .weather-widget-copy
+        display: flex
+        flex-direction: column
+        min-width: 0
+        line-height: 1.05
+        gap: 3px
+    b
+        font-weight: 600
+        @include fluid('font-size',13)
+    strong
+        font-weight: 400
+        @include fluid('font-size',29)
+    small
+        color: #c3c4c9
+        @include fluid('font-size',11)
+    .weather-widget-icon
+        margin-right: 5px
+        @include fluid('width',49)
+        @include fluid('height',49)

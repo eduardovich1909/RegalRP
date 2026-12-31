@@ -6,10 +6,12 @@
     import { currentPage, selectNumber } from '../stores';
     import { currentView } from './calls/stores';
     import { weatherName, getWeatherIdToName } from './weather/data';
+    import { current as weatherCurrent, degrees } from 'api/weather-forecast.mjs';
+    import { addListernEvent } from 'api/functions';
     import Header from './header.svelte';
     import AppIcon from './appicon.svelte';
     import { onMount, onDestroy } from 'svelte';
-    const wallpapers=Array.from({length:6},(_,i)=>document.cloud+`img/iphone/wallpapers/${i+1}.svg`);
+    const wallpapers=Array.from({length:7},(_,i)=>document.cloud+`img/iphone/wallpapers/${i+1}.svg`);
     let background=wallpapers[0], unread=null, missed=null, weather=null, destroyed=false;
     function parse(value){
         try{return typeof value==='string'?JSON.parse(value):value;}catch{return null;}
@@ -17,11 +19,18 @@
     const unlock=()=>currentPage.set('mainmenu');
     const openMessages=()=>{selectNumber.set(null);currentPage.set('messages');};
     const openCalls=()=>{selectNumber.set(null);currentView.set('recent');currentPage.set('call');};
+    let weatherGeneration=0;
+    async function refreshWeather(){
+        const request=++weatherGeneration;
+        try{const row=weatherCurrent(parse(await executeClientAsyncToGroup('getCurrentWeather')));if(!destroyed&&request===weatherGeneration)weather=row;}
+        catch{if(!destroyed&&request===weatherGeneration)weather=null;}
+    }
+    addListernEvent('phoneWeatherLock',refreshWeather);
     onMount(()=>{
         executeClientAsyncToGroup('settings.wallpaper').then(value=>{if(!destroyed&&wallpapers.includes(value))background=value;}).catch(()=>{});
         executeClientAsyncToGroup('getMessages').then(value=>{const rows=parse(value);if(!destroyed&&Array.isArray(rows))unread=rows.filter(row=>row&&!row.IsMe&&row.Status===false).length;}).catch(()=>{});
-        executeClientAsyncToGroup('getRecents').then(value=>{const rows=parse(value);if(!destroyed&&Array.isArray(rows))missed=rows.filter(row=>row&&row.isCall===false&&row.duration<0).length;}).catch(()=>{});
-        executeClientAsyncToGroup('getCurrentWeather').then(value=>{const row=parse(value);if(!destroyed&&row&&Number.isFinite(row.temp))weather=row;}).catch(()=>{});
+        executeClientAsyncToGroup('getRecents').then(value=>{const rows=parse(value);if(!destroyed&&Array.isArray(rows))missed=rows.filter(row=>row&&row.isCall===false&&row.duration===0).length;}).catch(()=>{});
+        refreshWeather();
     });
     onDestroy(()=>{destroyed=true;});
     $: weatherLabel=weather?weatherName[getWeatherIdToName(weather.weatherId,weather.hour)]||'Погода':'';
@@ -36,7 +45,7 @@
     <div class="regal-lock-cards">
         {#if weather}
             <button type="button" class="regal-lock-card" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>currentPage.set('weather')} aria-label="Открыть погоду">
-                <AppIcon app="weather"/><span><b>Лос-Сантос</b><small>{weatherLabel}</small></span><strong>{weather.temp}°</strong>
+                <AppIcon app="weather"/><span><b>Лос-Сантос</b><small>{weatherLabel}</small></span><strong>{degrees(weather.temp)}</strong>
             </button>
         {/if}
         {#if unread>0}

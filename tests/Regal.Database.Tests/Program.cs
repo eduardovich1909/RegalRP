@@ -91,6 +91,26 @@ try {
             Check(Settle(Quote(5,other,"",3,true),45,10)==null&&Exact(45,75),"DB rechecks admin permission for nonpersonal recipient");
             db.Characters.Where(c=>c.Uuid==sender).Set(c=>c.Adminlvl,10).Update();
             Check(Settle(Quote(5,other,"",3,true),45,10)?.DestinationAfter==15&&db.Money.Single(m=>m.Id==source).Balance==40,"authorized admin transfer to existing nonpersonal account preserved");
+            int fromSim=880000001,toSim=880000002;
+            Check(!db.Characters.Any(c=>c.Sim==fromSim||c.Sim==toSim),"phone transfer test SIMs unassigned");
+            db.Characters.Where(c=>c.Uuid==sender).Set(c=>c.Sim,fromSim).Update();
+            db.Characters.Where(c=>c.Uuid==recipient).Set(c=>c.Sim,toSim).Update();
+            AtmTransferQuote PhoneQuote(int from,int to,int targetActor)=>AtmTransferQuote.CreatePhone(sender,login,source,sourceHolder,dest,destHolder,10,from,to,targetActor,wireNowUtc);
+            Check(PhoneQuote(fromSim,4386,recipient)==null&&PhoneQuote(fromSim,fromSim,recipient)==null&&PhoneQuote(fromSim,toSim,sender)==null,"phone quote rejects reserved number, own SIM, own actor");
+            var phoneQuote=PhoneQuote(fromSim,toSim,recipient);
+            Check(phoneQuote!=null&&phoneQuote.IsPhone&&phoneQuote.DestinationActor==recipient&&!phoneQuote.Admin&&phoneQuote.DestinationType==1,"phone quote binds exact private recipient and both SIMs");
+            Check(Settle(PhoneQuote(fromSim,toSim,recipient+500000),40,75)==null&&Exact(40,75),"phone transfer denies recipient UUID substitution");
+            db.Characters.Where(c=>c.Uuid==recipient).Set(c=>c.Sim,-1).Update();
+            Check(Settle(phoneQuote,40,75)==null&&Exact(40,75),"phone transfer denies removed recipient SIM");
+            db.Characters.Where(c=>c.Uuid==recipient).Set(c=>c.Sim,toSim).Update();
+            db.Characters.Where(c=>c.Uuid==sender).Set(c=>c.Sim,-1).Update();
+            Check(Settle(phoneQuote,40,75)==null&&Exact(40,75),"phone transfer denies changed sender SIM");
+            db.Characters.Where(c=>c.Uuid==sender).Set(c=>c.Sim,fromSim).Update();
+            duplicate=NewWireActor(destFirst+"Duplicate",other);
+            db.Characters.Where(c=>c.Uuid==duplicate).Set(c=>c.Sim,toSim).Update();
+            Check(Settle(phoneQuote,40,75)==null&&Exact(40,75),"phone transfer denies duplicate installed recipient number");
+            db.Characters.Where(c=>c.Uuid==duplicate).Delete();duplicate=0;
+            Check(Settle(phoneQuote,40,75)?.DestinationAfter==85&&Exact(30,85),"phone transfer settles existing exact two-bank transaction without hidden fee");
         }
         finally
         {
