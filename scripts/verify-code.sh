@@ -126,6 +126,7 @@ python3 tests/check_quest_conversation_contract.py
 dotnet run --project tests/Regal.QuestConversation.Tests/Regal.QuestConversation.Tests.csproj
 node --test tests/regal-quest-selection.mjs
 node --test tests/regal-quest-hud.mjs
+node --test tests/regal-starter-intro.mjs
 python3 tests/check_quest_hud_contract.py
 dotnet run --project tests/Regal.QuestSelection.Tests/Regal.QuestSelection.Tests.csproj
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj

@@ -2362,9 +2362,12 @@ animDictionary: "anim@amb@business@bgen@bgen_no_work@",
     }
 
 const startActorName = "npc_zdobich";
+let starterIntroRunning = false;
 
 const selectStartQuests = (entity) => {
-    if (global.isNewChar && questNameToPeds [startActorName] && questNameToPeds [startActorName].includes(entity)) {
+    if (global.isNewChar && !starterIntroRunning && questNameToPeds [startActorName] && questNameToPeds [startActorName].includes(entity)) {
+        // Both a streamed ped and a fresh quest snapshot can discover the same mentor.
+        starterIntroRunning = true;
 
         mp.events.call('notify', 3, 9, translateText("Не забудь подойти к NPC Виталий Дебич, чтобы начать стартовую линейку квестов, которая познакомит тебя с нашим чудесным штатом!"), 3000);
         global.createCamera("peds", entity);
@@ -2373,14 +2376,14 @@ const selectStartQuests = (entity) => {
 
         setTimeout(function () {
             global.isNewChar = false;
+            starterIntroRunning = false;
 
             mp.gui.chat.push(translateText("Не забудь подойти к !{#ff3333}NPC Виталий Дебич!{#FFF}, чтобы начать стартовую линейку квестов, которая познакомит тебя с нашим чудесным штатом!"));
 
             global.cameraManager.deleteCamera('peds', true, 500);
             global.localplayer.freezePosition(false);
 
-            isOpenEveryDayAward = true;
-            global.binderFunctions.o_help();
+            mp.events.call("client.help.starterComplete");
         }, 5000);
     }
 }

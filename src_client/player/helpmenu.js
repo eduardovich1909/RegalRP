@@ -55,6 +55,16 @@ gm.events.add('client:OnCloseHelpMenu', () => {
     closeHelpMenu();
 });
 
+// The NPC module cannot access this module's private award flag.
+// Never toggle an already open help screen or close an unrelated menu.
+gm.events.add('client.help.starterComplete', () => {
+    if (!helpMenuState) {
+        if (global.chatActive || global.menuCheck()) return;
+        global.binderFunctions.o_help();
+    }
+    if (helpMenuState) isOpenEveryDayAward = true;
+});
+
 global.binderFunctions.o_help = () => {
 	if(global.chatActive) return;
     if(!global.menuCheck() && !helpMenuState)
