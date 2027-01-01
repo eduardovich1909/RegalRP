@@ -1081,7 +1081,7 @@ namespace NeptuneEvo.Database.Models
                 if(StationFuelStore.HasPending(db,bc.UUID,quote.Target,quote.VehicleId,quote.OrgId,quote.Plate)||
                     StationFuelStore.HasPending(db,sc.UUID,quote.Target,quote.VehicleId,quote.OrgId,quote.Plate)||
                     GovernmentStationFuelStore.HasPending(db,bc.UUID,quote.Plate)||GovernmentStationFuelStore.HasPending(db,sc.UUID,quote.Plate))return null;
-                var receipt=MechanicServiceStore.Settle(db,quote,operation,(int)bc.Money,(int)sc.Money);
+                var receipt=MechanicServiceStore.Settle(db,quote,operation,(int)bc.Money,(int)sc.Money,(database,item)=>FinanceLedgerStore.AppendMechanic(database,item.Buyer,item.Seller,item.Operation,item.Price,item.Kind==(int)MechanicServiceKind.Fuel));
                 if(receipt==null)return null;
                 if(!Exact())throw new InvalidOperationException("Committed mechanic wallet actor changed.");
                 bc.Money=receipt.BuyerAfter;sc.Money=receipt.SellerAfter;sc.EarnedMoney+=(ulong)receipt.Price;
@@ -1134,7 +1134,7 @@ namespace NeptuneEvo.Database.Models
                     if(bankId<=0||!MoneySystem.Bank.PrepareShopProfit(db,bankId,quote.PayerName,-quote.Amount,out bankBalance))return TicketPaymentStatus.Rejected;
                 }
                 int baseline=treasury.Persisted,live=treasury.Current;started=true;
-                var status=TicketPaymentStore.Settle(db,quote,operation,(int)pc.Money,(int)oc.Money,bankId,bankBalance,baseline,live,out result);
+                var status=TicketPaymentStore.Settle(db,quote,operation,(int)pc.Money,(int)oc.Money,bankId,bankBalance,baseline,live,out result,(database,receipt)=>FinanceLedgerStore.AppendTicket(database,receipt.Payer,receipt.Officer,receipt.Operation,receipt.Amount,receipt.OfficerFee));
                 if(status==TicketPaymentStatus.Applied)
                 {
                     if(result==null||!Exact()||!treasury.PublishCommitted(baseline,live,result.CityAfter))throw new InvalidOperationException("Committed ticket publication changed.");
@@ -1187,7 +1187,7 @@ namespace NeptuneEvo.Database.Models
                 {
                     if(!Current())return false;
                     started=true;
-                    status=MedkitSaleStore.Settle(db,quote,operation,(int)pc.Money,(int)oc.Money,baseline,live,changes,out receipt);
+                    status=MedkitSaleStore.Settle(db,quote,operation,(int)pc.Money,(int)oc.Money,baseline,live,changes,out receipt,FinanceLedgerStore.AppendMedkit);
                     return status==MedkitSaleStatus.Applied;
                 });
                 if(committed)
@@ -1237,7 +1237,7 @@ namespace NeptuneEvo.Database.Models
                 var expected=pc.Survival;int health=patient.Health;
                 if(!EmsHealRules.CanHeal(health))return EmsHealStatus.Rejected;
                 started=true;
-                var status=EmsHealStore.Settle(db,quote,operation,(int)pc.Money,(int)oc.Money,expected,health,out result);
+                var status=EmsHealStore.Settle(db,quote,operation,(int)pc.Money,(int)oc.Money,expected,health,out result,FinanceLedgerStore.AppendEmsHeal);
                 if(status==EmsHealStatus.Applied)
                 {
                     if(result==null||!Exact())throw new InvalidOperationException("Committed EMS healing actor changed.");
@@ -1640,7 +1640,7 @@ namespace NeptuneEvo.Database.Models
                 var scope=db.ItemsData.Where(x=>x.DataId==owner||x.DataId==warehouse).ToArray();
                 bool applied=Items.CommitClear(scope,new[]{owner,warehouse},()=>
                 {
-                    if(!Current())return false;started=true;committed=PersonalShowroomStore.Buy(db,q,operation,DateTime.UtcNow);if(committed==null)return false;
+                    if(!Current())return false;started=true;committed=PersonalShowroomStore.Buy(db,q,operation,DateTime.UtcNow,FinanceLedgerStore.AppendShowroom);if(committed==null)return false;
                     var r=committed;if(r.Operation!=operation.ToString("N")||r.Actor!=q.Actor||r.Name!=q.Name||!string.Equals(r.Login,a.Login,StringComparison.OrdinalIgnoreCase)||
                         r.Route!=q.Route||r.Price!=q.Price||r.Number!=q.Number||r.Model!=q.Model||r.Components!=q.Components||r.Air!=q.Air||r.VehicleId<=0||r.KeyId<=0||
                         r.CashBefore!=q.Cash||r.CashAfter!=cash||r.RbBefore!=q.Rb||r.RbAfter!=rb||r.HouseId!=q.HouseId||r.GarageId!=q.GarageId||!Current())
@@ -1986,28 +1986,54 @@ namespace NeptuneEvo.Database.Models
             return true;
         }
 
+        // Hourly salary is an authoritative server-only obligation, not a
+        // latest-balance snapshot. If immediate settlement is unavailable the
+        // usual durable payout worker can retry, even after disconnect.
+        public static int PaydaySalary(ExtPlayer player,Guid cycle,int amount)
+        {
+            if(cycle==Guid.Empty||amount<=0||Core.Admin.IsServerStoping)return 0;
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(account==null||character==null||session==null)return 0;
+            bool Current()=>session.IsConnect&&session.BalanceWritesOpen&&ReferenceEquals(player.GetSessionData(),session)&&
+                ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetAccountData(),account)&&account.Chars.Contains(character.UUID)&&character.LastHourMin>=15;
+            lock(account)
+            lock(character)
+            {
+                if(!Current()||Core.Admin.IsServerStoping||character.PurchaseProgressUncertain)return 0;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    var row=PayoutStore.QueuePayday(db,cycle,character.UUID,amount);
+                    if(row==null||row.Settled)return 0;
+                    return Current()&&SettleWalletPayout(player,row)?amount:0;
+                }
+                catch(Exception e){Log.Write($"Payday obligation failed: {e.GetType().Name}",nLog.Type.Error);return 0;}
+            }
+        }
+
         public static bool SettleWalletPayout(ExtPlayer player,PayoutRow row)
         {
             var character=player.GetCharacterData();var session=player.GetSessionData();
+            bool payday=PayoutStore.IsPayday(row);
             if(character==null||character.UUID!=row.Uuid||session==null||!session.IsConnect||!session.BalanceWritesOpen)return false;
             PayoutResult result;
             lock(character)
             {
-                if(!session.IsConnect||!session.BalanceWritesOpen||character.Money<0||character.Money>int.MaxValue)return false;
+                if(!session.IsConnect||!session.BalanceWritesOpen||!ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetCharacterData(),character)||character.Money<0||character.Money>int.MaxValue||(payday&&character.PurchaseProgressUncertain))return false;
                 WriteGate.Wait();bool started=false;
                 try
                 {
                     using var db=new ServerBD("MainDB");
-                    if(!FlushWalletSnapshot(db,character.UUID,character.Money))return false;
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money)||!ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetCharacterData(),character))return false;
                     started=true;
-                    result=PayoutStore.SettleWallet(db,row.Source,row.Uuid,(int)character.Money);
+                    result=PayoutStore.SettleWallet(db,row.Source,row.Uuid,(int)character.Money,FinanceLedgerStore.AppendPayout,character.EarnedMoney);
                     if(!result.Applied)return false;
                     character.Money=result.Balance;
-                    character.EarnedMoney+=(ulong)row.Amount;
+                    character.EarnedMoney=result.Earned??(character.EarnedMoney+(ulong)result.Row.Amount);
                 }
                 catch(Exception e)
                 {
-                    if(started)session.BalanceWritesOpen=false;
+                    if(started){session.BalanceWritesOpen=false;if(payday)character.PurchaseProgressUncertain=true;}
                     Log.Write($"Wallet payout failed: {e.GetType().Name}",nLog.Type.Error);return false;
                 }
                 finally{WriteGate.Release();}

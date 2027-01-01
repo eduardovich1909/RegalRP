@@ -132,6 +132,16 @@ python3 tests/check_f2_battlepass_contract.py
 python3 tests/check_battlepass_mission_refresh_contract.py
 python3 tests/check_battlepass_purchase_contract.py
 python3 tests/check_battlepass_claim_contract.py
+python3 tests/check_finance_payout_contract.py
+python3 tests/check_finance_shop_contract.py
+python3 tests/check_finance_fuel_contract.py
+python3 tests/check_finance_ticket_contract.py
+python3 tests/check_finance_payday_contract.py
+python3 tests/check_finance_mechanic_contract.py
+python3 tests/check_finance_ems_contract.py
+python3 tests/check_finance_medkit_contract.py
+python3 tests/check_finance_showroom_contract.py
+python3 tests/check_finance_state_business_contract.py
 node tests/regal-f2-battlepass-client.mjs
 node tests/regal-f2-battlepass-view.mjs
 dotnet run --project tests/Regal.BattlePassSnapshot.Tests/Regal.BattlePassSnapshot.Tests.csproj

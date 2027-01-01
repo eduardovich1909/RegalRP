@@ -89,7 +89,7 @@ namespace NeptuneEvo.Database
         internal static bool Same(EmsHealSnapshot a,EmsHealSnapshot b)=>a.Patient==b.Patient&&a.Medic==b.Medic&&a.PatientLogin==b.PatientLogin&&a.MedicLogin==b.MedicLogin&&a.PatientName==b.PatientName&&a.MedicName==b.MedicName&&
             a.FractionId==b.FractionId&&a.Rank==b.Rank&&a.DepartmentId==b.DepartmentId&&a.DepartmentRank==b.DepartmentRank&&a.Amount==b.Amount&&a.Minimum==b.Minimum&&a.Maximum==b.Maximum&&a.Mode==b.Mode&&a.VehicleModel==b.VehicleModel&&a.OnDuty==b.OnDuty&&Second(a.Joined)==Second(b.Joined)&&
             OrgVehicleGovSaleStore.JsonEqual(a.Access,b.Access)&&OrgVehicleGovSaleStore.JsonEqual(a.Lock,b.Lock)&&OrgVehicleGovSaleStore.JsonEqual(a.RankAccess,b.RankAccess)&&OrgVehicleGovSaleStore.JsonEqual(a.Departments,b.Departments);
-        public static EmsHealStatus Settle(ServerBD db,EmsHealSnapshot s,Guid operation,int patientCash,int medicCash,SurvivalSnapshot expected,int nativeHealth,out EmsHealReceipt result)
+        public static EmsHealStatus Settle(ServerBD db,EmsHealSnapshot s,Guid operation,int patientCash,int medicCash,SurvivalSnapshot expected,int nativeHealth,out EmsHealReceipt result,Func<ServerBD,int,int,string,int,bool> capture=null)
         {
             result=null;
             if(!Valid(s)||operation==Guid.Empty||patientCash<s.Amount||medicCash<0||s.Amount>int.MaxValue-medicCash||
@@ -134,6 +134,8 @@ namespace NeptuneEvo.Database
                 .Set(c=>c.Money,receipt.PatientAfter).Set(c=>c.Health,100).Set(c=>c.SurvivalRevision,receipt.RevisionAfter).Update()!=1||
                 db.Characters.Where(c=>c.Uuid==s.Medic&&c.Money==medicCash).Set(c=>c.Money,receipt.MedicAfter).Update()!=1||
                 db.Insert(receipt)!=1)throw new InvalidOperationException("Healing settlement incomplete.");
+            if(capture!=null&&!capture(db,receipt.Patient,receipt.Medic,receipt.Operation,receipt.Amount))
+                throw new InvalidOperationException("EMS heal finance receipt failed.");
             tx.Commit();result=receipt;return EmsHealStatus.Applied;
         }
         // Confirm the exact native publication once; a pending receipt blocks

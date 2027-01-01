@@ -15,7 +15,7 @@ namespace NeptuneEvo.Database
 
         public static ItemShopResult Buy(ServerBD db,string login,int uuid,int cash,int bizId,int bizType,string owner,int bizBankId,
             string products,int index,string productName,int price,int stock,int profitBankId,int profitBalance,
-            int itemId,int stackCap,string data,int slot,ItemsData before,DateTime now)
+            int itemId,int stackCap,string data,int slot,ItemsData before,DateTime now,Func<ServerBD,int,int,int,int,bool> capture=null)
         {
             string name="char_"+uuid;
             data=data??"";
@@ -46,7 +46,7 @@ namespace NeptuneEvo.Database
                     .Set(i=>i.ItemCount,count).Update()!=1)throw new InvalidOperationException("Ordinary shop stack changed.");
                 item=new ItemsData{AutoId=old.AutoId,DataId=name,Location="inventory",SlotId=(short)slot,ItemId=(short)itemId,ItemCount=count,ItemData=old.ItemData};
             }
-            sale.Complete(now);
+            sale.Complete(now,capture);
             tx.Commit();
             return new ItemShopResult{Item=item,Created=before==null,Cash=sale.Cash,Bank=sale.Bank,Stock=sale.Stock,Price=sale.Price,Products=sale.Products};
         }

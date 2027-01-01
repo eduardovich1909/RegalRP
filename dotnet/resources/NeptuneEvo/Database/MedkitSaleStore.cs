@@ -118,7 +118,7 @@ namespace NeptuneEvo.Database
             var expected=Plan(s,changes[1].After.SlotId.Value,changes[1].Before);
             return expected!=null&&Enumerable.Range(0,2).All(i=>Equal(expected[i].Before,changes[i].Before)&&Equal(expected[i].After,changes[i].After));
         }
-        public static MedkitSaleStatus Settle(ServerBD db,MedkitSaleSnapshot s,Guid operation,int buyerCash,int medicCash,int treasuryBaseline,int treasuryCurrent,IReadOnlyList<InventorySlotChange> changes,out MedkitSaleReceipt result)
+        public static MedkitSaleStatus Settle(ServerBD db,MedkitSaleSnapshot s,Guid operation,int buyerCash,int medicCash,int treasuryBaseline,int treasuryCurrent,IReadOnlyList<InventorySlotChange> changes,out MedkitSaleReceipt result,Func<ServerBD,int,int,string,int,int,bool> capture=null)
         {
             result=null;
             if(!Valid(s)||operation==Guid.Empty||!Split(s.Amount,out int fee,out int credit)||buyerCash<s.Amount||medicCash<0||
@@ -181,6 +181,8 @@ namespace NeptuneEvo.Database
                     db.Characters.Where(c=>c.Uuid==s.Medic&&c.Money==medicCash).Set(c=>c.Money,receipt.MedicAfter).Update()!=1||
                     !FractionTreasuryStore.Save(db,City,treasuryBaseline,receipt.CityAfter)||db.Insert(receipt)!=1)
                     throw new InvalidOperationException("Medkit settlement incomplete.");
+                if(capture!=null&&!capture(db,receipt.Buyer,receipt.Medic,receipt.Operation,receipt.Amount,receipt.MedicFee))
+                    throw new InvalidOperationException("Medkit finance capture incomplete.");
                 return true;
             }
             if(!InventoryBatchStore.Apply(db,changes,sideEffect:SettleCash,preflight:Preflight))return status;

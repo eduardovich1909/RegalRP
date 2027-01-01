@@ -35,6 +35,7 @@ var config=new ConnectionInfo("MainDB","127.0.0.1",Environment.GetEnvironmentVar
 config.ConnectionString=new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(config.ConnectionString){Port=port}.ConnectionString;
 DataConnection.DefaultSettings=new DatabaseSettings(new[]{config});
 using var db=new ServerBD("MainDB");
+Check(FinanceLedgerStore.ConfigureCapture(db),"finance capture available on fresh schema");
 string tag="GF"+Guid.NewGuid().ToString("N")[..8],login=tag+"buyer",buyerName=tag+"_Buyer",owner=tag+"_Owner";
 var now=DateTime.Now;
 int Actor(string last,int money)
@@ -74,9 +75,10 @@ int Profit()=>db.Money.Single(m=>m.Id==bank).Balance;
 int Treasury()=>db.Fractions.Single(f=>f.Id==6).Money;
 string Products()=>db.Businesses.Single(b=>b.Id==biz).Products;
 int History()=>db.Businesshistory.Count(h=>h.Bizid==biz);
-bool Unchanged()=>Cash()==2&&Profit()==200&&Treasury()==-10&&FuelBudgetStore.Read(db,issuer)==budget&&Products()==stock&&History()==0&&!db.GetTable<GovernmentStationFuelReceipt>().Any(r=>r.Operation==token);
+int Events()=>db.Execute<int>("SELECT COUNT(*) FROM regal_finance_events WHERE actor IN (@b,@o)",new DataParameter("b",buyer),new DataParameter("o",ownerId));
+bool Unchanged()=>Events()==0&&Cash()==2&&Profit()==200&&Treasury()==-10&&FuelBudgetStore.Read(db,issuer)==budget&&Products()==stock&&History()==0&&!db.GetTable<GovernmentStationFuelReceipt>().Any(r=>r.Operation==token);
 GovernmentStationFuelResult Buy(FuelBudgetSnapshot? expected=null,int baseline=-10,int treasury=-8,int money=2,string products=null,int balance=200,Guid? operation=null,int profitBank=-1,string model="police",int rank=1)=>
-    GovernmentStationFuelStore.Buy(db,q,a,operation??op,money,products??stock,profitBank==-1?bank:profitBank,balance,model,rank,expected??budget,day,baseline,treasury,now,out _);
+    GovernmentStationFuelStore.Buy(db,q,a,operation??op,money,products??stock,profitBank==-1?bank:profitBank,balance,model,rank,expected??budget,day,baseline,treasury,now,out _,FinanceLedgerStore.AppendTreasuryShop);
 try
 {
     Check(FuelBudgetStore.ValidAuthority(a)&&FuelBudgetStore.SameAuthority(a,a)&&Unchanged(),"sheriff actual fixture");
@@ -86,9 +88,14 @@ try
     Check(FuelBudgetStore.ChangeLimit(db,a,issuer,budget,day,200,out _)==FuelBudgetStatus.Rejected&&Unchanged(),"nonmayor cannot change quota");
     db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON government_station_fuel_receipts FOR EACH ROW BEGIN IF NEW.operation='{token}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced fuel receipt failure'; END IF; END");
     try{bool failed=false;try{Buy();}catch(Exception){failed=true;}Check(failed&&Unchanged(),"receipt failure rolls back quota treasury bank stock history");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
-    var race=await Task.WhenAll(Enumerable.Range(0,2).Select(i=>Task.Run(()=>{using var conn=new ServerBD("MainDB");try{return GovernmentStationFuelStore.Buy(conn,q,a,op,2,stock,bank,200,"police",1,budget,day,-10,-8,now,out _);}catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}})));
+    db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON regal_finance_events FOR EACH ROW BEGIN IF NEW.actor={ownerId} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced seller event failure'; END IF; END");
+    try{bool failed=false;try{Buy();}catch(Exception){failed=true;}Check(failed&&Unchanged(),"seller event failure rolls back treasury quota bank stock and history");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+    var race=await Task.WhenAll(Enumerable.Range(0,2).Select(i=>Task.Run(()=>{using var conn=new ServerBD("MainDB");try{return GovernmentStationFuelStore.Buy(conn,q,a,op,2,stock,bank,200,"police",1,budget,day,-10,-8,now,out _,FinanceLedgerStore.AppendTreasuryShop);}catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}})));
     var paid=race.Single(r=>r!=null);
     Check(paid.Receipt.Liters==7&&paid.Price==35&&paid.Receipt.FuelAfter==27&&paid.Stock==73&&paid.Cash==2&&Cash()==2&&Profit()==235&&Treasury()==-43&&History()==1&&FuelBudgetStore.Read(db,issuer)==new FuelBudgetSnapshot(100,4,day),"one exact cash-free settlement with signed treasury and pending deltas");
+    int receiptId=db.Businesshistory.Single(h=>h.Bizid==biz).Autoid;
+    Check(Events()==1&&db.Execute<int>("SELECT delta FROM regal_finance_events WHERE actor=@o AND source='treasury-shop' AND operation_id=@r",new DataParameter("o",ownerId),new DataParameter("r",receiptId.ToString(System.Globalization.CultureInfo.InvariantCulture)))==35,"one owner-only inflow, no officer expense");
+    Check(Buy()==null&&Events()==1,"replay cannot duplicate finance event");
     Check(GovernmentStationFuelStore.HasPending(db,buyer,plate)&&GovernmentStationFuelStore.HasPending(db,ownerId,plate),"pending actor and fleet");
     q.Fuel=27;q.Stock=73;
     db.Characters.Where(c=>c.Uuid==buyer).Set(c=>c.Money,100).Update();
@@ -110,14 +117,16 @@ try
     db.Businesses.Where(b=>b.Id==biz).Set(b=>b.Owner,"Государство").Update();q.Owner="Государство";
     Check(GovernmentStationFuelStore.Buy(db,q,a,Guid.NewGuid(),2,paid.Products,0,0,"police",1,lowered,tomorrow,-43,-43,now,out bool reload)==null&&reload,"stale quota explicitly requires reload");
     Check(GovernmentStationFuelStore.Buy(db,q,a,Guid.NewGuid(),2,paid.Products,0,0,"police",1,raised,tomorrow,-42,-43,now,out reload)==null&&reload,"stale treasury explicitly requires reload");
-    var statePaid=GovernmentStationFuelStore.Buy(db,q,a,Guid.NewGuid(),2,paid.Products,0,0,"police",1,raised,tomorrow,-43,-43,now,out reload);
+    var statePaid=GovernmentStationFuelStore.Buy(db,q,a,Guid.NewGuid(),2,paid.Products,0,0,"police",1,raised,tomorrow,-43,-43,now,out reload,FinanceLedgerStore.AppendTreasuryShop);
     Check(statePaid!=null&&!reload&&statePaid.Receipt.Liters==18&&statePaid.Price==90&&statePaid.Stock==55&&Cash()==2&&Profit()==235&&Treasury()==-133&&statePaid.BudgetAfter.Left==0,"government-owned station takes exact treasury price without private-bank profit");
+    Check(Events()==1,"state-owned station has no personal finance event");
     Check(GovernmentStationFuelStore.MarkPublished(db,statePaid.Receipt),"government-owned receipt acknowledged");
 
 }
 finally
 {
     db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+    db.Execute("DELETE FROM regal_finance_events WHERE actor IN (@b,@o)",new DataParameter("b",buyer),new DataParameter("o",ownerId));
     db.GetTable<GovernmentStationFuelReceipt>().Where(r=>r.Buyer==buyer).Delete();
     db.Fractionvehicles.Where(v=>v.Number==plate).Delete();db.Fracranks.Where(r=>r.Uuid==buyer).Delete();
     db.Fractionranks.Where(r=>r.Fraction==6||r.Fraction==issuer).Delete();foreach(var r in oldRanks)db.Insert(r);

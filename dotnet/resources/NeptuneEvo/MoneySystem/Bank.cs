@@ -220,7 +220,7 @@ namespace NeptuneEvo.MoneySystem
                     using var db=new ServerBD("MainDB");
                     if(bank.IsSave){Save(db,bankId).GetAwaiter().GetResult();if(bank.IsSave)return false;}
                     started=true;
-                    var result=NeptuneEvo.Database.PayoutStore.SettleBank(db,row.Source,row.Uuid,bankId,(int)bank.Balance);
+                    var result=NeptuneEvo.Database.PayoutStore.SettleBank(db,row.Source,row.Uuid,bankId,(int)bank.Balance,NeptuneEvo.Database.FinanceLedgerStore.AppendPayout);
                     if(!result.Applied)return false;
                     bank.Balance=result.Balance;
                 }

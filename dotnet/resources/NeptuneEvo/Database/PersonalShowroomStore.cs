@@ -141,9 +141,9 @@ namespace NeptuneEvo.Database
             private readonly int actor,price;
             private readonly string model;
             internal readonly string Products;
-            internal readonly int Stock,Bank;
-            internal DealerSettlement(ServerBD db,IQueryable<global::Database.Businesses> shop,IQueryable<Moneys> bank,PersonalDealerQuote q,int actor,int price,string model,string next)
-            {this.db=db;this.shop=shop;this.bank=bank;this.q=q;this.actor=actor;this.price=price;this.model=model;Products=next;Stock=q.Stock-(q.Revenue?1:0);Bank=q.Revenue?q.ProfitBalance+price:0;}
+            internal readonly int Stock,Bank,SellerUuid;
+            internal DealerSettlement(ServerBD db,IQueryable<global::Database.Businesses> shop,IQueryable<Moneys> bank,PersonalDealerQuote q,int actor,int price,string model,string next,int sellerUuid)
+            {SellerUuid=sellerUuid;this.db=db;this.shop=shop;this.bank=bank;this.q=q;this.actor=actor;this.price=price;this.model=model;Products=next;Stock=q.Stock-(q.Revenue?1:0);Bank=q.Revenue?q.ProfitBalance+price:0;}
             internal int Complete(DateTime now)
             {
                 if(!q.Revenue)return 0;
@@ -160,14 +160,16 @@ namespace NeptuneEvo.Database
             if(shop.Set(b=>b.Sellprice,b=>b.Sellprice).Update()!=1||db.Auctions.Any(a=>a.Type==1&&a.ElementId==q.BizId&&!a.IsEnd)||db.Execute<int>("SELECT COUNT(*) FROM state_business_purchase_receipts WHERE published=0 AND business_id=@biz",new DataParameter("biz",q.BizId))!=0)return null;
             var persisted=shop.Single();if(persisted.Owner!=q.Owner||persisted.Products!=q.Products)return null;
             var bank=db.Money.Where(b=>b.Id==q.ProfitBank&&b.Type==1&&b.Holder==q.Owner&&b.Balance==q.ProfitBalance);
+            int sellerUuid=0;
             if(q.Revenue)
             {
                 if(bank.Set(b=>b.Balance,b=>b.Balance).Update()!=1||bank.Single().Holder!=q.Owner)return null;
                 var owners=db.Characters.Where(c=>!c.IsDelete&&c.Bank==q.ProfitBank);
                 if(owners.Set(c=>c.Bank,c=>c.Bank).Update()!=1)return null;var actualOwner=owners.Single();
-                if(actualOwner.Firstname+"_"+actualOwner.Lastname!=q.Owner)return null;
+                if(actualOwner.Uuid<=0||actualOwner.Firstname+"_"+actualOwner.Lastname!=q.Owner)return null;
+                sellerUuid=actualOwner.Uuid;
             }
-            return new DealerSettlement(db,shop,bank,q,actor,price,model,next);
+            return new DealerSettlement(db,shop,bank,q,actor,price,model,next,sellerUuid);
         }
 
     }
@@ -201,7 +203,7 @@ namespace NeptuneEvo.Database
                 q.Fleet.Count(x=>!AirModel(q,x.Model))<Math.Min(GlobalCapacity,cap);
         }
         public static bool HasPending(ServerBD db,int actor,string login)=>db==null||db.GetTable<PersonalShowroomReceipt>().Any(r=>!r.Published&&(r.Actor==actor||r.Login==login))||db.GetTable<PersonalDealerReceipt>().Any(r=>!r.Published&&(r.Actor==actor||r.Login==login));
-        public static PersonalShowroomReceipt Buy(ServerBD db,PersonalShowroomQuote q,Guid op,DateTime now)
+        public static PersonalShowroomReceipt Buy(ServerBD db,PersonalShowroomQuote q,Guid op,DateTime now,Func<ServerBD,int,int,string,int,int,bool> capture=null)
         {
             if(db==null||op==Guid.Empty||!Valid(q)||!OrganizationFleetPurchaseStore.TryDebit(q.Cash,q.Rb,q.Route,q.Price,out int cash,out int rb))return null;
             string login=PurchaseStore.ExactAccount(db,q.Login);if(login==null)return null;
@@ -274,7 +276,10 @@ namespace NeptuneEvo.Database
                 receiptRows=db.Insert(d);
             }
             else receiptRows=db.Insert(r);
-            if(receiptRows!=1)throw new InvalidOperationException("Personal showroom receipt failed.");tx.Commit();return r;
+            if(receiptRows!=1)throw new InvalidOperationException("Personal showroom receipt failed.");
+            if(capture!=null&&!capture(db,r.Actor,dealer?.SellerUuid??0,r.Operation,r.CashBefore-r.CashAfter,r.Route))
+                throw new InvalidOperationException("Personal showroom finance capture incomplete.");
+            tx.Commit();return r;
         }
         public static Vehicles Vehicle(PersonalShowroomReceipt r)=>new Vehicles{AutoId=r.VehicleId,Holder=r.Name,Number=r.Number,Model=r.Model,Components=r.Components,Health=1000,Fuel=100,Position="",Rotation="",Keynum=0,Dirt=0,Tag="null"};
         public static ItemsData Key(PersonalShowroomReceipt r)=>new ItemsData{AutoId=r.KeyId,DataId=r.KeyOwner,Location=r.KeyLocation,SlotId=(short)r.KeySlot,ItemId=KeyItem,ItemCount=1,ItemData=r.KeyData};

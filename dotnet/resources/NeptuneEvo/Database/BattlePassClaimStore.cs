@@ -125,6 +125,8 @@ namespace NeptuneEvo.Database
                 .Set(b=>b.TookReward,JsonSerializer.Serialize(free)).Set(b=>b.TookRewardPremium,JsonSerializer.Serialize(paid))
                 .Set(b=>b.Lvl,level).Set(b=>b.Exp,exp).Set(b=>b.IsPremium,premiumOwned).Update()!=1)
                 throw new InvalidOperationException("Battle Pass receipt changed.");
+            if(award.Type==BattlePassRewardType.Money&&!FinanceLedgerStore.Append(db,uuid,FinanceLedgerStore.BattlePass,
+                $"{(int)season}:{(premium?1:0)}:{award.Id}",award.Count))return result;
             tx.Commit();result.Free=free;result.Premium=paid;result.Applied=true;return result;
         }
     }

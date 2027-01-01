@@ -56,6 +56,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: sudo apt-get update && sudo apt-get install -y mariadb-client
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_PORT=3306 bash tests/check_finance_migration_database.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" mariadb -h "$REGAL_DB_HOST" -u "$REGAL_DB_USER" "$REGAL_TEST_DB_NAME" < database/main.sql
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-personal-showroom-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-personal-showroom-migration.sh
@@ -97,6 +98,8 @@ jobs:
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-virtual-catalog-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-virtual-serial-migration.sh
       - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-house-invite-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-finance-capture-migration.sh
+      - run: MYSQL_PWD="$REGAL_DB_PASSWORD" REGAL_DB_NAME="$REGAL_TEST_DB_NAME" REGAL_DB_PORT=3306 bash scripts/apply-finance-capture-migration.sh
       - run: dotnet run --project tests/Regal.Database.Tests/Regal.Database.Tests.csproj
   driving-exam-database:
     runs-on: ubuntu-latest

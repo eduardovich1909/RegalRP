@@ -50,7 +50,7 @@ namespace NeptuneEvo.Database
                 await using var db=new ServerBD("MainDB");
                 if(!await Models.Money.FlushWallet(db,uuid)||CharacterActive(uuid)||Players.Disconnect.Repository.SavingAccounts.IsActive(login))return false;
                 var balance=await db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete).Select(c=>c.Money).FirstOrDefaultAsync();
-                return balance.HasValue&&PayoutStore.SettleWallet(db,row.Source,uuid,balance.Value).Applied;
+                return balance.HasValue&&PayoutStore.SettleWallet(db,row.Source,uuid,balance.Value,FinanceLedgerStore.AppendPayout).Applied;
             }
             catch(Exception e){Log.Write($"Offline payout failed: {e.GetType().Name}",nLog.Type.Error);return false;}
             finally{Character.Load.Events.CharacterRequests.Exit(uuid);}

@@ -89,10 +89,12 @@ namespace NeptuneEvo.Database
             if(actor==null||actor.Bank!=q.Source||actor.Firstname+"_"+actor.Lastname!=q.SourceHolder||(actor.Lvl??0)<1||
                 (actor.Demorgan??0)>0||q.DestinationType!=1&&(!q.Admin||(actor.Adminlvl??0)<=0)||
                 owners.Count(c=>c.Bank==q.Source)!=1)return null;
+            int recipientActor=0;
             if(q.DestinationType==1)
             {
                 var recipients=owners.Where(c=>c.Bank==q.Destination).ToArray();
                 if(recipients.Length!=1||recipients[0].Firstname+"_"+recipients[0].Lastname!=q.DestinationHolder)return null;
+                recipientActor=recipients[0].Uuid;
                 if(q.IsPhone)
                 {
                     if(actor.Sim!=q.SourcePhone||recipients[0].Uuid!=q.DestinationActor||recipients[0].Sim!=q.DestinationPhone)return null;
@@ -110,6 +112,9 @@ namespace NeptuneEvo.Database
                 first.Balance<0||last.Balance<0||!sourceDirty&&first.Balance!=source||!destinationDirty&&last.Balance!=destination)return null;
             if(db.Money.Where(m=>m.Id==q.Source&&m.Type==1&&m.Holder==q.SourceHolder&&m.Balance==first.Balance).Set(m=>m.Balance,(int)afterSource).Update()!=1||
                 db.Money.Where(m=>m.Id==q.Destination&&m.Type==q.DestinationType&&m.Holder==q.DestinationHolder&&m.Balance==last.Balance).Set(m=>m.Balance,(int)afterDestination).Update()!=1)return null;
+            string operation=q.Token.ToString("N");
+            if(!FinanceLedgerStore.Append(db,q.Actor,FinanceLedgerStore.BankTransfer,operation,-q.Amount)||
+                recipientActor>0&&!FinanceLedgerStore.Append(db,recipientActor,FinanceLedgerStore.BankTransfer,operation,q.Amount))return null;
             tx.Commit();return new AtmTransferResult{SourceAfter=(int)afterSource,DestinationAfter=(int)afterDestination};
         }
     }

@@ -80,7 +80,7 @@ namespace NeptuneEvo.MoneySystem
                 {
                     if(!biz.PrepareShopSnapshot(db,owner,price,profitBankId,out string expected,out int profitBalance))return null;
                     return LotteryShopStore.Buy(db,account.Login,character.UUID,cash,biz.ID,owner,biz.BankID,expected,index,stock,
-                        profitBankId,profitBalance,round,DateTime.Now);
+                        profitBankId,profitBalance,round,DateTime.Now,FinanceLedgerStore.AppendShop);
                 },out bool uncertain);
                 if(result==null&&!uncertain){Reload();return false;}
                 try

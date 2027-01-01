@@ -3879,9 +3879,9 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     {
                         sale=sim
                             ?(InventoryShopResult)SimShopStore.Buy(db,account.Login,character.UUID,cash,biz.ID,owner,biz.BankID,expected,index,price,stock,
-                                profitBankId,profitBalance,slot,number,DateTime.Now)
+                                profitBankId,profitBalance,slot,number,DateTime.Now,FinanceLedgerStore.AppendShop)
                             :ItemShopStore.Buy(db,account.Login,character.UUID,cash,biz.ID,biz.Type,owner,biz.BankID,expected,index,productName,price,stock,
-                                profitBankId,profitBalance,(int)itemId,cap,data,slot,snapshot,DateTime.Now);
+                                profitBankId,profitBalance,(int)itemId,cap,data,slot,snapshot,DateTime.Now,FinanceLedgerStore.AppendShop);
                         return sale!=null;
                     })?sale:null;
                 },out bool uncertain);

@@ -117,7 +117,7 @@ namespace NeptuneEvo.Database
         return false;
     }
     public static bool HasPending(ServerBD db,int actor,int biz=-1)=>db==null||db.GetTable<StateBusinessPurchaseReceipt>().Any(x=>!x.Published&&(x.Actor==actor||biz>=0&&x.BizId==biz));
-    public static StateBusinessPurchaseReceipt Buy(ServerBD db,StateBusinessPurchaseQuote q,Guid operation,DateTime now)
+    public static StateBusinessPurchaseReceipt Buy(ServerBD db,StateBusinessPurchaseQuote q,Guid operation,DateTime now,Func<ServerBD,int,string,int,bool> capture=null)
     {
         if(db==null||operation==Guid.Empty||!Valid(q)||!TryReserve(q.Price,q.Tax,out int reserveAfter)||!TryReset(q.Products,q.Orders,q.TakenIndices,out string productsAfter,out string ordersAfter))return null;
         string login=PurchaseStore.ExactAccount(db,q.Login);if(login==null)return null;
@@ -144,7 +144,10 @@ namespace NeptuneEvo.Database
             banks.Set(x=>x.Balance,reserveAfter).Update()!=1)throw new InvalidOperationException("Government business purchase exact state changed.");
         var r=new StateBusinessPurchaseReceipt{Operation=token,Actor=q.Actor,Login=login,Name=q.Name,Vip=q.Vip,Admin=q.Admin,Server=q.Server,BizId=q.BizId,Type=q.Type,Price=q.Price,CashBefore=q.Cash,CashAfter=cashAfter,BankId=q.BankId,BankHolder=q.BankHolder,
             ReserveBefore=q.ReserveBefore,ReserveAfter=reserveAfter,Tax=q.Tax,Mafia=q.Mafia,ProductsBefore=q.Products,ProductsAfter=productsAfter,OrdersBefore=q.Orders,OrdersAfter=ordersAfter,TakenIndices=JsonSerializer.Serialize(q.TakenIndices),OwnedBefore=q.Owned,OwnedAfter=nextOwned,Created=now.AddTicks(-(now.Ticks%TimeSpan.TicksPerSecond))};
-        if(db.Insert(r)!=1)throw new InvalidOperationException("Government business acquisition receipt failed.");tx.Commit();return r;
+        if(db.Insert(r)!=1)throw new InvalidOperationException("Government business acquisition receipt failed.");
+        if(capture!=null&&!capture(db,r.Actor,r.Operation,r.CashBefore-r.CashAfter))
+            throw new InvalidOperationException("Government business finance capture incomplete.");
+        tx.Commit();return r;
     }
     public static bool MarkPublished(ServerBD db,StateBusinessPurchaseReceipt r)=>db!=null&&r!=null&&!r.Published&&db.GetTable<StateBusinessPurchaseReceipt>().Where(x=>x.Operation==r.Operation&&!x.Published&&x.Actor==r.Actor&&x.Login==r.Login&&x.Name==r.Name&&x.Vip==r.Vip&&x.Admin==r.Admin&&x.Server==r.Server&&
         x.BizId==r.BizId&&x.Type==r.Type&&x.Price==r.Price&&x.CashBefore==r.CashBefore&&x.CashAfter==r.CashAfter&&x.BankId==r.BankId&&x.BankHolder==r.BankHolder&&x.ReserveBefore==r.ReserveBefore&&x.ReserveAfter==r.ReserveAfter&&x.Tax==r.Tax&&x.Mafia==r.Mafia&&

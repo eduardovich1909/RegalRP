@@ -114,7 +114,7 @@ namespace NeptuneEvo.Core
             result=NeptuneEvo.Database.Models.Money.CommitShopSale(p,(db,cash)=>
             {
                 if(cash!=q.Cash||!Current())return null;
-                var r=StateBusinessPurchaseStore.Buy(db,q,op,DateTime.UtcNow);
+                var r=StateBusinessPurchaseStore.Buy(db,q,op,DateTime.UtcNow,FinanceLedgerStore.AppendStateBusiness);
                 return r==null?null:new StateBusinessPurchaseResult{Cash=r.CashAfter,Bank=r.ReserveAfter,Price=r.Price,Receipt=r};
             },out bool uncertain);
             if(result==null){if(uncertain)Freeze(c.UUID,biz.ID,biz.BankID);return false;}

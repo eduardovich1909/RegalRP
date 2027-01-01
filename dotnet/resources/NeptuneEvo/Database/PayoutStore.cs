@@ -24,10 +24,20 @@ namespace NeptuneEvo.Database
     {
         public bool Applied {get;set;}
         public int Balance {get;set;}
+        public ulong? Earned {get;set;}
         public PayoutRow Row {get;set;}
     }
     public static class PayoutStore
     {
+        private static string PaydaySource(Guid cycle,int uuid)=>"payday:"+cycle.ToString("N")+":"+uuid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        public static PayoutRow QueuePayday(ServerBD db,Guid cycle,int uuid,int amount)
+            =>db==null||cycle==Guid.Empty||uuid<=0||amount<=0?null:Enqueue(db,PaydaySource(cycle,uuid),uuid,amount,false,"payday");
+        public static bool IsPayday(PayoutRow row)
+        {
+            if(row==null||row.Uuid<=0||row.PreferBank||row.Detail!="payday"||string.IsNullOrEmpty(row.Source))return false;
+            var parts=row.Source.Split(':');
+            return parts.Length==3&&parts[0]=="payday"&&Guid.TryParseExact(parts[1],"N",out var cycle)&&cycle!=Guid.Empty&&row.Source==PaydaySource(cycle,row.Uuid);
+        }
         // A caller can enqueue inside its own source-state transaction. Duplicate
         // source keys never change the original obligation or reset its receipt.
         public static PayoutRow Enqueue(ServerBD db,string source,int uuid,int amount,bool preferBank,string detail="")
@@ -39,7 +49,7 @@ namespace NeptuneEvo.Database
             var row=db.GetTable<PayoutRow>().Single(r=>r.Source==source);
             return row.Uuid==uuid&&row.Amount==amount&&row.PreferBank==preferBank&&row.Detail==detail?row:null;
         }
-        public static PayoutResult SettleWallet(ServerBD db,string source,int uuid,int expectedBalance)
+        public static PayoutResult SettleWallet(ServerBD db,string source,int uuid,int expectedBalance,Func<ServerBD,PayoutRow,bool> capture=null,ulong? liveEarned=null)
         {
             var result=new PayoutResult{Balance=expectedBalance};
             if(uuid<=0||expectedBalance<0)return result;
@@ -49,13 +59,28 @@ namespace NeptuneEvo.Database
             var row=pending.Single();
             if(row.Amount<=0||row.Amount>int.MaxValue-expectedBalance)return result;
             int after=expectedBalance+row.Amount;
-            if(db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete&&c.Money==expectedBalance)
-                .Set(c=>c.Money,after).Update()!=1)return result;
+            var chars=db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete&&c.Money==expectedBalance);
+            ulong? earned=null;
+            if(IsPayday(row))
+            {
+                // Pending payroll obligations can also be settled offline. Persist
+                // the live earned snapshot (or DB baseline offline) with cash,
+                // never overwrite a newer durable earned value.
+                if(chars.Set(c=>c.Uuid,c=>c.Uuid).Update()!=1)return result;
+                ulong baseline=chars.Single().Earnedmoney??0UL;
+                ulong current=liveEarned??baseline;
+                if(current<baseline||current>ulong.MaxValue-(ulong)row.Amount)return result;
+                ulong earnedAfter=current+(ulong)row.Amount;
+                if(chars.Where(c=>(c.Earnedmoney??0UL)==baseline).Set(c=>c.Money,after).Set(c=>c.Earnedmoney,earnedAfter).Update()!=1)return result;
+                earned=earnedAfter;
+            }
+            else if(chars.Set(c=>c.Money,after).Update()!=1)return result;
             if(pending.Set(r=>r.Settled,true).Set(r=>r.PaidBank,0).Set(r=>r.SettledAt,DateTime.UtcNow).Update()!=1)
                 throw new InvalidOperationException("Payout receipt failed.");
-            tx.Commit();row.Settled=true;result.Applied=true;result.Balance=after;result.Row=row;return result;
+            if(capture!=null&&!capture(db,row))throw new InvalidOperationException("Payout finance receipt failed.");
+            tx.Commit();row.Settled=true;result.Applied=true;result.Balance=after;result.Earned=earned;result.Row=row;return result;
         }
-        public static PayoutResult SettleBank(ServerBD db,string source,int uuid,int bankId,int expectedBalance)
+        public static PayoutResult SettleBank(ServerBD db,string source,int uuid,int bankId,int expectedBalance,Func<ServerBD,PayoutRow,bool> capture=null)
         {
             var result=new PayoutResult{Balance=expectedBalance};
             if(uuid<=0||bankId<=0||expectedBalance<0)return result;
@@ -71,6 +96,7 @@ namespace NeptuneEvo.Database
             if(db.Money.Where(m=>m.Id==bankId&&m.Type==1&&m.Holder==holder&&m.Balance==expectedBalance).Set(m=>m.Balance,after).Update()!=1)return result;
             if(pending.Set(r=>r.Settled,true).Set(r=>r.PaidBank,bankId).Set(r=>r.SettledAt,DateTime.UtcNow).Update()!=1)
                 throw new InvalidOperationException("Bank payout receipt failed.");
+            if(capture!=null&&!capture(db,row))throw new InvalidOperationException("Payout finance receipt failed.");
             tx.Commit();row.Settled=true;row.PaidBank=bankId;result.Applied=true;result.Balance=after;result.Row=row;return result;
         }
     }

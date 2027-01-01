@@ -11,7 +11,7 @@ namespace NeptuneEvo.Database
     {
         public const string ProductName="Сим-карта",Government="Государство";
         public static SimShopResult Buy(ServerBD db,string login,int uuid,int cash,int bizId,string owner,int bizBankId,
-            string products,int index,int price,int stock,int profitBankId,int profitBalance,int slot,int number,DateTime now)
+            string products,int index,int price,int stock,int profitBankId,int profitBalance,int slot,int number,DateTime now,Func<ServerBD,int,int,int,int,bool> capture=null)
         {
             if(slot<0||slot>=100||!PurchaseStore.ValidSimNumber(number))return null;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
@@ -23,7 +23,7 @@ namespace NeptuneEvo.Database
             var item=new ItemsData{DataId=name,Location="inventory",SlotId=(short)slot,ItemId=271,ItemCount=1,ItemData=number.ToString()};
             item.AutoId=db.InsertWithInt32Identity(item);
             if(item.AutoId<=0)throw new InvalidOperationException("SIM shop item insert failed.");
-            sale.Complete(now);
+            sale.Complete(now,capture);
             tx.Commit();
             return new SimShopResult{Item=item,Created=true,Cash=sale.Cash,Bank=sale.Bank,Stock=sale.Stock,Price=sale.Price,Products=sale.Products};
         }

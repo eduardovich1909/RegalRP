@@ -106,7 +106,7 @@ namespace NeptuneEvo.Database
         internal static bool Same(MechanicServiceSnapshot a,MechanicServiceSnapshot b)=>a.Kind==b.Kind&&a.Target==b.Target&&a.Buyer==b.Buyer&&a.Seller==b.Seller&&a.BuyerLogin==b.BuyerLogin&&a.SellerLogin==b.SellerLogin&&
             a.BuyerName==b.BuyerName&&a.SellerName==b.SellerName&&a.VehicleId==b.VehicleId&&a.OrgId==b.OrgId&&a.OrgSlot==b.OrgSlot&&a.OrgRank==b.OrgRank&&a.KeyNum==b.KeyNum&&
             a.Plate==b.Plate&&a.Model==b.Model&&a.Owner==b.Owner&&a.Price==b.Price&&a.UnitPrice==b.UnitPrice&&a.Liters==b.Liters&&a.Cargo==b.Cargo&&a.TargetFuel==b.TargetFuel&&a.MaxFuel==b.MaxFuel;
-        public static MechanicServiceReceipt Settle(ServerBD db,MechanicServiceSnapshot q,Guid operation,int buyerCash,int sellerCash)
+        public static MechanicServiceReceipt Settle(ServerBD db,MechanicServiceSnapshot q,Guid operation,int buyerCash,int sellerCash,Func<ServerBD,MechanicServiceReceipt,bool> capture=null)
         {
             if(!Valid(q)||operation==Guid.Empty||buyerCash<q.Price||sellerCash<0||(long)sellerCash+q.Price>int.MaxValue)return null;
             string token=operation.ToString("N");
@@ -166,6 +166,7 @@ namespace NeptuneEvo.Database
                 Plate=q.Plate,Model=q.Model,Price=q.Price,Liters=q.Liters,BuyerBefore=buyerCash,BuyerAfter=buyerCash-q.Price,SellerBefore=sellerCash,SellerAfter=sellerCash+q.Price,
                 CargoBefore=q.Kind==MechanicServiceKind.Fuel?q.Cargo:0,CargoAfter=nextCargo,FuelBefore=q.Kind==MechanicServiceKind.Fuel?q.TargetFuel:0,FuelAfter=nextFuel,Published=false,Created=DateTime.UtcNow};
             if(db.Insert(r)!=1)throw new InvalidOperationException("Mechanic receipt failed.");
+            if(capture!=null&&!capture(db,r))throw new InvalidOperationException("Mechanic finance receipt failed.");
             tx.Commit();return r;
         }
         public static bool MarkPublished(ServerBD db,MechanicServiceReceipt r)=>r!=null&&!r.Published&&db.GetTable<MechanicServiceReceipt>()

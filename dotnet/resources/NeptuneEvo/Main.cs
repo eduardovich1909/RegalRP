@@ -2813,6 +2813,13 @@ namespace NeptuneEvo
                     {
                         //LinqToDB.Common.Internal.Cache.MemoryCache
                         Log.Write($"Connect to Main DataBase - {db.Accounts.Count()}");
+                        // Optional analytics only: read-only schema probe before any gameplay.
+                        // Do not execute migration DDL at runtime or silently invent history.
+                        if (FinanceLedgerStore.ConfigureCapture(db))
+                            Log.Write("Partial finance capture enabled for this boot.", nLog.Type.Success);
+                        else
+                            Log.Write("Finance capture disabled: apply additive finance migration while stopped and restart. Existing gameplay remains available; F2 totals unavailable.", nLog.Type.Warn);
+
                     }
                     catch
                     {
@@ -3601,6 +3608,7 @@ namespace NeptuneEvo
             try
             {
                 Log.Write("Payday time started!");
+                Guid paydayCycle=Guid.NewGuid();
                 Cityhall.lastHourTax = 0;
                 if (withlottery)
                 {
@@ -3668,6 +3676,7 @@ namespace NeptuneEvo
                             Notify.Send(foreachPlayer, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Diamond5RB), 3000);
                         }
                         int payment = 0;
+                        int creditedPayment = 0;
                         byte type = 0;
 
                         //
@@ -3716,7 +3725,7 @@ namespace NeptuneEvo
                                         //Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы получили выплату за выслугу лет в виде {MoneySystem.Wallet.Format(payment)}$", 3000);
                                     }
 
-                                    MoneySystem.Wallet.Change(foreachPlayer, payment);
+                                    creditedPayment=Database.Models.Money.PaydaySalary(foreachPlayer,paydayCycle,payment);
                                     break;
                                 case FractionsType.Gov:
                                 case FractionsType.Nongov: // merryweather
@@ -3732,7 +3741,7 @@ namespace NeptuneEvo
                                             (Donate.AddPayment(foreachAccountData.VipLvl) *
                                              ServerSettings.MoneyMultiplier));
                                         //Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы получили зарплату в {MoneySystem.Wallet.Format(payment)}$", 3000);
-                                        MoneySystem.Wallet.Change(foreachPlayer, payment);
+                                        creditedPayment=Database.Models.Money.PaydaySalary(foreachPlayer,paydayCycle,payment);
                                     }
 
                                     break;
@@ -3761,10 +3770,11 @@ namespace NeptuneEvo
                                     //Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Вы получили выплату за выслугу лет в виде {MoneySystem.Wallet.Format(payment)}$", 3000);
                                 }
 
-                                MoneySystem.Wallet.Change(foreachPlayer, payment);
+                                creditedPayment=Database.Models.Money.PaydaySalary(foreachPlayer,paydayCycle,payment);
                             }
                         }
 
+                        payment=creditedPayment;
                         switch (type)
                         {
                             case 0:

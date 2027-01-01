@@ -51,7 +51,7 @@ namespace NeptuneEvo.Database
             return db.GetTable<GovernmentStationFuelReceipt>().Any(r=>!r.Published&&(r.Buyer==buyer||r.Plate.ToUpper().Trim()==normalized));
         }
         public static GovernmentStationFuelResult Buy(ServerBD db,StationFuelSnapshot q,FuelAuthoritySnapshot auth,Guid op,int cash,string products,int profitBankId,int profitBalance,string fleetModel,int fleetRank,
-            FuelBudgetSnapshot expected,int today,int treasuryBaseline,int treasuryCurrent,DateTime now,out bool reloadRequired)
+            FuelBudgetSnapshot expected,int today,int treasuryBaseline,int treasuryCurrent,DateTime now,out bool reloadRequired,Func<ServerBD,int,int,int,bool> capture=null)
         {
             reloadRequired=false;
             if(db==null||string.IsNullOrWhiteSpace(fleetModel)||fleetRank<0||!StationFuelStore.Valid(q)||q.Target!=MechanicTargetKind.Native||!FuelBudgetStore.ValidAuthority(auth)||
@@ -82,7 +82,7 @@ namespace NeptuneEvo.Database
             int treasuryAfter=treasuryCurrent-total;
             if(!FuelBudgetStore.WriteLocked(db,auth.FractionId,expected,next)||!FractionTreasuryStore.Save(db,6,treasuryBaseline,treasuryAfter))
                 throw new InvalidOperationException("Government fuel budget or treasury changed.");
-            sale.Complete(now);
+            sale.Complete(now,treasuryCapture:capture);
             var receipt=new GovernmentStationFuelReceipt{Operation=token,Buyer=q.Buyer,BizId=q.BizId,FractionId=auth.FractionId,Plate=q.Plate,Model=q.Model,Price=total,Liters=liters,
                 FuelBefore=q.Fuel,FuelAfter=q.Fuel+liters,BudgetBefore=budget.Left,BudgetAfter=next.Left,DayKey=today,CityBefore=treasuryCurrent,CityAfter=treasuryAfter,Published=false,Created=now};
             if(db.Insert(receipt)!=1)throw new InvalidOperationException("Government fuel receipt failed.");

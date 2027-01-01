@@ -71,7 +71,7 @@ namespace NeptuneEvo.Database
                 (r.Buyer==buyer||(vehicleId>0&&r.VehicleId==vehicleId)||
                  (orgId>0&&r.OrgId==orgId&&r.Plate.ToUpper().Trim()==normalized)||r.Plate.ToUpper().Trim()==normalized));
         }
-        public static StationFuelResult Buy(ServerBD db,StationFuelSnapshot q,Guid operation,int cash,string products,int profitBankId,int profitBalance,int requested,DateTime now)
+        public static StationFuelResult Buy(ServerBD db,StationFuelSnapshot q,Guid operation,int cash,string products,int profitBankId,int profitBalance,int requested,DateTime now,Func<ServerBD,int,int,int,int,bool> capture=null)
         {
             if(db==null||!Valid(q)||operation==Guid.Empty||!TryQuote(q.Fuel,q.MaxFuel,requested,q.UnitPrice,out int liters,out int total)||q.Stock<liters||cash<total)return null;
             string token=operation.ToString("N"),normalized=q.Plate.Trim().ToUpperInvariant();
@@ -119,7 +119,7 @@ namespace NeptuneEvo.Database
                 if(rows.Set(v=>v.Petrol,fuelAfter).Update()!=1)throw new InvalidOperationException("Station organization fuel changed.");
             }
             else if(personalCount!=0||orgCount!=0)return null;
-            sale.Complete(now);
+            sale.Complete(now,capture);
             var receipt=new StationFuelReceipt{Operation=token,Buyer=q.Buyer,BizId=q.BizId,Target=(int)q.Target,VehicleId=q.VehicleId,OrgId=q.OrgId,
                 Plate=q.Plate,Model=q.Model,Price=total,Liters=liters,FuelBefore=q.Fuel,FuelAfter=fuelAfter,PersistedFuelBefore=persistedBefore,
                 BuyerBefore=cash,BuyerAfter=sale.Cash,Published=false,Created=now};

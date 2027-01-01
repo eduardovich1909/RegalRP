@@ -95,7 +95,7 @@ namespace NeptuneEvo.Database
         internal static bool Same(TicketPaymentSnapshot a,TicketPaymentSnapshot b)=>a.Payer==b.Payer&&a.Officer==b.Officer&&a.PayerLogin==b.PayerLogin&&a.OfficerLogin==b.OfficerLogin&&a.PayerName==b.PayerName&&a.OfficerName==b.OfficerName&&
             a.FractionId==b.FractionId&&a.Rank==b.Rank&&a.DepartmentId==b.DepartmentId&&a.DepartmentRank==b.DepartmentRank&&a.Amount==b.Amount&&a.Limit==b.Limit&&a.Reason==b.Reason&&a.OnDuty==b.OnDuty&&a.Court==b.Court&&Second(a.Joined)==Second(b.Joined)&&
             OrgVehicleGovSaleStore.JsonEqual(a.Access,b.Access)&&OrgVehicleGovSaleStore.JsonEqual(a.Lock,b.Lock)&&OrgVehicleGovSaleStore.JsonEqual(a.RankAccess,b.RankAccess)&&OrgVehicleGovSaleStore.JsonEqual(a.Departments,b.Departments);
-        public static TicketPaymentStatus Settle(ServerBD db,TicketPaymentSnapshot s,Guid operation,int payerCash,int officerCash,int bankId,int bankBalance,int treasuryBaseline,int treasuryCurrent,out TicketPaymentReceipt result)
+        public static TicketPaymentStatus Settle(ServerBD db,TicketPaymentSnapshot s,Guid operation,int payerCash,int officerCash,int bankId,int bankBalance,int treasuryBaseline,int treasuryCurrent,out TicketPaymentReceipt result,Func<ServerBD,TicketPaymentReceipt,bool> capture=null)
         {
             result=null;if(!Valid(s)||operation==Guid.Empty||!Split(s.Amount,out int fee,out int credit)||payerCash<0||officerCash<0||fee>int.MaxValue-officerCash||credit>int.MaxValue-(long)treasuryCurrent)return TicketPaymentStatus.Rejected;
             bool bank=payerCash<s.Amount;
@@ -151,6 +151,7 @@ namespace NeptuneEvo.Database
                 OfficerBefore=officerCash,OfficerAfter=officerCash+fee,CityBefore=treasuryCurrent,CityAfter=treasuryCurrent+credit,Created=DateTime.UtcNow};
             if(db.Characters.Where(c=>c.Uuid==s.Officer&&c.Money==officerCash).Set(c=>c.Money,r.OfficerAfter).Update()!=1||
                 !FractionTreasuryStore.Save(db,City,treasuryBaseline,r.CityAfter)||db.Insert(r)!=1)throw new InvalidOperationException("Ticket settlement incomplete.");
+            if(capture!=null&&!capture(db,r))throw new InvalidOperationException("Ticket finance receipt failed.");
             tx.Commit();result=r;return TicketPaymentStatus.Applied;
         }
     }

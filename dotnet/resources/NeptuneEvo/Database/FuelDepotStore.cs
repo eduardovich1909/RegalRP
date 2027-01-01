@@ -24,13 +24,13 @@ namespace NeptuneEvo.Database
         }
 
         public static FuelDepotResult Buy(ServerBD db,string login,int uuid,int cash,int bizId,string owner,int bizBankId,
-            string products,int unitPrice,int stock,int profitBankId,int profitBalance,int loaded,int liters,DateTime now)
+            string products,int unitPrice,int stock,int profitBankId,int profitBalance,int loaded,int liters,DateTime now,Func<ServerBD,int,int,int,int,bool> capture=null)
         {
             if(!TryQuote(loaded,liters,unitPrice,out int total))return null;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
             var sale=BusinessShopStore.PrepareFuel(db,login,uuid,cash,bizId,owner,bizBankId,products,unitPrice,stock,profitBankId,profitBalance,liters,total);
             if(sale==null)return null;
-            sale.Complete(now);
+            sale.Complete(now,capture);
             tx.Commit();
             return new FuelDepotResult{Cash=sale.Cash,Bank=sale.Bank,Stock=sale.Stock,Price=sale.Price,Products=sale.Products,Quantity=liters,LoadedFuel=loaded+liters};
         }

@@ -83,7 +83,7 @@ namespace NeptuneEvo.Jobs
                             var result=NeptuneEvo.Database.Models.Money.CommitShopSale<FuelDepotResult>(player,(db,cash)=>
                             {
                                 if(!SameQuote()||!biz.PrepareShopSnapshot(db,owner,total,profitBankId,out string expected,out int profitBalance))return null;
-                                return FuelDepotStore.Buy(db,account.Login,character.UUID,cash,BizID,owner,biz.BankID,expected,unit,stock,profitBankId,profitBalance,loaded,fuel,DateTime.Now);
+                                return FuelDepotStore.Buy(db,account.Login,character.UUID,cash,BizID,owner,biz.BankID,expected,unit,stock,profitBankId,profitBalance,loaded,fuel,DateTime.Now,NeptuneEvo.Database.FinanceLedgerStore.AppendShop);
                             },out bool uncertain);
                             if(result==null){if(uncertain)Freeze();return;}
                             try

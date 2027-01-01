@@ -77,25 +77,32 @@ namespace NeptuneEvo.Database
             private readonly IQueryable<Characters> chars;
             private readonly IQueryable<global::Database.Businesses> shop;
             private readonly IQueryable<Moneys> bank;
-            private readonly int uuid,bizId;
+            private readonly int uuid,bizId,ownerUuid;
             private readonly bool government,cashFree;
             private readonly string productName;
             internal readonly int Cash,Bank,Stock,Price;
             internal readonly string Products;
             internal Settlement(ServerBD db,IQueryable<Characters> chars,IQueryable<global::Database.Businesses> shop,IQueryable<Moneys> bank,
-                int uuid,int bizId,bool government,string productName,int cash,int profitBalance,int stock,int price,string products,int quantity,bool cashFree=false)
+                int uuid,int bizId,int ownerUuid,bool government,string productName,int cash,int profitBalance,int stock,int price,string products,int quantity,bool cashFree=false)
             {
                 this.db=db;this.chars=chars;this.shop=shop;this.bank=bank;this.uuid=uuid;this.bizId=bizId;
-                this.government=government;this.productName=productName;this.cashFree=cashFree;
+                this.ownerUuid=ownerUuid;this.government=government;this.productName=productName;this.cashFree=cashFree;
                 Cash=cashFree?cash:cash-price;Bank=government?0:profitBalance+price;Stock=stock-quantity;Price=price;Products=products;
             }
-            internal void Complete(DateTime now)
+            internal void Complete(DateTime now,Func<ServerBD,int,int,int,int,bool> capture=null,Func<ServerBD,int,int,int,bool> treasuryCapture=null)
             {
                 if(shop.Set(b=>b.Products,Products).Update()!=1||
-                    !government&&bank.Set(m=>m.Balance,Bank).Update()!=1||
-                    db.Insert(new Businesshistories{Bizid=bizId,Uuid=uuid,Item=productName,Price=Price,Date=now})!=1||
-                    !cashFree&&chars.Set(c=>c.Money,Cash).Update()!=1)
+                    !government&&bank.Set(m=>m.Balance,Bank).Update()!=1)
                     throw new InvalidOperationException("Business sale settlement changed.");
+                int receipt=db.InsertWithInt32Identity(new Businesshistories{Bizid=bizId,Uuid=uuid,Item=productName,Price=Price,Date=now});
+                if(receipt<=0||!cashFree&&chars.Set(c=>c.Money,Cash).Update()!=1)
+                    throw new InvalidOperationException("Business sale settlement changed.");
+                // A cash-free organization purchase is not a personal-wallet expense.
+                if(capture!=null&&(cashFree||!capture(db,uuid,ownerUuid,receipt,Price)))
+                    throw new InvalidOperationException("Business finance receipt failed.");
+                // Treasury pays; only a genuine personal owner receives money.
+                if(treasuryCapture!=null&&(!cashFree||capture!=null||!treasuryCapture(db,ownerUuid,receipt,Price)))
+                    throw new InvalidOperationException("Treasury shop finance receipt failed.");
             }
         }
 
@@ -135,13 +142,15 @@ namespace NeptuneEvo.Database
             if(shop.Set(b=>b.Sellprice,b=>b.Sellprice).Update()!=1||
                 db.Auctions.Any(a=>a.Type==1&&a.ElementId==bizId&&!a.IsEnd))return null;
             var bank=db.Money.Where(m=>m.Id==profitBankId&&m.Type==1&&m.Holder==owner&&m.Balance==profitBalance);
+            int ownerUuid=0;
             if(!government)
             {
                 if(bank.Set(m=>m.Balance,m=>m.Balance).Update()!=1)return null;
                 var owners=db.Characters.Where(c=>!c.IsDelete&&c.Bank==profitBankId).ToList();
-                if(owners.Count!=1||owner!=owners[0].Firstname+"_"+owners[0].Lastname)return null;
+                if(owners.Count!=1||owner!=owners[0].Firstname+"_"+owners[0].Lastname||owners[0].Uuid<=0)return null;
+                ownerUuid=owners[0].Uuid;
             }
-            return new Settlement(db,chars,shop,bank,uuid,bizId,government,productName,cash,profitBalance,stock,price,next,quantity,cashFree);
+            return new Settlement(db,chars,shop,bank,uuid,bizId,ownerUuid,government,productName,cash,profitBalance,stock,price,next,quantity,cashFree);
         }
     }
 }

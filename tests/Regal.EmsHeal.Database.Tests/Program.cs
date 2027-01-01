@@ -29,6 +29,7 @@ Check(EmsHealRules.ValidVehicleModel(1171614426u)&&EmsHealRules.ValidVehicleMode
 Check(EmsHealRules.Price(50,50,500)&&EmsHealRules.Price(500,50,500)&&!EmsHealRules.Price(49,50,500)&&!EmsHealRules.Price(501,50,500),"configurable tariff endpoints");
 Check(!EmsHealRules.CanHeal(0)&&!EmsHealRules.CanHeal(100)&&EmsHealRules.CanHeal(1)&&EmsHealRules.CanHeal(99),"only living partially injured patient eligible");
 using var db=new ServerBD("MainDB");
+Check(FinanceLedgerStore.ConfigureCapture(db),"finance capture available on fresh schema");
 db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,demorgan) VALUES ('Heal','Patient',5000,'','[]',0)");int patient=db.Execute<int>("SELECT LAST_INSERT_ID()");
 db.Execute("INSERT INTO characters(firstname,lastname,money,SelectedQuest,biz,demorgan) VALUES ('Heal','Medic',100,'','[]',0)");int medic=db.Execute<int>("SELECT LAST_INSERT_ID()");
 Accounts NewAccount(string login,int uuid)=>new(){Login=login,Email=login+"@example.invalid",Password="test",Hwid=tag,Ip="127.0.0.1",Socialclub=tag,Vipdate=now,Promocodes="[]",Bonuscodes="[]",Character1=uuid,Character2=-1,Character3=-2,Characters=$"[{uuid},-2,-2,-2,-2,-2]",@case="[0,0,0]",SubscribeEndTime=now,SubscribeTime=now,CollectionGifts="[]",ReceivedAward="[]",Unique="packages_0_0",ExitDate=now,Ga=""};
@@ -47,10 +48,12 @@ db.Characters.Where(c=>c.Uuid==patient).Set(c=>c.Health,66).Set(c=>c.SurvivalHun
 Guid op=Guid.NewGuid();string token=op.ToString("N"),fault=tag+"_fail";
 int Cash(int id)=>db.Characters.Single(c=>c.Uuid==id).Money.Value;
 Characters Row()=>db.Characters.Single(c=>c.Uuid==patient);
-bool Unchanged()=>Cash(patient)==5000&&Cash(medic)==100&&Row().Health==66&&Row().SurvivalRevision==7&&
+int Events()=>db.Execute<int>("SELECT COUNT(*) FROM regal_finance_events WHERE actor IN (@p,@m)",new DataParameter("p",patient),new DataParameter("m",medic));
+int Delta(int actor,string id)=>db.Execute<int>("SELECT delta FROM regal_finance_events WHERE actor=@a AND source='ems-heal' AND operation_id=@id",new DataParameter("a",actor),new DataParameter("id",id));
+bool Unchanged()=>Events()==0&&Cash(patient)==5000&&Cash(medic)==100&&Row().Health==66&&Row().SurvivalRevision==7&&
     Row().SurvivalHunger==42&&Row().SurvivalThirst==72&&Row().SurvivalMs==59900&&!db.GetTable<EmsHealReceipt>().Any(r=>r.Operation==token);
 EmsHealStatus Heal(out EmsHealReceipt result,int cash=5000,int medicCash=100,int hp=40,SurvivalSnapshot? snapshot=null)=>
-    EmsHealStore.Settle(db,q,op,cash,medicCash,snapshot??expected,hp,out result);
+    EmsHealStore.Settle(db,q,op,cash,medicCash,snapshot??expected,hp,out result,FinanceLedgerStore.AppendEmsHeal);
 try
 {
     var intents=new EmsHealIntentStore();var oa=new object();var oc=new object();var os=new object();var pa=new object();var pc=new object();var ps=new object();var member=new object();var faction=new object();var vehicle=new object();var local=new object();
@@ -80,28 +83,33 @@ try
     using(var revoke=new ServerBD("MainDB"))
     {
         using var tx=revoke.BeginTransaction();revoke.Fracranks.Where(r=>r.Uuid==medic).Set(r=>r.@lock,allow).Update();
-        var pending=Task.Run(()=>{using var waiting=new ServerBD("MainDB");return EmsHealStore.Settle(waiting,q,op,5000,100,expected,40,out _);});
+        var pending=Task.Run(()=>{using var waiting=new ServerBD("MainDB");return EmsHealStore.Settle(waiting,q,op,5000,100,expected,40,out _,FinanceLedgerStore.AppendEmsHeal);});
         await Task.Delay(50);tx.Commit();
         Check(await pending==EmsHealStatus.Rejected&&Unchanged(),"concurrent medic revocation wins");db.Fracranks.Where(r=>r.Uuid==medic).Set(r=>r.@lock,empty).Update();
     }
     db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON ems_heal_receipts FOR EACH ROW BEGIN IF NEW.operation='{token}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced heal receipt failure'; END IF; END");
     try{bool failed=false;try{Heal(out _);}catch(Exception){failed=true;}Check(failed&&Unchanged(),"receipt failure rolls back cash, health and revision");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
-    var race=await Task.WhenAll(Enumerable.Range(0,2).Select(i=>Task.Run(()=>{using var conn=new ServerBD("MainDB");try{return EmsHealStore.Settle(conn,q,op,5000,100,expected,40,out _);}catch(MySqlConnector.MySqlException){return EmsHealStatus.Rejected;}catch(MySql.Data.MySqlClient.MySqlException){return EmsHealStatus.Rejected;}})));
+    db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON regal_finance_events FOR EACH ROW BEGIN IF NEW.actor={medic} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced medic event failure'; END IF; END");
+    try{bool failed=false;try{Heal(out _);}catch(Exception){failed=true;}Check(failed&&Unchanged(),"second finance event failure rolls back cash health revision receipt and first event");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+    var race=await Task.WhenAll(Enumerable.Range(0,2).Select(i=>Task.Run(()=>{using var conn=new ServerBD("MainDB");try{return EmsHealStore.Settle(conn,q,op,5000,100,expected,40,out _,FinanceLedgerStore.AppendEmsHeal);}catch(MySqlConnector.MySqlException){return EmsHealStatus.Rejected;}catch(MySql.Data.MySqlClient.MySqlException){return EmsHealStatus.Rejected;}})));
     Check(race.Count(x=>x==EmsHealStatus.Applied)==1&&Cash(patient)==4950&&Cash(medic)==150&&Row().Health==100&&Row().SurvivalRevision==8&&Row().SurvivalHunger==42&&Row().SurvivalThirst==72&&Row().SurvivalMs==59900,"one conserved cash/HP transaction, exact need state retained");
     var receipt=db.GetTable<EmsHealReceipt>().Single(r=>r.Operation==token);
+    Check(Events()==2&&Delta(patient,token)==-50&&Delta(medic,token)==50,"one exact patient expense and medic gross receipt");
     Check(receipt.NativeHealthBefore==40&&receipt.PersistedHealthBefore==66&&!receipt.Published,"native vs older persisted HP recorded, publication pending");
     var recovered=new SurvivalSnapshot(42,72,59900,8);
-    Check(EmsHealStore.Settle(db,q,Guid.NewGuid(),4950,150,recovered,30,out _)==EmsHealStatus.Rejected,"pending native receipt blocks another service");
+    Check(EmsHealStore.Settle(db,q,Guid.NewGuid(),4950,150,recovered,30,out _,FinanceLedgerStore.AppendEmsHeal)==EmsHealStatus.Rejected,"pending native receipt blocks another service");
     var oldRevision=expected.Revision;
     db.Characters.Where(c=>c.Uuid==patient).Set(c=>c.Health,c=>c.SurvivalRevision==oldRevision?40:c.Health).Update();
     Check(Row().Health==100,"old ordinary save cannot overwrite paid HP");
     Check(EmsHealStore.MarkPublished(db,receipt)&&!EmsHealStore.MarkPublished(db,receipt),"exact native publication acknowledged once");
+    Check(Events()==2&&Delta(patient,token)==-50&&Delta(medic,token)==50,"native acknowledgement never writes money twice");
     db.Characters.Where(c=>c.Uuid==patient).Set(c=>c.Health,24).Update();
-    Check(EmsHealStore.Settle(db,q,op,4950,150,recovered,24,out _)==EmsHealStatus.Rejected&&Row().Health==24,"old receipt cannot replay after later damage");
+    Check(EmsHealStore.Settle(db,q,op,4950,150,recovered,24,out _,FinanceLedgerStore.AppendEmsHeal)==EmsHealStatus.Rejected&&Row().Health==24,"old receipt cannot replay after later damage");
+    Check(Events()==2,"replayed old receipt records no new events");
     q.Amount=500;q.Mode=EmsHealMode.Vehicle;q.VehicleModel=1171614426u;
     var nextOp=Guid.NewGuid();
     // Two independent writers start from the same authoritative survival state.
-    var healTask=Task.Run(()=>{using var conn=new ServerBD("MainDB");return EmsHealStore.Settle(conn,q,nextOp,4950,150,recovered,24,out _);});
+    var healTask=Task.Run(()=>{using var conn=new ServerBD("MainDB");return EmsHealStore.Settle(conn,q,nextOp,4950,150,recovered,24,out _,FinanceLedgerStore.AppendEmsHeal);});
     var needsTask=Task.Run(()=>{using var conn=new ServerBD("MainDB");return SurvivalStore.Advance(conn,patientLogin,patient,recovered,1000,2,2,true,24,out _);});
     await Task.WhenAll(healTask,needsTask);
     bool paid=healTask.Result==EmsHealStatus.Applied;
@@ -109,16 +117,17 @@ try
     if(!paid)
     {
         var row=Row();var newer=new SurvivalSnapshot(row.SurvivalHunger,row.SurvivalThirst,row.SurvivalMs,row.SurvivalRevision);
-        Check(EmsHealStore.Settle(db,q,Guid.NewGuid(),4950,150,newer,24,out receipt)==EmsHealStatus.Applied,"fresh revision permits new consent after previous race");
+        Check(EmsHealStore.Settle(db,q,Guid.NewGuid(),4950,150,newer,24,out receipt,FinanceLedgerStore.AppendEmsHeal)==EmsHealStatus.Applied,"fresh revision permits new consent after previous race");
     }
     else {receipt=db.GetTable<EmsHealReceipt>().Single(r=>r.Operation==nextOp.ToString("N"));Check(receipt.RevisionAfter==9,"winning treatment receipt has exact revision");}
     Check(Row().Health==100&&Cash(patient)==4450&&Cash(medic)==650&&receipt.Amount==500&&receipt.Mode==2,"max-price treatment and durable reconnect health");
+    Check(Events()==4&&Delta(patient,receipt.Operation)==-500&&Delta(medic,receipt.Operation)==500,"vehicle treatment has exact second pair of finance events");
     Check(EmsHealStore.MarkPublished(db,receipt),"second exact native publication");
     Console.WriteLine($"{checks} EMS heal checks passed.");
 }
 finally
 {
-    db.Execute($"DROP TRIGGER IF EXISTS {fault}");db.GetTable<EmsHealReceipt>().Where(r=>r.Patient==patient).Delete();
+    db.Execute($"DROP TRIGGER IF EXISTS {fault}");db.Execute("DELETE FROM regal_finance_events WHERE actor IN (@p,@m)",new DataParameter("p",patient),new DataParameter("m",medic));db.GetTable<EmsHealReceipt>().Where(r=>r.Patient==patient).Delete();
     db.Fracranks.Where(r=>r.Uuid==medic).Delete();db.Fractionranks.Where(r=>r.Fraction==8).Delete();foreach(var rank in savedRanks)db.Insert(rank);
     db.Fractions.Where(f=>f.Id==6).Set(f=>f.Money,city.Money).Update();db.Fractions.Where(f=>f.Id==8).Set(f=>f.Departments,issuer.Departments).Update();
     db.Accounts.Where(a=>a.Login==patientLogin||a.Login==medicLogin).Delete();db.Characters.Where(c=>c.Uuid==patient||c.Uuid==medic).Delete();

@@ -410,7 +410,7 @@ namespace NeptuneEvo.Core
                             var result=NeptuneEvo.Database.Models.Money.CommitStationFuel(player,(db,cash)=>
                             {
                                 if(!Current()||!biz.PrepareShopSnapshot(db,q.Owner,total,profitBankId,out string expected,out int profitBalance))return null;
-                                return StationFuelStore.Buy(db,q,operation,cash,expected,profitBankId,profitBalance,requested,DateTime.Now);
+                                return StationFuelStore.Buy(db,q,operation,cash,expected,profitBankId,profitBalance,requested,DateTime.Now,NeptuneEvo.Database.FinanceLedgerStore.AppendShop);
                             },out bool uncertain);
                             if(result==null){if(uncertain)Freeze();Error(player);return;}
                             try
@@ -502,7 +502,7 @@ namespace NeptuneEvo.Core
                             {
                                 if(!Current()||!biz.PrepareShopSnapshot(db,q.Owner,total,profitBankId,out string expected,out int profitBalance))return null;
                                 return GovernmentStationFuelStore.Buy(db,q,gov.Authority,operation,cash,expected,profitBankId,profitBalance,gov.FleetModel,gov.FleetRank,
-                                    before,today,baseline,cityBefore,DateTime.Now,out reload);
+                                    before,today,baseline,cityBefore,DateTime.Now,out reload,FinanceLedgerStore.AppendTreasuryShop);
                             },out bool uncertain);
                             if(result==null){if(uncertain||reload)Freeze();Error(player);return;}
                             try
