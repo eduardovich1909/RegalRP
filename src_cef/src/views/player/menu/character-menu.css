@@ -125,7 +125,7 @@
 .regal-license-description{margin-top:16px;padding:14px 0 0;border-top:1px solid rgba(255,255,255,.09);}
 .regal-license-description p{color:#bbbcc4;margin:8px 0 0;line-height:1.55;}
 .regal-stat-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:40vh;gap:12px;background:rgba(24,25,28,.92);border:1px solid rgba(255,255,255,.09);border-radius:8px;}
-.regal-stat-loading span{width:26px;height:26px;border:2px solid rgba(255,255,255,.15);border-top-color:#ffffff;border-radius:50%;animation:regal-stat-spin .7s linear infinite;}
+.regal-stat-retry{padding:10px 24px;border:0;border-radius:6px;color:#101012;background:#f4f4f5;font-weight:600;cursor:pointer;}
 .regal-stat-loading small{color:#b0b0b8;}
 @keyframes regal-stat-spin{to{transform:rotate(360deg)}}
 @media(max-width:1000px){.regal-stat-grid{grid-template-columns:minmax(0,1fr)}.regal-stat-hero{padding:13px;gap:10px}.regal-stat-progress{min-width:125px}.regal-stat-balance-grid{gap:7px}.regal-stat-card{padding:13px}.regal-stat-tab{padding:10px}.regal-license-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

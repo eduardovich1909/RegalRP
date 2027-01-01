@@ -414,7 +414,9 @@ namespace NeptuneEvo.Character.Load
                             //
 
                             if (!sessionData.IsConnect || player.GetSessionData() != sessionData) return;
-                            Trigger.ClientEvent(player, "client.character.selection.accepted");
+                            sessionData.oldPlayerStats = null;
+                            sessionData.LastProfileStatsRequestUtc = DateTime.MinValue;
+                            Trigger.ClientEvent(player, "client.character.selection.accepted", characterData.UUID);
                             Spawn.Repository.Spawn(player);
                             Chars.Repository.RouletteRecover(player);
 

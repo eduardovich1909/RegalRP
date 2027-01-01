@@ -4,7 +4,8 @@
     import { experienceThreshold } from 'api/progression.mjs';
     import { translateText } from 'lang';
     import { otherStatsData } from 'store/account';
-    import { charData, charEXP, charLVL, charMoney, charBankMoney, charWanted, charWorkID, passiveXpMilliseconds, passiveXpActive } from 'store/chars';
+    import { executeClient } from 'api/rage';
+    import { charData, charUUID, charEXP, charLVL, charMoney, charBankMoney, charWanted, charWorkID, passiveXpMilliseconds, passiveXpActive } from 'store/chars';
     import { passiveMinutesRemaining } from 'api/passive-progress.mjs';
     import { combinedBalance, onlineMinutes, financialPeriod, periods } from 'api/regal-character-statistics.mjs';
     import { format } from 'api/formatter';
@@ -25,7 +26,7 @@
     $: isOther = Boolean($otherStatsData?.Name);
     // Always consume the real game stores, including live bank/cash and XP updates.
     $: data = isOther ? $otherStatsData : $charData;
-    $: ready = Number(data?.UUID) > 0 && data?.Name;
+    $: ready = Number(data?.UUID) > 0 && Boolean(data?.Name) && (isOther || data.UUID === $charUUID);
     $: level = isOther ? Number(data?.LVL) : $charLVL;
     $: experience = isOther ? Number(data?.EXP) : $charEXP;
     $: threshold = experienceThreshold(level);
@@ -176,5 +177,5 @@
         {/if}
     </section>
 {:else}
-    <div class="regal-stat-loading"><span></span><strong>Загрузка данных персонажа…</strong><small>Ожидание ответа сервера</small></div>
+    <div class="regal-stat-loading"><strong>Данные персонажа пока недоступны</strong><button class="regal-stat-retry" on:click={() => executeClient("client.gamemenu.profile.retry")}>Повторить</button></div>
 {/if}

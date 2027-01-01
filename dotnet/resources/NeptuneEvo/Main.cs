@@ -1379,6 +1379,11 @@ namespace NeptuneEvo
                     Character.BindConfig.Repository.InitAdmin(player);
                     // Publish the current character before the playable HUD and runtime needs/XP.
                     // The phone, parking and bank must not depend on first opening F2/I.
+                    // Newly created characters bypass the selection event; bind the actual
+                    // authenticated actor on the common first-spawn path as well.
+                    sessionData.oldPlayerStats = null;
+                    sessionData.LastProfileStatsRequestUtc = DateTime.MinValue;
+                    Trigger.ClientEvent(player, "client.regal.profile.scope", characterData.UUID);
                     Chars.Repository.PlayerStats(player);
                 }
 

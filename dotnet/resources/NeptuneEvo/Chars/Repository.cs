@@ -8469,7 +8469,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         #endregion
 
         #region Информация о игроке
-        public static void PlayerStats(ExtPlayer player, ExtPlayer target = null)
+        public static void PlayerStats(ExtPlayer player, ExtPlayer target = null, bool forceSelf = false)
         {
             try
             {
@@ -8579,7 +8579,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 var sessionData = player.GetSessionData();
                 if (sessionData == null) return;
                 
-                if (sessionData.oldPlayerStats != statsData || target != null)
+                if (forceSelf || sessionData.oldPlayerStats != statsData || target != null)
                 {
                     if (target == null)
                     {

@@ -285,7 +285,7 @@ with sync_playwright() as p:
  page.evaluate("window.router.setHud()")
  page.wait_for_timeout(200)
  # F2 is a separate character view and must never render inventory or its navigation.
- page.evaluate('''window.charStore.charData(JSON.stringify({UUID:777,Name:"Preview Player",Login:"preview_user",VipLvl:0,Warns:0,LVL:1,EXP:0,WorkID:0,Money:1000,BankMoney:100,Licenses:[1,0,0,0,0,0,0,0,0],TodayTime:30,MonthTime:90,YearTime:120,TotalTime:180}));window.charStore.charName("Preview Player");window.charStore.charLVL(1);window.charStore.charEXP(0);window.router.updateStatic("PlayerGameMenu");''')
+ page.evaluate('''window.charStore.charData(JSON.stringify({UUID:777,Name:"Preview Player",Login:"preview_user",VipLvl:0,Warns:0,LVL:1,EXP:0,WorkID:0,Money:1000,BankMoney:100,Licenses:[1,0,0,0,0,0,0,0,0],TodayTime:30,MonthTime:90,YearTime:120,TotalTime:180}));window.charStore.charUUID(777);window.charStore.charName("Preview Player");window.charStore.charLVL(1);window.charStore.charEXP(0);window.router.updateStatic("PlayerGameMenu");''')
  shell=page.locator('.regal-character-shell');shell.wait_for(timeout=10000)
  assert page.locator('.box-inventory').count()==0,'F2 unexpectedly displays inventory'
  assert page.get_by_role('button',name='Персонаж',exact=True).get_attribute('aria-current')=='page'

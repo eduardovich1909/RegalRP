@@ -56,9 +56,19 @@ gm.events.add('showHUD', (show) => {
 });
 
 let initializedCharacterUuid = null;
-// Native actor scope from the server's self-stats event, never a CEF-supplied ID.
+let expectedCharacterUuid = null, lastProfileSnapshot = null, lastProfileRequest = null;
+// Scope comes from the authenticated server selection event; a stats packet
+// cannot select its own actor. Never trust a CEF-supplied character ID.
 global.regalUiActor = null;
-gm.events.add('client.character.selection.accepted',()=>{global.regalUiActor=null;});
+gm.events.add('client.character.selection.accepted', uuid => {
+    global.regalUiActor = null;
+    resetProfileScope(Number.isSafeInteger(uuid) && uuid > 0 ? uuid : null);
+});
+gm.events.add('client.regal.profile.scope', uuid => {
+    if (!Number.isSafeInteger(uuid) || uuid <= 0 || uuid === expectedCharacterUuid) return;
+    global.regalUiActor = null;
+    resetProfileScope(uuid);
+});
 const InitCharDataToName = [
 	{ name: "UUID", noInit: true },
 	{ name: "Name", isString: true, noInit: true },
@@ -161,6 +171,7 @@ const getJobSkillsInfo = (skillsData, nextLevelsData, currentLevelsInfo) => {
 
 const getStatsData = (json) => {
 	json = JSON.parse (json);
+	if (!Array.isArray(json) || json.length < 41) throw new Error("Incomplete player stats");
 
 	return {
 		Login: json[0],
@@ -218,11 +229,40 @@ const getStatsData = (json) => {
 // A stored display name/rank can contain apostrophes, quotes or backslashes.
 const emitCharStore = (name, value) => mp.gui.emmit(`window.charStore.char${name}(${JSON.stringify(value)})`);
 
+const resetProfileScope = uuid => {
+    expectedCharacterUuid = uuid;
+    initializedCharacterUuid = null;
+    lastProfileSnapshot = null;
+    lastProfileRequest = null;
+    emitCharStore("UUID", 0);
+    emitCharStore("Data", JSON.stringify({UUID:0}));
+    const defaults = {Name:"",Gender:false,Money:0,BankMoney:0,WorkID:0,IsLeader:false,
+        FractionID:0,FractionLVL:"",OrganizationID:0,EXP:1,LVL:1,Wanted:0,CreateDate:"",Sim:-1};
+    Object.entries(defaults).forEach(([name,value])=>emitCharStore(name,value));
+    mp.gui.emmit(`window.accountStore.otherStatsData('{}');`);
+};
+// Initial stats are published before gameplay becomes ready. Opening F2/I
+// consumes that snapshot immediately and refreshes only if stale or absent.
+global.regalRequestProfileStats = () => {
+    if (!global.loggedin || expectedCharacterUuid === null) return false;
+    const now = Date.now();
+    if (lastProfileSnapshot !== null && now - lastProfileSnapshot < 15000) return false;
+    if (lastProfileRequest !== null && now - lastProfileRequest < 3000) return false;
+    lastProfileRequest = now;
+    mp.events.callRemote("server.gamemenu.updatestats");
+    return true;
+};
+gm.events.add("client.gamemenu.profile.retry", () => {
+    if (global.binderFunctions.CharacterMenuActive?.()) global.regalRequestProfileStats();
+});
+
 gm.events.add("client.inventory.stats", (json) => {
     try {
         const characterData = getStatsData(json);
         if (!Number.isSafeInteger(characterData.UUID) || characterData.UUID <= 0 ||
-            typeof characterData.Name !== "string" || !characterData.Name) return;
+            characterData.UUID !== expectedCharacterUuid ||
+            typeof characterData.Name !== "string" || !characterData.Name.trim()) return;
+        lastProfileSnapshot = Date.now();
         global.regalUiActor = characterData.UUID;
         emitCharStore("Data", JSON.stringify(characterData));
         emitCharStore("Name", characterData.Name);
@@ -248,6 +288,7 @@ gm.events.add("client.inventory.stats", (json) => {
 
 gm.events.add('client.accountStore.otherStatsData', (json) => {
     try {
+        if (expectedCharacterUuid === null) return;
         const characterData = getStatsData(json);
         mp.gui.emmit(`window.accountStore.otherStatsData(${JSON.stringify(JSON.stringify(characterData))})`);
     } catch (e) {
@@ -278,9 +319,8 @@ const InitAccountDataToName = [
 ];
 
 gm.events.add('toslots', function (data, customizationsData, clothes, accessory) {
-    initializedCharacterUuid = null;
     global.regalUiActor = null;
-    emitCharStore('UUID', 0);
+    resetProfileScope(null);
 	mp.gui.emmit(`window.listernEvent ('isSendEmailMessage', false);`);
 	mp.gui.emmit(`window.listernEvent ('queueText', false);`);
 

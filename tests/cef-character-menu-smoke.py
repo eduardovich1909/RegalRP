@@ -23,7 +23,7 @@ with sync_playwright() as p:
         BizId:3,BizCash:'$50 / $1000',BizCopiesHour:'$10',BizPaid:5,
         Licenses:[1,1,0,0,0,0,0,1,0],jobSkillsInfo:[{name:'Таксист',currentLevel:2,current:200,nextLevel:1000}]
       }));
-      window.charStore.charName('Preview Player');window.charStore.charLVL(5);window.charStore.charEXP(16);window.charStore.charWorkID(3);
+      window.charStore.charUUID(777);window.charStore.charName('Preview Player');window.charStore.charLVL(5);window.charStore.charEXP(16);window.charStore.charWorkID(3);
       window.charStore.charMoney(1000);window.charStore.charBankMoney(24500);window.charStore.charWanted(2);
       window.router.updateStatic('PlayerGameMenu');
     """)

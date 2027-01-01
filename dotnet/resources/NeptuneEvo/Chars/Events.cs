@@ -401,8 +401,13 @@ namespace NeptuneEvo.Chars
         {
             try
             {
-                if (!player.IsCharacterData()) return;
-                Repository.PlayerStats(player);
+                var session = player?.GetSessionData();
+                if (player?.Exists != true || player.GetCharacterData()?.IsSpawned != true || session?.IsConnect != true) return;
+                var now = DateTime.UtcNow;
+                if (now - session.LastProfileStatsRequestUtc < TimeSpan.FromSeconds(2)) return;
+                session.LastProfileStatsRequestUtc = now;
+                // A cold client may have lost the original snapshot; replay even if unchanged.
+                Repository.PlayerStats(player, forceSelf: true);
             }
             catch (Exception e)
             {

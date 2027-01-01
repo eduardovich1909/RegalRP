@@ -66,7 +66,7 @@ const OpenGameMenu = (mode = "inventory", page = "Stats", force = false) => {
             global.myStats = false;
             openOtherToggled = false;
         }
-        if (!global.myStats) mp.events.callRemote("server.gamemenu.updatestats");
+        if (!global.myStats) global.regalRequestProfileStats();
         const starting = !global.gamemenu;
         if (menuMode === "character" && mode !== "character") {
             mp.events.call("client.battlepass.f2.cancel");
@@ -99,6 +99,7 @@ gm.events.add(global.renderName["500ms"], () => {
     getDrops();
     updateVitals();
     requestActiveItem();
+    if (menuMode === "character" && global.gamemenu && !global.myStats) global.regalRequestProfileStats();
 });
 
 const getDrops = () => {

@@ -3,8 +3,8 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../src_client/inventory/index.js',import.meta.url),'utf8');
 const events=new Map(), emmits=[], remotes=[], windowEvents=[];
-let opened=false, opens=0, closes=0, selectedRoute='';
-const global={loggedin:true, binderFunctions:{},renderName:{'500ms':'timer'},menuCheck:()=>opened,
+let opened=false, opens=0, closes=0, selectedRoute='', profileRequests=0;
+const global={loggedin:true,regalRequestProfileStats:()=>{profileRequests++;return true;}, binderFunctions:{},renderName:{'500ms':'timer'},menuCheck:()=>opened,
  menuOpen:()=>{opened=true;opens++;},menuClose:()=>{opened=false;closes++;},
  localplayer:{position:{x:0,y:0,z:0},vehicle:null,getHealth:()=>170,getArmour:()=>52},wait:()=>Promise.resolve()};
 const previewWindow={router:{updateStatic:r=>selectedRoute=r,setHud:()=>selectedRoute='hud'},
@@ -30,10 +30,10 @@ events.get('client.inventory.ActiveItem')(activeRequest[1]+1,2,102);
 assert.equal(windowEvents.filter(e=>e[0]==='cef.inventory.ActiveItem').length,activeEvents,'unmatched active snapshot ignored');
 assert.equal(windowEvents.filter(e=>e[0]==='page').length,0);
 global.myStats=true;
-const beforeStats=remotes.filter(e=>e[0]==='server.gamemenu.updatestats').length;
+const beforeStats=profileRequests;
 binder.CharacterMenuOpen();
 assert.ok(windowEvents.some(e=>e[0]==='otherStats'&&e[1]==='{}'));
-assert.equal(remotes.filter(e=>e[0]==='server.gamemenu.updatestats').length,beforeStats+1);
+assert.equal(profileRequests,beforeStats+1);
 assert.equal(selectedRoute,'PlayerGameMenu');
 assert.ok(windowEvents.some(e=>e[0]==='page'&&e[1]==='Stats'));
 assert.equal(opens,1,'switching must not acquire twice');
