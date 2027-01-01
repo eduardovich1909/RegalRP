@@ -85,6 +85,18 @@ namespace NeptuneEvo.Core
     return o.Token.ToString("N");
    }catch(Exception e){Log.Write($"Family car offer: {e.GetType().Name}");return "";}
   }
+    // Only the issued, current player's exact offer is exposed for display; settlement is unchanged.
+    internal static Dictionary<string,int> DisplayPrices(ExtPlayer p,string token)
+    {
+        var c=p?.GetCharacterData();
+        if(c==null||!Guid.TryParseExact(token,"N",out var id))return new Dictionary<string,int>();
+        lock(Gate)
+        {
+            if(!Offers.TryGetValue(c.UUID,out var o)||o.Token!=id||!ReferenceEquals(o.Player,p)||
+                !ReferenceEquals(o.Session,p.GetSessionData())||o.Expiry<=DateTime.UtcNow)return new Dictionary<string,int>();
+            return new Dictionary<string,int>(o.Prices,StringComparer.Ordinal);
+        }
+    }
   internal static void Cancel(ExtPlayer p)
   {
    var c=p?.GetCharacterData();if(c==null)return;lock(Gate){if(Offers.TryGetValue(c.UUID,out var o)&&ReferenceEquals(o.Player,p)&&ReferenceEquals(o.Session,p.GetSessionData()))Offers.Remove(c.UUID);}

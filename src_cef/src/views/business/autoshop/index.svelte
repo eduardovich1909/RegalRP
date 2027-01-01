@@ -1,202 +1,128 @@
-
 <script>
-    import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
-    import { executeClient } from 'api/rage'
-    import { translateText } from 'lang'
-    import { format } from 'api/formatter'
+    import { executeClient } from 'api/rage';
+    import { showroomRows, orderShowroomRows } from 'api/showroom-display.mjs';
+    import '@/views/assets/fonts/regal-inter/font.sass';
     import './css/main.sass';
-    import './fonts/style.css';
-    import authInfo from './authInfo';
-    const authColors =[
-        "#000",
-        "#fff",
-        "#e60000",
-        "#ff7300",
-        "#f0f000",
-        "#00e600",
-        "#00cdff",
-        "#0000e6",
-        "#be3ca5",
-    ];
-    const colorNames = ["Чёрный", "Белый", "Красный", "Оранжевый", "Жёлтый", "Зелёный", "Голубой", "Синий", "Фиолетовый"];
-    let list = [];
-    let select = 0;
-    let selectTime = -1;
-    let sordId = -1;
-    let colorId = 0;
-
-    let isDonateAutoroom = false;
-
-    window.authShop = {
-        data: (value, isDonate = false) => {
-            let returnList = [];
-            let modelInfo;
-            JSON.parse(value).forEach(value => {
-                modelInfo = authInfo [value.modelName] || false;
-                
-                returnList = [
-                    ...returnList, {
-                        ...value,
-                        speed: (!modelInfo || (modelInfo && !modelInfo.maxSpeed)) ? value.speed : modelInfo.maxSpeed,
-                        boost: (!modelInfo || (modelInfo && !modelInfo.acceleration)) ? value.boost : modelInfo.acceleration,
-                        seat: (!modelInfo || (modelInfo && !modelInfo.seats)) ? value.seat : modelInfo.seats,
-                        invslots: (value.invslots !== undefined) ? value.invslots : 25,
-                        desc: !modelInfo ? false : modelInfo.desc,
-                    }
-                ];
-            });
-            list = returnList;
-            isDonateAutoroom = isDonate;
-            return;
+    import { onDestroy } from 'svelte';
+    const colors=["#000","#e1e1e1","#e60000","#ff7300","#f0f000","#00e600","#00cdff","#0000e6","#be3ca5"];
+    const colorNames=["Чёрный","Белый","Красный","Оранжевый","Жёлтый","Зелёный","Голубой","Синий","Фиолетовый"];
+    const sort=value=>{sortKey=value;};
+    let rows=[], selectedIndex=null, colorId=0, sortKey='', title='Автосалон', donate=false, ready=false, sent=false;
+    let failedPhotos={}, failedLogos={};
+    $: list=orderShowroomRows(rows,sortKey);
+    $: selected=rows.find(row=>row.index===selectedIndex)||null;
+    const digits=value=>String(value).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+    const monetary=(value,rb=donate)=>value==null?'—':rb?digits(value)+' RB':'$'+digits(value);
+    const metric=(value,unit='')=>value==null?'—':String(value).replace('.',',')+unit;
+    const camera=(enabled)=>executeClient('client.camera.toggled',enabled);
+    const bridge={
+        data(value,isDonate=false,name='Автосалон') {
+            try {
+                rows=showroomRows(typeof value==='string'?JSON.parse(value):value);
+                selectedIndex=rows[0]?.index??null;
+                title=typeof name==='string'&&name.trim()?name:'Автосалон';
+                donate=isDonate===true;sortKey='';colorId=0;ready=false;sent=false;failedPhotos={};failedLogos={};
+            } catch {rows=[];selectedIndex=null;ready=false;sent=false;}
+        },
+        ready(index,enabled) {
+            if(sent)return;
+            if(rows.some(row=>row.index===index))selectedIndex=index;
+            ready=enabled===true;
         }
-    }
-
-
-    const sort = (value) => {
-        if (sordId === value) return;
-        let sortList = list;
-        let sortSelect = -1;
-        if (select !== -1 && list[select]) sortSelect = list[select].index;
-        sordId = value;
-        sortList.sort(( a, b ) =>  b[value] - a[value]);
-        if (sortSelect !== -1) {
-            sortList.forEach((value, index) => {
-                if (sortSelect === value.index) {
-                    select = index;
-                }
-            });
-        }
-        list = sortList;
-    }
-
-
-    const setItem = (index) => {
-        if (!list[index]) return;
-        else if (index === select) return;
-        //else if (selectTime > new Date().getTime()) return;
-        //selectTime = new Date().getTime() + 1000;
-        select = index;
-        executeClient ('auto', 'model', list[index].index);
-    }
-
-    const setColor = (index) => {
-        if (index === colorId) return;
-        colorId = index;
-        executeClient ('auto', 'color', index);
-    }
-
-    const startTestDrive = (type) => {
-        if (select === -1 || !list[select]) return;
-        executeClient ('testDrive', type);
-    }
-
-    const HandleKeyDown = (event) => {
-        const { keyCode } = event;
-        if (keyCode !== 27) return;
-
-        executeClient ('closeAuto');
-    }
+    };
+    window.authShop=bridge;
+    onDestroy(()=>{if(window.authShop===bridge)delete window.authShop;});
+    const choose=(row)=>{
+        if(sent||!ready||selectedIndex===row.index)return;
+        selectedIndex=row.index;ready=false;executeClient('auto','model',row.index);
+    };
+    const chooseColor=(index)=>{
+        if(sent||!ready||index===colorId)return;
+        colorId=index;executeClient('auto','color',index);
+    };
+    const close=()=>{if(sent)return;sent=true;executeClient('closeAuto');};
+    const testDrive=(type)=>{if(sent||!ready||!selected)return;sent=true;executeClient('testDrive',type);};
+    const buy=(type)=>{
+        if(sent||!ready||!selected||(type===1?selected.personalPrice:selected.familyPrice)==null)return;
+        sent=true;executeClient('buyAuto',type);
+    };
+    const keyboard=(event)=>{if(event.key==='Escape'||event.keyCode===27){event.preventDefault();close();}};
 </script>
 
-<svelte:window onkeyup={HandleKeyDown} />
+<svelte:window onkeyup={keyboard}/>
 <div id="autoshop">
-    <div class="box-KeyInfo relative">
-        <div class="KeyInfo"><span class="autoshop-mouse"></span></div>
-        {translateText('business', 'ЛКМ - осмотреть')}
-    </div>
-
-    <div class="box-content">
-        <div class="box-auto-list" onmouseenter={() => executeClient ("client.camera.toggled", false)} onmouseleave={() => executeClient ("client.camera.toggled", true)}>
-            <span class="autoshop-racing logo"></span>
-            <div class="title">{translateText('business', 'Автосалон')}</div>
-            <div class="box-sort">
-                <button type="button" class="btn-sort" class:active={sordId === "price"} aria-label="Сортировать по цене" aria-pressed={sordId === "price"} data-keyboard-control onclick={() => sort ("price")}>
-                    <span class="autoshop-money" aria-hidden="true"></span>
-                </button>
-                <button type="button" class="btn-sort" class:active={sordId === "speed"} aria-label="Сортировать по скорости" aria-pressed={sordId === "speed"} data-keyboard-control onclick={() => sort ("speed")}>
-                    <span class="autoshop-speed" aria-hidden="true"></span>
-                </button>
-                <button type="button" class="btn-sort" class:active={sordId === "seat"} aria-label="Сортировать по количеству мест" aria-pressed={sordId === "seat"} data-keyboard-control onclick={() => sort ("seat")}>
-                    <span class="autoshop-seat" aria-hidden="true"></span>
-                </button>
-                <button type="button" class="btn-sort" class:active={sordId === "boost"} aria-label="Сортировать по ускорению" aria-pressed={sordId === "boost"} data-keyboard-control onclick={() => sort ("boost")}>
-                    <span class="autoshop-boost" aria-hidden="true"></span>
-                </button>
-            </div>
-            <div class="box-list">
-            {#each list as value, index}
-                <div class="box-item" class:active={select === index} role="button" tabindex="0" aria-pressed={select === index} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => setItem (index)}>
-                    {value.modelName}
-                    <span>{format("money", value.price)}{isDonateAutoroom === true ? 'RB' : '$'}</span>
-                </div>
-            {/each}
-            </div>
+    <header class="showroom-header">
+        <div><h1>{title}</h1>{#if title!=='Автосалон'}<p>Автосалон</p>{/if}</div>
+        <button type="button" class="exit" onmouseenter={()=>camera(false)} onmouseleave={()=>camera(true)} onclick={close} data-keyboard-control><kbd>ESC</kbd>Выйти</button>
+    </header>
+    <aside class="catalog panel" aria-label="Каталог автомобилей" onmouseenter={()=>camera(false)} onmouseleave={()=>camera(true)}>
+        <h2>Автомобили</h2>
+        <div class="sort-label">Сортировка</div>
+        <div class="sort">
+            <button type="button" class:active={sortKey==="price"} aria-pressed={sortKey==="price"} data-keyboard-control onclick={() => sort ("price")}>Цена</button>
+            <button type="button" class:active={sortKey==="speed"} aria-pressed={sortKey==="speed"} data-keyboard-control onclick={() => sort ("speed")}>Скорость</button>
+            <button type="button" class:active={sortKey==="seat"} aria-pressed={sortKey==="seat"} data-keyboard-control onclick={() => sort ("seat")}>Места</button>
+            <button type="button" class:active={sortKey==="boost"} aria-pressed={sortKey==="boost"} data-keyboard-control onclick={() => sort ("boost")}>Разгон</button>
         </div>
-        {#if (select !== -1 && list [select])}
-        <div class="box-auto-info" onmouseenter={() => executeClient ("client.camera.toggled", false)} onmouseleave={() => executeClient ("client.camera.toggled", true)}>
-            <div class="box-title">
-                <div class="title">{list [select].modelName}</div>
-                <span class="autoshop-racing logo"></span>
-            </div>
-            {#if list [select].desc}
-            <div class="desc">
-                <span>{list [select].modelName} - </span>{list [select].desc}
-            </div>
-            {/if}
-            <div class="info">{translateText('business', 'Характеристики')}:</div>
-            <div class="box-info">
-                <div class="box-item">
-                    <div class="box-icon">
-                        <span class="autoshop-money"></span>
-                        {translateText('business', 'Гос.стоимость')}:
+        <div class="catalog-list">
+            {#each list as row (row.index)}
+                <button type="button" class="vehicle" class:active={selectedIndex===row.index} aria-pressed={selectedIndex===row.index} disabled={sent||!ready} onclick={()=>choose(row)} data-keyboard-control>
+                    <div class="thumb">
+                        {#if row.art.photo&&!failedPhotos[row.index]}
+                            <img src={row.art.photo} alt="" onerror={()=>failedPhotos={...failedPhotos,[row.index]:true}}/>
+                        {:else}
+                            <svg viewBox="0 0 64 36" aria-hidden="true"><path d="M7 25V16l7-3 7-8h23l9 8 6 3v9h-5m-8 0H19m-8 0H7M21 5l-7 11h39L44 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="15" cy="25" r="5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="50" cy="25" r="5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
+                        {/if}
                     </div>
-                    {format("money", list [select].gosPrice)}
-                </div>
-                <div class="box-item">
-                    <div class="box-icon">
-                        <span class="autoshop-speed"></span>
-                        {translateText('business', 'Макс.скорость')}:
+                    <div class="vehicle-text">
+                        {#if row.art.brandName}<small>{row.art.brandName}</small>{/if}
+                        <strong>{row.art.name}</strong><span>{monetary(row.price)}</span>
                     </div>
-                    {list [select].speed}
-                </div>
-                <div class="box-item">
-                    <div class="box-icon">
-                        <span class="autoshop-boost"></span>
-                        {translateText('business', 'Разгон')}:
-                    </div>
-                    {list [select].boost}
-                </div>
-                <div class="box-item">
-                    <div class="box-icon">
-                        <span class="autoshop-seat"></span>
-                        {translateText('business', 'Кол-во мест')}:
-                    </div>
-                    {list [select].seat}
-                </div>
-                <div class="box-item">
-                    <div class="box-icon">
-                        <span class="autoshop-invslots"></span>
-                        {translateText('business', 'Багажных мест')}:
-                    </div>
-                    {list [select].invslots}
-                </div>
-            </div>
-            <div class="info">{translateText('business', 'Цвет')}:</div>
-            <div class="box-colors">
-            {#each authColors as value, index}
-                <i key={index} class={`color ${colorId !== index || "active"}`} role="button" tabindex="0" aria-label={colorNames[index]} aria-pressed={colorId === index} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={() => setColor (index)} style="background: {value}"></i>
+                </button>
+            {:else}
+                <p class="empty">Нет доступных автомобилей</p>
             {/each}
-            </div>
-            <button type="button" class="btn-test-drive" data-keyboard-control onclick={() => startTestDrive (1)}>{translateText('business', 'Тест-драйв')} (100$)</button>
-            <button type="button" class="btn-test-drive" data-keyboard-control onclick={() => startTestDrive (2)}>{translateText('business', 'Тест-драйв FT')} (300$)</button>
         </div>
-        {/if}
-    </div>
-    <div class="box-KeyInfo relative" onmouseenter={() => executeClient ("client.camera.toggled", false)} onmouseleave={() => executeClient ("client.camera.toggled", true)}>
-        {#if (select !== -1 && list [select])}
-            <button type="button" class="btn-footer" data-keyboard-control onclick={() => executeClient ('buyAuto', 1)}>{translateText('business', 'Купить за')} {isDonateAutoroom === true ? `${format("money", list [select].price)}RB` : `$${format("money", list [select].price)}`}</button>
-            <button type="button" class="btn-footer" data-keyboard-control onclick={() => executeClient ('buyAuto', 2)}>{translateText('business', 'Купить для семьи за')} {isDonateAutoroom === true ? `${format("money", list [select].price)}RB` : `$${format("money", list [select].gosPrice)}`}</button>
-        {/if}
-        <button type="button" class="btn-footer" data-keyboard-control onclick={() => executeClient ('closeAuto')}>{translateText('business', 'Выйти')}</button>
-    </div>
+    </aside>
+    {#if selected}
+        <!-- The native camera renders the real vehicle between the two panels. -->
+        <div class="model-heading" aria-hidden="true">
+            {#if selected.art.logo&&!failedLogos[selected.index]}
+                <img src={selected.art.logo} alt="" onerror={()=>failedLogos={...failedLogos,[selected.index]:true}}/>
+            {:else if selected.art.brandName}<span>{selected.art.brandName}</span>{/if}
+            <h2>{selected.art.name}</h2>
+        </div>
+        <aside class="details panel" aria-label="Характеристики и покупка" onmouseenter={()=>camera(false)} onmouseleave={()=>camera(true)}>
+            <h2>Характеристики</h2>
+            <div class="specs">
+                <div><span>Макс. скорость</span><strong>{metric(selected.speed,' км/ч')}</strong></div>
+                <div><span>Разгон</span><strong>{metric(selected.boost)}</strong></div>
+                <div><span>Количество мест</span><strong>{metric(selected.seat)}</strong></div>
+                <div><span>Багажник</span><strong>{metric(selected.invslots,' слотов')}</strong></div>
+                <div><span>Гос. стоимость</span><strong>{monetary(selected.gosPrice,false)}</strong></div>
+            </div>
+            <section class="color-section">
+                <h3>Цвет автомобиля</h3>
+                <div class="colors">
+                    {#each colors as color,index}
+                        <button type="button" class="swatch" class:active={colorId===index} style:background={color} aria-label={colorNames[index]} aria-pressed={colorId === index} disabled={!ready||sent} onclick={()=>chooseColor(index)} data-keyboard-control></button>
+                    {/each}
+                </div>
+            </section>
+            <section class="drive">
+                <h3>Тест-драйв</h3>
+                <div>
+                    <button type="button" disabled={!ready||sent} onclick={()=>testDrive(1)} data-keyboard-control>Обычный · $100</button>
+                    <button type="button" disabled={!ready||sent} onclick={()=>testDrive(2)} data-keyboard-control>FT · $300</button>
+                </div>
+            </section>
+            <section class="purchase">
+                <span>Стоимость</span>
+                <strong>{monetary(selected.personalPrice??selected.price)}</strong>
+                {#if selected.personalPrice!==null}<button type="button" class="buy" disabled={!ready||sent} onclick={()=>buy(1)} data-keyboard-control>Купить</button>{/if}
+                {#if selected.familyPrice!==null}<button type="button" class="family" disabled={!ready||sent} onclick={()=>buy(2)} data-keyboard-control><span>Купить для семьи</span><b>{monetary(selected.familyPrice)}</b></button>{/if}
+            </section>
+        </aside>
+        <div class="inspect"><kbd>ЛКМ</kbd>Осмотреть</div>
+    {/if}
 </div>

@@ -122,7 +122,11 @@ namespace NeptuneEvo.Core
                     names.Add(p.Name);
                     bagageSlots.Add(VehicleModel.vMain.GetMaxSlots(NAPI.Util.GetHashKey(p.Name)));
                 }
-                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), "carroomBuy", false, OrganizationFleetPurchase.Issue(player,1,biz,names),PersonalShowroom.Issue(player,1,names,false,biz));
+                var familyToken = OrganizationFleetPurchase.Issue(player,1,biz,names);
+                var personalToken = PersonalShowroom.Issue(player,1,names,false,biz);
+                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), "carroomBuy", false, familyToken, personalToken,
+                    BusinessManager.BusinessTypeNames[biz.Type], JsonConvert.SerializeObject(OrganizationFleetPurchase.DisplayPrices(player,familyToken)),
+                    JsonConvert.SerializeObject(PersonalShowroom.DisplayPrices(player,personalToken)));
             }
             catch (Exception e)
             {
@@ -171,7 +175,12 @@ namespace NeptuneEvo.Core
                     bagageSlots.Add(VehicleModel.vMain.GetMaxSlots(NAPI.Util.GetHashKey(name)));
                 }
                 
-                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), isDonate ? "AutoroomGosDonateBuy" : "AutoroomGosBuy", isDonate, OrganizationFleetPurchase.Issue(player,isDonate?3:2,null,names), PersonalShowroom.Issue(player,isDonate?3:2,names,airShowroom));
+                var familyToken = OrganizationFleetPurchase.Issue(player,isDonate?3:2,null,names);
+                var personalToken = PersonalShowroom.Issue(player,isDonate?3:2,names,airShowroom);
+                var showroomName = airShowroom ? "Авиасалон" : isDonate ? "Premium Autoroom" : "Elite Autoroom";
+                Trigger.ClientEvent(player, "openAuto", JsonConvert.SerializeObject(names), JsonConvert.SerializeObject(prices), JsonConvert.SerializeObject(gosPrices), JsonConvert.SerializeObject(bagageSlots), isDonate ? "AutoroomGosDonateBuy" : "AutoroomGosBuy", isDonate, familyToken, personalToken,
+                    showroomName, JsonConvert.SerializeObject(OrganizationFleetPurchase.DisplayPrices(player,familyToken)),
+                    JsonConvert.SerializeObject(PersonalShowroom.DisplayPrices(player,personalToken)));
             }
             catch (Exception e)
             {

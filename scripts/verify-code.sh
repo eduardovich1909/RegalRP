@@ -52,6 +52,8 @@ node tests/regal-house-invite-client.mjs
 node tests/regal-org-evac-client.mjs
 node tests/regal-org-upgrade-client.mjs
 node tests/regal-org-fleet-client.mjs
+node tests/regal-showroom-display.mjs
+node tests/regal-showroom-client.mjs
 python3 tests/check_fraction_resource_contract.py
 python3 tests/check_faction_resource_transfer_contract.py
 python3 tests/check_faction_cargo_contract.py

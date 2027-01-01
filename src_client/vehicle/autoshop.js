@@ -6,6 +6,11 @@ let buyMetodName = "";
 let familyPurchaseToken = null;
 let personalPurchaseToken = null;
 let showroomActionSent = false;
+let showroomModelReady = false;
+let showroomSelection = 0;
+let showroomCurrentIndex = 0;
+const quoteFor = (quotes, model) => quotes && Object.prototype.hasOwnProperty.call(quotes, model) && Number.isSafeInteger(quotes[model]) && quotes[model] > 0 ? quotes[model] : null;
+const reportShowroomReady = () => mp.gui.emmit(`window.authShop && window.authShop.ready(${showroomCurrentIndex}, ${showroomModelReady});`);
 
 let colors = {};
 colors[translateText("Черный")] = [0, 0, 0];
@@ -84,27 +89,38 @@ gm.events.add('auto', async (act, index) => {
 	{
 		if (auto.entity == null || !mp.vehicles.exists(auto.entity)) return;
 		switch (act) {
-			case "model":
-				auto.model = autoModels[index].modelName;
-				await global.loadModel(auto.model).then(
-					response => {
-						if (response) {
-							auto.entity.model = mp.game.joaat(auto.model);
-							//const isUpdate = getSpawn (mp.game.joaat(auto.model));
-							const posZ = mp.game.gameplay.getGroundZFor3dCoord(spawnCar [selectSpawn] [0], spawnCar [selectSpawn] [1], spawnCar [selectSpawn] [2], 0.0, false);
-							auto.entity.setCoordsNoOffset(spawnCar [selectSpawn] [0], spawnCar [selectSpawn] [1], posZ + 0.45, false, false, false);
-							auto.entity.setRotation(0, 0, spawnCar [selectSpawn] [3], 2, true);
-							auto.entity.setOnGroundProperly();
-							auto.entity.setForwardSpeed(0);
-							//if (isUpdate) {
-							//	global.cameraManager.stopCamera ();
-							//	global.createCamera ("autoshop", auto.entity);
-							//}
-						}
-					}
-				);
-				break;
+            case "model": {
+                if (showroomActionSent || !Number.isInteger(index) || !autoModels?.[index]) return;
+                const request = ++showroomSelection;
+                const entity = auto.entity;
+                const model = autoModels[index].modelName;
+                showroomModelReady = false;
+                try {
+                    const loaded = await global.loadModel(model);
+                    if (request !== showroomSelection || showroomActionSent || auto.entity !== entity || !mp.vehicles.exists(entity)) return;
+                    if (loaded) {
+                        entity.model = mp.game.joaat(model);
+                        auto.model = model;
+                        showroomCurrentIndex = index;
+                        const pos = spawnCar[selectSpawn];
+                        const posZ = mp.game.gameplay.getGroundZFor3dCoord(pos[0], pos[1], pos[2], 0.0, false);
+                        entity.setCoordsNoOffset(pos[0],pos[1],posZ+0.45,false,false,false);
+                        entity.setRotation(0,0,pos[3],2,true);
+                        entity.setOnGroundProperly();
+                        entity.setForwardSpeed(0);
+                        const rgb=colors[auto.color];
+                        if(rgb){entity.setCustomPrimaryColour(...rgb);entity.setCustomSecondaryColour(...rgb);}
+                    }
+                } finally {
+                    if (request === showroomSelection && !showroomActionSent && auto.entity === entity) {
+                        showroomModelReady = true;
+                        reportShowroomReady();
+                    }
+                }
+                break;
+            }
 			case "color":
+                if (showroomActionSent || !showroomModelReady || !Number.isInteger(index) || !autoColors[index]) return;
 				auto.color = autoColors[index];
 				auto.entity.setCustomPrimaryColour(colors[autoColors[index]][0], colors[autoColors[index]][1], colors[autoColors[index]][2]);
 				auto.entity.setCustomSecondaryColour(colors[autoColors[index]][0], colors[autoColors[index]][1], colors[autoColors[index]][2]);
@@ -120,8 +136,8 @@ gm.events.add('auto', async (act, index) => {
 gm.events.add('buyAuto', (id) => {
 	try
 	{
-        if (showroomActionSent) return;
-		if(new Date().getTime() - global.lastCheck < 50) return; 
+        if (showroomActionSent || !showroomModelReady) return;
+
 		global.lastCheck = new Date().getTime();
         showroomActionSent = true;
 		if (Number(id) === 2) {
@@ -148,7 +164,7 @@ gm.events.add('closeAuto', () => {
 	try
 	{
         if (showroomActionSent) return;
-		if(new Date().getTime() - global.lastCheck < 50) return; 
+
 		global.lastCheck = new Date().getTime();
         showroomActionSent = true;
         personalPurchaseToken = null;
@@ -165,9 +181,11 @@ gm.events.add('closeAuto', () => {
 gm.events.add('testDrive', (type) => {
 	try
 	{
-		if(new Date().getTime() - global.lastCheck < 50) return; 
+		if(showroomActionSent || !showroomModelReady || ![1,2].includes(Number(type))) return;
+
 		global.lastCheck = new Date().getTime(); 
-		mp.events.callRemote('testDrive', auto.model, auto.color, type);
+		showroomActionSent=true;familyPurchaseToken=null;personalPurchaseToken=null;
+        mp.events.callRemote('testDrive', auto.model, auto.color, type);
 		destroyAutoShop ();
 	}
 	catch (e) 
@@ -211,7 +229,8 @@ gm.events.add('setIntoVehicle', async (vehicle, seat, callRemote = false) => {
 const destroyAutoShop = () => {
 	try
 	{
-		global.menuClose();
+		showroomSelection++;showroomModelReady=false;
+        global.menuClose();
 		mp.gui.emmit(`window.router.setHud();`);
 		global.cameraManager.stopCamera ();
 		spectateInfo = false;
@@ -227,13 +246,14 @@ const destroyAutoShop = () => {
 
 let spectateInfo = false;
 
-gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMetodName, isDonate = false, token = null, personalToken = null) => {
+gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMetodName, isDonate = false, token = null, personalToken = null, title = "Автосалон", familyQuotes = "{}", personalQuotes = "{}") => {
+    if (global.menuCheck()) return;
+    showroomSelection++;showroomModelReady=false;showroomCurrentIndex=0;
     personalPurchaseToken = typeof personalToken === "string" && /^[a-f0-9]{32}$/i.test(personalToken) ? personalToken : null;
     showroomActionSent = false;
     familyPurchaseToken = typeof token === "string" && /^[a-f0-9]{32}$/i.test(token) ? token : null;
 	try
 	{
-		if (global.menuCheck()) return;
 		buyMetodName = _buyMetodName;
 		mp.gui.emmit(`window.router.setView("BusinessAutoShop");`);
 		gm.discord(translateText("В автосалоне"));
@@ -241,6 +261,8 @@ gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMet
 		prices = JSON.parse(prices);
 		gosPrices = JSON.parse(gosPrices);
 		bagageSlots = JSON.parse(bagageSlots);
+        familyQuotes = JSON.parse(familyQuotes);
+        personalQuotes = JSON.parse(personalQuotes);
 		autoModels = [];
 		models.forEach((value, index) => {
 			autoModels = [
@@ -251,15 +273,18 @@ gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMet
 					gosPrice: gosPrices[index],
 					speed: (mp.game.vehicle.getVehicleModelMaxSpeed(mp.game.joaat(value)) * 3.6).toFixed(1),
 					boost: (mp.game.vehicle.getVehicleModelAcceleration(mp.game.joaat(value))).toFixed(2),
-					seat: Math.round(mp.game.vehicle.getVehicleModelMaxNumberOfPassengers(mp.game.joaat(value))),
-					invslots: bagageSlots[index]
+					seat: Math.max(0, Math.round(mp.game.vehicle.getVehicleModelMaxNumberOfPassengers(mp.game.joaat(value)))+1),
+                    invslots: bagageSlots[index],
+                    familyPrice: familyPurchaseToken ? quoteFor(familyQuotes,value) : null,
+                    personalPrice: personalPurchaseToken ? quoteFor(personalQuotes,value) : null
 				}
 			];
 		});
 		//const isUpdate = getSpawn (mp.game.joaat(autoModels[0].modelName));
 		global.localplayer.position = new mp.Vector3(spawnCar [selectSpawn] [0], spawnCar [selectSpawn] [1], spawnCar [selectSpawn] [2]);
 		await global.wait(50);
-		mp.gui.emmit(`window.authShop.data('${JSON.stringify(autoModels)}', ${isDonate});`);
+		mp.gui.emmit(`window.authShop.data(${JSON.stringify(JSON.stringify(autoModels))}, ${Boolean(isDonate)}, ${JSON.stringify(title)});`);
+        if(!autoModels.length){mp.events.callRemote("carroomCancel");destroyAutoShop();return;}
 		auto.entity = mp.vehicles.new(mp.game.joaat(autoModels[0].modelName), new mp.Vector3(spawnCar [selectSpawn] [0], spawnCar [selectSpawn] [1], spawnCar [selectSpawn] [2]), {
 			heading: spawnCar [selectSpawn] [3],
 			numberPlate: 'AUTOROOM',
@@ -285,6 +310,7 @@ gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMet
 		auto.model = autoModels[0].modelName;
 		global.createCamera ("autoshop", auto.entity);
 		global.menuOpen();
+        showroomModelReady=true;reportShowroomReady();
 	}
 	catch (e) 
 	{
