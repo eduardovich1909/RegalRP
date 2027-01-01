@@ -6,6 +6,7 @@
     import { ItemType, itemsInfo, ItemId } from 'json/itemsInfo.js'
     import { getPng } from './getPng.js'
     import MarketShop from './MarketShop.svelte';
+    import BurgerShop from './BurgerShop.svelte';
     import { onDestroy } from 'svelte';
 
 
@@ -16,15 +17,16 @@
         btn = '',
         elements = [],
         type = 0,
-        market = false;
+        market = false, burger = false;
 
-    const smOpen = (_title, _titleIcon, _btn, _json, _type = 0, _market = false) => {
+    const smOpen = (_title, _titleIcon, _btn, _json, _type = 0, _market = false, _burger = false) => {
         title = _title;
         titleIcon = _titleIcon;
         btn = _btn;
         try{const rows=JSON.parse(_json);elements=Array.isArray(rows)?rows:[];}catch{elements=[];}
         type = _type;
         market = _market === true;
+        burger = market && _burger === true;
     }
 
     window.smOpen=smOpen;
@@ -141,7 +143,9 @@
     }
 </script>
 <svelte:window on:keyup={HandleKeyDown} />
-{#if market}
+{#if burger}
+    <BurgerShop {elements} onExit={ClickExit}/>
+{:else if market}
     <MarketShop {elements} onExit={ClickExit}/>
 {:else}
 <div id='shop'>

@@ -1,0 +1,212 @@
+#regal-burger
+    position: absolute
+    inset: 0
+    background: #0b0c0d
+    color: #f4f4f5
+    font-family: 'Regal Inter', Inter, Arial, sans-serif
+    font-size: min(.833333vw,1.48148vh)
+    font-variant-numeric: tabular-nums
+    box-sizing: border-box
+    overflow: hidden
+    h1,h2,p
+        padding: 0
+        margin: 0
+    button
+        font: inherit
+        color: inherit
+        box-sizing: border-box
+        border: 0
+        cursor: pointer
+        border-radius: .6em
+        &:disabled
+            opacity: .5
+            cursor: default
+        &:focus-visible
+            outline: 2px solid white
+            outline-offset: 2px
+    header
+        position: absolute
+        top: 6.1vh
+        left: 5.83vw
+        right: 5.83vw
+        height: 7.4vh
+        display: flex
+        align-items: flex-start
+        justify-content: space-between
+        border-bottom: 1px solid #26282b
+        h1
+            font-size: 2.5625em
+            font-weight: 700
+    .burger-account
+        display: flex
+        gap: 1.8em
+        align-items: flex-start
+        div
+            display: flex
+            flex-direction: column
+            align-items: flex-end
+            gap: .3em
+            span
+                color: #a4a7ad
+                font-size: .9375em
+            strong
+                font-size: 1.5625em
+        .burger-exit
+            display: flex
+            align-items: center
+            gap: .75em
+            background: #202124
+            padding: .65em .8em
+            font-size: 1.0625em
+        kbd
+            background: #393b3e
+            border-radius: .35em
+            font: inherit
+            font-weight: 700
+            font-size: .82em
+            padding: .65em .9em
+    .burger-label
+        position: absolute
+        left: 5.83vw
+        top: 16.67vh
+        font-size: 1.6875em
+        font-weight: 700
+    .burger-grid
+        position: absolute
+        left: 5.83vw
+        width: 58.02vw
+        top: 22.31vh
+        bottom: 16.67vh
+        overflow-y: auto
+        scrollbar-width: thin
+        display: grid
+        grid-template-columns: repeat(6,minmax(0,1fr))
+        grid-auto-rows: 29.63vh
+        align-content: start
+        gap: 1.67vh .94vw
+        .burger-tile
+            position: relative
+            grid-column: span 2
+            display: flex
+            flex-direction: column
+            min-width: 0
+            padding: 1.25em 1.5em 2em
+            text-align: left
+            background: #212326
+            border: 1px solid #292b2e
+            border-radius: .8em
+            &.wide
+                grid-column: span 3
+            &.active
+                background: #303236
+                border: 1px solid #ededee
+            .burger-selected
+                position: absolute
+                top: .9em
+                right: .9em
+                background: #ededee
+                color: #171819
+                border-radius: 50%
+                width: 1.4em
+                height: 1.4em
+                display: grid
+                place-items: center
+                font-size: .95em
+                font-weight: 700
+            .burger-thumb
+                display: grid
+                place-items: center
+                height: 18.52vh
+                min-height: 0
+                margin-bottom: auto
+                img,svg
+                    width: 100%
+                    height: 100%
+                    object-fit: contain
+                    max-height: 18.52vh
+                svg
+                    max-width: 5em
+                    color: #a7a9ad
+            .burger-tile-label
+                display: flex
+                justify-content: space-between
+                gap: .6em
+                font-size: 1.375em
+                font-weight: 700
+                align-items: baseline
+                span
+                    min-width: 0
+                    overflow: hidden
+                    text-overflow: ellipsis
+                    white-space: nowrap
+                strong
+                    white-space: nowrap
+    .burger-side
+        position: absolute
+        top: 16.67vh
+        bottom: 16.76vh
+        right: 5.83vw
+        width: 29.06vw
+        display: flex
+        flex-direction: column
+        box-sizing: border-box
+        padding: 1.9em 2em 1.6em
+        border-radius: .9em
+        background: #191a1c
+        h2
+            font-size: 2.125em
+            font-weight: 700
+            overflow: hidden
+            white-space: nowrap
+            text-overflow: ellipsis
+        .burger-detail-art
+            display: grid
+            place-items: center
+            height: 28.7vh
+            margin: 3.2em 0 1.5em
+            min-height: 0
+            img,svg
+                width: 100%
+                height: 100%
+                max-height: 28.7vh
+                object-fit: contain
+            svg
+                max-width: 10em
+                color: #a7a9ad
+        p
+            color: #b7b9be
+            line-height: 1.5
+            font-size: 1.25em
+            display: -webkit-box
+            -webkit-line-clamp: 2
+            -webkit-box-orient: vertical
+            overflow: hidden
+        .burger-bottom
+            margin-top: auto
+            padding-top: 1.3em
+            border-top: 1px solid #303236
+            div
+                display: flex
+                justify-content: space-between
+                align-items: center
+                gap: 1em
+                span
+                    color: #b7b9be
+                    font-size: 1.1875em
+                strong
+                    font-size: 2em
+                    font-weight: 700
+            small
+                color: #b7b9be
+            .burger-buy
+                width: 100%
+                background: #ededee
+                color: #141517
+                font-weight: 700
+                font-size: 1.4375em
+                height: 2.65em
+                margin-top: 1em
+    .burger-empty
+        padding: 1em
+        color: #a6a8ad
+        grid-column: 1/-1

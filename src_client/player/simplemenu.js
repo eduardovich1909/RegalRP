@@ -60,11 +60,12 @@ gm.events.add('client.sm.openShop', async (json,bizType) => {
         global.menuOpen()
         stType = 2;
         clearMarket();
-        marketMode=bizType===0;
+        const burgerMode=bizType===8;
+        marketMode=bizType===0||burgerMode;
         if(marketMode)readMarketOffers(json);
         await global.wait(50);
-        mp.gui.emmit(`window.smOpen(...${JSON.stringify([translateText("Магазин"),"sm-icon-logo-shop","green",json,0,marketMode])});`);
-        gm.discord(marketMode?'Закупается в 24/7':'Закупается');
+        mp.gui.emmit(`window.smOpen(...${JSON.stringify([translateText("Магазин"),"sm-icon-logo-shop","green",json,0,marketMode,burgerMode])});`);
+        gm.discord(burgerMode?'Заказывает еду':marketMode?'Закупается в 24/7':'Закупается');
     }
     catch (e) 
     {
