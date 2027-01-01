@@ -25,19 +25,36 @@ with sync_playwright() as p:
     root=page.locator('.regal-realty');root.wait_for()
     cards=root.locator('.regal-realty-card')
     assert cards.count()==12
+    assert root.evaluate("e=>getComputedStyle(e).backgroundColor") == 'rgba(11, 13, 18, 0.64)'
+    assert len(root.locator('.regal-realty-grid').evaluate("e=>getComputedStyle(e).gridTemplateColumns.split(' ')"))==4
+    assert root.locator('.regal-realty-grid').evaluate('e=>e.scrollHeight>e.clientHeight')
+    assert root.get_by_role('button',name='Трейлер',exact=True).get_attribute('aria-pressed')=='true'
+    assert root.get_by_role('button',name='Дома',exact=True).get_attribute('aria-pressed')=='true'
+    assert root.get_by_role('button',name='Парковка',exact=True).count()==0
+    assert 'В продаже' not in root.inner_text()
     snap('04-realty')
     root.get_by_role('button',name='Эконом',exact=True).click();assert cards.count()==13
     root.get_by_role('button',name='Трейлер',exact=True).click();assert cards.count()==1
     cards.first.click();assert root.get_by_text('Стоимость сведений',exact=True).count()==1
-    assert '$10.000' in root.locator('.regal-realty-fee').inner_text()
+    assert '$ 10 000' in root.locator('.regal-realty-fee').inner_text()
+    assert root.locator('.regal-realty-detail h2').inner_text()=='Дом №201'
+    assert '$ 100 000' in root.locator('.regal-realty-price').inner_text()
+    assert 'Налоги' in root.locator('.regal-realty-detail dl').inner_text()
+    assert '$ 50' in root.locator('.regal-realty-detail dl').inner_text()
+    assert 'а не покупка дома' in root.locator('.regal-realty-fee').inner_text()
+    snap('04-realty-detail')
     page.evaluate('window.__regalCalls=[]')
     root.get_by_role('button',name='Получить сведения').focus()
     page.keyboard.press('Enter')
     assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rieltagency.buy')")==[['client.rieltagency.buy',201,0]]
     root.get_by_role('button',name='Вернуться к списку').click()
+    assert root.get_by_role('button',name='Эконом',exact=True).get_attribute('aria-pressed')=='true'
+    assert cards.count()==1
     root.get_by_role('button',name='Бизнесы').click();assert cards.count()==2
     cards.first.click()
-    assert '$5.000' in root.locator('.regal-realty-fee').inner_text()
+    assert '$ 5 000' in root.locator('.regal-realty-fee').inner_text()
+    assert 'а не покупка бизнеса' in root.locator('.regal-realty-fee').inner_text()
+    assert root.locator('.regal-realty-detail h2').inner_text()=='Бизнес №1'
     page.evaluate('window.__regalCalls=[]');root.get_by_role('button',name='Получить сведения').click()
     assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rieltagency.buy')")==[['client.rieltagency.buy',1,1]]
     page.set_viewport_size({'width':1249,'height':930})

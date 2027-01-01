@@ -72,7 +72,10 @@ with sync_playwright() as p:
     labels=overview.locator('.regal-stat-metric .regal-stat-label').all_inner_texts()
     assert labels==['Баланс','Уровень','До +1 EXP','Заработано','Потрачено','Время в игре','Дата регистрации','Промокод','Розыск','Предупреждения'],labels
     assert overview.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')==5
-    assert page.locator('#box-menu').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(0, 0, 0)'
+    assert page.locator('#box-menu').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(11, 13, 18, 0.64)'
+    assert shell.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(0, 0, 0)'
+    assert shell.locator('.regal-character-main').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(0, 0, 0, 0)'
+    assert shell.locator('.regal-character-sidebar').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(0, 0, 0, 0)'
     cards=overview.locator('.regal-stat-metric')
     assert cards.first.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(28, 28, 30)'
     assert ''.join(filter(str.isdigit,cards.nth(0).locator('strong').inner_text()))=='778777'

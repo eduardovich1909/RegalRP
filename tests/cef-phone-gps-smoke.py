@@ -32,7 +32,7 @@ with sync_playwright() as p:
     page.goto(URL,wait_until="domcontentloaded",timeout=60000)
     page.wait_for_function("typeof window.router==='object'")
     def open_nav(session):
-        page.evaluate(f"window.FadeScreen(false,0);window.router.setHud();window.regalNavigation.setOpen(true,{session})")
+        page.evaluate(f"window.FadeScreen(false,0);window.router.setHud();window.regalNavigation.setOpen(true,{session},window.__gps)")
         page.locator("#regal-navigation").wait_for(timeout=10000)
     def close_nav(session):
         page.evaluate(f"window.regalNavigation.setOpen(false,{session})")
@@ -40,9 +40,14 @@ with sync_playwright() as p:
     open_nav(1)
     root=page.locator("#regal-navigation");rows=root.locator(".nav-row")
     rows.first.wait_for();assert rows.count()==3
+    assert root.get_by_text("Загрузка…",exact=True).count()==0
+    assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.phone.gps.refresh')")
+    # More real catalogue rows remain reachable in one column, with no visible scrollbar.
+    assert root.locator('.nav-list').evaluate("e=>getComputedStyle(e).scrollbarWidth")=='none'
+    assert root.locator('.nav-list').evaluate("e=>getComputedStyle(e).flexDirection")=='column'
     assert page.locator("#newphone").count()==0
     assert root.locator(".gps-map-image").count()==0
-    box=root.bounding_box();assert box["width"]<450 and box["x"]<100 and box["y"]+box["height"]<900
+    box=root.bounding_box();assert 390<=box["width"]<=391 and box["height"]<=368 and box["x"]<100 and box["y"]+box["height"]<900
     if os.environ.get("REGAL_PHONE_GPS_LIST_SNAPSHOT"):
         page.screenshot(path=os.environ["REGAL_PHONE_GPS_LIST_SNAPSHOT"])
     cat=root.get_by_role("button",name="Аренда транспорта",exact=True);cat.focus()
@@ -78,6 +83,13 @@ with sync_playwright() as p:
     assert root.locator(".gps-map-image").count()==0
     assert rows.count()==0;assert page.evaluate("window.__routeCalls.length")==1
     close_nav(2)
+    page.evaluate("window.__gps={state:'ready',revision:14,position:null,categories:Array.from({length:12},(_,i)=>({id:i,name:'Категория '+i,icon:'recent'})),rows:[]}")
+    open_nav(3);assert rows.count()==12
+    listbox=root.locator('.nav-list');listbox.hover()
+    page.mouse.wheel(0,800);page.wait_for_timeout(250)
+    assert listbox.evaluate("e=>e.scrollTop")>0
+    rows.last.focus();assert rows.last.evaluate("e=>{const r=e.getBoundingClientRect(), l=e.parentElement.getBoundingClientRect();return r.bottom<=l.bottom+1}")
+    close_nav(3)
     page.evaluate("window.hudStore.isHudNewPhone(true)")
     phone=page.locator("#newphone");phone.wait_for()
     phone.get_by_role("button",name="Разблокировать телефон",exact=True).click()

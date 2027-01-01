@@ -4,10 +4,12 @@ const
     serverName = "server.phone.house.";
 
 let expectedHouse=null;
+let residentPending=null,revision=0,residentResult=null;
+const clearResidentState=()=>{residentPending=null;residentResult=null;residentTokens=Object.create(null);};
 gm.events.add(clientName + "load", (houseId) => {
     if(!Number.isSafeInteger(houseId)||houseId<0)return;
     expectedHouse=houseId;houseData={};menuAccess=[];residentsData={};garagesData={};houseFurnitures=[];
-    paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);residentTokens=Object.create(null);
+    paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);clearResidentState();revision++;
     mp.events.callRemote(serverName + "load",houseId);
 });
 
@@ -20,20 +22,26 @@ let paidFlagTokens=Object.create(null);
 let furnitureTokens=Object.create(null);
 let residentTokens=Object.create(null);
 const readResidentOffers=raw=>{residentTokens=Object.create(null);try{for(const [name,actions] of Object.entries(JSON.parse(raw||"{}"))){const valid=Object.create(null);for(const action of name==="$self"?["leave"]:["isPark","isFurniture","dell"])if(typeof actions[action]==="string"&&/^[a-f0-9]{32}$/i.test(actions[action]))valid[action]=actions[action];residentTokens[name]=valid;}}catch{}};
-const residentAction=(name,action)=>{const token=residentTokens[name]?.[action];if(token){residentTokens=Object.create(null);mp.events.callRemote("server.house.resident.confirm",token,name,action);}};
+const residentAction=(name,action)=>{
+    if(residentPending||expectedHouse!==houseData?.id||!houseData.isOwner||!menuAccess.includes("roommates")||!Object.hasOwn(residentsData,name))return;
+    const token=residentTokens[name]?.[action];if(!token)return;
+    residentPending={token,id:houseData.id,scope:houseData.scope};residentResult=null;residentTokens=Object.create(null);
+    mp.events.callRemote("server.house.resident.confirm",token,name,action);
+    mp.gui.emmit(`window.listernEvent ('phoneHouseInit');`);
+};
 
 let isCloseRemote = false;
 
 gm.events.add(clientName + "init", (_menuAccess, carsData, _residentsData, _houseData, housePos, _garagesData, _houseFurnitures, upgradeOffers, garageOffer, furnitureOffers, residentOffers) => {
     let candidate;try{candidate=JSON.parse(_houseData);}catch{return;}
-    if((expectedHouse!==null||candidate?.id!==undefined)&&candidate?.id!==expectedHouse)return;
+    if(expectedHouse===null||candidate?.id!==expectedHouse||typeof candidate?.isOwner!=="boolean")return;
     menuAccess = JSON.parse(_menuAccess)
     residentsData = JSON.parse(_residentsData);
     houseData = candidate;
     garagesData = JSON.parse(_garagesData);
     houseFurnitures = JSON.parse(_houseFurnitures);
     mp.events.call("client.garage.upgrade.offer",garageOffer);
-    paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);readResidentOffers(residentOffers);
+    paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);clearResidentState();readResidentOffers(residentOffers);revision++;
     try{const offers=JSON.parse(furnitureOffers||"{}");for(const [key,value] of Object.entries(offers))if((key==="shop"||/^(0|[1-9][0-9]*)$/.test(key))&&typeof value==="string"&&/^[a-f0-9]{32}$/i.test(value))furnitureTokens[key]=value;}catch{}
     try{const offers=JSON.parse(upgradeOffers||"{}");for(const action of ["1","2"])if(typeof offers[action]==="string"&&/^[a-f0-9]{32}$/i.test(offers[action]))paidFlagTokens[action]=offers[action];}catch{}
 
@@ -61,12 +69,19 @@ gm.events.add(clientName + "close", () => {//+
         mp.events.callRemote('server.house.close');
 
     isCloseRemote = false;
-    expectedHouse=null;houseData={};menuAccess=[];
+    expectedHouse=null;houseData={};menuAccess=[];residentsData={};paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);clearResidentState();revision++;
 });
 
 rpc.register(rpcName + "getStats", () => {
     return JSON.stringify(menuAccess);
 });
+
+// Single coherent snapshot, capability names only: never expose one-use tokens to CEF.
+rpc.register(rpcName + "snapshot", () => JSON.stringify({
+    houseData,menuAccess,residentsData,revision,residentResult,residentPending:!!residentPending,
+    residentActions:Object.fromEntries(Object.entries(residentTokens).map(([name,actions])=>[name,Object.keys(actions)])),
+    upgradeActions:Object.keys(paidFlagTokens).map(Number)
+}));
 
 rpc.register(rpcName + "houseData", () => {
     return JSON.stringify(houseData);
@@ -99,9 +114,9 @@ gm.events.add(clientName + "fUse", (id, type) => {//+
 
 gm.events.add(clientName + "action", (action) => {//+
     const exactHouse=houseData?.id, matches=expectedHouse===exactHouse;
+    // Capture the leave token before closing the current phone scope.
+    if(action==='leavehouse'){const token=residentTokens['$self']?.leave;residentTokens=Object.create(null);if(token&&matches){mp.events.call('client.phone.close');mp.events.callRemote('server.house.resident.leave',token);}return;}
     mp.events.call('client.phone.close');
-
-    if(action==='leavehouse'){const token=residentTokens['$self']?.leave;residentTokens=Object.create(null);if(token)mp.events.callRemote('server.house.resident.leave',token);return;}
     if(Number.isSafeInteger(exactHouse)&&exactHouse>=0&&matches)mp.events.callRemote('server.house.action', action,exactHouse);
 });
 
@@ -113,10 +128,9 @@ gm.events.add(clientName + "openPark", () => {//+
 
 
 gm.events.add(clientName + "fBuy", (name) => {//+
-    mp.events.call('client.phone.close');
     const action=name==="Домашняя аптечка"?1:name==="Сигнализация"?2:0;
-    if(action){const token=paidFlagTokens[action];paidFlagTokens=Object.create(null);if(token)mp.events.callRemote('server.house.upgrade.confirm',action,token);}
-    else {const token=furnitureTokens.shop;furnitureTokens=Object.create(null);if(token)mp.events.callRemote('server.furniture.cash.confirm',token,name);}
+    if(action){const token=paidFlagTokens[action];paidFlagTokens=Object.create(null);if(token){mp.events.call('client.phone.close');mp.events.callRemote('server.house.upgrade.confirm',action,token);}}
+    else {const token=furnitureTokens.shop;furnitureTokens=Object.create(null);if(token){mp.events.call('client.phone.close');mp.events.callRemote('server.furniture.cash.confirm',token,name);}}
     gm.discord(translateText("Покупает мебель в дом"));
 });
 
@@ -125,8 +139,13 @@ gm.events.add(clientName + "rAccess", (name, action) => {//+
 });
 
 gm.events.add(clientName + "rDell", (name) => {//+
-    mp.events.call('client.phone.close');
     residentAction(name,'dell');
 });
 
-gm.events.add(clientName+"residents.update",(raw,offers)=>{residentsData=JSON.parse(raw);readResidentOffers(offers);mp.gui.emmit(`window.listernEvent ('phoneHouseInit');`);});
+gm.events.add(clientName+"residents.update",(raw,offers,id,scope,token,ok)=>{
+    if(!residentPending||residentPending.token!==token||residentPending.id!==id||residentPending.scope!==scope||expectedHouse!==id||houseData.id!==id||houseData.scope!==scope||typeof ok!=="boolean")return;
+    let data;try{data=JSON.parse(raw);}catch{return;}
+    if(!data||typeof data!=="object"||Array.isArray(data))return;
+    residentsData=data;readResidentOffers(offers);residentPending=null;residentResult=ok;revision++;
+    mp.gui.emmit(`window.listernEvent ('phoneHouseInit');`);
+});

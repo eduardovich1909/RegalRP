@@ -1,9 +1,10 @@
 var text = "";
 var canback = "";
+let houseSale = null;
 
 let isInterface = false;
 global.openDialog = () => {
-    mp.gui.emmit(`window.router.setPopUp("PopupConfirm", {title: "${translateText("Подтверждение")}", text: "${text}"});`);
+    mp.gui.emmit(`window.router.setPopUp("PopupConfirm", ${JSON.stringify({title:translateText("Подтверждение"),text,houseSale})});`);
     mp.gui.cursor.visible = true;
     isInterface = false;    
     if (!global.menuOpened) {
@@ -28,16 +29,20 @@ global.closeDialog = () => {
     //mp.events.call('stopScreenEffect', "MenuMGHeistIn");
 }
 
-gm.events.add('openDialog', (cback, ctext) => {
+gm.events.add('openDialog', (cback, ctext, houseId, amount) => {
     // Добавить title!!!
     canback = cback;
     text = ctext;
+    // Use only the server-issued sale quote; do not reconstruct it from CEF or expose the token.
+    houseSale = typeof cback==="string"&&/^HouseGov:[a-f0-9]{32}$/i.test(cback)&&
+        Number.isSafeInteger(houseId)&&houseId>=0&&Number.isSafeInteger(amount)&&amount>=0?{id:houseId,amount}:null;
     global.openDialog();
 })
 
 gm.events.add('client:OnDialogCallback', (state) => {
     if (canback == 'tuningbuy') mp.events.call('client.custom.sbuy', state);
-    else mp.events.callRemote('dialogCallback', canback, state);
+    else if(canback)mp.events.callRemote('dialogCallback', canback, state);
+    canback='';houseSale=null;
     global.closeDialog();
 })
 

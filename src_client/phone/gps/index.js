@@ -5,6 +5,10 @@ const
 
 let routes=[],routesToName=new Map(),catalogState="loading",revision=0,requestCounter=0,pendingRequest=null;
 let activeRows=new Map(),legacySub=null,pendingNamedRoute=null,pendingTimer=null;
+const FRESH_MS=15000,REFRESH_MS=10000,RETRY_MS=5000;
+let characterActive=false,lastSuccess=0,lastAttempt=-Infinity,lastRaw=null;
+let readyAttempt=null,prewarmSeen=false,earlyReadyError=false,prewarmRetryUsed=false;
+function fresh(){return characterActive&&catalogState==="ready"&&Date.now()-lastSuccess<FRESH_MS;}
 const stopTimer=()=>{if(pendingTimer!==null&&typeof clearTimeout==="function")clearTimeout(pendingTimer);pendingTimer=null;};
 const publish=()=>{if(mp.gui&&typeof mp.gui.emmit==="function")mp.gui.emmit("window.listernEvent('phoneGpsLoad')");};
 const finite=n=>typeof n==="number"&&Number.isFinite(n)&&Math.abs(n)<=1000000;
@@ -51,26 +55,36 @@ function parse(raw){
     return result;
 }
 gm.events.add(clientName+"init",(json,request)=>{
-    if(pendingRequest!==null){
-        if(request!==pendingRequest)return;
-        pendingRequest=null;stopTimer();
-    }else if(request!==undefined&&request!==null)return;
+    // A reply must belong to the exact in-flight request for this spawn.
+    // Untagged phone-open replies can outlive a slot switch.
+    if(!characterActive||pendingRequest===null||request!==pendingRequest)return;
+    pendingRequest=null;stopTimer();
     const requestedName=pendingNamedRoute;pendingNamedRoute=null;
-    clear("loading");
     try{
-        routes=parse(json);
+        if(catalogState==="ready"&&json===lastRaw){
+            lastSuccess=Date.now();publish();if(requestedName)resolveNamedRoute(requestedName);return;
+        }
+        const parsed=parse(json);
+        clear("loading");routes=parsed;lastRaw=json;
         for(const route of routes)for(const item of route.content){
             const key=nameKey(item.name),existing=routesToName.get(key)||[];
             existing.push(...item.points);routesToName.set(key,existing);
         }
-        catalogState="ready";
+        catalogState="ready";lastSuccess=Date.now();
     }catch{clear("error");}
     publish();
     if(requestedName)resolveNamedRoute(requestedName);
 });
-function requestCatalog(routeName=null){
-    pendingRequest=++requestCounter;pendingNamedRoute=routeName;
-    clear("loading");publish();
+function requestCatalog(routeName=null,background=false){
+    if(!characterActive)return;
+    if(pendingRequest!==null){
+        if(routeName!==null)pendingNamedRoute=routeName;
+        return;
+    }
+    pendingRequest=++requestCounter;pendingNamedRoute=routeName;lastAttempt=Date.now();
+    // Refresh a visible catalogue without blanking it. Confirmation below
+    // refuses a stale revision and the response replaces it atomically.
+    if(!background||catalogState!=="ready"){clear("loading");publish();}
     stopTimer();const token=pendingRequest;
     if(typeof setTimeout==="function")pendingTimer=setTimeout(()=>{
         if(token!==pendingRequest)return;
@@ -79,11 +93,44 @@ function requestCatalog(routeName=null){
     },8000);
     mp.events.callRemote(serverName+"refresh",pendingRequest);
 }
-gm.events.add(clientName+"refresh",()=>requestCatalog());
+gm.events.add(clientName+"refresh",()=>requestCatalog(null,true));
+function resetCatalog(){
+    characterActive=false;pendingRequest=null;pendingNamedRoute=null;stopTimer();
+    lastSuccess=0;lastAttempt=-Infinity;lastRaw=null;
+    readyAttempt=null;prewarmSeen=false;earlyReadyError=false;prewarmRetryUsed=false;clear("loading");publish();
+}
+gm.events.add("toslots",resetCatalog);
+gm.events.add("client.character.selection.accepted",resetCatalog);
+gm.events.add("ready",()=>{
+    if(characterActive)return;
+    characterActive=true;readyAttempt=requestCounter+1;requestCatalog(null,true);
+});
+// The original ready event remains a compatible fallback. A dedicated
+// actor-scoped signal follows the server's IsSpawned=true write. If the
+// first fallback was denied before that write, allow one immediate retry.
+gm.events.add("client.regal.ui.prewarm",actor=>{
+    if(!characterActive||!validId(actor)||actor===0||global.regalUiActor!==actor||prewarmSeen)return;
+    prewarmSeen=true;
+    if(earlyReadyError&&pendingRequest===null&&catalogState==="error"&&requestCounter===readyAttempt&&!prewarmRetryUsed){
+        prewarmRetryUsed=true;requestCatalog(null,true);
+    }
+});
+global.navigationCatalogAllowed=()=>characterActive;
+global.navigationPrefetch=()=>{
+    if(!characterActive||pendingRequest!==null)return;
+    if(catalogState==="error"&&Date.now()-lastAttempt<RETRY_MS)return;
+    if(catalogState!=="ready"||Date.now()-lastSuccess>=REFRESH_MS)requestCatalog(null,true);
+};
+gm.events.add("render",()=>{if(characterActive&&global.loggedin)global.navigationPrefetch();});
 gm.events.add(clientName+"error",request=>{
     if(request!==pendingRequest)return;
     const requestedName=pendingNamedRoute;
-    pendingRequest=null;pendingNamedRoute=null;stopTimer();clear("error");publish();
+    pendingRequest=null;pendingNamedRoute=null;stopTimer();
+    if(request===readyAttempt){
+        earlyReadyError=true;
+        if(prewarmSeen&&!prewarmRetryUsed){prewarmRetryUsed=true;requestCatalog(requestedName,true);return;}
+    }
+    clear("error");publish();
     if(requestedName)resolveNamedRoute(requestedName);
 });
 
@@ -96,7 +143,7 @@ function waypoint(point){
     mp.events.call("createWaypoint",point.x,point.y);return true;
 }
 function resolveNamedRoute(name){
-    const candidates=routesToName.get(nameKey(name));
+    const candidates=fresh()?routesToName.get(nameKey(name)):null;
     const point=candidates?.length===1?candidates[0]:nearest(candidates,currentPosition());
     if(!point||!waypoint(point.pos))mp.events.call("notify",4,9,"Точка назначения недоступна",2500);
 }
@@ -104,18 +151,18 @@ gm.events.add("gps.name",name=>{
     // The Auto Plus empty-state action closes the phone immediately. Resolve
     // this public rental shortcut only against a fresh server projection so a
     // disabled/deleted rental NPC cannot remain the destination.
-    if(nameKey(name)===nameKey("Ближайшая аренда транспорта"))requestCatalog(name);
+    if(nameKey(name)===nameKey("Ближайшая аренда транспорта")||!fresh())requestCatalog(name);
     else resolveNamedRoute(name);
 });
 
 // New catalogue API: the CEF can preview/search exact coordinates, but it
 // confirms only an opaque current revision/key. The client resolves the
 // same selected eligible row and never accepts arbitrary coordinates here.
-rpc.register(rpcName+"catalog",()=>{
+function catalogSnapshot(){
     const position=currentPosition();
     const categories=[],rows=[];
     activeRows=new Map();
-    if(catalogState==="ready")routes.forEach((route,c)=>{
+    if(characterActive&&catalogState==="ready")routes.forEach((route,c)=>{
         categories.push({id:c,name:route.name,icon:route.icon});
         route.content.forEach((item,i)=>{
             const named=item.group&&item.points.some(p=>p.label!==null);
@@ -129,10 +176,16 @@ rpc.register(rpcName+"catalog",()=>{
             else {const chosen=selectPoint(item,position);add(chosen,item.points.indexOf(chosen),item.name,item.group?"nearest":"point");}
         });
     });
-    return JSON.stringify({state:catalogState,revision,position,categories,rows});
-});
+    return {state:catalogState,revision,position,categories,rows};
+}
+rpc.register(rpcName+"catalog",()=>JSON.stringify(catalogSnapshot()));
+global.navigationCatalogForOpen=()=>{
+    if(!characterActive)return null;
+    if(fresh()||catalogState==="error")return catalogSnapshot();
+    global.navigationPrefetch();return null;
+};
 function confirmRoute(selection){
-    if(catalogState!=="ready"||selection?.revision!==revision||typeof selection.key!=="string")return JSON.stringify({ok:false});
+    if(!fresh()||selection?.revision!==revision||typeof selection.key!=="string")return JSON.stringify({ok:false});
     return JSON.stringify({ok:waypoint(activeRows.get(selection.key))});
 }
 rpc.register(rpcName+"setRoute",confirmRoute);

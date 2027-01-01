@@ -3,12 +3,12 @@
     import { executeClient, executeClientAsync } from 'api/rage';
     import { addListernEvent } from 'api/functions';
     import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
-    import { onMount, onDestroy, tick } from 'svelte';
+    import { onMount, onDestroy, tick, untrack } from 'svelte';
     import '@/views/assets/fonts/regal-inter/font.sass';
     import './navigation.css';
 
-    let {session}=$props();
-    let catalog=$state({state:'loading',revision:0,position:null,categories:[],rows:[]});
+    let {session,initialCatalog}=$props();
+    let catalog=$state(untrack(()=>normalize(initialCatalog))||{state:'error',revision:0,position:null,categories:[],rows:[]});
     let category=$state(null), query=$state(''), selectedKey=$state(''), confirmed=$state(false);
     let generation=0, destroyed=false, timeout, focused=false, closing=false;
     let previousFocus=null;
@@ -18,7 +18,7 @@
     let rows=$derived(catalog.rows.filter(r=>(category===null||r.category===category)&&
       [r.name,r.categoryName,r.description].some(v=>String(v??'').toLocaleLowerCase().includes(normalized))));
     let heading=$derived(selected?.name||currentCategory?.name||'Навигатор');
-    const validPosition=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
+    function validPosition(p){return p&&[p.x,p.y,p.z].every(Number.isFinite);}
     const distanceText=n=>Number.isFinite(n)?(n>=1000?(n/1000).toFixed(1)+' км':Math.max(0,Math.round(n))+' м')+' по прямой':'Расстояние недоступно';
     const paths={
       'Важное':'<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>',
@@ -37,10 +37,16 @@
         category=null;selectedKey='';confirmed=false;
     }
     function load(){
-        clearTimeout(timeout);generation++;catalog={state:'loading',revision:0,position:null,categories:[],rows:[]};
+        clearTimeout(timeout);generation++;
         category=null;selectedKey='';confirmed=false;query='';
-        timeout=setTimeout(()=>{if(!destroyed&&catalog.state==='loading')fail();},10000);
+        timeout=setTimeout(()=>{if(!destroyed)fail();},10000);
         executeClient('client.phone.gps.refresh');
+    }
+    function normalize(data){
+        if(!data||!['ready','error'].includes(data.state)||!Number.isSafeInteger(data.revision)||!Array.isArray(data.categories)||!Array.isArray(data.rows))return null;
+        const categories=data.categories.filter(c=>Number.isSafeInteger(c.id)&&typeof c.name==='string');
+        const rows=data.state==='ready'?data.rows.filter(r=>typeof r.key==='string'&&typeof r.name==='string'&&validPosition(r.pos)&&categories.some(c=>c.id===r.category)):[];
+        return {state:data.state,revision:data.revision,position:validPosition(data.position)?data.position:null,categories,rows};
     }
     async function updateCatalog(){
         const request=++generation;
@@ -48,18 +54,22 @@
             const raw=await executeClientAsync('phone.gps.catalog');
             if(destroyed||request!==generation)return;
             const data=JSON.parse(raw);
-            if(!data||!['loading','ready','error'].includes(data.state)||!Number.isSafeInteger(data.revision)||!Array.isArray(data.categories)||!Array.isArray(data.rows))throw Error('GPS catalogue');
-            if(data.state==='error'){clearTimeout(timeout);fail();return;}
-            const categories=data.categories.filter(c=>Number.isSafeInteger(c.id)&&typeof c.name==='string');
-            const rows=data.state==='ready'?data.rows.filter(r=>typeof r.key==='string'&&typeof r.name==='string'&&validPosition(r.pos)&&categories.some(c=>c.id===r.category)):[];
-            catalog={state:data.state,revision:data.revision,position:validPosition(data.position)?data.position:null,categories,rows};
-            if(data.state==='ready')clearTimeout(timeout);
+            if(data?.state==='loading')return; // preserve last render until authoritative reply
+            const next=normalize(data);if(!next)throw Error('GPS catalogue');
+            clearTimeout(timeout);
+            if(next.state==='error'){fail();return;}
+            // Opaque keys are only valid within their catalogue revision:
+            // a removed/reordered category cannot silently retarget selection.
+            if(next.revision!==catalog.revision){category=null;selectedKey='';confirmed=false;}
+            catalog=next;
+            const {categories,rows}=next;
             if(category!==null&&!categories.some(c=>c.id===category))category=null;
             if(!rows.some(r=>r.key===selectedKey)){selectedKey='';confirmed=false;}
         }catch{if(!destroyed&&request===generation){clearTimeout(timeout);fail();}}
     }
     addListernEvent('phoneGpsLoad',updateCatalog);
-    onMount(load);
+    // The native client passes the complete scoped snapshot in setOpen.
+    onMount(()=>{if(!initialCatalog)updateCatalog();});
     function close(){
         if(closing)return;
         closing=true;executeClient('client.navigation.close',session);
@@ -89,7 +99,8 @@
         confirmed=true;const key=selected.key,revision=catalog.revision;
         try{
             const result=JSON.parse(await executeClientAsync('navigation.setRoute',{session,revision,key}));
-            if(destroyed||closing||key!==selectedKey||revision!==catalog.revision)return;
+            if(destroyed||closing)return;
+            if(key!==selectedKey||revision!==catalog.revision){confirmed=false;return;}
             if(result?.ok){close();return;}
         }catch{}
         if(!destroyed&&!closing){confirmed=false;load();}
@@ -104,9 +115,7 @@
         <h2>{heading}</h2>
         <button type="button" class="nav-close" aria-label="Закрыть" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={close}>×</button>
     </header>
-    {#if catalog.state==='loading'}
-        <p class="nav-empty" role="status">Загрузка…</p>
-    {:else if catalog.state==='error'}
+    {#if catalog.state==='error'}
         <p class="nav-empty" role="status">Не удалось загрузить навигатор</p>
         <button type="button" class="nav-primary" onclick={load}>Повторить</button>
     {:else if selected}

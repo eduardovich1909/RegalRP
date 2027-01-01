@@ -337,7 +337,7 @@ with sync_playwright() as p:
  page.keyboard.up('Enter')
  assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.clothesEditor.update').length")==1
  print('PASS clothing component arrow sends one scoped update on key release')
- page.evaluate("window.router.setHud(); window.regalNavigation.setOpen(true,1)")
+ page.evaluate("window.router.setHud(); window.regalNavigation.setOpen(true,1,window.__gpsCatalog)")
  gps=page.locator('#regal-navigation')
  important=gps.get_by_role('button',name='Важное',exact=True)
  important.wait_for(timeout=10000)

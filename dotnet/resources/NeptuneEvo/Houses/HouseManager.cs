@@ -886,7 +886,7 @@ namespace NeptuneEvo.Houses
                 var intent=SaleIntents.Issue(character.UUID,player.Name,house.ID,house.Type,house.Price,account.VipLvl,house.OwnershipEpoch,DateTime.UtcNow);
                 if(intent==null)return;
                 Trigger.ClientEvent(player,"openDialog","HouseGov:"+intent.Token.ToString("N"),
-                    $"Вы действительно хотите продать недвижимость за ${MoneySystem.Wallet.Format(intent.Amount)}?");
+                    $"Вы действительно хотите продать недвижимость за ${MoneySystem.Wallet.Format(intent.Amount)}?",house.ID,intent.Amount);
             }
         }
 

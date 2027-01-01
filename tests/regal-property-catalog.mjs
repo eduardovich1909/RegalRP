@@ -35,3 +35,5 @@ const biz=()=>JSON.parse(br['rpc.phone.business.getStats']());
 be['client.phone.business.load'](72);be['client.phone.business.init']('[1,2,100,20,5,0,0,0,50]','[]','[]',94,123);assert.deepEqual(biz(),{});be['client.phone.business.init']('[1,2,100,20,5,0,0,0,50]','[]','[]',72,123);assert.equal(biz().id,72);assert.equal(biz().scope,123);
 be['client.phone.business.load'](94);assert.deepEqual(biz(),{});be['client.phone.business.init']('[1,2,100,20,5,0,0,0,50]','[]','[]',72,123);assert.deepEqual(biz(),{});be['client.phone.business.init']('[1,2,100,20,5,0,0,0,50]','[]','[]',94,123);assert.equal(biz().id,94);be['client.phone.business.close']();be['client.phone.business.init']('[1,2,100,20,5,0,0,0,50]','[]','[]',94,123);assert.deepEqual(biz(),{});
 console.log('PASS selected business identity, prior rows discarded on load/close');
+
+import "./regal-home-management.mjs";

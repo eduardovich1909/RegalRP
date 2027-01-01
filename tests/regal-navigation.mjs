@@ -10,7 +10,7 @@ function phone() {
   let now = 1000;
   const sandbox = {
     require: path => path==='../../shared/phone-integrity.cjs' ? phoneIntegrity : undefined, translateText: x => x, binderFunctions: {}, loggedin: true,
-    localplayer: {}, menuCheck: () => sandbox.isPhoneOpen || sandbox.isNavigationOpen || sandbox.otherMenu,
+    localplayer: {}, navigationCatalogAllowed:()=>true,navigationCatalogForOpen:()=>({state:"ready",revision:1,position:null,categories:[],rows:[]}), menuCheck: () => sandbox.isPhoneOpen || sandbox.isNavigationOpen || sandbox.otherMenu,
     menuOpen: () => { sandbox.menuOpened = true; }, menuClose: () => { sandbox.menuOpened = false; },
     gm: { events: { add: (n, cb) => handlers.set(n, cb) } },
     rpc: { register: () => {} },
@@ -27,7 +27,7 @@ test('F3 opens standalone HUD navigation without creating a phone or calling its
   s.chatActive=true;s.binderFunctions.openNavigation();assert.equal(emitted.length,0);
   s.chatActive=false;s.otherMenu=true;s.binderFunctions.openNavigation();assert.equal(emitted.length,0);
   s.otherMenu=false;s.binderFunctions.openNavigation();
-  assert.equal(emitted.pop(),'window.regalNavigation.setOpen(true, 1)');
+  assert.equal(emitted.pop(),'window.regalNavigation.setOpen(true, 1, {"state":"ready","revision":1,"position":null,"categories":[],"rows":[]})');
   assert.equal(s.isNavigationOpen,true);assert.equal(s.isPhoneOpen,false);assert.equal(remote.length,0);
   s.binderFunctions.openNavigation();
   assert.equal(emitted.pop(),'window.regalNavigation.setOpen(false, 1)');
@@ -89,9 +89,10 @@ test('GPS catalog to category to actual waypoint resolves the school', () => {
   const handlers = new Map(), rpcs = new Map(), calls = [];
   class Vector3 { constructor(x,y,z) { Object.assign(this,{x,y,z}); } }
   const sandbox = { gm:{events:{add:(n,f)=>handlers.set(n,f)}},rpc:{register:(n,f)=>rpcs.set(n,f)},Natives:{},
-    global:{vdist2:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)},mp:{Vector3,players:{local:{position:new Vector3(0,0,0)}},events:{call:(...a)=>calls.push(a)}} };
+    global:{vdist2:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)},mp:{Vector3,players:{local:{position:new Vector3(0,0,0)}},events:{call:(...a)=>calls.push(a),callRemote:()=>{}}}};
   vm.runInNewContext(read('src_client/phone/gps/index.js'),sandbox);
-  handlers.get('client.phone.gps.init')(JSON.stringify([['Важное','recent',[['Автошкола',[435.8382,-984.11847]]]]]));
+  handlers.get('ready')();
+  handlers.get('client.phone.gps.init')(JSON.stringify([['Важное','recent',[['Автошкола',[435.8382,-984.11847]]]]]),1);
   assert.equal(JSON.parse(rpcs.get('rpc.phone.gps.getRoutes')())[0].name,'Важное');
   assert.equal(JSON.parse(rpcs.get('rpc.phone.gps.getList')(0)).content[0].name,'Автошкола');
   const item = JSON.parse(rpcs.get('rpc.phone.gps.getItem')({index:0,id:0}));

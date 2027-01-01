@@ -46,7 +46,7 @@
             {:else if catalog.state==='error'}<div class="rp-empty" role="status"><strong>Не удалось загрузить имущество</strong><button type="button" data-keyboard-control class="rp-action" onclick={load} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>Повторить</button></div>
             {:else}<PropertyList propertyList={catalog.rows} onSelect={select}/>{/if}
         {:else}
-            <header class="rp-detail-title"><button type="button" data-keyboard-control aria-label="Назад к имуществу" onclick={onSelectedView} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>‹</button><strong>{selectedView==='Houses'?'Дом':'Бизнес'} № {selectedId}</strong></header>
+            {#if selectedView==='Business'}<header class="rp-detail-title"><button type="button" data-keyboard-control aria-label="Назад к имуществу" onclick={onSelectedView} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>‹</button><strong>Бизнес № {selectedId}</strong></header>{/if}
             {#key selectedId}
                 {#if selectedView==='Houses'}<Houses {selectedId} {onSelectedView}/>{:else}<Business {selectedId} {onSelectedView}/>{/if}
             {/key}

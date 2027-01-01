@@ -48,11 +48,11 @@
 	import PlayerDropinfo from '@/views/player/dropinfo/index.svelte';
 	import PlayerHud from '@/views/player/hudevo/index.svelte';
 	import PlayerNavigation from '@/views/player/navigation/index.svelte';
-	let navigationVisible = false, navigationSession=0;
-	window.regalNavigation = { setOpen(value,session) {
+	let navigationVisible = false, navigationSession=0, navigationCatalog=null;
+	window.regalNavigation = { setOpen(value,session,snapshot) {
 		if(!Number.isSafeInteger(session)||session<=0)return;
-		if(value===true && session>navigationSession){navigationSession=session;navigationVisible=true;}
-		else if(value===false&&session===navigationSession)navigationVisible=false;
+		if(value===true && session>navigationSession){navigationCatalog=snapshot;navigationSession=session;navigationVisible=true;}
+		else if(value===false&&session===navigationSession){navigationVisible=false;navigationCatalog=null;}
 	} };
 	import PlayerLift from '@/views/player/lift/index.svelte';
 	import PlayerGasStation from '@/views/player/gasStation/index.svelte';
@@ -398,7 +398,7 @@
 	<PlayerGameMenu visible={$router.PlayerGameMenu} inventoryVisible={$router.PlayerInventory} />
 	<PlayerHud visible={$router.PlayerHud} />
 	{#if navigationVisible && $router.PlayerHud && !$router.PlayerGameMenu && !$router.PlayerInventory && !$router.popup}
-		{#key navigationSession}<PlayerNavigation session={navigationSession}/>{/key}
+		{#key navigationSession}<PlayerNavigation session={navigationSession} initialCatalog={navigationCatalog}/>{/key}
 	{/if}
 	<!--<svelte:component this={Views.PlayerGameMenu} visible={$router.PlayerGameMenu} />
 	<svelte:component this={Views.PlayerHud} visible={$router.PlayerHud} />

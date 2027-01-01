@@ -9,8 +9,9 @@ const sandbox={
  global:{vdist2:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)},mp:{Vector3,players:{local},gui:{emmit:x=>scripts.push(x)},events:{call:(...a)=>calls.push(a),callRemote:(...a)=>remote.push(a)}}
 };
 vm.runInNewContext(fs.readFileSync('src_client/phone/gps/index.js','utf8'),sandbox);
-const init=handlers.get('client.phone.gps.init'),catalog=()=>JSON.parse(rpcs.get('rpc.phone.gps.catalog')());
+const receive=handlers.get('client.phone.gps.init'),init=(json,token=remote.at(-1)?.[1])=>receive(json,token),catalog=()=>JSON.parse(rpcs.get('rpc.phone.gps.catalog')());
 const route=(revision,key)=>JSON.parse(rpcs.get('rpc.phone.gps.setRoute')({revision,key}));
+handlers.get('ready')();
 init(JSON.stringify([
  ['Важное','recent',[['Автошкола',[10,20]],['Пусто',[]],['Broken',[null,20]],['Malformed',['1',2]]]],
  ['Бизнесы','247',[['Магазин',[[100,0,1],[20,0,2]]],['Nearest',[[200,0],[5,0]]]]],
@@ -42,23 +43,23 @@ assert.equal(JSON.parse(rpcs.get('rpc.phone.gps.getItem')({index:0,id:0})).name,
 assert.deepEqual(JSON.parse(rpcs.get('rpc.phone.gps.getList')(999)).content,[]);
 assert.deepEqual(JSON.parse(rpcs.get('rpc.phone.gps.getSubList')({index:1,id:999})).content,[]);
 const oldRevision=current.revision;
-init(JSON.stringify([['Новые места','recent',[['Другое',[1,2]]]]]));
+handlers.get('client.phone.gps.refresh')();init(JSON.stringify([['Новые места','recent',[['Другое',[1,2]]]]]));
 current=catalog();assert(current.revision>oldRevision);
 assert.equal(route(oldRevision,school.key).ok,false);
 handlers.get('gps.name')('Автошкола');assert(!calls.some(x=>x[0]==='createWaypoint'),'old name map cleared');
 calls.splice(0);
 handlers.get('client.phone.gps.refresh')();
-assert.equal(catalog().state,'loading');assert(remote.length);
+assert.equal(catalog().state,'ready');assert(remote.length);
 const request=remote.at(-1)[1];
-init(JSON.stringify([['Old','recent',[['Ghost',[100,100]]]]]),request-1);assert.equal(catalog().state,'loading');
+init(JSON.stringify([['Old','recent',[['Ghost',[100,100]]]]]),request-1);assert.equal(catalog().state,'ready');
 init(JSON.stringify([['Новые места','recent',[['Другое',[1,2]]]]]),request);assert.equal(catalog().state,'ready');
 local.position={x:NaN,y:0,z:0};current=catalog();assert.equal(current.position,null);assert.equal(current.rows[0].dist,null);
-init('bad JSON');assert.equal(catalog().state,'error');assert.equal(catalog().rows.length,0);
+handlers.get('client.phone.gps.refresh')();init('bad JSON');assert.equal(catalog().state,'error');assert.equal(catalog().rows.length,0);
 console.log('PASS phone GPS exact catalogue, nearest/subpoints, stale revision, refresh, invalid indexes and no pre-selection waypoint');
 // Auto Plus empty-state rental navigation must use a fresh registered
 // runtime rental, not a stale catalogue from an earlier login.
 local.position=new Vector3(0,0,0);
-init(JSON.stringify([['Ближайшие места','recent',[['Ближайшая аренда транспорта',[[100,100]]]]]]));
+handlers.get('client.phone.gps.refresh')();init(JSON.stringify([['Ближайшие места','recent',[['Ближайшая аренда транспорта',[[100,100]]]]]]));
 calls.splice(0);remote.splice(0);
 handlers.get('gps.name')('Ближайшая аренда транспорта');
 assert(!calls.some(x=>x[0]==='createWaypoint'));assert(remote.length);

@@ -1,8 +1,8 @@
 <script>
     import { executeClient } from 'api/rage'
-    import './main.sass'
     import './regal.css'
-    import './fonts/style.css'
+    import '@/views/assets/fonts/regal-inter/font.sass'
+    import RealtyIcon from './elements/RealtyIcon.svelte'
 
     import RieltHouses from './elements/rielt-house.svelte'
     import RieltBusiness from './elements/rielt-business.svelte'
@@ -33,12 +33,10 @@
     $: if (viewData.businessData && typeof viewData.businessData === "string") {
         businessData = JSON.parse (viewData.businessData)
     }
-    const Views = {
-        RieltHouses,
-        RieltBusiness
-    }
+
 
     let SelectViews = "RieltHouses";
+    let sortType = [0];
 
     const OnUpdatePage = (page) => {
         selectData = null;
@@ -80,8 +78,7 @@
     });
 
     const onSelectData = (data, type) => {
-        selectData = data;
-        selectData.typeData = type;
+        selectData = Object.assign([...data], {typeData: type});
     }
 
     const handleKeyUp = (event) => {
@@ -113,29 +110,32 @@
 <div id="rielt" class="regal-realty">
     <section class={selectData ? "regal-realty-panel detail-view" : "regal-realty-panel"}>
         <header class="regal-realty-header">
-            <div><h1>Риелторское агентство</h1></div>
-            <div class="regal-realty-headright"><div><strong>{houseData.length + businessData.length}</strong><small>В продаже</small></div><button type="button" class="regal-realty-close" on:click={onEsc}><kbd>ESC</kbd><span>×</span></button></div>
+            <h1>Риелторское агентство</h1>
+            <button type="button" class="regal-realty-close" aria-label="ESC" on:click={onEsc}>ESC</button>
         </header>
         <div class="regal-realty-main">
-            <aside class="regal-realty-nav">
-
-                <button type="button" class:active={SelectViews==="RieltHouses"} on:click={()=>OnUpdatePage("RieltHouses")}><span class="houseicon-house"></span><span><strong>Дома</strong><small>В продаже: {houseData.length} / {viewData.allHouse}</small></span></button>
-                <button type="button" class:active={SelectViews==="RieltBusiness"} on:click={()=>OnUpdatePage("RieltBusiness")}><span class="regal-realty-shop-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2-5H5L3 9Zm1 0v11h16V9M8 20v-6h5v6M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9"/></svg></span><span><strong>Бизнесы</strong><small>В продаже: {businessData.length} / {viewData.allBusiness}</small></span></button>
-                <div class="regal-realty-note"><strong>Как это работает</strong><p>Выберите объект и получите сведения о его местоположении. Стоимость сведений указана в карточке объекта.</p></div>
-            </aside>
+            <nav class="regal-realty-nav" aria-label="Тип недвижимости">
+                <button type="button" class:active={SelectViews==="RieltHouses"} aria-pressed={SelectViews==="RieltHouses"} on:click={()=>OnUpdatePage("RieltHouses")}><span class="regal-realty-nav-icon"><RealtyIcon/></span><strong>Дома</strong></button>
+                <button type="button" class:active={SelectViews==="RieltBusiness"} aria-pressed={SelectViews==="RieltBusiness"} on:click={()=>OnUpdatePage("RieltBusiness")}><span class="regal-realty-nav-icon"><RealtyIcon type="business"/></span><strong>Бизнесы</strong></button>
+            </nav>
             <main class="regal-realty-content">
-                {#if selectData && selectData.typeData === "house"}
-                    <RieltInfoHouses {selectData} buyPrice={viewData.buyPrice}/>
-                {:else if selectData && selectData.typeData === "business"}
-                    <RieltInfoBusiness {selectData} buyPrice={viewData.buyPrice}/>
-                {:else if Views[SelectViews]}
-                    <svelte:component this={Views[SelectViews]} {houseData} {businessData} {onSelectData}/>
+                {#if selectData}
+                    <button type="button" class="regal-realty-breadcrumb" on:click={onEsc}><span aria-hidden="true">‹</span> {selectData.typeData === "house" ? "Дома" : "Бизнесы"}</button>
+                    {#if selectData.typeData === "house"}
+                        <RieltInfoHouses {selectData} buyPrice={viewData.buyPrice}/>
+                    {:else if selectData.typeData === "business"}
+                        <RieltInfoBusiness {selectData} buyPrice={viewData.buyPrice}/>
+                    {/if}
+                    <footer class="regal-realty-footer">
+                        <button type="button" class="regal-realty-back" on:click={onEsc}>Вернуться к списку</button>
+                        <button type="button" class="regal-realty-buy" on:click={onBuy}>Получить сведения</button>
+                    </footer>
+                {:else if SelectViews === "RieltHouses"}
+                    <RieltHouses {houseData} {onSelectData} {sortType} onSortTypeChange={value=>sortType=value} />
+                {:else}
+                    <RieltBusiness {businessData} {onSelectData}/>
                 {/if}
             </main>
         </div>
-        {#if selectData}<footer class="regal-realty-footer">
-                <button type="button" class="regal-realty-back" on:click={onEsc}>Вернуться к списку</button>
-                <button type="button" class="regal-realty-buy" on:click={onBuy}>Получить сведения <kbd>ENTER</kbd></button>
-        </footer>{/if}
     </section>
 </div>

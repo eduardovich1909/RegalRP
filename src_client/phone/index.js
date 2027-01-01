@@ -64,7 +64,8 @@ global.binderFunctions.openPlayerMenu = () => {// configured phone key
 // F3 is an independent HUD panel: no physical phone, phone animation or SIM required.
 global.isNavigationOpen = false;
 global.navigationSession = 0;
-const navigationBlocked = () => !global.loggedin || global.chatActive || global.editing ||
+let navigationPending=false;
+const navigationBlocked = () => !global.loggedin || !global.navigationCatalogAllowed() || global.chatActive || global.editing ||
     global.cuffed || global.isDeath === true || global.isDemorgan === true ||
     global.attachedtotrunk || global.phoneCameraOpen || global.isPhoneOpen;
 function closeNavigation(token=global.navigationSession) {
@@ -73,20 +74,31 @@ function closeNavigation(token=global.navigationSession) {
     mp.gui.emmit(`window.regalNavigation.setOpen(false, ${token})`);
     if (global.menuOpened) global.menuClose();
 }
+function tryOpenNavigation(){
+    if(navigationBlocked()||global.menuCheck()){navigationPending=false;return;}
+    const snapshot=global.navigationCatalogForOpen();
+    if(snapshot===null)return;
+    navigationPending=false;
+    global.menuOpen(true);
+    global.isNavigationOpen=true;
+    global.navigationSession++;
+    mp.gui.emmit(`window.regalNavigation.setOpen(true, ${global.navigationSession}, ${JSON.stringify(snapshot)})`);
+}
 global.binderFunctions.openNavigation = () => {
     if (global.isNavigationOpen) {closeNavigation();return;}
-    if (navigationBlocked() || global.menuCheck()) return;
-    global.menuOpen(true);
-    global.isNavigationOpen = true;
-    global.navigationSession++;
-    mp.gui.emmit(`window.regalNavigation.setOpen(true, ${global.navigationSession})`);
+    if(navigationPending){navigationPending=false;return;}
+    if(navigationBlocked()||global.menuCheck())return;
+    navigationPending=true;tryOpenNavigation();
 };
+gm.events.add("toslots",()=>{navigationPending=false;closeNavigation();});
+gm.events.add("client.character.selection.accepted",()=>{navigationPending=false;closeNavigation();});
 gm.events.add('client.navigation.close',token=>{if(Number.isSafeInteger(token))closeNavigation(token);});
 gm.events.add('client.navigation.inputFocus',(token,toggled)=>{
     if (!global.isNavigationOpen || token!==global.navigationSession || typeof toggled !== 'boolean') return;
     global.menuOpen(!toggled);
 });
 gm.events.add('render',()=>{
+    if(navigationPending)tryOpenNavigation();
     if(!global.isNavigationOpen)return;
     if(navigationBlocked()||!global.menuOpened){closeNavigation();return;}
     // CEF keyboard events can be absent while the game control is disabled.

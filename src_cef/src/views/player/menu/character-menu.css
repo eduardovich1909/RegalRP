@@ -232,17 +232,18 @@
 @media(max-width:1250px){#box-menu .regal-character-shell{grid-template-columns:190px minmax(0,1fr);gap:12px}#box-menu .regal-character-main{padding:14px}#box-menu .regal-character-sidebar{padding:13px 10px}#box-menu .regal-character-nav{min-height:41px}#box-menu .regal-stat-hero{padding:12px}#box-menu .graphite-profile-groups .regal-stat-card,#box-menu .regal-stat-grid .regal-stat-card{padding:12px}#box-menu .regal-stat-rows>div{padding:8px 0}#box-menu .graphite-activity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){#box-menu .regal-character-shell{grid-template-columns:150px minmax(0,1fr)}#box-menu .graphite-profile-groups,#box-menu .regal-stat-grid{grid-template-columns:1fr}#box-menu .regal-stat-progress{min-width:110px}}
 /* Contrast against bright in-game scenes, allow shorter views to end at content. */
-#box-menu.regal-character-host{background:#000000}
+#box-menu.regal-character-host{background:rgba(11,13,18,.64)}
 #box-menu .regal-character-shell{align-items:start}
 #box-menu .regal-character-sidebar{align-self:start;max-height:100%}
 #box-menu .regal-character-sidebar nav{overflow:auto}
 #box-menu .regal-character-main{align-self:start;max-height:100%;overflow:hidden}
 #box-menu .regal-stat-skills{gap:5px}
 #box-menu .regal-stat-skill{padding:10px 3px}
-/* Approved 31.12 16:54 — true black background and neutral gray cards. */
-#box-menu.regal-character-host{background:#000000;color:#f5f5f7}
+/* Latest owner feedback: keep the world visible behind F2 and retain neutral gray cards. */
+#box-menu.regal-character-host{background:rgba(11,13,18,.64);color:#f5f5f7}
 #box-menu .regal-character-shell{--graphite-panel:#000000;--graphite-card:#1c1c1e;--graphite-border:#ffffff1a;--graphite-accent:#ffffff;--graphite-fill:#ffffff16;--regal-red:#ffffff}
-#box-menu .regal-character-sidebar,#box-menu .regal-character-main{background:#000000;border-color:#ffffff12;border-top-color:#ffffff12}
+#box-menu .regal-character-shell{background:#000000;border:1px solid #c5c6cf29;border-top-color:#e4e1dc42;border-radius:9px}
+#box-menu .regal-character-sidebar,#box-menu .regal-character-main{background:transparent;border-color:transparent;border-top-color:transparent;border-radius:0}
 #box-menu .regal-character-nav{background:#1c1c1e;border-color:transparent}
 #box-menu .regal-character-nav.active,#box-menu .regal-license-button.active{background:#1c1c1e;border-color:#ffffff75;color:#fff}
 #box-menu .regal-character-nav.active .regal-character-icon{color:#fff}

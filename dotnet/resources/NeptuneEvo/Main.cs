@@ -1467,6 +1467,7 @@ namespace NeptuneEvo
                 sessionData.DeathData.InDeath = false;
                 player.SetSharedData("InDeath", false);
                 characterData.IsSpawned = true;
+                if (firstSpawn) Trigger.ClientEvent(player, "client.regal.ui.prewarm", characterData.UUID);
                 Character.PassiveProgressRuntime.BeginSpawn(player);
                 Character.SurvivalRuntime.BeginSpawn(player);
                 

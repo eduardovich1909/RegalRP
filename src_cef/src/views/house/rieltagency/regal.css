@@ -1,92 +1,173 @@
-#rielt.regal-realty{box-sizing:border-box;position:fixed;inset:0;display:grid;place-items:center;padding:32px;background:rgba(9,10,12,.48);font:400 clamp(12px,.85vw,16px)/1.4 'Regal Inter',Inter,sans-serif;color:#f5f5f6}
-.regal-realty *{box-sizing:border-box}
-.regal-realty-panel{width:100%;max-width:1320px;height:min(88vh,900px);min-height:0;display:flex;flex-direction:column;gap:14px;padding:24px;border:1px solid rgba(255,255,255,.13);background:rgba(14,15,17,.88);border-radius:8px}
-.regal-realty-header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:18px;border-bottom:1px solid rgba(255,255,255,.09)}
-.regal-realty-header h1{font:700 clamp(24px,2.1vw,39px)/1.15 'Regal Inter',Inter,sans-serif;letter-spacing:-.045em;margin:8px 0}
-.regal-realty-header p,.regal-realty-note p,.regal-realty-catalog-head p,.regal-realty-detail p{margin:0;color:#b1b1b9}
-.regal-realty-header small{color:#b4b4bd;font-size:12px;font-weight:600;letter-spacing:.08em}
-.regal-realty-headright{display:flex;align-items:center;gap:24px}
-.regal-realty-headright>div{text-align:right}
-.regal-realty-headright strong{font-size:clamp(23px,2vw,35px);line-height:1;font-weight:700;letter-spacing:-.04em;display:block}
-.regal-realty-headright small{display:block;letter-spacing:0;margin-top:6px;white-space:nowrap}
-.regal-realty-close,.regal-realty-back,.regal-realty-buy{display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 14px;border:1px solid rgba(255,255,255,.12);border-radius:5px;color:#fff;background:rgba(255,255,255,.05);font:600 14px/1.3 'Regal Inter',Inter,sans-serif;cursor:pointer}
-.regal-realty-close span{font-size:22px;line-height:1}
-.regal-realty kbd{font:500 11px 'Regal Inter',Inter,sans-serif;background:rgba(255,255,255,.09);padding:4px 6px;border-radius:4px}
-.regal-realty-main{display:grid;grid-template-columns:minmax(178px,23%) minmax(0,1fr);gap:16px;flex:1;min-height:0}
-.regal-realty-nav{padding:16px;background:rgba(38,39,43,.32);border:1px solid rgba(255,255,255,.08);border-radius:6px;align-self:start}
-.regal-realty-nav h2,.regal-realty-catalog-head h2{margin:0 0 12px;font-size:clamp(16px,1.3vw,23px);font-weight:650;letter-spacing:-.025em}
-.regal-realty-nav button{display:flex;gap:11px;align-items:center;text-align:left;width:100%;padding:14px 10px;margin-bottom:8px;color:#f4f4f5;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:5px;cursor:pointer;font:inherit}
-.regal-realty-nav button.active{border-color:rgba(214,41,62,.6);background:rgba(214,41,62,.13)}
-.regal-realty-nav button>span:first-child{font-size:23px;color:#b8b8c2}
-.regal-realty-nav button.active>span:first-child{color:#ec5d70}
-.regal-realty-nav button strong,.regal-realty-nav button small{display:block}
-.regal-realty-nav button small{font-size:11px;color:#b0b0ba;margin-top:4px}
-.regal-realty-note{margin-top:24px;padding-top:16px;border-top:1px solid rgba(255,255,255,.09)}
-.regal-realty-note p{font-size:12px;margin-top:7px;line-height:1.55}
-.regal-realty-content{min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px}
-.regal-realty-catalog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.regal-realty-catalog-head h2{margin:0 0 4px}
-.regal-realty-catalog-head>span{color:#bbb;font-size:12px;background:rgba(255,255,255,.065);border-radius:4px;padding:6px 9px;white-space:nowrap}
-.regal-realty-filters{display:flex;flex-wrap:wrap;gap:6px}
-.regal-realty-filters button{font:500 clamp(11px,.76vw,14px)/1.3 'Regal Inter',Inter,sans-serif;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.045);border-radius:4px;color:#c6c6cc;padding:8px 11px;cursor:pointer}
-.regal-realty-filters button.active{color:#fff;border-color:#D6293E;background:rgba(214,41,62,.15)}
-.regal-realty-grid{display:grid;align-content:start;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;overflow:auto;min-height:0;padding:2px 6px 5px 2px;scrollbar-width:thin;scrollbar-color:#555 transparent}
-.regal-realty-card{display:flex;flex-direction:column;align-items:stretch;gap:10px;min-width:0;min-height:172px;padding:12px;color:#f4f4f5;text-align:left;background:rgba(38,39,43,.4);border:1px solid rgba(255,255,255,.10);border-radius:6px;cursor:pointer;font:inherit}
-.regal-realty-card:hover,.regal-realty-card:focus-visible{background:rgba(214,41,62,.10);border-color:#D6293E;outline:none}
-.regal-realty-card-top{display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap}
-.regal-realty-card-top small{color:#adb0ba;font-size:11px;font-weight:600}
-.regal-realty-status{color:#b7d0bc;font-size:10px;white-space:nowrap}
-.regal-realty-card-art{display:grid;place-items:center;height:56px;font-size:40px;color:#c4c5cd;background:rgba(255,255,255,.04);border-radius:4px}
-.regal-realty-card-bottom{display:flex;flex-direction:column;gap:4px;min-width:0}
-.regal-realty-card-bottom>span{font-size:13px;font-weight:500;overflow-wrap:anywhere}
-.regal-realty-card-bottom>strong{font-size:clamp(18px,1.35vw,25px);letter-spacing:-.04em;overflow-wrap:anywhere}
-.regal-realty-card-bottom>small{font-size:10px;color:#94949e}
-.regal-realty-footer{display:flex;justify-content:flex-end;align-items:center;gap:10px;border-top:1px solid rgba(255,255,255,.09);padding-top:12px;min-height:40px;margin-top:auto}
-.regal-realty-footer>span{font-size:12px;color:#a6a6af}
-.regal-realty-buy{background:#D6293E;border-color:#D6293E}
-.regal-realty-empty{flex:1;min-height:180px;display:grid;justify-items:center;align-content:center;gap:10px;text-align:center;border:1px solid rgba(255,255,255,.09);border-radius:6px}
-.regal-realty-empty>span{font-size:38px;color:#aaa}
-.regal-realty-empty h3,.regal-realty-empty p{margin:0}
-.regal-realty-empty p{color:#aaa}
-.regal-realty-detail{display:flex;flex-direction:column;gap:16px;overflow:auto}
-.regal-realty-detail header{display:flex;gap:20px;align-items:center;padding:20px;background:rgba(38,39,43,.32);border:1px solid rgba(255,255,255,.085);border-radius:6px}
-.regal-realty-detail header>span{display:grid;place-items:center;width:92px;height:92px;background:rgba(255,255,255,.06);font-size:48px;color:#ccc;border-radius:6px;flex:none}
-.regal-realty-detail h2{margin:4px 0 6px;font-size:clamp(22px,1.8vw,33px);letter-spacing:-.04em}
-.regal-realty-detail header small{color:#b0b0ba}
-.regal-realty-detail dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
-.regal-realty-detail dl>div{background:rgba(38,39,43,.32);border:1px solid rgba(255,255,255,.085);border-radius:5px;padding:18px}
-.regal-realty-detail dt{color:#aaa;font-size:12px}.regal-realty-detail dd{margin:8px 0 0;font-size:20px;font-weight:650}
-.regal-realty-fee{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px;background:rgba(214,41,62,.10);border:1px solid rgba(214,41,62,.40);border-radius:6px}
-.regal-realty-fee>strong{font-size:27px;white-space:nowrap}
-.regal-realty-fee p{font-size:12px;margin-top:5px}
-@media(max-width:1150px){#rielt.regal-realty{padding:18px}.regal-realty-panel{padding:16px}.regal-realty-main{gap:10px}.regal-realty-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.regal-realty-shop-icon svg{width:25px;height:25px;display:block}
-.regal-realty-card-art svg,.regal-realty-detail header .regal-realty-shop-icon svg{width:44px;height:44px;display:block}
-/* Graphite */
-#rielt.regal-realty{background:rgba(11,13,18,.28);color:#f4f1ed}
-#rielt .regal-realty-panel{background:rgba(22,25,30,.42);border:1px solid #c5c6cf29;border-top-color:#e4e1dc42;border-radius:9px;max-width:1536px;height:min(85vh,880px);padding:22px}
-#rielt .regal-realty-header{padding-bottom:15px;border-color:#c5c6cf29}
-#rielt .regal-realty-header h1{font-size:clamp(23px,1.8vw,33px);margin:0;color:#f4f1ed}
-#rielt .regal-realty-headright strong{font-size:23px}
-#rielt .regal-realty-main{grid-template-columns:minmax(178px,21%) minmax(0,1fr);gap:14px}
-#rielt .regal-realty-nav{background:rgba(36,41,49,.55);border:1px solid #c5c6cf29;border-radius:6px;padding:14px}
-#rielt .regal-realty-nav button{background:#a2aab00b;border-color:#c5c6cf29;min-height:64px}
-#rielt .regal-realty-nav button.active,#rielt .regal-realty-filters button.active{background:#542b3a52;border-color:#d66b8078}
-#rielt .regal-realty-nav button.active>span:first-child{color:#d66b80}
-#rielt .regal-realty-note{border-color:#c5c6cf29}
-#rielt .regal-realty-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;overflow:auto}
-#rielt .regal-realty-card{background:rgba(36,41,49,.55);border:1px solid #c5c6cf29;border-radius:6px;padding:14px;min-height:170px;gap:8px}
-#rielt .regal-realty-card:hover,#rielt .regal-realty-card:focus-visible{background:#542b3a52;border-color:#d66b8078}
-#rielt .regal-realty-card-art{height:60px;background:#a2aab00b;border:1px solid #c5c6cf1d}
-#rielt .regal-realty-card-bottom>strong{font-variant-numeric:tabular-nums}
-#rielt .regal-realty-detail header,#rielt .regal-realty-detail dl>div{background:rgba(36,41,49,.55);border-color:#c5c6cf29}
-#rielt .regal-realty-fee,#rielt .regal-realty-buy{background:#542b3a90;border-color:#d66b8078}
-#rielt .regal-realty-close,#rielt .regal-realty-back{background:#a2aab00b;border-color:#c5c6cf29}
-#rielt .regal-realty-footer:empty{display:none}
-@media(max-width:1250px){#rielt .regal-realty-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-#rielt.regal-realty{background:rgba(11,13,18,.64)}
-#rielt .regal-realty-panel{width:min(1536px,calc(100vw - 64px))}
-#rielt .regal-realty-panel.detail-view{height:auto;max-height:min(85vh,880px)}
-#rielt .regal-realty-panel.detail-view .regal-realty-main{flex:none}
-#rielt .regal-realty-panel.detail-view .regal-realty-footer{margin-top:0}
-@media(max-width:1150px){#rielt .regal-realty-panel{width:calc(100vw - 36px)}}
+/* Approved REGAL black/graphite agency. Coordinates use the 1920 × 1080 layout unit
+   so the four catalog columns, scroll and details keep the original proportions. */
+#rielt.regal-realty {
+    --u: min(.052083333vw, .092592593vh);
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: calc(90 * var(--u));
+    overflow: hidden;
+    background: rgba(11,13,18,.64);
+    color: #efeff1;
+    font: 400 calc(22 * var(--u))/1.3 'Regal Inter', Inter, Arial, sans-serif;
+    cursor: default;
+}
+.regal-realty * { box-sizing: border-box }
+.regal-realty-panel {
+    width: calc(1720 * var(--u));
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(50 * var(--u));
+}
+.regal-realty-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: calc(46 * var(--u));
+}
+.regal-realty-header h1 { margin: 0; font-size: calc(44 * var(--u)); font-weight: 700; line-height: 1.15 }
+.regal-realty button {
+    border: 0;
+    color: inherit;
+    font: inherit;
+    background: #1c1c1e;
+    cursor: pointer;
+}
+.regal-realty button:hover { filter: brightness(1.13) }
+.regal-realty button:focus-visible { outline: 2px solid #efeff1; outline-offset: -2px }
+.regal-realty-close {
+    width: calc(105 * var(--u));
+    height: calc(46 * var(--u));
+    border-radius: calc(9 * var(--u));
+    font-size: calc(18 * var(--u)) !important;
+    font-weight: 700 !important;
+}
+.regal-realty-main {
+    display: grid;
+    grid-template-columns: calc(280 * var(--u)) minmax(0,1fr);
+    gap: calc(36 * var(--u));
+    min-width: 0;
+}
+.regal-realty-nav { display: flex; flex-direction: column; gap: calc(10 * var(--u)); align-self: start }
+.regal-realty-nav button {
+    display: flex;
+    align-items: center;
+    gap: calc(16 * var(--u));
+    height: calc(72 * var(--u));
+    padding: 0 calc(24 * var(--u));
+    border-radius: calc(12 * var(--u));
+    text-align: left;
+    font-size: calc(28 * var(--u));
+}
+.regal-realty-nav button.active,.regal-realty-filters button.active { background: #efeff1; color: #151518 }
+.regal-realty-nav-icon { width: calc(27 * var(--u)); height: calc(31 * var(--u)); flex: none; display: grid; place-items: center }
+.regal-realty-nav-icon svg { width: 100%; height: 100% }
+.regal-realty-content { min-width: 0; display: flex; flex-direction: column; gap: calc(29 * var(--u)) }
+.regal-realty-filters { display: flex; gap: calc(8 * var(--u)); flex-wrap: wrap }
+.regal-realty-filters button {
+    min-height: calc(50 * var(--u));
+    padding: 0 calc(20 * var(--u));
+    border-radius: calc(8 * var(--u));
+    background: #262628;
+    color: #bdbdc2;
+    font-size: calc(20 * var(--u));
+    white-space: nowrap;
+}
+.regal-realty-filters button.active { font-weight: 700 }
+.regal-realty-grid {
+    display: grid;
+    align-content: start;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    grid-auto-rows: calc(266 * var(--u));
+    gap: calc(15 * var(--u));
+    max-height: calc(547 * var(--u));
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #939397 #2b2b2d;
+}
+.regal-realty-grid::-webkit-scrollbar { width: calc(5 * var(--u)); background: #2b2b2d }
+.regal-realty-grid::-webkit-scrollbar-thumb { background: #939397; border-radius: calc(3 * var(--u)) }
+.regal-realty-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    min-width: 0;
+    min-height: 0;
+    padding: calc(16 * var(--u)) calc(20 * var(--u)) calc(15 * var(--u));
+    text-align: left;
+    border-radius: calc(12 * var(--u));
+}
+.regal-realty-card-top { display: flex; align-items: center; justify-content: space-between; color: #949498; line-height: 1 }
+.regal-realty-card-top small { font-size: calc(20 * var(--u)); font-weight: 400 }
+.regal-realty-chevron { font-size: calc(31 * var(--u)); line-height: .8 }
+.regal-realty-card-art { min-height: 0; display: grid; place-items: center; flex: 1; color: #efeff1 }
+.regal-realty-card-art svg { width: calc(57 * var(--u)); height: calc(57 * var(--u)) }
+.regal-realty-card-bottom { min-width: 0; display: flex; flex-direction: column; gap: calc(7 * var(--u)); font-weight: 700 }
+.regal-realty-card-bottom>span { font-size: calc(25 * var(--u)); line-height: 1.15; overflow-wrap: anywhere }
+.regal-realty-card-bottom>strong { font-size: calc(31 * var(--u)); line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.regal-realty-empty { display: grid; justify-items: center; align-content: center; min-height: calc(340 * var(--u)); text-align: center; color: #949498; gap: calc(12 * var(--u)) }
+.regal-realty-empty h3,.regal-realty-empty p { margin: 0 }
+.regal-realty-empty h3 { color: #efeff1 }
+.detail-view .regal-realty-content { gap: calc(30 * var(--u)) }
+.regal-realty-breadcrumb {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: calc(14 * var(--u));
+    height: calc(31 * var(--u));
+    align-self: flex-start;
+    background: transparent !important;
+    color: #949498 !important;
+    padding: 0;
+    font-size: calc(25 * var(--u)) !important;
+}
+.regal-realty-breadcrumb span { font-size: calc(32 * var(--u)); line-height: 1 }
+.regal-realty-detail {
+    border-radius: calc(16 * var(--u));
+    background: #1c1c1e;
+    padding: 0 calc(32 * var(--u));
+    min-width: 0;
+}
+.regal-realty-hero {
+    display: flex;
+    align-items: center;
+    gap: calc(24 * var(--u));
+    min-height: calc(300 * var(--u));
+    padding: calc(28 * var(--u)) 0;
+}
+.regal-realty-hero-art { display: grid; place-items: center; flex: 0 0 calc(260 * var(--u)); align-self: stretch }
+.regal-realty-hero-art svg { width: calc(120 * var(--u)); height: calc(120 * var(--u)) }
+.regal-realty-hero>div { min-width: 0 }
+.regal-realty-hero h2 { font-size: calc(42 * var(--u)); line-height: 1.12; font-weight: 700; margin: 0 0 calc(15 * var(--u)) }
+.regal-realty-class { color: #949498; font-size: calc(27 * var(--u)); margin: 0 0 calc(24 * var(--u)) }
+.regal-realty-price { display: block; font-size: calc(50 * var(--u)); font-variant-numeric: tabular-nums; line-height: 1.1; overflow-wrap: anywhere }
+.regal-realty-price-label { color: #949498; font-size: calc(22 * var(--u)); margin: calc(9 * var(--u)) 0 0 }
+.regal-realty-detail dl {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    border-top: 1px solid #343437;
+    border-bottom: 1px solid #343437;
+    margin: 0;
+    padding: calc(28 * var(--u)) 0;
+    min-height: calc(138 * var(--u));
+}
+.regal-realty-detail dl.regal-realty-business-stats { grid-template-columns: repeat(2,minmax(0,1fr)) }
+.regal-realty-detail dl>div { padding: 0 calc(27 * var(--u)); border-right: 1px solid #343437; min-width: 0 }
+.regal-realty-detail dl>div:first-child { padding-left: calc(3 * var(--u)) }
+.regal-realty-detail dl>div:last-child { border-right: 0 }
+.regal-realty-detail dt { color: #949498; font-size: calc(22 * var(--u)); line-height: 1.1 }
+.regal-realty-detail dd { font-size: calc(31 * var(--u)); font-weight: 700; margin: calc(14 * var(--u)) 0 0; overflow-wrap: anywhere }
+.regal-realty-fee { min-height: calc(138 * var(--u)); display: flex; justify-content: space-between; align-items: center; gap: calc(24 * var(--u)); padding: calc(25 * var(--u)) calc(4 * var(--u)) }
+.regal-realty-fee strong { font-size: calc(25 * var(--u)); font-weight: 700 }
+.regal-realty-fee>strong { font-size: calc(35 * var(--u)); white-space: nowrap; font-variant-numeric: tabular-nums }
+.regal-realty-fee p { color: #949498; font-size: calc(21 * var(--u)); margin: calc(7 * var(--u)) 0 0 }
+.regal-realty-footer { display: flex; align-items: center; justify-content: space-between }
+.regal-realty-back,.regal-realty-buy { height: calc(68 * var(--u)); border-radius: calc(10 * var(--u)); font-size: calc(23 * var(--u)) !important; padding: 0 calc(30 * var(--u)) }
+.regal-realty-back { min-width: calc(360 * var(--u)); background: #262628 !important }
+.regal-realty-buy { min-width: calc(345 * var(--u)); background: #efeff1 !important; color: #151518 !important; font-weight: 700 !important }

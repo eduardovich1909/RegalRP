@@ -137,7 +137,9 @@ namespace NeptuneEvo.Core
                 if(ReferenceEquals(o.Session,p.GetSessionData())&&ReferenceEquals(o.Character,p.GetCharacterData()))
                 {
                     var h=HouseManager.GetHouse(p,checkOwner:true);
-                    Trigger.ClientEvent(p,"client.phone.house.residents.update",JsonConvert.SerializeObject(h?.Roommates??new Dictionary<string,ResidentData>()),Issue(p));
+                    // Do not return residents or capabilities from a different home after a scope change.
+                    bool sameHome=h!=null&&h.ID==o.House.ID;
+                    Trigger.ClientEvent(p,"client.phone.house.residents.update",JsonConvert.SerializeObject(sameHome?h.Roommates:new Dictionary<string,ResidentData>()),sameHome?Issue(p):"{}",o.House.ID,o.Actor,o.Token.ToString("N"),ok&&sameHome);
                 }
             }
         }

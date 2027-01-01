@@ -55,6 +55,9 @@ gm.events.add('showHUD', (show) => {
 });
 
 let initializedCharacterUuid = null;
+// Native actor scope from the server's self-stats event, never a CEF-supplied ID.
+global.regalUiActor = null;
+gm.events.add('client.character.selection.accepted',()=>{global.regalUiActor=null;});
 const InitCharDataToName = [
 	{ name: "UUID", noInit: true },
 	{ name: "Name", isString: true, noInit: true },
@@ -219,6 +222,7 @@ gm.events.add("client.inventory.stats", (json) => {
         const characterData = getStatsData(json);
         if (!Number.isSafeInteger(characterData.UUID) || characterData.UUID <= 0 ||
             typeof characterData.Name !== "string" || !characterData.Name) return;
+        global.regalUiActor = characterData.UUID;
         emitCharStore("Data", JSON.stringify(characterData));
         emitCharStore("Name", characterData.Name);
         if (initializedCharacterUuid !== characterData.UUID) {
@@ -274,6 +278,7 @@ const InitAccountDataToName = [
 
 gm.events.add('toslots', function (data, customizationsData, clothes, accessory) {
     initializedCharacterUuid = null;
+    global.regalUiActor = null;
     emitCharStore('UUID', 0);
 	mp.gui.emmit(`window.listernEvent ('isSendEmailMessage', false);`);
 	mp.gui.emmit(`window.listernEvent ('queueText', false);`);

@@ -129,3 +129,70 @@
 
         &:last-child
             margin-right: 0
+.regal-house-sale-scrim
+    position: absolute
+    inset: 0
+    z-index: 100
+    display: grid
+    place-items: center
+    background: rgba(0,0,0,.68)
+    color: #f5f5f7
+    font-family: 'Regal Inter', Arial, sans-serif
+    .regal-house-sale-card
+        display: flex
+        flex-direction: column
+        width: min(90vw, calc(625 / 1080 * 100vh))
+        box-sizing: border-box
+        background: #19191b
+        border-radius: calc(16 / 1080 * 100vh)
+        padding: calc(30 / 1080 * 100vh) calc(32 / 1080 * 100vh)
+        h2
+            font-size: calc(30 / 1080 * 100vh)
+            font-weight: 700
+            line-height: 1.18
+            color: #f5f5f7
+            margin: 0 0 calc(27 / 1080 * 100vh)
+        p
+            font-size: calc(20 / 1080 * 100vh)
+            line-height: 1.3
+            color: #b6b6bd
+            margin: 0
+        .regal-house-sale-id
+            margin-bottom: calc(24 / 1080 * 100vh)
+        .regal-house-sale-quote
+            border-top: 1px solid #333337
+            padding-top: calc(18 / 1080 * 100vh)
+            display: flex
+            align-items: center
+            justify-content: space-between
+            gap: calc(10 / 1080 * 100vh)
+            margin-bottom: calc(24 / 1080 * 100vh)
+            span
+                color: #b6b6bd
+                font-size: calc(20 / 1080 * 100vh)
+            strong
+                font-size: calc(36 / 1080 * 100vh)
+                font-weight: 700
+                white-space: nowrap
+        .regal-house-sale-buttons
+            display: grid
+            grid-template-columns: repeat(2,1fr)
+            gap: calc(15 / 1080 * 100vh)
+            margin-top: calc(38 / 1080 * 100vh)
+            button
+                border: 0
+                border-radius: calc(10 / 1080 * 100vh)
+                background: #303033
+                color: #f5f5f7
+                font: 700 calc(21 / 1080 * 100vh) 'Regal Inter', Arial, sans-serif
+                min-height: calc(59 / 1080 * 100vh)
+                cursor: pointer
+                &.destructive
+                    background: #ff453a
+                    color: white
+                &:focus-visible
+                    outline: 2px solid white
+                    outline-offset: -2px
+                &:disabled
+                    opacity: .55
+                    cursor: default
