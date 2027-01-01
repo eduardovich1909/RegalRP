@@ -1,0 +1,8 @@
+/* Native browser scrollbars are intentionally hidden across Regal CEF. Do not
+ * change overflow: wheel, keyboard, touch and scripted scrolling still work. */
+html, body, html body * { scrollbar-width: none !important; }
+html::-webkit-scrollbar, body::-webkit-scrollbar, html body *::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}

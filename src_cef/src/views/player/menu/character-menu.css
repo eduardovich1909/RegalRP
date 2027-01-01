@@ -168,7 +168,7 @@
 
 /* REGAL Graphite — independent glass modules; approved inventory vocabulary. */
 #box-menu.regal-character-host{background:rgba(11,13,18,.28);padding:4vh 4vw;color:#f4f1ed}
-#box-menu .regal-character-shell{--regal-red:#ffffff;--regal-muted:#a5a8b2;--graphite-panel:#000000;--graphite-card:#1c1c1e;--graphite-border:#c5c6cf29;--graphite-accent:#ffffff;--graphite-fill:#ffffff22;grid-template-columns:clamp(190px,15vw,270px) minmax(0,1fr);gap:16px;max-width:1536px;height:min(85vh,880px);padding:0;border:0;border-radius:0;background:transparent}
+#box-menu .regal-character-shell{--regal-red:#ffffff;--regal-muted:#a5a8b2;--graphite-panel:#000000;--graphite-card:#111113;--graphite-border:#c5c6cf29;--graphite-accent:#ffffff;--graphite-fill:#ffffff22;grid-template-columns:clamp(190px,15vw,270px) minmax(0,1fr);gap:16px;max-width:1536px;height:min(85vh,880px);padding:0;border:0;border-radius:0;background:transparent}
 #box-menu .regal-character-sidebar{background:var(--graphite-panel);border:1px solid var(--graphite-border);border-top-color:#e4e1dc42;border-radius:9px;padding:20px 14px}
 #box-menu .regal-character-player{gap:12px;padding:4px 2px 24px;margin-bottom:12px;border-bottom:1px solid var(--graphite-border)}
 #box-menu .regal-character-player>span{width:44px;height:44px;background:#a2aab00b;border:1px solid var(--graphite-border);border-radius:5px}
@@ -239,19 +239,19 @@
 #box-menu .regal-character-main{align-self:start;max-height:100%;overflow:hidden}
 #box-menu .regal-stat-skills{gap:5px}
 #box-menu .regal-stat-skill{padding:10px 3px}
-/* Latest owner feedback: keep the world visible behind F2 and retain neutral gray cards. */
+/* Latest owner feedback: keep the world visible behind F2 and retain owner-approved almost-black cards. */
 #box-menu.regal-character-host{background:rgba(11,13,18,.64);color:#f5f5f7}
-#box-menu .regal-character-shell{--graphite-panel:#000000;--graphite-card:#1c1c1e;--graphite-border:#ffffff1a;--graphite-accent:#ffffff;--graphite-fill:#ffffff16;--regal-red:#ffffff}
+#box-menu .regal-character-shell{--graphite-panel:#000000;--graphite-card:#111113;--graphite-border:#ffffff1a;--graphite-accent:#ffffff;--graphite-fill:#ffffff16;--regal-red:#ffffff}
 #box-menu .regal-character-shell{background:#000000;border:1px solid #c5c6cf29;border-top-color:#e4e1dc42;border-radius:9px}
 #box-menu .regal-character-sidebar,#box-menu .regal-character-main{background:transparent;border-color:transparent;border-top-color:transparent;border-radius:0}
-#box-menu .regal-character-nav{background:#1c1c1e;border-color:transparent}
-#box-menu .regal-character-nav.active,#box-menu .regal-license-button.active{background:#1c1c1e;border-color:#ffffff75;color:#fff}
+#box-menu .regal-character-nav{background:#111113;border-color:transparent}
+#box-menu .regal-character-nav.active,#box-menu .regal-license-button.active{background:#111113;border-color:#ffffff75;color:#fff}
 #box-menu .regal-character-nav.active .regal-character-icon{color:#fff}
-#box-menu .regal-character-subnav .regal-stat-tab.active{background:#1c1c1e;color:white}
-#box-menu .regal-license-button,#box-menu .regal-license-description,#box-menu .regal-character-close{background:#1c1c1e}
+#box-menu .regal-character-subnav .regal-stat-tab.active{background:#111113;color:white}
+#box-menu .regal-license-button,#box-menu .regal-license-description,#box-menu .regal-character-close{background:#111113}
 #box-menu .regal-stat-progress-track span,#box-menu .regal-stat-skill-track span{background:#fff}
 #box-menu .regal-stat-overview{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:stretch}
-#box-menu .regal-stat-metric{height:clamp(115px,11.8vh,138px);display:flex;flex-direction:column;justify-content:flex-start;gap:7px;padding:12px;min-width:0;background:#1c1c1e}
+#box-menu .regal-stat-metric{height:clamp(115px,11.8vh,138px);display:flex;flex-direction:column;justify-content:flex-start;gap:7px;padding:12px;min-width:0;background:#111113}
 #box-menu .regal-stat-metric>strong{font-size:clamp(16px,1.3vw,25px);line-height:1.18;font-weight:700;letter-spacing:-.045em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #box-menu .regal-stat-metric>small{font-size:10px;color:#a8a8ad;white-space:normal}
 #box-menu .regal-stat-metric .regal-stat-progress-track{margin:0;height:4px;flex-shrink:0}
@@ -265,3 +265,8 @@
 /* F2 license pictograms are distinct, readable monochrome vectors. */
 #box-menu .regal-license-pictogram{display:grid;place-items:center;width:36px;height:36px;color:#e3e3e7}
 #box-menu .regal-license-pictogram svg{width:32px;height:32px}
+
+/* Approved F2 contrast, 02 January. Active section is white; keep the cards near black. */
+#box-menu .regal-character-subnav .regal-stat-tab.active{background:#f4f4f5!important;color:#101012!important;border-color:#f4f4f5!important}
+#box-menu .regal-stat-tab:not(.active){color:#c3c3c9}
+#box-menu .regal-stat-rows span,#box-menu .regal-stat-label{color:#bfc0c6}

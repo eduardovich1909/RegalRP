@@ -7497,9 +7497,22 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 AddInventoryArray(owner,"accessories");var item=new InventoryItemData(row.AutoId,(ItemId)q.ItemId,1,row.ItemData,row.SlotId.Value);
                 if(!ItemsData[owner]["accessories"].TryAdd(row.SlotId.Value,item)){if(ItemsData[owner]["accessories"].TryGetValue(row.SlotId.Value,out var old)&&old.ItemId==ItemId.Debug)ItemsData[owner]["accessories"][row.SlotId.Value]=item;else return false;}
                 UpdatePlayerItemData(p,owner,"accessories",row.SlotId.Value,item,true);ItemsOtherUpdate(p,owner,"accessories",row.SlotId.Value,item);
-                AccessoriesUse(p,row.SlotId.Value);ClothesComponents.UpdateClothes(p,false);
-                var c=p.GetCharacterData();int slot=q.AccessorySlot;
-                if(slot==0||slot==2||slot==3||slot==10||slot==11)
+                var c=p.GetCharacterData();if(c==null)return false;
+                int slot=q.AccessorySlot;
+                bool propSlot=slot==0||slot==2||slot==3||slot==10||slot==11;
+                int component=slot==1?1:slot==4?7:slot==5?11:slot==6?8:slot==9?4:slot==12?3:slot==8?5:6;
+                // AccessoriesUse queues the component. UpdateClothes clears that
+                // queue after sending it, so capture the fresh expected values now.
+                if(!propSlot)c.Clothes.Remove(component);
+                AccessoriesUse(p,row.SlotId.Value);
+                int expectedDrawable=0,expectedTexture=0;
+                if(!propSlot)
+                {
+                    if(!c.Clothes.TryGetValue(component,out var desiredComponent))return false;
+                    expectedDrawable=desiredComponent.Drawable;expectedTexture=desiredComponent.Texture;
+                }
+                ClothesComponents.UpdateClothes(p,false);
+                if(propSlot)
                 {
                     int prop=slot==0?0:slot==2?2:slot==3?1:slot==10?7:6;
                     var mask=GetItemData(p,"accessories",1);var md=mask.GetData();
@@ -7512,9 +7525,8 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 }
                 else
                 {
-                    int component=slot==1?1:slot==4?7:slot==5?11:slot==6?8:slot==9?4:slot==12?3:slot==8?5:6;
-                    if(!c.Clothes.TryGetValue(component,out var desired)||!c.UsedClothes.TryGetValue(component,out var used)||used.Drawable!=desired.Drawable||used.Texture!=desired.Texture||NAPI.Player.GetPlayerClothesDrawable(p,component)!=desired.Drawable||NAPI.Player.GetPlayerClothesTexture(p,component)!=desired.Texture)return false;
-                    if((slot==1||slot==4||slot==8||slot==13)&&(Core.ClothesPurchase.ExpectedDrawable(q)!=desired.Drawable||desired.Texture!=q.Texture))return false;
+                    if(!c.UsedClothes.TryGetValue(component,out var used)||used.Drawable!=expectedDrawable||used.Texture!=expectedTexture||NAPI.Player.GetPlayerClothesDrawable(p,component)!=expectedDrawable||NAPI.Player.GetPlayerClothesTexture(p,component)!=expectedTexture)return false;
+                    if((slot==1||slot==4||slot==8||slot==13)&&(Core.ClothesPurchase.ExpectedDrawable(q)!=expectedDrawable||expectedTexture!=q.Texture))return false;
                 }
             }
             return ClothingPurchaseCacheProof(sale.Receipt);

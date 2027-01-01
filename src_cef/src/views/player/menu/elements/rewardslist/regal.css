@@ -45,7 +45,7 @@
 #box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewards__title,#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .rewards__subtitle{display:none}
 #box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-grid{margin:0}
 #box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element,
-#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element.current{background:#1c1c1e}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element.current{background:#111113}
 #box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .reward__element.current{border-color:#ffffff80}
 #box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout button.regal-reward-state:not(.missed):not(.upcoming):not(.taked):not(.time){background:#fff;color:#000;border-color:#fff}
 
@@ -55,7 +55,7 @@
 #box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-reward-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;width:100%;margin:0;padding:0}
 #box-menu #rewardslist .regal-calendar-column{min-width:0;display:grid;gap:8px;grid-template-rows:auto 1fr}
 #box-menu #rewardslist .regal-calendar-weekday{text-align:center;font-size:12px;color:#b1b1b7;overflow-wrap:anywhere}
-#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-calendar-day{display:flex;flex-direction:column;gap:8px;padding:10px;justify-content:space-between;background:#1c1c1e;min-width:0;min-height:188px;height:auto}
+#box-menu #rewardslist.regal-reward-layout.regal-reward-layout.regal-reward-layout .regal-calendar-day{display:flex;flex-direction:column;gap:8px;padding:10px;justify-content:space-between;background:#111113;min-width:0;min-height:188px;height:auto}
 #box-menu #rewardslist .regal-calendar-day.current{border-color:#fff9}
 #box-menu #rewardslist .regal-calendar-date{display:flex;justify-content:space-between;align-items:center;color:#fff}
 #box-menu #rewardslist .regal-calendar-date strong{font:700 23px/1 'Regal Inter',Inter,sans-serif}
@@ -71,7 +71,7 @@
 #box-menu #rewardslist .regal-calendar-day.current .regal-calendar-state{color:#fff}
 #box-menu #rewardslist .regal-calendar-claim{background:#fff;color:#161616;border:0;border-radius:4px;padding:8px 6px;font:600 11px/1.25 'Regal Inter',Inter,sans-serif;cursor:pointer;white-space:normal;overflow-wrap:anywhere;min-width:0}
 #box-menu #rewardslist .regal-calendar-claim:focus-visible{outline:2px solid #fff;outline-offset:2px}
-#box-menu #rewardslist .regal-calendar-weekly{display:flex;align-items:center;gap:15px;margin-top:14px;background:#1c1c1e;border:1px solid #ffffff1a;border-radius:6px;padding:14px;min-height:91px}
+#box-menu #rewardslist .regal-calendar-weekly{display:flex;align-items:center;gap:15px;margin-top:14px;background:#111113;border:1px solid #ffffff1a;border-radius:6px;padding:14px;min-height:91px}
 #box-menu #rewardslist .regal-calendar-weekly-art{display:grid;place-items:center;width:60px;height:60px;flex:none;border:1px solid #ffffff10;border-radius:4px;background:#ffffff06;color:#b3b3b8}
 #box-menu #rewardslist .regal-calendar-weekly-art svg{width:36px;height:36px}
 #box-menu #rewardslist .regal-calendar-weekly-art img{height:56px;width:56px}

@@ -11,6 +11,9 @@ assert 'server.clothes.purchase' in core and 'CommitOfflineClear' in core and 'C
 assert 'CatalogPrice' in store and 'q.Category=="Masks"?q.BizType==11' in store
 assert 'InventoryBatchStore.Apply' in store and 'FactionResourceTransferStore.EqualScope' in store
 assert 'PublishClothingPurchase' in items and 'ClothesComponents.UpdateClothes(p,false)' in items and 'NAPI.Player.GetPlayerAccessoryDrawable' in items
+publish=items[items.index('internal static bool PublishClothingPurchase'):items.index('internal static IReadOnlyList<ItemsData> CaptureVirtualBagScope')]
+assert publish.index('c.Clothes.TryGetValue(component,out var desiredComponent)')<publish.index('ClothesComponents.UpdateClothes(p,false)')
+assert 'c.UsedClothes.TryGetValue(component,out var used)' in publish and 'NAPI.Player.GetPlayerClothesTexture(p,component)' in publish
 assert 'var earsData = ClothesComponentData[gender][ClothesComponent.Ears]' in (base/'Chars/ClothesComponents.cs').read_text()
 assert 'Core.ClothesPurchase.RestorePending' in main and 'ClothesPurchase.IsLoginPending' in (base/'Character/Load/Repository.cs').read_text()
 print('PASS: exact clothing shop/menu context, mask-only stock, cash/RB grant, scoped inventory/native proof')

@@ -59,7 +59,7 @@ test('post-spawn signal arriving before early error retries once; wrong actor or
 });
 test('server posts shared actor prewarm only after first IsSpawned commit, native actor bound by stats and reset on slots',()=>{
  const main=read('dotnet/resources/NeptuneEvo/Main.cs');
- assert.match(main,/characterData\.IsSpawned = true;\s*if\s*\(firstSpawn\)\s*Trigger\.ClientEvent\(player, "client\.regal\.ui\.prewarm", characterData\.UUID\);/);
+ assert.match(main,/characterData\.IsSpawned = true;\s*Character\.PassiveProgressRuntime\.BeginSpawn\(player\);\s*Character\.SurvivalRuntime\.BeginSpawn\(player\);\s*if\s*\(firstSpawn\)\s*Trigger\.ClientEvent\(player, "client\.regal\.ui\.prewarm", characterData\.UUID\);/);
  const hud=read('src_client/player/hud.js');
  assert.match(hud,/global\.regalUiActor = characterData\.UUID/);
  assert.match(hud,/gm\.events\.add\('toslots'[\s\S]{0,200}global\.regalUiActor = null/);

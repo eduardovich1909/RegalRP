@@ -174,9 +174,15 @@ namespace NeptuneEvo.Core
                 var next=JsonConvert.DeserializeObject<HairData>(after.Hair);if(next==null)return false;custom.Hair=next;
                 // Existing hat/mask concealment controls the actual drawable.
                 // Explicitly apply color even when only the color was purchased.
-                ClothesComponents.SetHat(p,c.Gender);ClothesComponents.UpdateClothes(p,false);
+                // SetHat calculates the actual (possibly concealed) drawable. Use
+                // a fresh staged value: UpdateClothes consumes and clears Clothes.
+                c.Clothes.Remove(2);
+                ClothesComponents.SetHat(p,c.Gender);
+                if(!c.Clothes.TryGetValue(2,out var desired))return false;
+                int expectedDrawable=desired.Drawable,expectedTexture=desired.Texture;
+                ClothesComponents.UpdateClothes(p,false);
                 NAPI.Player.SetPlayerHairColor(p,(byte)next.Color,(byte)next.HighlightColor);
-                if(!c.Clothes.TryGetValue(2,out var desired)||!c.UsedClothes.TryGetValue(2,out var used)||used.Drawable!=desired.Drawable||NAPI.Player.GetPlayerClothesDrawable(p,2)!=desired.Drawable||NAPI.Player.GetPlayerHairColor(p)!=(byte)next.Color)return false;
+                if(!c.UsedClothes.TryGetValue(2,out var used)||used.Drawable!=expectedDrawable||used.Texture!=expectedTexture||NAPI.Player.GetPlayerClothesDrawable(p,2)!=expectedDrawable||NAPI.Player.GetPlayerClothesTexture(p,2)!=expectedTexture||NAPI.Player.GetPlayerHairColor(p)!=(byte)next.Color)return false;
             }
             else if(q.Kind==2)
             {

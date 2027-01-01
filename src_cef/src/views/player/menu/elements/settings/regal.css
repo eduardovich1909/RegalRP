@@ -53,4 +53,4 @@
 #box-menu #sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .graphite-compact .sound__header{grid-column:1/-1}
 #box-menu #sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .graphite-compact .sound__element{grid-template-columns:minmax(0,1fr) minmax(110px,35%);gap:10px}
 @media(max-width:1250px){#box-menu #sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .sound__scroll.graphite-compact{grid-template-columns:1fr}}
-#box-menu #sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .switch input:checked+.slider:before{background:#1c1c1e}
+#box-menu #sound__settings.regal-settings-layout.regal-settings-layout.regal-settings-layout .switch input:checked+.slider:before{background:#111113}

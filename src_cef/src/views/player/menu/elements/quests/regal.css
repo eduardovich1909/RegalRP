@@ -60,13 +60,13 @@
 #box-menu .regal-quest-action{background:#a2aab00b;border-color:#c5c6cf29;min-height:44px}
 #box-menu .regal-quest-action.primary{background:#ffffff22;border-color:#ffffff65}
 #box-menu .regal-quest-reward-grid>div{background:#a2aab00b;border-color:#c5c6cf29}
-#box-menu .regal-quest-entry.active,#box-menu .regal-quest-step.current .regal-quest-step-index{background:#1c1c1e;border-color:#ffffff80;color:#fff}
+#box-menu .regal-quest-entry.active,#box-menu .regal-quest-step.current .regal-quest-step-index{background:#111113;border-color:#ffffff80;color:#fff}
 #box-menu .regal-quest-action.primary{background:#fff;color:#000;border-color:#fff}
-#box-menu .regal-quest-reward-grid>div{background:#1c1c1e;border-color:#ffffff20}
+#box-menu .regal-quest-reward-grid>div{background:#111113;border-color:#ffffff20}
 
-#box-menu .regal-quest-step-index{width:28px;height:28px;background:#1c1c1e;color:#a0a0a5}
+#box-menu .regal-quest-step-index{width:28px;height:28px;background:#111113;color:#a0a0a5}
 #box-menu .regal-quest-step-index svg{width:18px;height:18px}
-#box-menu .regal-quest-step.current .regal-quest-step-index,#box-menu .regal-quest-step.done .regal-quest-step-index{color:#fff;border-color:#ffffff75;background:#1c1c1e}
+#box-menu .regal-quest-step.current .regal-quest-step-index,#box-menu .regal-quest-step.done .regal-quest-step-index{color:#fff;border-color:#ffffff75;background:#111113}
 #box-menu .regal-quest-reward-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:570px}
 #box-menu .regal-quest-reward-grid>div{flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:8px 10px;min-width:0;min-height:64px}
 #box-menu .regal-quest-reward-grid strong{font-size:14px;letter-spacing:0;overflow-wrap:anywhere;line-height:1.35}

@@ -7,7 +7,7 @@
     {:else if index===1}
         <path d="M4 17l3.2-7h17.6l3.2 7v7H4zM7 17h18M4 24v3h4v-3m16 0v3h4v-3M8 20h3m10 0h3"/>
     {:else if index===2}
-        <path d="M3 8h16v15H3zM19 13h6l4 5v5h-10M21 13v6h8"/><circle cx="9" cy="24" r="3" fill="#1c1c1e"/><circle cx="24" cy="24" r="3" fill="#1c1c1e"/><path d="M3 12h16"/>
+        <path d="M3 8h16v15H3zM19 13h6l4 5v5h-10M21 13v6h8"/><circle cx="9" cy="24" r="3" fill="#111113"/><circle cx="24" cy="24" r="3" fill="#111113"/><path d="M3 12h16"/>
     {:else if index===3}
         <path d="M3 19h26l-5 7H8zM9 19v-8h14l4 8M14 11V6h6v5M3 29q3-2 6 0t6 0 6 0 6 0"/>
     {:else if index===4}
