@@ -8,7 +8,7 @@ function setup(){
  let now=2000;
  const sandbox={global:{menuCheck:()=>false,menuOpen:()=>{},menuClose:()=>{}},
   gm:{events:{add:(n,f)=>handlers.set(n,f)},discord:()=>{}},translateText:x=>x,Date:class{getTime(){return now;}},
-  mp:{events:{call:(n,...a)=>handlers.get(n)?.(...a),callRemote:(...a)=>remote.push(a)},gui:{emmit:x=>emits.push(x)}}};
+  mp:{game:{joaat:s=>s,vehicle:{getVehicleModelMaxSpeed:s=>s==="Faggio"?28.2826786:NaN}},events:{call:(n,...a)=>handlers.get(n)?.(...a),callRemote:(...a)=>remote.push(a)},gui:{emmit:x=>emits.push(x)}}};
  vm.runInNewContext(source,sandbox);
  return {handlers,remote,emits,advance:()=>now+=2000};
 }
@@ -40,4 +40,11 @@ test('one-hour configured free mower supports zero quote, not unknown duration',
  handlers.get('client.rentcar.buy')(95,0,2,0);
  handlers.get('client.rentcar.buy')(95,0,1,0);
  assert.deepEqual(remote,[['server.rentcar.buy',95,0,1,0]]);
+});
+test('native projects model speed in rounded kilometres per hour, missing speed stays null',()=>{
+ const {handlers,emits}=setup();
+ handlers.get('client.rentcar.open')(JSON.stringify([row,[9,'Unknown',1,true,[1]]]));
+ const data=JSON.parse(emits[0].slice(emits[0].indexOf('[',emits[0].indexOf('PlayerRentCar')),-2));
+ assert.equal(data[0].MaxSpeedKmh,102);
+ assert.equal(data[1].MaxSpeedKmh,null);
 });

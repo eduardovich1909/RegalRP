@@ -1,6 +1,14 @@
 let rentQuotes = null;
 let lastRentCar = 0;
 const validQuote = n => Number.isInteger(n) && n >= 0 && n <= 2147483647;
+// Native model metadata is an estimate, never a purchase quote or a fabricated figure.
+const maxSpeedKmh = model => {
+    try {
+        const meters = mp.game.vehicle.getVehicleModelMaxSpeed(mp.game.joaat(model));
+        const kmh = Math.round(meters * 3.6);
+        return Number.isFinite(meters) && Number.isSafeInteger(kmh) && kmh > 0 && kmh <= 10000 ? kmh : null;
+    } catch (_) { return null; }
+};
 gm.events.add('client.rentcar.open', (json) => {
     if (global.menuCheck()) return;
     let rows;
@@ -13,7 +21,7 @@ gm.events.add('client.rentcar.open', (json) => {
             !validQuote(item[2]) || typeof item[3] !== 'boolean' || !Array.isArray(item[4]) ||
             item[4].length !== (item[3] ? 1 : 8) || !item[4].every(validQuote) || known.has(item[0])) continue;
         known.add(item[0]);
-        cars.push({ Id: item[0], Model: item[1], Price: item[2], IsJob: item[3], Prices: item[4] });
+        cars.push({ Id: item[0], Model: item[1], Price: item[2], IsJob: item[3], Prices: item[4], MaxSpeedKmh: maxSpeedKmh(item[1]) });
     }
     rentQuotes = new Map(cars.map(item => [item.Id, item.Prices]));
     global.menuOpen();

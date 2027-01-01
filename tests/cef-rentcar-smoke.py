@@ -41,30 +41,20 @@ with sync_playwright() as p:
     page.wait_for_function("Array.from(document.querySelectorAll('.rent-card .rent-brand-logo')).length===6&&Array.from(document.querySelectorAll('.rent-card .rent-brand-logo')).every(i=>i.complete&&i.naturalWidth>0)")
     assert len(set(cards.locator(".rent-photo").evaluate_all("items=>items.map(i=>i.src)")))==6
     print("PASS six exact model photos, manufacturers and no power icon")
-    open1=cards.nth(0).get_by_role("button",name="Арендовать",exact=True)
-    open1.focus();page.keyboard.press("Enter")
+    open1=cards.nth(0).locator("button")
     detail=root.locator(".rent-detail");detail.wait_for()
     slider=detail.get_by_role("slider",name="Срок аренды")
     slider.focus();page.keyboard.press("End")
     assert slider.input_value()=="8"
     detail.get_by_role("button",name="Цвет 3",exact=True).click()
-    page.keyboard.press("Escape");detail.wait_for(state="detached")
-    assert open1.evaluate("e=>document.activeElement===e"),"focus not restored"
-    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rentcar.exit').length")==0
-    job=cards.nth(4).get_by_role("button",name="Арендовать",exact=True)
-    job.click();detail.wait_for();assert detail.get_by_role("slider").count()==0
+    cards.nth(4).locator("button").click()
+    assert detail.get_by_role("slider").count()==0
     detail.get_by_role("button",name="Арендовать сейчас").click()
     assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rentcar.buy')")==[["client.rentcar.buy",105,0,1,500]],"stale hours/color on job rental"
-    print("PASS Escape back, focus restored, exact server ID, job 1h reset")
-    page.keyboard.press("Escape");detail.wait_for(state="detached")
+    print("PASS simultaneous catalog, exact server ID, job 1h reset")
     page.evaluate("window.charStore.charLVL(3);window.accountStore.accountVip(1);window.charStore.charMoney(100000);window.__regalCalls=[]")
-    # Local store mutations do not rewrite an already issued server quote.
-    open1.click();detail.wait_for()
-    assert "150" in detail.locator(".rent-total").inner_text()
-    page.keyboard.press("Escape");detail.wait_for(state="detached")
+    open1.click();assert "150" in detail.locator(".rent-total").inner_text()
     page.evaluate("rows=>window.router.setView('PlayerRentCar',JSON.stringify(rows))",with_quotes(items,1,3))
-    open1=cards.nth(0).get_by_role("button",name="Арендовать",exact=True)
-    open1.click();detail.wait_for()
     assert "202" in detail.locator(".rent-total").inner_text(),"server midpoint quote is 202, not JS half-up"
     slider=detail.get_by_role("slider",name="Срок аренды");slider.focus();page.keyboard.press("ArrowRight")
     assert slider.input_value()=="2"
@@ -76,22 +66,18 @@ with sync_playwright() as p:
     page.evaluate("window.charStore.charMoney(100000)")
     detail.get_by_role("button",name="Арендовать сейчас").focus();page.keyboard.press("Enter")
     assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rentcar.buy')")==[["client.rentcar.buy",101,3,2,405]]
-    page.keyboard.press("Escape");detail.wait_for(state="detached")
     page.keyboard.press("Escape")
     assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rentcar.exit')")==[["client.rentcar.exit"]]
     print("PASS exact rate/total, money check, native keyboard purchase and exit")
     page.evaluate("rows=>{window.__regalCalls=[];window.router.setView('PlayerRentCar',JSON.stringify(rows))}",with_quotes([{"Id":95,"Model":"mower","Price":0,"IsJob":True}]))
-    root.locator(".rent-card").get_by_role("button",name="Арендовать",exact=True).click()
-    detail.wait_for()
-    assert "$0" in detail.locator(".rent-total").inner_text()
+    assert "$ 0" in detail.locator(".rent-total").inner_text()
     detail.get_by_role("button",name="Арендовать сейчас").click()
     assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rentcar.buy')")==[["client.rentcar.buy",95,0,1,0]]
-    page.keyboard.press("Escape");detail.wait_for(state="detached")
-    # Unknown and malformed artwork should be explicit, not an unrelated vehicle.
-    page.evaluate("""()=>{window.router.setView('PlayerRentCar',JSON.stringify([{Id:900,Model:'unlisted_model',Price:1,IsJob:false,Prices:[1,2,3,4,5,6,7,8]}]));}""")
+    # Unknown and malformed artwork remains explicit.
+    page.evaluate("()=>{window.router.setView('PlayerRentCar',JSON.stringify([{Id:900,Model:'unlisted_model',Price:1,IsJob:false,Prices:[1,2,3,4,5,6,7,8]}]));}")
     assert root.locator(".rent-card").count()==1
-    assert root.get_by_text("Изображение отсутствует",exact=True).count()==1
-    assert root.locator(".rent-photo").count()==0
+    assert root.locator(".rent-card .rent-empty-photo").count()==1
+    assert root.locator(".rent-card .rent-photo").count()==0
     page.evaluate("window.router.setView('PlayerRentCar',JSON.stringify([{Id:900,Model:'unlisted_model',Price:1,IsJob:false,Prices:[0]}]))")
     assert root.get_by_text("Нет доступного транспорта",exact=True).count()==1
     page.evaluate("window.router.setView('PlayerRentCar','not-json')")
@@ -134,7 +120,7 @@ with sync_playwright() as p:
         assert actual["logo"]==(f"cloud/vehicleBrands/{brand}.png" if brand else None),(key,actual)
         assert actual["photoDimensions"]==([expected["width"],expected["height"]] if has_photo else None),(key,actual)
         assert actual["logoDimensions"]==([384,384] if brand else None),(key,actual)
-    assert root.locator(".rent-empty-photo").count()==2
+    assert root.locator(".rent-card .rent-empty-photo").count()==2
     assert len({r["photo"] for r in results if r["photo"]})==100
     assert len({r["logo"] for r in results if r["logo"]})==32
     print("PASS all 102 live CEF rental cards: 100 exact decoded photo paths, 78 manufacturer instances over 32 unique emblems, only 2 honest custom photo gaps")
@@ -144,7 +130,7 @@ with sync_playwright() as p:
     assert len(civilian)==12,civilian
     page.evaluate("items=>{window.charStore.charLVL(1);window.accountStore.accountVip(0);window.router.setView('PlayerRentCar',JSON.stringify(items));}",with_quotes(civilian))
     page.wait_for_function("""()=>document.querySelectorAll('.rent-card').length===12&&document.querySelectorAll('.rent-card .rent-photo').length===12&&[...document.querySelectorAll('.rent-photo,.rent-brand-logo')].every(img=>img.complete&&img.naturalWidth>0)""")
-    assert root.locator(".rent-empty-photo").count()==0
+    assert root.locator(".rent-card .rent-empty-photo").count()==0
     print("PASS all 12 civilian motorcycle cards have exact photos and matching logos")
     screenshot=os.environ.get("REGAL_RENTAL_ART_SCREENSHOT")
     if screenshot:

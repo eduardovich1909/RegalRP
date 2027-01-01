@@ -1,0 +1,2 @@
+# REGAL rental interface
+Approved after adding maximum model speed. One graphite screen with simultaneous catalog and booking panel, real art, server tariff by duration, configured color palette, and current cash. Native estimates model maximum speed from GTA model metadata in m/s converted to rounded km/h; unavailable values remain unknown. No game physics, settlement or database changes. Selection resets color and duration; job rentals are restricted to their existing one-hour quote. The existing native quote validator is authoritative, ESC closes the interface.

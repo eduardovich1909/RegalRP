@@ -1,337 +1,260 @@
 #arenda-page
     position: absolute
     inset: 0
-    display: flex
-    align-items: center
-    justify-content: center
-    box-sizing: border-box
-    padding: clamp(20px, 3vw, 48px)
+    background: #0b0c0d
+    color: #f4f4f5
     font-family: 'Regal Inter', Inter, Arial, sans-serif
-    font-size: 16px
-    font-weight: 400
-    color: #fff
-    pointer-events: none
-
-    .rent-panel, .rent-detail
-        pointer-events: auto
-        box-sizing: border-box
-        border: 1px solid rgba(255,255,255,.15)
-        border-radius: 10px
-        background: rgba(14,16,20,.72)
-        text-shadow: 0 1px 3px rgba(0,0,0,.48)
-        max-width: 100%
-        max-height: 100%
-        min-height: 0
-
-    .rent-panel
-        display: flex
-        flex-direction: column
-        width: min(960px, 63vw, 100%)
-        padding: 20px 24px 16px
-        gap: 16px
-        &[hidden]
-            display: none
-
-    .rent-header
-        display: flex
-        flex: 0 0 auto
-        align-items: flex-start
-        justify-content: space-between
-        gap: 16px
-        min-width: 0
-        > div
-            min-width: 0
-        h1
-            margin: 0
-            color: #fff
-            font-size: clamp(22px, 1.56vw, 30px)
-            font-weight: 700
-            line-height: 1.2
-            overflow-wrap: anywhere
-        p
-            margin: 7px 0 0
-            color: #E1E3E5
-            font-size: 15px
-            line-height: 1.45
-            max-width: 760px
-
-    .rent-close
-        flex: 0 0 auto
-        display: inline-flex
-        align-items: center
-        gap: 6px
+    font-size: min(.833333vw,1.48148vh)
+    font-variant-numeric: tabular-nums
+    box-sizing: border-box
+    overflow: hidden
+    h1,h2,p
+        padding: 0
         margin: 0
-        padding: 6px 0
-        border: 0
-        background: transparent
-        color: #E1E3E5
-        font-family: inherit
-        font-size: 14px
-        font-weight: 400
-        cursor: pointer
-        text-shadow: inherit
-        white-space: nowrap
-        kbd
-            color: #fff
-            font-family: inherit
-            font-size: 12px
-            background: rgba(255,255,255,.12)
-            border: 1px solid rgba(255,255,255,.20)
-            border-radius: 3px
-            padding: 3px 6px
-        &:hover
-            color: #fff
-
-    .rent-grid
-        display: grid
-        grid-template-columns: repeat(3, minmax(0, 1fr))
-        gap: 12px
-        align-content: start
-        min-height: 0
-        overflow-y: auto
-        overflow-x: hidden
-        padding-right: 3px
-        // The header remains visible even while larger rental fleets scroll.
-        scrollbar-width: thin
-        scrollbar-color: rgba(255,255,255,.40) transparent
-
-    .rent-grid::-webkit-scrollbar, .rent-detail::-webkit-scrollbar
-        width: 4px
-    .rent-grid::-webkit-scrollbar-thumb, .rent-detail::-webkit-scrollbar-thumb
-        border-radius: 4px
-        background: rgba(255,255,255,.38)
-
-    .rent-card
+    button
+        font: inherit
+        color: inherit
         box-sizing: border-box
+        border: 0
+        cursor: pointer
+        border-radius: .6em
+        &:focus-visible
+            outline: 2px solid white
+            outline-offset: -2px
+    .rent-header
+        position: absolute
+        top: 5vh
+        left: 4.17vw
+        right: 4.17vw
+        height: 7.13vh
         display: flex
-        flex-direction: column
-        gap: 6px
-        min-width: 0
-        padding: 13px 14px 12px
-        border: 1px solid rgba(255,255,255,.14)
-        border-radius: 6px
-        background: rgba(10,12,15,.42)
-
-    .rent-card__header, .rent-detail__identity
-        display: flex
-        justify-content: space-between
         align-items: flex-start
-        gap: 8px
-        min-width: 0
-
-    .rent-card__header
-        min-height: 46px
-
-    .rent-card__identity
-        min-width: 0
-        h2
-            margin: 0
+        justify-content: space-between
+        border-bottom: 1px solid #25272a
+        h1
+            font-size: 2.375em
             font-weight: 700
-            font-size: clamp(17px, 1.04vw, 20px)
-            line-height: 1.25
-            overflow-wrap: anywhere
-        span
-            display: block
-            color: #D0D2D6
-            font-size: 12px
-            line-height: 1.35
-            margin-top: 4px
-            overflow-wrap: anywhere
-
-    .rent-brand-logo
-        flex: 0 0 auto
-        width: 38px
-        height: 38px
-        object-fit: contain
-        display: block
-        pointer-events: none
-
-    .rent-card__image, .rent-detail__image
+    .rent-account
         display: flex
-        align-items: center
-        justify-content: center
+        gap: 1.8em
+        align-items: flex-start
+        div
+            display: flex
+            flex-direction: column
+            align-items: flex-end
+            gap: .3em
+            span
+                color: #a4a7ad
+                font-size: .9375em
+            strong
+                font-size: 1.75em
+        .rent-close
+            display: flex
+            align-items: center
+            gap: .75em
+            background: #202124
+            padding: .65em .8em
+            font-size: 1.0625em
+        kbd
+            background: #393b3e
+            border-radius: .35em
+            font: inherit
+            font-weight: 700
+            font-size: .82em
+            padding: .65em .9em
+    .rent-label
+        position: absolute
+        left: 4.17vw
+        top: 14.91vh
+        font-size: 1.5625em
+        font-weight: 700
+    .rent-panel
+        position: absolute
+        left: 4.17vw
+        width: 60.21vw
+        top: 20.19vh
+        bottom: 18.15vh
         min-width: 0
-        background: transparent
-
-    .rent-card__image
-        height: clamp(90px, 5.52vw, 106px)
-        flex: 0 0 auto
-
+        overflow: hidden
+    .rent-grid
+        height: 100%
+        display: grid
+        grid-template-columns: repeat(3,minmax(0,1fr))
+        grid-auto-rows: 30vh
+        align-content: start
+        overflow-y: auto
+        scrollbar-width: thin
+        gap: 1.48vh .94vw
+        padding-right: .4em
+    .rent-card
+        min-width: 0
+        min-height: 0
+        .rent-card__button
+            width: 100%
+            height: 100%
+            display: flex
+            flex-direction: column
+            gap: .5em
+            text-align: left
+            padding: 1.2em
+            background: #212326
+            border: 1px solid #282a2d
+            border-radius: .8em
+            &.active
+                background: #303236
+                border: 1px solid #f3f3f4
+        .rent-card__header,.rent-card__footer
+            display: flex
+            align-items: center
+            justify-content: space-between
+            gap: .6em
+            flex-shrink: 0
+            width: 100%
+        h2
+            font-size: 1.3125em
+            font-weight: 700
+            min-width: 0
+            overflow: hidden
+            white-space: nowrap
+            text-overflow: ellipsis
+        .rent-price
+            font-size: 1.375em
+            font-weight: 700
+            white-space: nowrap
+            span
+                color: #a6a9ae
+                font-weight: 400
+                font-size: .75em
+        .rent-card-speed
+            color: #c7c9cd
+            font-size: 1.0625em
+            white-space: nowrap
+        .rent-card__image
+            flex: 1
+            min-height: 0
+            width: 100%
+            display: grid
+            place-items: center
+            overflow: hidden
     .rent-photo
-        display: block
         width: 100%
         height: 100%
         object-fit: contain
-        pointer-events: none
-        filter: drop-shadow(0 4px 5px rgba(0,0,0,.32))
-
-    .rent-empty-photo
-        color: #D0D2D6
-        font-size: 13px
+        min-height: 0
+    .rent-brand-logo
+        width: 3em
+        height: 2.75em
+        flex-shrink: 0
+        object-fit: contain
+    .rent-empty-photo,.rent-empty
+        color: #a6a9ae
+        font-size: 1em
         text-align: center
-
-    .rent-card__footer
-        display: grid
-        grid-template-columns: minmax(0, 1fr) minmax(104px, 1fr)
-        align-items: center
-        gap: 8px
-        margin-top: auto
-
-    .rent-price
-        font-size: 16px
-        line-height: 1.25
-        font-weight: 700
-        white-space: nowrap
-        span
-            font-size: 12px
-            font-weight: 400
-            color: #D6D7DA
-
-    .rent-card__button, .rent-buy
-        appearance: none
-        border: 2px solid transparent
-        border-radius: 4px
-        background: rgba(255,255,255,.96)
-        color: #13161A
-        font-family: inherit
-        font-weight: 700
-        cursor: pointer
-        text-shadow: none
-        min-width: 0
-        &:hover
-            background: #fff
-            border-color: #D6293E
-
-    .rent-card__button
-        min-height: 36px
-        padding: 6px 8px
-        font-size: 14px
-        line-height: 1.25
-        white-space: normal
-
     .rent-empty
-        grid-column: 1 / -1
-        padding: 48px 0
-        text-align: center
-        color: #D6D7DA
-
+        grid-column: 1/-1
+        padding: 1em
     .rent-detail
+        position: absolute
+        top: 14.91vh
+        bottom: 18.15vh
+        right: 4.17vw
+        width: 30.57vw
         display: flex
         flex-direction: column
-        width: min(492px, 100%)
-        padding: 22px 24px 24px
-        gap: 14px
+        box-sizing: border-box
+        padding: 1.75em
+        border-radius: .9em
+        background: #191a1c
+        gap: .9em
         overflow: auto
-        background: rgba(14,16,20,.78)
-        .rent-header h1
-            font-size: 25px
-        .rent-card__identity h2
-            font-size: 23px
-        .rent-card__identity span
-            font-size: 14px
-        .rent-brand-logo
-            width: 50px
-            height: 50px
-
-    .rent-detail__image
-        height: 172px
-        flex: 0 0 auto
-
-    .rent-duration, .rent-color
-        flex: 0 0 auto
-        min-width: 0
-
-    .rent-detail__label
-        display: flex
-        justify-content: space-between
-        align-items: baseline
-        gap: 8px
-        font-size: 15px
-        font-weight: 700
-        line-height: 1.35
-
-    .rent-duration input
-        display: block
-        width: 100%
-        margin: 10px 0 4px
-        accent-color: #D6293E
-        cursor: pointer
-
-    .rent-range-labels
-        display: flex
-        justify-content: space-between
-        gap: 8px
-        color: #D0D2D6
-        font-size: 12px
-        line-height: 1.35
-
-    .rent-color__list
-        display: flex
-        flex-wrap: wrap
-        gap: 8px
-        margin-top: 10px
-
-    .rent-color__button
-        appearance: none
-        display: block
-        flex: 0 0 auto
-        width: 34px
-        height: 34px
-        border: 1px solid rgba(255,255,255,.26)
-        border-radius: 4px
-        cursor: pointer
-        &.active
-            border: 2px solid #D6293E
-            outline: 1px solid rgba(255,255,255,.7)
-
-    .rent-buy
-        display: flex
-        align-items: center
-        justify-content: space-between
-        gap: 12px
-        flex: 0 0 auto
-        margin-top: 2px
-        min-height: 52px
-        padding: 10px 16px
-        font-size: 17px
-        .rent-total
-            font-size: 18px
-            white-space: nowrap
-
-    button:focus-visible, input:focus-visible
-        outline: 2px solid #D6293E
-        outline-offset: 2px
-
-@media (max-width: 1160px)
-    #arenda-page
-        .rent-grid
-            grid-template-columns: repeat(2, minmax(0, 1fr))
-        .rent-panel
-            width: min(720px, 100%)
-
-@media (max-width: 560px)
-    #arenda-page
-        padding: 10px
-        .rent-panel, .rent-detail
-            padding: 14px
-        .rent-grid
-            grid-template-columns: minmax(0, 1fr)
-        .rent-header
-            gap: 8px
-        .rent-close
-            font-size: 12px
-
-@media (max-height: 720px)
-    #arenda-page
-        padding-top: 18px
-        padding-bottom: 18px
-        .rent-panel
-            gap: 12px
-            padding: 14px 18px
-        .rent-card__image
-            height: 90px
-        .rent-detail
-            gap: 10px
-            padding: 16px 20px
+        .rent-detail__identity
+            display: flex
+            justify-content: space-between
+            align-items: flex-start
+            gap: .5em
+            flex-shrink: 0
+            div
+                min-width: 0
+            h2
+                font-size: 1.9375em
+                font-weight: 700
+                overflow: hidden
+                text-overflow: ellipsis
+                white-space: nowrap
+            p
+                margin-top: .25em
+                color: #a6a9ae
+                font-size: 1em
+                strong
+                    margin-left: .55em
+                    color: #f4f4f5
         .rent-detail__image
-            height: 130px
+            flex: 1
+            min-height: 0
+            display: grid
+            place-items: center
+            overflow: hidden
+        .rent-duration,.rent-color
+            flex-shrink: 0
+        .rent-detail__label
+            display: flex
+            align-items: center
+            justify-content: space-between
+            font-size: 1.25em
+            font-weight: 700
+            gap: .5em
+        .rent-job-duration
+            flex-shrink: 0
+        #rent-hours
+            width: 100%
+            margin: 1.1em 0 .6em
+            height: .3em
+            border-radius: .2em
+            background: linear-gradient(to right,#eeeeef 0 var(--range-progress),#393b3e var(--range-progress) 100%)
+            appearance: none
+            cursor: pointer
+            &::-webkit-slider-thumb
+                appearance: none
+                width: 1.1em
+                height: 1.1em
+                border-radius: 50%
+                background: #eeeeef
+        .rent-range-labels
+            display: flex
+            justify-content: space-between
+            color: #a6a9ae
+            font-size: .9375em
+        .rent-color__list
+            display: grid
+            grid-template-columns: repeat(9,minmax(0,1fr))
+            gap: .85em
+            margin-top: .8em
+        .rent-color__button
+            aspect-ratio: 1
+            border: 1px solid #414347
+            border-radius: .45em
+            &.active
+                border: 2px solid #eeeeee
+        .rent-bottom
+            flex-shrink: 0
+            border-top: 1px solid #333438
+            padding-top: 1em
+            div
+                display: flex
+                justify-content: space-between
+                align-items: center
+                gap: .5em
+                span
+                    color: #b7b9be
+                    font-size: 1.1875em
+                strong
+                    font-size: 2em
+                    font-weight: 700
+            .rent-buy
+                width: 100%
+                height: 2.4em
+                margin-top: .8em
+                background: #ededee
+                color: #171819
+                font-size: 1.375em
+                font-weight: 700
