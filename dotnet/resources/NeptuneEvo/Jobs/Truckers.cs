@@ -27,7 +27,7 @@ namespace NeptuneEvo.Jobs
         {
             for (int i = 0; i < GetProduct.Count; i++)
             {
-                Main.CreateBlip(new Main.BlipData(557, LangFunc.GetText(LangType.Ru, DataName.ZagruzkaTovara), GetProduct[i], 84, true));
+                Main.CreateBlip(new Main.BlipData(477, LangFunc.GetText(LangType.Ru, DataName.ZagruzkaTovara), GetProduct[i], 84, true));
                 CustomColShape.CreateCylinderColShape(GetProduct[i], 50F, 2F, 0, ColShapeEnums.GetProductTrucker);
             }
         }

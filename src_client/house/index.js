@@ -44,8 +44,9 @@ gm.events.add('client.vehicle.action', (number, action) => {//+
 let garageUpgradeToken=null;
 gm.events.add('client.garage.upgrade.offer', token=>{garageUpgradeToken=typeof token==="string"&&/^[a-f0-9]{32}$/i.test(token)?token:null;});
 gm.events.add('client.garage.update', () => {//+
+    const token=garageUpgradeToken;garageUpgradeToken=null;
     mp.events.call('client.house.close');
-    const token=garageUpgradeToken;garageUpgradeToken=null;if(token)mp.events.callRemote('server.garage.upgrade.confirm',token);
+    if(token)mp.events.callRemote('server.garage.upgrade.confirm',token);
 });
 
 //

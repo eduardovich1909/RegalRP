@@ -38,7 +38,7 @@ namespace NeptuneEvo.Houses.Rieltagency
 
         public static void OnResourceStart()
         {
-            Main.CreateBlip(new Main.BlipData(374, LangFunc.GetText(LangType.Ru, DataName.Rieltorskoye), new Vector3(-710.49, 267.8656, 83.14731), 2, true));
+            Main.CreateBlip(new Main.BlipData(350, LangFunc.GetText(LangType.Ru, DataName.Rieltorskoye), new Vector3(-710.49, 267.8656, 83.14731), 2, true));
             PedSystem.Repository.CreateQuest("a_m_y_business_02", new Vector3(-710.49, 267.8656, 83.14731), -92.04525f, title: "~y~NPC~w~ Илон Таск\nРиэлтор", colShapeEnums: ColShapeEnums.Rieltagency);
         }
         

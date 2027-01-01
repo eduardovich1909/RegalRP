@@ -46,9 +46,9 @@ namespace NeptuneEvo.Fractions
                 //Main.CreateBlip(new Main.BlisessionData(487, "Merryweather Security", new Vector3(-144.3048, -593.54, 211.76), 4, true, 1.5f));
                 //Main.CreateBlip(new Main.BlisessionData(661, "The Lost", FractionSpawns[16], 4, true, 1.3f));
                
-                Main.CreateBlip(new Main.BlipData(459, "News", LsNewsSystem.LSNewsCoords[0], 4, true, 1.3f));
+                Main.CreateBlip(new Main.BlipData(184, "News", LsNewsSystem.LSNewsCoords[0], 4, true, 1.3f));
 
-                Main.CreateBlip(new Main.BlipData(621, LangFunc.GetText(LangType.Ru, DataName.Bolnica), Ems.emsCheckpoints[0], 1, true));
+                Main.CreateBlip(new Main.BlipData(61, LangFunc.GetText(LangType.Ru, DataName.Bolnica), Ems.emsCheckpoints[0], 1, true));
                 
                 Main.CreateBlip(new Main.BlipData(60, "FIB", Fbi.GpsPosition, 4, true));
                 

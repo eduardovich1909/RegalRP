@@ -9,6 +9,7 @@ const clearResidentState=()=>{residentPending=null;residentResult=null;residentT
 gm.events.add(clientName + "load", (houseId) => {
     if(!Number.isSafeInteger(houseId)||houseId<0)return;
     expectedHouse=houseId;houseData={};menuAccess=[];residentsData={};garagesData={};houseFurnitures=[];
+    mp.events.call("client.garage.upgrade.offer",null);
     paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);clearResidentState();revision++;
     mp.events.callRemote(serverName + "load",houseId);
 });
@@ -69,6 +70,7 @@ gm.events.add(clientName + "close", () => {//+
         mp.events.callRemote('server.house.close');
 
     isCloseRemote = false;
+    mp.events.call("client.garage.upgrade.offer",null);
     expectedHouse=null;houseData={};menuAccess=[];residentsData={};paidFlagTokens=Object.create(null);furnitureTokens=Object.create(null);clearResidentState();revision++;
 });
 

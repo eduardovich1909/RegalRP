@@ -7,7 +7,10 @@ events['client.furniture.open']('[]',first);events['client.furniture.buy']('Шк
 events['client.furniture.cash.offer'](next);events['client.furniture.buy']('Стол',0);assert.deepEqual(calls.splice(0),[['server.furniture.cash.confirm',next,'Стол']]);
 events['client.furniture.buy']('Стол',1);assert.deepEqual(calls.splice(0),[]);
 events['client.furniture.cash.offer'](next);events['client.furniture.buy']('Стол',1);events['client.furniture.buy']('Стол',1);assert.deepEqual(calls.splice(0),[['server.furniture.craft.confirm',next,'Стол']]);
-const init=offers=>events['client.phone.house.init']('[]','[]','{}','{}','{}','{}','[]','{}',null,JSON.stringify(offers));
+const init=(offers,id=7)=>events['client.phone.house.init']('[]','[]','{}',JSON.stringify({id,isOwner:true,scope:123}),'{}','{}','[]','{}',null,JSON.stringify(offers));
+init({shop:first});events['client.phone.house.fBuy']('Шкаф');assert.deepEqual(calls.splice(0),[]);
+events['client.phone.house.load'](7);assert.deepEqual(calls.splice(0),[['server.phone.house.load',7]]);
+init({shop:first},8);events['client.phone.house.fBuy']('Шкаф');assert.deepEqual(calls.splice(0),[]);
 init({0:first,1:next});events['client.phone.house.fUse'](1,0);events['client.phone.house.fUse'](0,0);assert.deepEqual(calls.splice(0),[['server.furniture.sell.confirm',next,1]]);
 events['client.phone.house.fUse'](0,1);assert.deepEqual(calls.splice(0),[['server.house.furniture.use',0,1]]);
 init({shop:first});events['client.phone.house.fBuy']('Шкаф');assert.deepEqual(calls.splice(0),[['server.furniture.cash.confirm',first,'Шкаф']]);

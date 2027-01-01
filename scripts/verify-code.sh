@@ -95,6 +95,7 @@ node tests/regal-car-hud-telemetry.mjs
 node tests/regal-hud-v30-vehicle.mjs
 python3 tests/check_regal_hud_v30_contract.py
 python3 tests/check_regal_passport_contract.py
+python3 tests/check_regal_blip_cleanup_contract.py
 python3 tests/check_f2_transparency_contract.py
 python3 tests/check_hud_layout_contract.py
 node tests/regal-hud-chat-layout.mjs

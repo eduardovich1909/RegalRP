@@ -109,11 +109,6 @@ namespace NeptuneEvo.Players.Phone.Gps
             funCategory.Items.Add(new GpsItem("Клуб Vanilla", 141.3792f, -1281.576f));
             funCategory.Items.Add(new GpsItem("Клуб Tequilla", -564.5512f, 275.6993f));
             funCategory.Items.Add(new GpsItem("Клуб Bahama Mamas West", -1388.761f, -586.3921f));
-            funCategory.Items.Add(new GpsItem("Полуостров", -1497.7688f, -1484.525f));
-            funCategory.Items.Add(new GpsItem("Танцпол", -1705.88f, -970.7998f));
-            funCategory.Items.Add(new GpsItem("Остров", 1268.207f, -3325.8962f));
-            funCategory.Items.Add(new GpsItem("Кафе Stand Up",  -439.601f, 271.704f));
-            funCategory.Items.Add(new GpsItem("Китайский ресторан", -158.242f, 303.829f));
             
             gpsList.Add(funCategory);
             
@@ -250,7 +245,6 @@ namespace NeptuneEvo.Players.Phone.Gps
             clubsCategory.Items.Add(new GpsItem("Склад", -544.56104f, -203.99673f));
             clubsCategory.Items.Add(new GpsItem("Семьи", -773.8519f, 312.5361f));
             clubsCategory.Items.Add(new GpsItem("Фейерверки", -602.0729f, -347.30234f));
-            clubsCategory.Items.Add(new GpsItem("Амфитеатр", 679.7624f, 559.8024f));
             clubsCategory.Items.Add(new GpsItem("Humane Labs", 3420.554f, 3758.799f));
             clubsCategory.Items.Add(new GpsItem("Маяк", 3320.067f, 5169.669f));
             clubsCategory.Items.Add(new GpsItem("Охотничий магазин", -827.79517f, -689.95886f));

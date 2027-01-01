@@ -547,13 +547,8 @@ namespace NeptuneEvo
                     CreateBlip(new BlipData(267, LangFunc.GetText(LangType.Ru, DataName.Parking), new Vector3(-354.1708, 286.2279, 84.74282), 38, true, 0.5f));
                 }*/
 
-                CreateBlip(new BlipData(304, LangFunc.GetText(LangType.Ru, DataName.Theather), new Vector3(683.739, 570.40, 130.46), 7, true));
-                CreateBlip(new BlipData(455, LangFunc.GetText(LangType.Ru, DataName.Yacht), new Vector3(-2070.151, -1023.134, 11.9), 81, true));
                 //CreateBlip(new BlipData(311, LangFunc.GetText(LangType.Ru, DataName.Gym), new Vector3(-1202.281, -1568.798, 3.488338), 4, true));
                 
-                CreateBlip(new BlipData(93, "Пляжные вечеринки", new Vector3(-1497.7688, -1484.525, 5.7608714), 43, true)); // todo LangFunc
-                CreateBlip(new BlipData(766, "Остров", new Vector3(5024.207, -5122.8962, 3.701595), 43, true)); // todo LangFunc
-                CreateBlip(new BlipData(93, "Пляжные вечеринки", new Vector3(-1705.88, -970.7998, 8.648665), 43, true)); // todo LangFunc
 
                 NAPI.Server.SetAutoRespawnAfterDeath(false);
                 NAPI.Server.SetGlobalServerChat(false);

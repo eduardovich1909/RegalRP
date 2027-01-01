@@ -528,15 +528,15 @@ public static void Init()
             530, // premium
             523, // sport
             225, // middle
-            522, // moto
-            567, // gun shop
-            366, // clothes shop
+            226, // moto
+            110, // gun shop
+            73, // clothes shop
             628, // burger-shot
             75, // tattoo-salon
             71, // barber-shop
             362, //463, // masks shop
-            643, // ls customs
-            524, // carwash
+            72, // ls customs
+            100, // carwash
             273, // Petshop
             669, // Rare Autoroom
         };

@@ -152,7 +152,7 @@ namespace NeptuneEvo.Core
                     if(shape!=null)createdShapes.Add(shape);
                     if(shape==null||!shape.Exists||shape.ColShapeData?.ColShapeId!=ColShapeEnums.PublicParkingService||shape.ColShapeData.Index!=site.Id)
                         throw new InvalidOperationException("Public parking interaction registration failed.");
-                    var blip=(ExtBlip)NAPI.Blip.CreateBlip(267,Position(site.Booth),.6f,38,"Автосервис парковки",shortRange:true);
+                    var blip=(ExtBlip)NAPI.Blip.CreateBlip(357,Position(site.Booth),.6f,38,"Автосервис парковки",shortRange:true);
                     if(blip!=null)createdBlips.Add(blip);
                     if(blip==null||!blip.Exists)throw new InvalidOperationException("Public parking map registration failed.");
                     Booths.Add(site.Id,new Registration(site,marker,shape,blip));
