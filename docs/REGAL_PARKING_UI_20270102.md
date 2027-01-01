@@ -1,0 +1,2 @@
+# REGAL public parking
+Approved compact four-column catalogue, three columns when selecting a vehicle; details only on selection, white compact plates, Manrope Bold status labels. Real vehicle assets and favorite scope preserved. The existing native menu token, single-use delivery and route actions, price/funds validation, server availability and recovery remain unchanged. The configured site is still authoritative; its redundant label is hidden from the UI.
