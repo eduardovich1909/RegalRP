@@ -27,6 +27,8 @@ python3 tests/check_organization_option_contract.py
 python3 tests/check_organization_leader_contract.py
 python3 tests/check_vehicle_tuning_contract.py
 node tests/regal-vehicle-tuning-client.mjs
+python3 tests/check_lscustom_ui_contract.py
+node tests/regal-lscustom-ui.mjs
 python3 tests/check_house_upgrade_contract.py
 node tests/regal-home-upgrade-client.mjs
 python3 tests/check_garage_upgrade_contract.py

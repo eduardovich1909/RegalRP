@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const events={},emissions=[],remotes=[],dialogs=[],noop=()=>{};
+const vehicle=new Proxy({model:1,handle:1},{get:(o,k)=>k in o?o[k]:()=>1});
+const c={gm:{events:{add:(n,f)=>events[n]=f},discord:noop},mp:{gui:{emmit:s=>emissions.push(s)},events:{callRemote:(...x)=>remotes.push(x),call:(...x)=>dialogs.push(x)},keys:{bind:noop},vehicles:{exists:()=>true},game:{invoke:noop,vehicle:{getVehicleModelMaxSpeed:()=>40}}},Keys:{VK_ESCAPE:1},IsSeatVehicle:async()=>{},localplayer:{vehicle},FadeScreen:noop,menuOpen:noop,menuClose:noop,wait:async()=>{},cameraManager:{stopCamera:noop},createCamera:noop,setTimeout:noop,translateText:x=>x,ModIndexs:{Engine:11,Turbo:18,Transmission:13,Suspension:15,Brakes:12},Components:[{category:'Engine',title:"Двигатель"},{category:'Brakes',title:"Тормоза"}],ComponentsPrice:{Engine:25,Brakes:25},ModUses:[],blockedModLabels:[],getStockValue:()=>null,getModLabel:()=>'',ComponentsName:{},OtherComponents:()=>[],OtherCategory:()=>[{index:1,name:"O'Neil"}],PlacePos:[],vehicleComponentToUse:()=>true,JSON,Math};
+c.global=c;
+vm.runInNewContext(fs.readFileSync('src_client/shop/custom/index.js','utf8').replace(/^import .*$/gm,''),c);
+const token='0123456789abcdef0123456789abcdef',next='0123456789abcdef0123456789abcdee';
+const data=JSON.stringify({Engine:-1,Brakes:-1,NeonColor:{Alpha:0,Red:0,Green:0,Blue:0}});
+const emitted=(name)=>{
+  const out=[];
+  for(const s of emissions) vm.runInNewContext(s,{window:{router:{setView:noop,setHud:noop},events:{callEvent:(n,...args)=>{if(n===name)out.push(args)}}}});
+  return out;
+};
+await events['client.custom.open'](100,100000,data,0,token,'Zentorno');
+assert.equal(emitted('cef.custom.model').at(-1)?.[0],'Zentorno','authoritative model is passed to the CEF');
+events['client.custom.category']('Engine');
+assert.equal(JSON.parse(emitted('cef.custom.lists').at(-1)[0])[0].name,"O'Neil");
+events['client.custom.item'](1);events['client.custom.buy']();events['client.custom.buy']();
+assert.equal(dialogs.filter(x=>x[0]==='openDialog').length,1,'one purchase confirmation');
+assert.equal(emitted('cef.custom.purchasePending').at(-1)[0],true);
+events['client.custom.sbuy'](false);
+assert.equal(emitted('cef.custom.purchasePending').at(-1)[0],false);
+events['client.custom.buy']();events['client.custom.sbuy'](true);events['client.custom.sbuy'](true);
+assert.equal(remotes.filter(x=>x[0]==='server.custom.confirm').length,1);
+events['client.custom.updatecomponents'](data,next);
+assert.equal(emitted('cef.custom.purchasePending').at(-1)[0],false);
+// Reference C# midpoint-to-even with 32-bit intermediates.
+assert.equal(vm.runInNewContext('GetPrice("Engine",-1)',c),125);
+await events['client.custom.open'](100,49,data,0,token,'Zentorno');
+assert.equal(vm.runInNewContext('GetPrice("Engine",-1)',c),1,'minimum price follows TuningRules');
+console.log('PASS tuning native UI quote/model, escaping, one confirmation, cancel/retry and minimum price');

@@ -6,6 +6,14 @@ let defaultComponents = {};
 let eventId = 0;
 let tuningToken = null;
 let tuningSelection = null;
+let tuningModel = '';
+let tuningMarkup = 0, tuningModelPrice = 0;
+// Display-only events, never forward the scoped purchase token to CEF.
+const emitCustom = (name,...args) => mp.gui.emmit(`window.events.callEvent(${[name,...args].map(v=>JSON.stringify(v)).join(',')});`);
+const emitLists = rows => emitCustom('cef.custom.lists',JSON.stringify(rows.filter(row=>Number.isSafeInteger(row.price)&&row.price>0)));
+const emitCategories = rows => emitCustom('cef.custom.categories',JSON.stringify(rows));
+const pending = value => emitCustom('cef.custom.purchasePending',value);
+
 const validToken=x=>typeof x==="string"&&/^[a-f0-9]{32}$/i.test(x)?x:null;
 let selectData = {
     red: 255,
@@ -49,7 +57,7 @@ gm.events.add({
 //});
 
 
-gm.events.add('client.custom.open', async (pPercent, pVehicle, components, _eventId = 0, token) => {
+gm.events.add('client.custom.open', async (pPercent, pVehicle, components, _eventId = 0, token, model) => {
     try
     {
         await global.IsSeatVehicle ();
@@ -57,6 +65,7 @@ gm.events.add('client.custom.open', async (pPercent, pVehicle, components, _even
         if (!global.localplayer.vehicle)
             return;
         global.FadeScreen (true, 50);
+        tuningMarkup=pPercent; tuningModelPrice=pVehicle; tuningModel=typeof model==="string"?model:"";
         pricePercent = pPercent / 100;
         priceVehicle = pVehicle / 100;
         defaultComponents = JSON.parse (components);
@@ -71,6 +80,8 @@ gm.events.add('client.custom.open', async (pPercent, pVehicle, components, _even
         mp.gui.emmit(`window.router.setView("VehicleLsCustom");`);
         await global.wait(50); 
         gm.discord(translateText("Подбирает тюнинг на авто"));
+        emitCustom("cef.custom.model",tuningModel);
+        pending(false);
         OpenCustom ();
     }
     catch (e) 
@@ -84,7 +95,9 @@ gm.events.add('client.custom.category', (category) => {
     {
         if (!global.localplayer.vehicle)
             return;
+        if (tuningSelection || !tuningToken) return;
         if (category === "back") {
+            setDefaultComponent(selectCategory);
             selectData.otherIndex = 0;
             selectData = {
                 red: 0,
@@ -106,22 +119,23 @@ gm.events.add('client.custom.category', (category) => {
 });
 
 gm.events.add('client.custom.item', (index) => {
-    OnSetTuneComponent (index);
+    if (!tuningSelection && tuningToken) OnSetTuneComponent (index);
 });
 
 gm.events.add('client.custom.coloritem', (index) => {
-    OnSetTuneComponentColorToIndex (index);
+    if (!tuningSelection && tuningToken) OnSetTuneComponentColorToIndex (index);
 });
 
 
 gm.events.add('client.custom.color', (red, green, blue) => {
-    OnSetTuneComponentColor (red, green, blue);
+    if (!tuningSelection && tuningToken) OnSetTuneComponentColor (red, green, blue);
 });
 
 gm.events.add('client.custom.updatecomponents', (components,token) => {
     tuningToken=validToken(token);
     tuningSelection=null;
     defaultComponents = JSON.parse (components);
+    pending(false);
 });
 
 
@@ -129,7 +143,7 @@ gm.events.add('client.custom.updatecomponents', (components,token) => {
 gm.events.add('client.custom.buy', () => {
     try
     {
-        if (!global.localplayer.vehicle || selectCategory == false)
+        if (!global.localplayer.vehicle || selectCategory == false || !tuningToken || tuningSelection)
             return;
         
         if (selectCategory === "FrontWheels" && defaultComponents ["WheelsType"] == selectData.otherIndex && defaultComponents ["FrontWheels"] !== undefined && defaultComponents ["FrontWheels"] === selectData.index) return mp.events.call('notify', 1, 9, translateText("У Вас уже установлена данная модификация"), 3000);
@@ -144,7 +158,7 @@ gm.events.add('client.custom.buy', () => {
         if(selectCategory == "Color1" || selectCategory == "Color2") text = translateText("Вы действительно хотите покрасить машину в данный цвет?");
         else text = translateText("Вы действительно хотите установить данную модификацию?");
         tuningSelection=tuningToken?{token:tuningToken,category:selectCategory,...selectData}:null;
-        if(tuningSelection)mp.events.call('openDialog', 'tuningbuy', text);
+        if(tuningSelection){pending(true);mp.events.call('openDialog', 'tuningbuy', text);}
     }
     catch (e) 
     {
@@ -162,7 +176,7 @@ gm.events.add('client.custom.sbuy', (state) => {
         if (state && tuningToken && chosen && chosen.token===tuningToken) {
             tuningToken=null;
             mp.events.callRemote('server.custom.confirm',chosen.token,chosen.category,chosen.index,chosen.otherIndex,chosen.red,chosen.green,chosen.blue);
-        }
+        } else if (tuningToken) pending(false);
     }
     catch (e) 
     {
@@ -175,9 +189,10 @@ mp.keys.bind(global.Keys.VK_ESCAPE, false, () => { //Space
 });
 
 const lscutomsExit = () => {
-    if (!pricePercent && !priceVehicle) return;
+    if (!tuningToken || tuningSelection || (!pricePercent && !priceVehicle)) return;
     
     if (selectCategory === "FrontWheels" || selectCategory === "Horn") {
+        setDefaultComponent(selectCategory);
         selectData.otherIndex = 0;
         selectData = {
             red: 0,
@@ -195,7 +210,7 @@ gm.events.add('client.custom.exit', () => {
 });
 
 const Exit = () => {
-    if(!tuningToken)return;
+    if(!tuningToken||tuningSelection)return;
     const token=tuningToken;tuningToken=null;tuningSelection=null;
     mp.events.callRemote('server.custom.leave',token);
     setDefaultComponent ("Headlights");
@@ -222,6 +237,7 @@ const OpenCustom = () => {
     let dunamicMod = [];
     const vehicle = global.localplayer.vehicle;
     Components.forEach((component, index) => {
+        if(eventId===2&&!["Color1","Color2","WindowTint"].includes(component.category))return;
         const modType = ModIndexs [component.category];
 
         if (vehicleComponentToUse (vehicle.model, modType ? modType : component.category)) {
@@ -234,7 +250,7 @@ const OpenCustom = () => {
             }
         }
     });
-    mp.gui.emmit(`window.events.callEvent("cef.custom.categories", '${JSON.stringify (dunamicMod)}');`);
+    emitCategories(dunamicMod);
     UpdateMaxVehicleStats ();
 
     setTimeout(() => {        
@@ -288,7 +304,7 @@ const OnSelectCategoryToHorn = (index) => {
         })
     });
     if (json && json.length >= 1) {
-        mp.gui.emmit(`window.events.callEvent("cef.custom.lists", '${JSON.stringify (json)}')`);
+        emitLists(json);
         return;
     }
     OnSetTuneComponent (0);
@@ -319,31 +335,31 @@ const OnSelectCategory = (category) => {
         OpenComponentToMod (category);        
     else if (category == "Color1" || category == "Color2") {
         mp.gui.emmit(`window.events.callEvent("cef.custom.color", true, 0)`);
-        mp.gui.emmit(`window.events.callEvent("cef.custom.lists", '${JSON.stringify ([{
+        emitLists([{
             name: translateText("Покрасить"),
             index: 0,
             price: GetPrice (category)
-        }])}')`);
+        }]);
     } else if (category == "Cover")
         OpenComponentToCover ();
     else if (category == "Xenon")
         OpenComponentToXenon ();
     else if (category == "ColorAdditional") {
         mp.gui.emmit(`window.events.callEvent("cef.custom.color", true, 1)`);
-        mp.gui.emmit(`window.events.callEvent("cef.custom.lists", '${JSON.stringify ([{
+        emitLists([{
             name: translateText("Купить"),
             index: 0,
             price: GetPrice ("ColorAdditional")
-        }])}')`);
+        }]);
     } else if (category == "Headlights") {
         vehicle.setLights(2);
         mp.gui.emmit(`window.events.callEvent("cef.custom.color", true, 2)`);
 
-        mp.gui.emmit(`window.events.callEvent("cef.custom.lists", '${JSON.stringify ([{
+        emitLists([{
                 name: translateText("Купить"),
                 index: 0,
                 price: GetPrice ("Headlights")
-            }])}')`);
+            }]);
     } else if (category == "FrontWheels")
         OpenComponentToWheels ();
     else if (category == "Horn")
@@ -368,7 +384,7 @@ const OpenComponentToWheels = () => {
     OtherComponents (ModIndexs.FrontWheels).forEach((component, index) => {
         dunamicMod.push (component);
     });
-    mp.gui.emmit(`window.events.callEvent("cef.custom.categories", '${JSON.stringify (dunamicMod)}');`);
+    emitCategories(dunamicMod);
 }
 
 const OpenComponentToHorns = () => {
@@ -383,7 +399,7 @@ const OpenComponentToHorns = () => {
     OtherComponents (ModIndexs.Horn).forEach((component, index) => {
         dunamicMod.push (component);
     });
-    mp.gui.emmit(`window.events.callEvent("cef.custom.categories", '${JSON.stringify (dunamicMod)}');`);
+    emitCategories(dunamicMod);
 }
 
 const OpenComponentToCover = () => {
@@ -400,7 +416,7 @@ const OpenComponentToCover = () => {
             price: GetPrice ("Cover", item.index)
         })
     });
-    mp.gui.emmit(`window.events.callEvent("cef.custom.lists", '${JSON.stringify (json)}')`);
+    emitLists(json);
 }
 
 const OpenComponentToOther = (category) => {
@@ -412,25 +428,19 @@ const OpenComponentToOther = (category) => {
             price: GetPrice (category, item.index)
         })
     });
-    mp.gui.emmit(`window.events.callEvent("cef.custom.lists", '${JSON.stringify (json)}')`);
+    emitLists(json);
 }
 
 const OpenComponentToWindowTint = () => {
     let json = [];
-    const ModToIndex = {
-        '-1': -1,
-        '3': 1,
-        '2': 2,
-        '1': 3,
-    }
     OtherCategory ("WindowTint").forEach((item, index) => {
         json.push({
             name: item.name,
             index: item.index,
-            price: GetPrice ("WindowTint", ModToIndex [item.index])
+            price: GetPrice ("WindowTint", item.index)
         })
     });
-    mp.gui.emmit(`window.events.callEvent("cef.custom.lists", '${JSON.stringify (json)}')`);
+    emitLists(json);
 }
 
 const OpenComponentToNumberPlate = () => {
@@ -442,7 +452,7 @@ const OpenComponentToNumberPlate = () => {
             price: GetPrice ("NumberPlate", item.index)
         })
     });
-    mp.gui.emmit(`window.events.callEvent("cef.custom.lists", '${JSON.stringify (json)}')`);
+    emitLists(json);
 }
 const OpenComponentToXenon = () => {
     const vehicle = global.localplayer.vehicle;    
@@ -457,7 +467,7 @@ const OpenComponentToXenon = () => {
         })
     });
     mp.gui.emmit(`window.events.callEvent("cef.custom.color", true, 0)`);
-    mp.gui.emmit(`window.events.callEvent("cef.custom.lists", '${JSON.stringify (json)}')`);
+    emitLists(json);
 }
 
 let OpenComponentToModFix = 0; 
@@ -501,7 +511,7 @@ const OpenComponentToMod = (category) => {
         }
         OpenComponentToModFix = 4; 
         if (json && json.length >= 1) {
-            mp.gui.emmit(`window.events.callEvent("cef.custom.lists", '${JSON.stringify (json)}')`);
+            emitLists(json);
             return;
         }
         OnSetTuneComponent (0);
@@ -652,9 +662,16 @@ global.SetVehicleLightColor = (vehicle, index) => {
     }
 };
 						
-const GetPrice = (category, index = 0) => 
-{
-    if (index == -1) return Math.round (pricePercent * priceVehicle * ComponentsPrice [category] * (0.5 / 100));
-    if(index == 0) index = 1;
-    return Math.round (pricePercent * priceVehicle * ComponentsPrice [category] * (index / 100));
-}
+// Match TuningRules.TryPrice: each arithmetic operation is a C# float,
+// with midpoint-to-even conversion and minimum price for low-value models.
+const GetPrice = (category, index = 0) => {
+    const multiplier=ComponentsPrice[category];
+    if(!Number.isFinite(multiplier)||!Number.isInteger(index)||index < -1||index>255||!Number.isInteger(tuningMarkup)||tuningMarkup<=0||!Number.isInteger(tuningModelPrice)||tuningModelPrice<=0)return null;
+    if(category==="WindowTint"&&index>0)index=4-index;
+    const f=Math.fround;
+    const value=f(f(f(f(f(tuningMarkup)/100)*f(f(tuningModelPrice)/100))*f(multiplier))*f(index===-1?f(.5/100):f((index===0?1:index)/100)));
+    if(!Number.isFinite(value)||value>=2147483648)return null;
+    const lo=Math.floor(value),frac=value-lo;
+    const price=frac===.5?(lo%2===0?lo:lo+1):Math.round(value);
+    return price>0?price:tuningModelPrice<100000?1:null;
+};

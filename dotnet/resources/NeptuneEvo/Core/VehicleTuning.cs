@@ -118,7 +118,7 @@ namespace NeptuneEvo.Core
             else if(BusinessManager.BizList.TryGetValue(bizId,out var biz)){v.Position=new Vector3(biz.EnterPoint.X,biz.EnterPoint.Y,biz.EnterPoint.Z+1);}
             Trigger.Dimension(v,0);MoveOccupants(v,p,0);Error(p);return false;
         }
-        var offer=Issue(scope);Trigger.ClientEvent(p,"client.custom.open",scope.Markup,scope.ModelPrice,scope.Before,mode,offer.Token.ToString("N"));return true;
+        var offer=Issue(scope);Trigger.ClientEvent(p,"client.custom.open",scope.Markup,scope.ModelPrice,scope.Before,mode,offer.Token.ToString("N"),scope.Model);return true;
     }
     private static void MoveOccupants(ExtVehicle v,ExtPlayer driver,uint dim)
     {
