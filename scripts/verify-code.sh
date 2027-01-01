@@ -154,6 +154,7 @@ python3 tests/check_finance_showroom_contract.py
 python3 tests/check_finance_state_business_contract.py
 python3 tests/check_finance_state_house_contract.py
 python3 tests/check_finance_private_house_contract.py
+python3 tests/check_finance_private_vehicle_contract.py
 node tests/regal-f2-battlepass-client.mjs
 node tests/regal-f2-battlepass-view.mjs
 dotnet run --project tests/Regal.BattlePassSnapshot.Tests/Regal.BattlePassSnapshot.Tests.csproj

@@ -88,9 +88,9 @@ namespace NeptuneEvo.Database
         private static bool SameGarage(AdminClearGarageSnapshot a,AdminClearGarageSnapshot b)=>a!=null&&b!=null&&
             a.Id==b.Id&&a.BaseType==b.BaseType&&a.Upgrade==b.Upgrade&&a.Slots==b.Slots;
 
-        public static VehicleSaleResult Buy(ServerBD db,VehicleSaleSnapshot s,int buyerCash,int sellerCash,IEnumerable<int> reserved,Func<string,bool> isAir)
+        public static VehicleSaleResult Buy(ServerBD db,VehicleSaleSnapshot s,int buyerCash,int sellerCash,IEnumerable<int> reserved,Func<string,bool> isAir,Guid token,Func<ServerBD,int,int,string,int,bool> capture)
         {
-            if(!ValidQuote(s)||s.MaxCars<=0||s.MaxCars>38||isAir==null||s.BuyerHouses==null||s.BuyerHouses.Any(string.IsNullOrWhiteSpace)||s.BuyerHouses.Distinct().Count()!=s.BuyerHouses.Length||
+            if(token==Guid.Empty||capture==null||!ValidQuote(s)||s.MaxCars<=0||s.MaxCars>38||isAir==null||s.BuyerHouses==null||s.BuyerHouses.Any(string.IsNullOrWhiteSpace)||s.BuyerHouses.Distinct().Count()!=s.BuyerHouses.Length||
                 s.ReferencedGarages==null||s.ReferencedGarages.Any(g=>g==null)||
                 s.ReferencedGarages.Select(g=>g.Id).Distinct().Count()!=s.ReferencedGarages.Length||
                 !TradeStore.TryCash(buyerCash,sellerCash,s.Price,0,out int nextBuyer,out int nextSeller))return null;
@@ -174,6 +174,10 @@ namespace NeptuneEvo.Database
                 db.Characters.Where(c=>c.Uuid==s.Buyer&&c.Money==buyerCash).Set(c=>c.Money,nextBuyer).Update()!=1||
                 db.Characters.Where(c=>c.Uuid==s.Seller&&c.Money==sellerCash).Set(c=>c.Money,nextSeller).Update()!=1)
                 throw new InvalidOperationException("Vehicle sale source changed.");
+            // The one-use runtime intent ID binds both gross movements to the same
+            // transaction as the wallet, key, garage and ownership updates.
+            if(!capture(db,s.Buyer,s.Seller,token.ToString("N"),s.Price))
+                throw new InvalidOperationException("Vehicle sale finance capture failed.");
             tx.Commit();return new VehicleSaleResult{Key=key,KeyNum=keynum,Garages=slots};
         }
     }

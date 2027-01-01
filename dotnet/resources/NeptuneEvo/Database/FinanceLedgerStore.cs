@@ -40,6 +40,13 @@ namespace NeptuneEvo.Database
             if(db==null||buyer<=0||seller<=0||buyer==seller||amount<=0||string.IsNullOrWhiteSpace(id))return false;
             return Append(db,buyer,PrivateHouseSale,id,-amount)&&Append(db,seller,PrivateHouseSale,id,amount);
         }
+        // A private vehicle sale is a gross asset disposition/acquisition, not wages.
+        internal const string PrivateVehicleSale="vehicle-private-sale";
+        internal static bool AppendPrivateVehicleSale(ServerBD db,int buyer,int seller,string id,int amount)
+        {
+            if(db==null||buyer<=0||seller<=0||buyer==seller||amount<=0||string.IsNullOrWhiteSpace(id))return false;
+            return Append(db,buyer,PrivateVehicleSale,id,-amount)&&Append(db,seller,PrivateVehicleSale,id,amount);
+        }
         internal const string VehicleShowroom="vehicle-showroom";
         internal const string VehicleDealer="vehicle-dealer";
         internal static bool AppendShowroom(ServerBD db,int buyer,int seller,string id,int amount,int route)
@@ -136,7 +143,7 @@ namespace NeptuneEvo.Database
 
         internal static bool Append(ServerBD db,int actor,string source,string id,int delta)
         {
-            if(db==null||actor<=0||delta==0||(source!=BattlePass&&source!=BankTransfer&&source!=Payout&&source!=Shop&&source!=Ticket&&source!=Payday&&source!=MechanicRepair&&source!=MechanicFuel&&source!=TreasuryShop&&source!=EmsHeal&&source!=Medkit&&source!=VehicleShowroom&&source!=VehicleDealer&&source!=StateBusiness&&source!=StateHouse&&source!=PrivateHouseSale)||
+            if(db==null||actor<=0||delta==0||(source!=BattlePass&&source!=BankTransfer&&source!=Payout&&source!=Shop&&source!=Ticket&&source!=Payday&&source!=MechanicRepair&&source!=MechanicFuel&&source!=TreasuryShop&&source!=EmsHeal&&source!=Medkit&&source!=VehicleShowroom&&source!=VehicleDealer&&source!=StateBusiness&&source!=StateHouse&&source!=PrivateHouseSale&&source!=PrivateVehicleSale)||
                 string.IsNullOrWhiteSpace(id)||id.Length>150)return false;
             int state=Volatile.Read(ref captureState);
             if(state==2)return true; // Explicitly disabled at startup, no claim of history.

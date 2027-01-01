@@ -169,7 +169,7 @@ namespace NeptuneEvo.Core
                         NeptuneEvo.Database.Models.Items.CommitClear(itemScope.Rows,itemScope.Locations.Append(warehouse),()=>
                         {
                             result=VehicleSaleStore.Buy(db,scope,first==buyer?firstCash:secondCash,first==seller?firstCash:secondCash,
-                                WarehouseCache.Reserved(buyerUuid),VehicleModel.AirAutoRoom.isAirCar);
+                                WarehouseCache.Reserved(buyerUuid),VehicleModel.AirAutoRoom.isAirCar,intent.Token,FinanceLedgerStore.AppendPrivateVehicleSale);
                             return result!=null;
                         }));
                     if(!committed)return false;

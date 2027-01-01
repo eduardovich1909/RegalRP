@@ -2883,6 +2883,7 @@ try {
         int garage=985000+saleBuyer,oldGarage=garage+1;
         string homeId=(garage+100).ToString(),oldSlots="{\"0\":"+saleVehicle+",\"1\":"+foreignVehicle+"}",targetSlots="{\"1\":"+foreignVehicle+"}";
         int trunk=0,oldKey=0,ticket=0,saleLot=0;
+        var financeToken=Guid.NewGuid();
         var scope=new VehicleSaleSnapshot{Seller=saleSeller,Buyer=saleBuyer,SellerName=sellerName,BuyerName=buyerName,SellerLogin=sellerLogin,BuyerLogin=buyerLogin,Price=300,
             Vehicle=new AdminClearVehicleSnapshot{Id=saleVehicle,Owner=sellerName,Number="SALE45",Model="adder",KeyNum=4},
             BuyerHouse=homeId,BuyerHouses=new[]{homeId},BuyerGarage=new AdminClearGarageSnapshot{Id=garage,BaseType=1,Upgrade=-1,Slots=targetSlots},MaxCars=3,
@@ -2906,7 +2907,10 @@ try {
                 db.Characters.Single(c=>c.Uuid==saleSeller).Money==100&&db.Characters.Single(c=>c.Uuid==saleBuyer).Money==1000&&
                 db.Garages.Single(g=>g.Id==oldGarage).CarSlots==oldSlots&&db.Garages.Single(g=>g.Id==garage).CarSlots==targetSlots&&
                 !db.ItemsData.Any(i=>i.DataId=="warehouse_"+saleBuyer)&&db.ItemsData.Any(i=>i.AutoId==trunk)&&db.ItemsData.Any(i=>i.AutoId==oldKey);
-            VehicleSaleResult Buy(int buyerCash=1000,int sellerCash=100)=>VehicleSaleStore.Buy(db,scope,buyerCash,sellerCash,Array.Empty<int>(),_=>false);
+            int Captured()=>db.Execute<int>("SELECT COUNT(*) FROM regal_finance_events WHERE source='vehicle-private-sale' AND (actor=@buyer OR actor=@seller)",new DataParameter("buyer",saleBuyer),new DataParameter("seller",saleSeller));
+            VehicleSaleResult Buy(int buyerCash=1000,int sellerCash=100)=>VehicleSaleStore.Buy(db,scope,buyerCash,sellerCash,Array.Empty<int>(),_=>false,financeToken,FinanceLedgerStore.AppendPrivateVehicleSale);
+            Check(VehicleSaleStore.Buy(db,scope,1000,100,Array.Empty<int>(),_=>false,Guid.Empty,FinanceLedgerStore.AppendPrivateVehicleSale)==null&&Unchanged()&&Captured()==0,"vehicle sale requires actual operation token");
+            Check(VehicleSaleStore.Buy(db,scope,1000,100,Array.Empty<int>(),_=>false,financeToken,null)==null&&Unchanged()&&Captured()==0,"vehicle sale requires scoped finance capture");
             scope.BuyerLogin=sellerLogin;Check(Buy()==null&&Unchanged(),"vehicle sale rejects foreign or same account");scope.BuyerLogin=buyerLogin;
             scope.Price=0;Check(Buy()==null&&Unchanged(),"vehicle sale rejects nonpositive price");scope.Price=300;
             Check(Buy(999)==null&&Buy(299)==null&&Unchanged(),"vehicle sale rejects stale or insufficient cash");
@@ -2936,8 +2940,12 @@ try {
             db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={saleSeller} AND OLD.money<>NEW.money THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced seller credit failure'; END IF; END");
             try{bool saleFailed=false;try{Buy();}catch(Exception){saleFailed=true;}Check(saleFailed&&Unchanged(),"vehicle sale rolls back key, ownership, slots and buyer debit on seller credit failure");}
             finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            Check(Captured()==0,"rejected vehicle sales never record finance events");
+            db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON regal_finance_events FOR EACH ROW BEGIN IF NEW.actor={saleSeller} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced seller ledger failure'; END IF; END");
+            try{bool saleFailed=false;try{Buy();}catch(Exception){saleFailed=true;}Check(saleFailed&&Unchanged()&&Captured()==0,"vehicle sale rolls back the buyer ledger, both wallets, ownership, slots and key on second ledger failure");}
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
             var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{
-                using var conn=new ServerBD("MainDB");try{return VehicleSaleStore.Buy(conn,scope,1000,100,Array.Empty<int>(),_=>false);}
+                using var conn=new ServerBD("MainDB");try{return VehicleSaleStore.Buy(conn,scope,1000,100,Array.Empty<int>(),_=>false,financeToken,FinanceLedgerStore.AppendPrivateVehicleSale);}
                 catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}
             })));
             var done=race.Single(x=>x!=null);
@@ -2946,11 +2954,14 @@ try {
                 db.Garages.Single(g=>g.Id==oldGarage).CarSlots==targetSlots&&done.Garages[garage][0]==saleVehicle&&
                 db.ItemsData.Any(i=>i.AutoId==oldKey)&&db.ItemsData.Any(i=>i.AutoId==trunk)&&db.ItemsData.Count(i=>i.DataId=="warehouse_"+saleBuyer)==1,
                 "vehicle sale commits exact wallets, new key, ownership and garage slots once; preserves trunk and old inert key");
-            Check(Buy()==null&&db.ItemsData.Count(i=>i.DataId=="warehouse_"+saleBuyer)==1,"old sale replay cannot mint second key");
+            int LedgerDelta(int id)=>db.Execute<int>("SELECT delta FROM regal_finance_events WHERE actor=@actor AND source='vehicle-private-sale' AND operation_id=@token",new DataParameter("actor",id),new DataParameter("token",financeToken.ToString("N")));
+            Check(Captured()==2&&LedgerDelta(saleBuyer)==-300&&LedgerDelta(saleSeller)==300,"race winner records exact gross seller proceeds and buyer acquisition cost under the original token");
+            Check(Buy()==null&&db.ItemsData.Count(i=>i.DataId=="warehouse_"+saleBuyer)==1&&Captured()==2,"old sale replay cannot mint second key or duplicate finance events");
         }
         finally
         {
             db.Execute($"DROP TRIGGER IF EXISTS {fault}");
+            db.Execute("DELETE FROM regal_finance_events WHERE source='vehicle-private-sale' AND (actor=@buyer OR actor=@seller)",new DataParameter("buyer",saleBuyer),new DataParameter("seller",saleSeller));
             db.Auctions.Where(t=>t.AutoId==saleLot).Delete();db.Vehicleticket.Where(t=>t.AutoId==ticket).Delete();
             db.ItemsData.Where(i=>i.AutoId==trunk||i.AutoId==oldKey||i.DataId=="warehouse_"+saleBuyer||i.DataId=="char_"+saleSeller).Delete();
             db.Houses.Where(h=>h.Id==homeId).Delete();db.Garages.Where(g=>g.Id==garage||g.Id==oldGarage).Delete();
