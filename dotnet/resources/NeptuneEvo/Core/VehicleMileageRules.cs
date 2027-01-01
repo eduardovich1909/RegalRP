@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace NeptuneEvo.Core
 {
@@ -14,6 +15,21 @@ namespace NeptuneEvo.Core
     // Units are centimeters; the existing taxi tariff is $30/100000cm (1km).
     public static class VehicleMileageRules
     {
+        // The player array and tracked keys are snapshots from the same Tick.
+        // Match Enumerable.Contains default equality; preserve key traversal order.
+        internal static IEnumerable<T> FindDisconnected<T>(T[] players,ICollection<T> tracked)
+        {
+            if(tracked.Count==0)return Array.Empty<T>();
+            // A small tracked list costs less to scan on the measured 500/1000-player snapshots.
+            // Avoid the full index allocation at low load; dense cleanup is linear.
+            return EnumerateDisconnected(players,tracked,players.Length>=128&&tracked.Count>=128);
+        }
+        private static IEnumerable<T> EnumerateDisconnected<T>(T[] players,ICollection<T> tracked,bool useIndex)
+        {
+            var live=useIndex?new HashSet<T>(players):null;
+            foreach(var driver in tracked)
+                if(live!=null?!live.Contains(driver):Array.IndexOf(players,driver)<0)yield return driver;
+        }
         public const int SampleIntervalMs=1000;
         public const int CentimetersPerKm=100000;
         public const int TaxiPricePerKm=30;

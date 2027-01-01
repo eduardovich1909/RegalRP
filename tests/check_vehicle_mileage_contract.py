@@ -9,6 +9,7 @@ assert "vehicleLocalData.Centimeters += (uint) centimeters" not in p, "client-re
 assert "Wallet.Change(player, price)" not in t and "Wallet.Change(target, -price)" not in t, "fare cannot use two independent wallet writes"
 assert "vehicle/mileage.js" not in c, "legacy client mileage sender must be inactive"
 runtime=code("dotnet/resources/NeptuneEvo/Core/VehicleMileageRuntime.cs")
+assert "VehicleMileageRules.FindDisconnected(players,Tracks.Keys)" in runtime and "players.Contains(p)" not in runtime, "cleanup must use a single membership snapshot"
 assert "VehicleMileageRules.TryMeasure" in runtime and "Stopwatch" in runtime
 assert "ReferenceEquals(player.Vehicle,vehicle)" in runtime and "VehicleSeat.Driver" in runtime
 assert "TryGetFareRide" in runtime and "VehicleMileageRules.ConsumeFare" in runtime

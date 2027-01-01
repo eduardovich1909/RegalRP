@@ -52,7 +52,7 @@ namespace NeptuneEvo.Core
         {
             if(!Main.IsReady||Admin.IsServerStoping){Tracks.Clear();return;}
             var players=RAGE.Entities.Players.All.OfType<ExtPlayer>().ToArray();
-            foreach(var p in Tracks.Keys)if(!players.Contains(p))Reset(p);
+            foreach(var p in VehicleMileageRules.FindDisconnected(players,Tracks.Keys))Reset(p);
             foreach(var player in players)
             {
                 try
