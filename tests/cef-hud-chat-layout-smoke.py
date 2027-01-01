@@ -15,7 +15,7 @@ with sync_playwright() as p:
     page.wait_for_function("typeof window.chat==='object' && typeof window.router==='object'")
     page.evaluate("""window.FadeScreen(false,0);window.router.setHud();window.hudStore.isHudVisible(true);window.hudStore.isPlayer(true);window.hudStore.isHelp(true);window.hud.updateSafeZone(1280,1024,0.96,1280/1024);
         window.chat.updateConfig(JSON.stringify({Timestamp:true,ChatShadow:false,Fontsize:13,Pagesize:5,Widthsize:35,ChatOpacity:100,Transition:0}));
-        [[62,114],[12,73],[31,71],[30,77],[8,0],[27,116],[45,0],[49,0]].forEach(([i,k])=>window.keysStore.updateName(i,k));
+        [[62,114],[12,73],[9,69],[31,71],[30,38],[8,0],[27,116],[45,0],[49,0]].forEach(([i,k])=>window.keysStore.updateName(i,k));
         window.setServerName('REGAL RP');window.serverStore.serverOnline(1);window.serverStore.serverPlayerId(0);window.charStore.charMoney(10650);window.charStore.charBankMoney(0);window.hudStore.worldWeather('SNOW');window.hudStore.street('Бульвар Инносенс');window.hudStore.area('Строберри');
         window.chat.addMessage('Добро пожаловать в !{#D6293E}REGAL RP!{#FFF}. Помощь: F10, администрация: /report.');
         window.chat.addMessage('⭐ Хочешь сделать свой сервер еще лучше? Получай бесплатные обновления для этого мода и не только, заходи на сайт – !{#FFFF00}RAGEMP.PRO');
@@ -25,9 +25,12 @@ with sync_playwright() as p:
     assert chat.locator('.regal-chat-time').count()==2
     bb=chat.bounding_box();assert bb['width']<=420 and bb['y']<150,bb
     assert float(chat.locator('p').first.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"))<=12
-    hints=page.locator('.regal-hints');hints.wait_for();assert hints.locator('.regal-hint').count()==5
+    hints=page.locator('.regal-hints');hints.wait_for();assert hints.locator('.regal-hint').count()==4
     assert 'Нет' not in hints.inner_text() and 'Навигатор' in hints.inner_text()
     assert hints.bounding_box()['y']>300
+    assert hints.locator('[data-bind="9"] .regal-hint-key').inner_text()=='E'
+    assert hints.locator('[data-bind="30"] .regal-hint-key').inner_text()=='↑'
+    left=hints.locator('.regal-hint-key').evaluate_all('els=>els.map(e=>e.getBoundingClientRect().left)');assert max(left)-min(left)<1
     assert page.locator('.regal-server-identity').inner_text().count('REGAL RP')==1
     assert page.locator('.placetime__buttons .playerinfo__box').count()==0
     if os.environ.get('REGAL_HUD_CHAT_SNAPSHOT'):

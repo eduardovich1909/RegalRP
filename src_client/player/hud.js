@@ -273,6 +273,8 @@ const InitAccountDataToName = [
 ];
 
 gm.events.add('toslots', function (data, customizationsData, clothes, accessory) {
+    initializedCharacterUuid = null;
+    emitCharStore('UUID', 0);
 	mp.gui.emmit(`window.listernEvent ('isSendEmailMessage', false);`);
 	mp.gui.emmit(`window.listernEvent ('queueText', false);`);
 

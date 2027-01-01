@@ -4,38 +4,37 @@
     import keys from 'store/keys';
     import keysName from 'json/keys.js';
     import { isHelp } from 'store/hud';
+    import { activeKey } from 'api/hud-chat-layout.mjs';
 
     // Both interfaces read the same projected snapshot; no stale subscription
     // or competing native marker rebuild is owned by this component.
     $: quest = typeof $selectQuest === 'string'
         ? $storeQuests.find(q => q.ActorName === $selectQuest) || null
         : $storeQuests[0] || null;
+    $: key=activeKey($keys[63],keysName);
+    $: progress=quest && Array.isArray(quest.Tasks) && quest.Tasks.length>0 && Number.isInteger(quest.Stage) && quest.Stage>=0 && quest.Stage<quest.Tasks.length ? {current:quest.Stage+1,total:quest.Tasks.length}:null;
 </script>
+
 {#if quest && quest.Objective && $isHelp}
     <div class="hudevo__quests" in:fly={{ y: 50, duration: 500 }} out:fly={{ y: 50, duration: 250 }}>
         <div class="hudevo__quest regal-quest">
-            <div class="regal-quest-objective">{quest.Objective}</div>
-            <div class="regal-quest-hint"><span>{keysName[$keys[12]]}</span> Информация</div>
+            <div class="regal-quest-title">{quest.Title}</div>
+            <div class="regal-quest-objective">{quest.Objective.replace(/^\d+\.\s*/, '')}</div>
+            {#if progress}<div class="regal-hud-quest-progress" data-quest-stage><span class="regal-quest-segments">{#each Array(progress.total) as _,i}<i class:current={i===progress.current-1} class:done={i<progress.current-1}></i>{/each}</span><span>{progress.current}/{progress.total}</span></div>{/if}
+            {#if key}<div class="regal-quest-hint"><span>{key}</span> Задания</div>{/if}
         </div>
-    <!--     <div class="hudevo__quest">
-            <div class="box-flex mb-6">
-                <div class="hudevo__quest_circle"><div class="questcircle purple"></div></div>
-                <div class="hudevo__quest_title">Боевой пропуск</div>
-            </div>
-            <div class="box-flex ml-13 mb-6">
-                <div class="hudevo__quest_square"></div>
-                <div class="hudevo__quest_subtitle">Доберись до Виталия Дебича</div>
-            </div>
-            <div class="box-flex ml-13">
-                <div class="hudevo__quest_button purple">F2</div>
-                <div class="hudevo__quest_info">Информация</div>
-            </div>
-        </div> -->
     </div>
 {/if}
 <style>
-.regal-quest {font-family:'Regal Inter',Inter,Arial,sans-serif;align-items:flex-end!important;max-width:320px;text-align:right;gap:4px;text-shadow:0 1px 2px #030405;}
-.regal-quest-objective {font-size:clamp(13px,.9vw,17px);font-weight:600;line-height:1.28;color:#f5f7fa;}
-.regal-quest-hint {font-size:clamp(10px,.68vw,13px);color:#d1d4d9;}
-.regal-quest-hint span {background:rgba(3,4,5,.45);padding:2px 6px;border-radius:3px;color:#f5f7fa;}
+.regal-quest {font-family:'Regal Inter',Inter,Arial,sans-serif;align-items:stretch!important;width:clamp(245px,15.9vw,305px);text-align:left;gap:8px;background:rgba(0,0,0,.6);border-radius:10px;padding:0 12px 12px;overflow:hidden;text-shadow:0 1px 2px #030405;}
+.regal-quest-title {margin:0 -12px;padding:11px 12px;background:linear-gradient(to top,#a37a23 0%,#49370c 60%,#08090c 100%);font-size:clamp(15px,1vw,19px);font-weight:700;line-height:1.3;color:#fff;text-shadow:none;}
+.regal-quest-objective {font-size:clamp(13px,.85vw,16px);font-weight:400;line-height:1.3;color:#fff;display:flex;align-items:center;gap:8px;}
+.regal-quest-objective::before {content:"";width:5px;height:5px;border-radius:50%;background:#e7bf55;flex-shrink:0;}
+.regal-hud-quest-progress {display:flex;align-items:center;gap:8px;font-size:clamp(10px,.65vw,12px);padding-left:12px;color:#d1d4d9;}
+.regal-quest-segments {display:flex;gap:4px;flex:1;min-width:0;}
+.regal-quest-segments i {height:3px;flex:1;background:rgba(255,255,255,.25);border-radius:2px;}
+.regal-quest-segments i.current {background:#64aaff;}
+.regal-quest-segments i.done {background:rgba(100,170,255,.7);}
+.regal-quest-hint {font-size:clamp(10px,.68vw,13px);color:#d1d4d9;padding-left:12px;}
+.regal-quest-hint span {background:rgba(0,0,0,.6);padding:2px 6px;border:1px solid rgba(255,255,255,.35);border-radius:4px;color:#fff;}
 </style>

@@ -299,8 +299,8 @@ global.userBinder = [ //Тут нужно переписать все досту
     },
     {//30
         title: translateText("Телефон"),
-        keyCode: global.Keys.VK_M,
-        keyCodeDefault: global.Keys.VK_M,
+        keyCode: global.Keys.VK_UP,
+        keyCodeDefault: global.Keys.VK_UP,
         function: "openPlayerMenu",
         type: binderType.all,
         group: binderGroup.user,

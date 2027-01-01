@@ -17,15 +17,22 @@ with sync_playwright() as p:
     page.wait_for_function("typeof window.vehicleState==='object'")
     page.evaluate("window.vehicleState.telemetry(window.__telemetry);window.hudStore.inVehicle(true)")
     root=page.locator("#regal-vehicle-hud");root.wait_for(timeout=10000)
-    assert root.locator(".digital-reading").count()==1,"compact digital HUD required"
+    assert root.locator(".digital-reading .regal-speed-arc").count()==1,"new arc cluster required"
     assert root.locator("[data-hud-state='doors']").count()==1,"actual door state has its own icon"
     assert root.locator(".hudevo__speedometr_title").inner_text()=="94"
     assert root.get_by_text("80 / 200 л",exact=True).count()==1
     assert root.get_by_text("3",exact=True).count()==1
-    assert root.get_by_text("1.23 км",exact=True).count()==1
+    assert root.locator(".trip").inner_text().replace("\n"," ")=="1.23 км"
     assert root.locator(".filled").evaluate("e=>e.style.width")=="40%"
     assert root.locator("[data-hud-state='locked']").get_attribute("data-active")=="true"
     assert root.locator("[data-hud-state='belt']").get_attribute("data-active")=="true"
+    assert root.locator("[data-hud-state=engine]").evaluate("e=>getComputedStyle(e).color")=="rgb(255, 255, 255)"
+    assert root.locator("[data-hud-state=cruise]").evaluate("e=>getComputedStyle(e).color")=="rgb(237, 37, 40)"
+    page.evaluate("window.vehicleState.telemetry({...window.__telemetry,rpm:1,highBeam:true})")
+    assert root.evaluate("e=>e.classList.contains('rev-limit')")
+    assert root.locator("[data-hud-state=lights]").evaluate("e=>getComputedStyle(e).color")=="rgb(51, 140, 255)"
+    page.evaluate("window.vehicleState.telemetry(window.__telemetry)")
+    assert not root.evaluate("e=>e.classList.contains('rev-limit')")
     status_top=root.locator(".status-row > span").evaluate_all("xs=>xs.map(e=>e.getBoundingClientRect().top)")
     assert max(status_top)-min(status_top)<2,"status icons must remain aligned"
     if os.environ.get("REGAL_CAR_HUD_SNAPSHOT"):
@@ -40,7 +47,7 @@ with sync_playwright() as p:
     root.wait_for(state="detached")
     page.evaluate("window.vehicleState.telemetry({...window.__telemetry,epoch:3,speed:0,fuel:{liters:null,capacity:120,percent:null,applicable:true},gear:null,engine:false,locked:false,lowBeam:false,highBeam:false,belt:false,tripKm:0});window.hudStore.inVehicle(true)")
     root.wait_for();assert root.locator(".hudevo__speedometr_title").inner_text()=="0"
-    assert root.get_by_text("0.00 км",exact=True).count()==1
+    assert root.locator(".trip").inner_text().replace("\n"," ")=="0.00 км"
     assert root.get_by_text("80 / 200 л",exact=True).count()==0
     assert root.locator("[data-hud-state='locked']").get_attribute("data-active")=="false"
     page.evaluate("window.vehicleState.telemetry(window.__telemetry)")

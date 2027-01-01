@@ -84,6 +84,8 @@ python3 tests/check_stored_parking_contract.py
 node tests/regal-public-parking-client.mjs
 node tests/regal-public-parking-world.mjs
 node tests/regal-car-hud-telemetry.mjs
+node tests/regal-hud-v30-vehicle.mjs
+python3 tests/check_regal_hud_v30_contract.py
 python3 tests/check_hud_layout_contract.py
 node tests/regal-hud-chat-layout.mjs
 dotnet run --project tests/Regal.ChatLayout.Tests/Regal.ChatLayout.Tests.csproj

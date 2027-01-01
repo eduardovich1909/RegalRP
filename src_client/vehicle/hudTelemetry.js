@@ -67,13 +67,17 @@ class VehicleHudTelemetry {
         const nativeLock=read(()=>vehicle.getDoorLockStatus());
         const sharedLock=flag(read(()=>vehicle.getVariable("vLock")));
         const engine=flag(read(()=>vehicle.getIsEngineRunning()))??flag(read(()=>vehicle.getVariable("vEngine")));
+        // RAGE:MP client API: https://wiki.rage.mp/wiki/Vehicle::rpm
+        // Accept normalized readings only; unavailable/out-of-range must not flash.
+        const rawRpm=read(()=>vehicle.rpm);
+        const rpm=isRoadClass(cls)&&engine===true&&typeof rawRpm==="number"&&Number.isFinite(rawRpm)&&rawRpm>=0&&rawRpm<=1?rawRpm:null;
         const rawGear=read(()=>vehicle.gear);
         // Official API exposes a numeric gear, not a PRND transmission selector.
         const gear=isRoadClass(cls)&&Number.isInteger(rawGear)&&rawGear>=0&&rawGear<=20?rawGear:null;
         return {
             active:true,epoch:this.epoch,speed:metersPerSecond===null?null:Math.round(metersPerSecond*3.6),
             maxSpeed:finite(options.maxSpeed,1),fuel:{liters:applicable?rawFuel:null,capacity:applicable?capacity:null,percent,applicable},
-            gear,engine,locked:sharedLock??(nativeLock===2?true:nativeLock===1?false:null),
+            gear,engine,rpm,locked:sharedLock??(nativeLock===2?true:nativeLock===1?false:null),
             ...indicators(read(()=>vehicle.getVariable("vIL"))),...lights(vehicle),doorState:observedDoors(read(()=>vehicle.getVariable("vDoor"))),
             belt:beltSupported(cls)===true?flag(options.belt):null,beltSupported:beltSupported(cls),
             cruise:flag(options.cruise),tripKm:Math.round(this.meters*10)/10000

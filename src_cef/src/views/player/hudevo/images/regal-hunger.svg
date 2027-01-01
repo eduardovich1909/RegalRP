@@ -1,9 +1,1 @@
-<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="Frame">
-<path id="Vector" d="M9 5C5 1.8 1.6 5.2 2.5 9.8C3.2 13.6 5.1 16 7.7 15L9 14.4L10.3 15C12.9 16 14.8 13.6 15.5 9.8C16.4 5.2 13 1.8 9 5Z" fill="#D6293E"/>
-<g id="Vector_2">
-<path d="M9 5V2ZM10 3C11.7 1 12.8 1 14 1Z" fill="black"/>
-<path d="M9 5V2M10 3C11.7 1 12.8 1 14 1" stroke-width="1.2" stroke-linecap="round" stroke="#8CAB78"/>
-</g>
-</g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 3v6m4-6v6M2 3v6c0 3 2 4 5 4v8m5-18v6c0 3-2 4-5 4M19 3c-3 3-4 6-4 10h4v8m0-18v10" fill="none" stroke="#e7bf55" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>

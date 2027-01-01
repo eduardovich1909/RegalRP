@@ -12,7 +12,7 @@ with sync_playwright() as p:
     page.add_init_script("window.name='regal-preview';window.__regalCalls=[];window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...x)=>window.__regalCalls.push(x),invoke:()=>{}};")
     page.goto(url,wait_until='domcontentloaded',timeout=60000)
     page.wait_for_function("typeof window.router==='object'&&typeof window.questStore==='object'&&typeof window.hudStore==='object'")
-    page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.hudStore.isHudVisible(true);window.hudStore.isPlayer(true);window.hudStore.isHelp(true);window.questStore.selectQuest('npc_zdobich');window.__regalCalls=[];")
+    page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.hudStore.isHudVisible(true);window.hudStore.isPlayer(true);window.hudStore.isHelp(true);window.questStore.selectQuest('npc_zdobich');window.keysStore.updateName(63,113);window.keysStore.updateName(12,73);window.__regalCalls=[];")
     def snapshot(line=7,stage=0,complete=False,empty=False):
         rows=[] if empty else [dict(ActorName='npc_zdobich',Line=line,Stage=stage,Status=1,Complete=complete)]
         page.evaluate("rows=>window.questStore.init(JSON.stringify(rows))",rows)
@@ -21,6 +21,9 @@ with sync_playwright() as p:
     objective=page.locator('.regal-quest-objective')
     snapshot(stage=1)
     objective.filter(has_text='Получить лицензию').wait_for()
+    assert page.locator('.regal-quest-title').inner_text()=='Почти Вин Дизель'
+    assert page.locator('.regal-quest-hint span').inner_text()=='F2'
+    assert '2/3' in page.locator('[data-quest-stage]').inner_text()
     assert calls()==[['client.quest.selectQuest.Clear'],['client.quest.selectQuest.Add','npc_zdobich',False]],calls()
     snapshot(stage=1,complete=True)
     objective.filter(has_text='Вернуться к Дебичу').wait_for()

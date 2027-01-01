@@ -15,13 +15,26 @@ with sync_playwright() as p:
     page.goto(url,wait_until='domcontentloaded',timeout=60000)
     page.wait_for_function("typeof window.router==='object' && typeof window.charStore.survivalNeeds==='function'")
     page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.hudStore.isHudVisible(true);window.hudStore.isPlayer?.(true)")
-    page.evaluate("window.charStore.charMoney(24580);window.charStore.charBankMoney(186400);window.hudStore.worldWeather('CLEAR');window.serverStore.serverOnline(628);window.serverStore.serverPlayerId(2147);window.setServerName('Сервер 01');window.hudStore.street('Пиллбокс-Хилл');window.hudStore.area('Лос-Сантос');window.charStore.survivalNeeds(68,54)")
+    page.evaluate("window.charStore.charMoney(24580);window.charStore.charBankMoney(186400);window.hudStore.worldWeather('CLEAR');window.serverStore.serverOnline(628);window.serverStore.serverPlayerId(2147);window.charStore.charUUID(1042);window.setServerName('Сервер 01');window.hudStore.street('Пиллбокс-Хилл');window.hudStore.area('Лос-Сантос');window.charStore.survivalNeeds(68,54)")
     page.wait_for_timeout(300)
     assert page.locator('.survival-needs').count()==0,'normal survival needs must not clutter HUD'
     assert '24 580' in page.locator('[data-hud-wallet="cash"]').inner_text().replace('\xa0',' ').replace('\u202f',' ')
     assert '186 400' in page.locator('[data-hud-wallet="bank"]').inner_text().replace('\xa0',' ').replace('\u202f',' ')
     assert page.locator('.world-weather').inner_text()=='Ясно'
-    assert '628 онлайн' in page.locator('.regal-server-identity').inner_text()
+    assert '628 online' in page.locator('.regal-server-identity').inner_text()
+    assert page.locator('[data-hud-static]').inner_text()=='#1042'
+    assert page.locator('.world-location').count()==0
+    assert page.locator('[data-weather=CLEAR] img').count()==1
+    sources={}
+    for code in ('EXTRASUNNY','CLEAR','CLOUDS','SMOG','FOGGY','OVERCAST','RAIN','THUNDER','CLEARING','NEUTRAL','SNOW','BLIZZARD','SNOWLIGHT','XMAS','HALLOWEEN'):
+        page.evaluate('code=>window.hudStore.worldWeather(code)',code)
+        img=page.locator(f'[data-weather={code}] img')
+        img.wait_for()
+        assert img.evaluate('e=>e.complete&&e.naturalWidth>0')
+        sources[code]=img.get_attribute('src')
+    assert sources['SNOW']==sources['XMAS']
+    assert len(set(sources.values()))==14
+    page.evaluate('window.charStore.charUUID(0)');page.locator('[data-hud-static]').wait_for(state='detached')
     page.evaluate("window.hudStore.worldWeather('INVALID')")
     page.locator('.world-weather').wait_for(state='detached')
     page.evaluate("window.hudStore.worldWeather('CLEAR')")

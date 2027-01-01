@@ -27,4 +27,9 @@ window.hudStore.inVehicle = (value) => inVehicle.set (value);
 // Only the weather currently applied by the RAGE client; no invented temperature.
 const worldWeatherNames={EXTRASUNNY:'Ясно',CLEAR:'Ясно',CLOUDS:'Облачно',SMOG:'Смог',FOGGY:'Туман',OVERCAST:'Пасмурно',RAIN:'Дождь',THUNDER:'Гроза',CLEARING:'Проясняется',NEUTRAL:'Облачно',SNOW:'Снег',BLIZZARD:'Метель',SNOWLIGHT:'Небольшой снег',XMAS:'Снег',HALLOWEEN:'Пасмурно'};
 export const worldWeather=writable(null);
-window.hudStore.worldWeather=value=>worldWeather.set(Object.prototype.hasOwnProperty.call(worldWeatherNames,value)?worldWeatherNames[value]:null);
+export const worldWeatherCode=writable(null);
+window.hudStore.worldWeather=value=>{
+    const code=typeof value==='string'&&Object.prototype.hasOwnProperty.call(worldWeatherNames,value)?value:null;
+    worldWeatherCode.set(code);
+    worldWeather.set(code===null?null:worldWeatherNames[code]);
+};

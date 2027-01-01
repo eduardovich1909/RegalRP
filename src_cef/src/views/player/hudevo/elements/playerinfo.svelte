@@ -1,7 +1,7 @@
 <script>
     import { itemsInfo } from 'json/itemsInfo.js'
     import { serverDonatMultiplier } from 'store/server'
-    import { charWanted } from 'store/chars'
+    import { charWanted, charUUID } from 'store/chars'
     import { isWaterMark, isPlayer } from 'store/hud'
     import { fly } from 'svelte/transition';
     import '@/views/assets/fonts/regal-inter/font.sass';
@@ -13,7 +13,7 @@
     let serverPlayerId = 0;
     window.serverStore.serverPlayerId = (value) => serverPlayerId = value;
     let serverOnline = null;
-    window.serverStore.serverOnline = value => {if(Number.isInteger(value)&&value>=0)serverOnline=value;};
+    window.serverStore.serverOnline = value => {serverOnline=Number.isSafeInteger(value)&&value>=0?value:null;};
 
     let weaponItemId = 0;
     window.hudStore.weaponItemId = (value) => weaponItemId = value;
@@ -40,8 +40,8 @@
 <div class="hudevo__playerinfo">
     <div class="regal-server-identity">
         <strong>REGAL RP</strong>
-        <div>{#if serverName && serverName.trim().toUpperCase()!=="REGAL RP"}{serverName}{#if serverOnline!==null} · {/if}{/if}{#if serverOnline!==null}{serverOnline} онлайн{/if}</div>
-        <div>ID {serverPlayerId}</div>
+        {#if serverOnline!==null}<div class="regal-online">{serverOnline} online</div>{/if}
+        {#if $isPlayer && Number.isSafeInteger($charUUID) && $charUUID>0}<div data-hud-static>#{ $charUUID }</div>{/if}
     </div>
     <div class="hudevo__weaponbox">
         <div class="hudevo__playerinfo_stars mb-5" class:newhud__hide={!$isPlayer}>
@@ -69,6 +69,8 @@
     {/if}
 </div>
 <style>
-.regal-server-identity {font-family:'Regal Inter',Inter,Arial,sans-serif;display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-shadow:0 1px 2px #030405;text-align:right;font-size:clamp(11px,.75vw,14px);color:#d1d4d9;}
-.regal-server-identity strong {font-weight:800;font-size:clamp(21px,1.42vw,28px);line-height:1.05;color:#f5f7fa;}
+.regal-server-identity {font-family:'Regal Inter',Inter,Arial,sans-serif;display:flex;flex-direction:column;align-items:flex-end;gap:5px;text-shadow:none;text-align:right;font-size:clamp(11px,.75vw,14px);color:#fff;font-weight:400;}
+.regal-server-identity strong {font-weight:700;font-size:clamp(20px,1.3vw,25px);line-height:1.05;color:#fff;}
+.regal-online {display:flex;align-items:center;gap:6px;}
+.regal-online::before {content:"";width:6px;height:6px;border-radius:50%;background:#45c975;}
 </style>

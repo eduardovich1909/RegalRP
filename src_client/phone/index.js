@@ -57,7 +57,7 @@ gm.events.add(clientName + "finger", (direction) => {
 })
 
 
-global.binderFunctions.openPlayerMenu = () => {// M key
+global.binderFunctions.openPlayerMenu = () => {// configured phone key
     mp.events.call(clientName + "open")
 };
 
