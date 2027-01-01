@@ -24,7 +24,10 @@ if(Environment.GetEnvironmentVariable("REGAL_TEST_DB_NAME")!="regal_exam_test"||
     !uint.TryParse(Environment.GetEnvironmentVariable("REGAL_DB_PORT"),out var port)||port==3306||port<1024||port>65535)throw new InvalidOperationException("Disposable localhost DB only");
 var config=new ConnectionInfo("MainDB","127.0.0.1",Environment.GetEnvironmentVariable("REGAL_DB_USER"),Environment.GetEnvironmentVariable("REGAL_DB_PASSWORD"),"regal_exam_test");
 config.ConnectionString=new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(config.ConnectionString){Port=port}.ConnectionString;DataConnection.DefaultSettings=new DatabaseSettings(new[]{config});
-using var db=new ServerBD("MainDB");var now=DateTime.Now;string tag="SH"+Guid.NewGuid().ToString("N")[..8],login=tag+"user",name=tag+"_User",priorOwner=tag+"_Prior",foreignOwner=tag+"_Other";
+using var db=new ServerBD("MainDB");Check(FinanceLedgerStore.ConfigureCapture(db),"finance migration ready");
+int Events(int id)=>db.Execute<int>("SELECT COUNT(*) FROM regal_finance_events WHERE actor=@a",new DataParameter("a",id));
+int Delta(int id)=>db.Execute<int>("SELECT COALESCE(SUM(delta),0) FROM regal_finance_events WHERE actor=@a AND source='state-house'",new DataParameter("a",id));
+var now=DateTime.Now;string tag="SH"+Guid.NewGuid().ToString("N")[..8],login=tag+"user",name=tag+"_User",priorOwner=tag+"_Prior",foreignOwner=tag+"_Other";
 db.Execute("INSERT INTO characters(firstname,lastname,money,earnedmoney,SelectedQuest,biz,demorgan,adminlvl,hotel,hotelleft) VALUES (@first,'User',25000,100,'','[]',0,0,3,44)",new DataParameter("first",tag));
 int actor=db.Execute<int>("SELECT LAST_INSERT_ID()");
 db.Insert(new Accounts{Login=login,Email=login+"@example.invalid",Password="test",Hwid=tag,Ip="127.0.0.1",Socialclub=tag,Vipdate=now,Promocodes="[]",Bonuscodes="[]",Character1=actor,Character2=-1,Character3=-2,Characters=$"[{actor},-2,-2,-2,-2,-2]",@case="[0,0,0]",SubscribeEndTime=now,SubscribeTime=now,CollectionGifts="[]",ReceivedAward="[]",Unique="packages_0_0",ExitDate=now,Ga=""});
@@ -50,8 +53,8 @@ int Reserve()=>db.Money.Single(m=>m.Id==bank).Balance;
 string Owner()=>db.Houses.Single(h=>h.Id==house.ToString()).Owner;
 string Rooms()=>db.Houses.Single(h=>h.Id==prior.ToString()).Roommates;
 string Slots(int id)=>db.Garages.Single(g=>g.Id==id).CarSlots;
-bool Unchanged()=>Owner()==""&&Cash()==25000&&Reserve()==77&&Rooms()==priorRooms&&Slots(garage)==targetSlots&&Slots(priorGarage)==priorSlots&&!db.GetTable<StateHousePurchaseReceipt>().Any(r=>r.Operation==token);
-StateHousePurchaseResult Buy(Guid? key=null)=>StateHousePurchaseStore.Buy(db,scope,key??op,_=>false,now);
+bool Unchanged()=>Events(actor)==0&&Owner()==""&&Cash()==25000&&Reserve()==77&&Rooms()==priorRooms&&Slots(garage)==targetSlots&&Slots(priorGarage)==priorSlots&&!db.GetTable<StateHousePurchaseReceipt>().Any(r=>r.Operation==token);
+StateHousePurchaseResult Buy(Guid? key=null)=>StateHousePurchaseStore.Buy(db,scope,key??op,_=>false,now,FinanceLedgerStore.AppendStateHouse);
 try
 {
     Check(StateHousePurchaseStore.Valid(quote)&&Unchanged()&&scope.MissingTargetCars.SequenceEqual(new[]{vids[5]}),"exact state asset, bank, cash, prior garage and dangling old slot fixture");
@@ -73,7 +76,10 @@ try
     db.Insert(fuelPending);try{Check(Buy()==null&&Unchanged(),"exact old garage asset pending native fuel cannot be retired");}finally{db.GetTable<StationFuelReceipt>().Where(r=>r.Operation==fuelPending.Operation).Delete();}
     db.Execute($"CREATE TRIGGER `{fault}` BEFORE INSERT ON state_house_purchase_receipts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test failure'");
     try{bool failed=false;try{Buy();}catch(Exception){failed=true;}Check(failed&&Unchanged()&&db.Characters.Single(c=>c.Uuid==actor).Hotel==3&&db.Vehicles.Single(v=>v.AutoId==vids[1]).Position!=null,"receipt failure rolls back owner, bank, wallet, hotel, rooms, slots and normalized car");}finally{db.Execute($"DROP TRIGGER IF EXISTS `{fault}`");}
+    db.Execute($"CREATE TRIGGER `{fault}` BEFORE INSERT ON regal_finance_events FOR EACH ROW BEGIN IF NEW.actor={actor} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='finance failure'; END IF; END");
+    try{bool failed=false;try{Buy();}catch(Exception){failed=true;}Check(failed&&Unchanged()&&db.Characters.Single(c=>c.Uuid==actor).Hotel==3&&db.Vehicles.Single(v=>v.AutoId==vids[1]).Position!=null,"finance failure rolls back cash, reserve, ownership, prior residence, garage, hotel and normalized vehicle");}finally{db.Execute($"DROP TRIGGER IF EXISTS `{fault}`");}
     var result=Buy();Check(result?.Receipt!=null&&Owner()==name&&Cash()==5000&&Reserve()==10&&db.Characters.Single(c=>c.Uuid==actor).Hotel==-1&&db.Characters.Single(c=>c.Uuid==actor).Hotelleft==0,"state-funded exact reserve and cash/owner/hotel committed together");
+    Check(Events(actor)==1&&Delta(actor)==-20000,"exact personal house purchase expense, reserve not personal income");
     Check(result.TargetPlan.Spawn.SequenceEqual(new[]{vids[0],vids[1]})&&AdminClearVehicleStore.ParseSlots(Slots(garage)).Values.OrderBy(x=>x).SequenceEqual(new[]{vids[0],vids[1]})&&
       AdminClearVehicleStore.ParseSlots(Slots(priorGarage)).Values.SequenceEqual(new[]{vids[3]})&&Rooms()==StateHousePurchaseStore.RemoveResident(priorRooms,name)&&db.Vehicles.Single(v=>v.AutoId==vids[1]).Position==null&&db.Vehicles.Any(v=>v.AutoId==vids[2]&&v.Holder==name),"exact old associations released, unrelated resident and road car retained, excess vehicle not deleted");
     Check(StateHousePurchaseStore.HasPending(db,actor,house)&&StateHousePurchaseStore.HasPending(db,actor+99,prior)&&Buy(Guid.NewGuid())==null,"pending bound actor and both house scopes block replay");
@@ -82,11 +88,11 @@ try
         !StateHousePurchaseStore.LoadedProofMatches(result.Receipt,g=>g.Id!=garage,_=>true),"startup exact loaded garage and normalized vehicle proof required");
     db.Money.Where(m=>m.Id==bank).Set(m=>m.Balance,11).Update();Check(!StateHousePurchaseStore.Reconcile(db,result.Receipt),"startup exact reserve proof required");db.Money.Where(m=>m.Id==bank).Set(m=>m.Balance,10).Update();
     Check(StateHousePurchaseStore.Reconcile(db,result.Receipt)&&!StateHousePurchaseStore.Reconcile(db,result.Receipt)&&!StateHousePurchaseStore.HasPending(db,actor,house)&&Cash()==5000&&Owner()==name,"startup exact proof ACKs once without duplicate grant");
-    Check(Buy()==null,"old state purchase replay rejected");
+    Check(Buy()==null&&Events(actor)==1&&Delta(actor)==-20000,"replay and startup ACK do not duplicate expense");
 }
 finally
 {
-    db.Execute($"DROP TRIGGER IF EXISTS `{fault}`");if(lot>0)db.Auctions.Where(x=>x.AutoId==lot).Delete();db.GetTable<StateHousePurchaseReceipt>().Where(r=>r.Buyer==actor).Delete();db.Houses.Where(x=>x.Id==house.ToString()||x.Id==prior.ToString()).Delete();db.Garages.Where(x=>x.Id==garage||x.Id==priorGarage||x.Id==otherGarage).Delete();db.Vehicles.Where(v=>vids.Contains(v.AutoId)).Delete();db.Money.Where(m=>m.Id==bank).Delete();db.Accounts.Where(a=>a.Login==login).Delete();db.Characters.Where(c=>c.Uuid==actor).Delete();
+    db.Execute($"DROP TRIGGER IF EXISTS `{fault}`");if(lot>0)db.Auctions.Where(x=>x.AutoId==lot).Delete();db.GetTable<StateHousePurchaseReceipt>().Where(r=>r.Buyer==actor).Delete();db.Execute("DELETE FROM regal_finance_events WHERE actor=@a",new DataParameter("a",actor));db.Houses.Where(x=>x.Id==house.ToString()||x.Id==prior.ToString()).Delete();db.Garages.Where(x=>x.Id==garage||x.Id==priorGarage||x.Id==otherGarage).Delete();db.Vehicles.Where(v=>vids.Contains(v.AutoId)).Delete();db.Money.Where(m=>m.Id==bank).Delete();db.Accounts.Where(a=>a.Login==login).Delete();db.Characters.Where(c=>c.Uuid==actor).Delete();
 }
 // Competing independent buyers and actual admin-only free parking, in an isolated second fixture.
 string tag2="S2"+Guid.NewGuid().ToString("N")[..8];int[] actors=new int[2];string[] logins=new string[2],names=new string[2];
@@ -105,19 +111,21 @@ try
 {
     // Nullable legacy healkit is explicitly captured rather than assumed.
     var scopes=new[]{RaceScope(0),RaceScope(1)};foreach(var z in scopes)z.Healkit=db.Houses.Single(h=>h.Id==target.ToString()).Healkit;
-    using var start=new ManualResetEventSlim();var tasks=scopes.Select(sc=>Task.Run(()=>{using var conn=new ServerBD("MainDB");start.Wait();return StateHousePurchaseStore.Buy(conn,sc,Guid.NewGuid(),_=>false,now);})).ToArray();start.Set();var results=await Task.WhenAll(tasks);
+    using var start=new ManualResetEventSlim();var tasks=scopes.Select(sc=>Task.Run(()=>{using var conn=new ServerBD("MainDB");start.Wait();return StateHousePurchaseStore.Buy(conn,sc,Guid.NewGuid(),_=>false,now,FinanceLedgerStore.AppendStateHouse);})).ToArray();start.Set();var results=await Task.WhenAll(tasks);
     Check(results.Count(r=>r!=null)==1,"two competing independent buyers yield one durable property purchase");
     int winner=results[0]!=null?0:1,loser=1-winner;
     Check(db.Houses.Single(h=>h.Id==target.ToString()).Owner==names[winner]&&db.Characters.Single(c=>c.Uuid==actors[winner]).Money==700&&db.Characters.Single(c=>c.Uuid==actors[loser]).Money==1000&&
         StateHousePurchaseStore.MarkPublished(db,results[winner].Receipt),"winner only debited once; losing buyer untouched; exact ACK");
+    Check(Events(actors[winner])==1&&Delta(actors[winner])==-300&&Events(actors[loser])==0,"only winning buyer records one expense");
     var free=RaceScope(loser,true);free.Healkit=db.Houses.Single(h=>h.Id==freeHouse.ToString()).Healkit;
-    Check(StateHousePurchaseStore.Buy(db,free,Guid.NewGuid(),_=>false,now)==null,"zero quote cannot promote ordinary persisted admin role");
+    Check(StateHousePurchaseStore.Buy(db,free,Guid.NewGuid(),_=>false,now,FinanceLedgerStore.AppendStateHouse)==null,"zero quote cannot promote ordinary persisted admin role");
     db.Characters.Where(c=>c.Uuid==actors[loser]).Set(c=>c.Adminlvl,6).Update();
-    var bought=StateHousePurchaseStore.Buy(db,free,Guid.NewGuid(),_=>false,now);
+    var bought=StateHousePurchaseStore.Buy(db,free,Guid.NewGuid(),_=>false,now,FinanceLedgerStore.AppendStateHouse);
     Check(bought?.Receipt!=null&&bought.Receipt.LockedAfter==0&&db.Houses.Single(h=>h.Id==freeHouse.ToString()).Owner==names[loser]&&db.Characters.Single(c=>c.Uuid==actors[loser]).Money==1000&&db.Money.Single(b=>b.Id==freeBank).Balance==0&&StateHousePurchaseStore.MarkPublished(db,bought.Receipt),"actual senior admin free type7 purchase retains parking lock and no cash mint");
+    Check(Events(actors[loser])==0&&Delta(actors[loser])==0,"zero-price senior admin purchase creates no dollar event");
 }
 finally
 {
-    db.GetTable<StateHousePurchaseReceipt>().Where(r=>actors.Contains(r.Buyer)).Delete();db.Houses.Where(h=>h.Id==target.ToString()||h.Id==freeHouse.ToString()).Delete();db.Garages.Where(g=>g.Id==targetGarage||g.Id==freeGarage).Delete();db.Money.Where(b=>b.Id==raceBank||b.Id==freeBank).Delete();db.Accounts.Where(a=>logins.Contains(a.Login)).Delete();db.Characters.Where(c=>actors.Contains(c.Uuid)).Delete();
+    db.GetTable<StateHousePurchaseReceipt>().Where(r=>actors.Contains(r.Buyer)).Delete();foreach(int a in actors)db.Execute("DELETE FROM regal_finance_events WHERE actor=@a",new DataParameter("a",a));db.Houses.Where(h=>h.Id==target.ToString()||h.Id==freeHouse.ToString()).Delete();db.Garages.Where(g=>g.Id==targetGarage||g.Id==freeGarage).Delete();db.Money.Where(b=>b.Id==raceBank||b.Id==freeBank).Delete();db.Accounts.Where(a=>logins.Contains(a.Login)).Delete();db.Characters.Where(c=>actors.Contains(c.Uuid)).Delete();
 }
 Console.WriteLine($"{checks} state house acquisition checks passed.");

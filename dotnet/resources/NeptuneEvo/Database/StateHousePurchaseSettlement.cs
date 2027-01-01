@@ -129,7 +129,7 @@ namespace NeptuneEvo.Database
             garage!=null&&vehicle!=null&&ProofObjects(r,out var garages,out var positions,out _)&&garages.All(garage)&&positions.All(vehicle);
         public static int[] AffectedGarageIds(StateHousePurchaseReceipt r)=>ProofObjects(r,out var garages,out _,out _)?garages.Select(x=>x.Id).ToArray():Array.Empty<int>();
         public static int[] AffectedVehicleIds(StateHousePurchaseReceipt r)=>ProofObjects(r,out _,out _,out var ids)?ids:Array.Empty<int>();
-        public static StateHousePurchaseResult Buy(ServerBD db,StateHousePurchaseSnapshot s,Guid operation,Func<string,bool> isAir,DateTime now)
+        public static StateHousePurchaseResult Buy(ServerBD db,StateHousePurchaseSnapshot s,Guid operation,Func<string,bool> isAir,DateTime now,Func<ServerBD,int,string,int,bool> capture=null)
         {
             var q=s?.Quote;
             if(db==null||!Valid(q)||operation==Guid.Empty||!TryPrice(q.Price,s.Cash,q.AdminLevel,out int nextCash)||s.ReserveBefore<0||s.BankHolder==null||s.HousePosition==null||
@@ -220,6 +220,8 @@ namespace NeptuneEvo.Database
                 ReserveBefore=s.ReserveBefore,ReserveAfter=q.Reserve,CashBefore=s.Cash,CashAfter=nextCash,LockedAfter=locked,TargetGarageId=q.GarageId,PriorHouseId=priorId,PriorOwner=s.PriorResidence?.Owner,PriorRoomsAfter=priorRooms,
                 GarageProof=JsonSerializer.Serialize(proof),VehicleProof=JsonSerializer.Serialize(positions),AffectedCars=JsonSerializer.Serialize(affected),Created=now.AddTicks(-(now.Ticks%TimeSpan.TicksPerSecond))};
             if(db.Insert(receipt)!=1)throw new InvalidOperationException("State house receipt failed.");
+            if(capture!=null&&!capture(db,receipt.Buyer,receipt.Operation,receipt.CashBefore-receipt.CashAfter))
+                throw new InvalidOperationException("State house finance capture incomplete.");
             tx.Commit();return new StateHousePurchaseResult{Receipt=receipt,TargetPlan=plan,Garages=output};
         }
         public static bool MarkPublished(ServerBD db,StateHousePurchaseReceipt r)=>db!=null&&r!=null&&!r.Published&&db.GetTable<StateHousePurchaseReceipt>()

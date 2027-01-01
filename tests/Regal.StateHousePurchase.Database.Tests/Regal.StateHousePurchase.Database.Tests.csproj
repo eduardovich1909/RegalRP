@@ -76,4 +76,5 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/FactionStockMoneyStore.cs" Link="FactionStockMoneyStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/StateHousePurchaseStore.cs" Link="StateHousePurchaseStore.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/StateHousePurchaseSettlement.cs" Link="StateHousePurchaseSettlement.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/FinanceLedgerStore.cs" Link="FinanceLedgerStore.cs" /></ItemGroup>
 </Project>

@@ -1776,7 +1776,7 @@ namespace NeptuneEvo.Database.Models
                 if(!FlushWalletSnapshot(db,c.UUID,c.Money)){FreezeActor();return false;}
                 if(!Current())return false;
                 started=true;
-                var result=StateHousePurchaseStore.Buy(db,scope,operation,VehicleModel.AirAutoRoom.isAirCar,DateTime.UtcNow);
+                var result=StateHousePurchaseStore.Buy(db,scope,operation,VehicleModel.AirAutoRoom.isAirCar,DateTime.UtcNow,FinanceLedgerStore.AppendStateHouse);
                 if(result==null)return false;
                 var r=result.Receipt;
                 if(r==null||r.Operation!=operation.ToString("N")||r.Buyer!=q.Actor||r.Name!=q.Name||!string.Equals(r.Login,q.Login,StringComparison.OrdinalIgnoreCase)||r.HouseId!=q.HouseId||r.HouseType!=q.Type||
