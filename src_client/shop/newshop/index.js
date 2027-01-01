@@ -29,6 +29,15 @@ let shopData = {
 }
 
 const barberInteriors = barberPlacesData.map((place) => place.interior);
+// Actual native quote availability, not the token itself.
+const emitShop = (name,...args)=>mp.gui.emmit(`window.events.callEvent(...${JSON.stringify([name,...args])});`);
+const publishPurchaseReady = () => {
+    if(!shopData.isOpen||!["clothes","barber","tattoo"].includes(shopData.type))return;
+    const token=shopData.type==="clothes"?shopData.clothesOffer:shopData.appearanceOffer;
+    emitShop("cef.shop.purchaseReady",shopData.type,typeof token==="string"&&/^[a-f0-9]{32}$/i.test(token));
+};
+gm.events.add("client.shop.purchaseReady",publishPurchaseReady);
+
 
 const Open = async (type, gender, menuList, priceList, priceType, tattoos,clothesOffer) => {
     try
@@ -165,7 +174,7 @@ const getIndexToTextureName = (Name, TName, Index, Id) => {
     }
 }
 
-const ClothesGetDictionary = (data) => {
+const ClothesGetDictionary = (data,dictionary=null) => {
 
     data = JSON.parse (data);
     data = Object.values (data);
@@ -190,17 +199,17 @@ const ClothesGetDictionary = (data) => {
         returnData.push (newData);
     });
     
-    mp.gui.emmit(`window.events.callEvent("cef.clothes.updateDictionary", '${JSON.stringify (returnData)}')`);
+    emitShop("cef.clothes.updateDictionary",JSON.stringify(returnData),dictionary);
 }
 
 gm.events.add('client.clothes.getDictionary', ClothesGetDictionary);
 
 //
 
-const getComponentName = (Name, TName, Index, Id) => {
+const getComponentName = (Name, TName, Index, Id,dictionary=null) => {
     const name = getIndexToTextureName (Name, TName, Index, Id);
 
-    mp.gui.emmit(`window.events.callEvent("cef.clothes.setName", '${name}')`);
+    emitShop("cef.clothes.setName",name,Id,Index,dictionary);
 }
 
 gm.events.add('client.shop.getIndexToTextureName', getComponentName);
@@ -389,7 +398,7 @@ const getPedHairRgbColor = (colorIndex) => {
 	return { r: color.r[0], g: color.g[0], b: color.b[0], a: 1 };
 }
 
-const GetColor = (isHair = false) => {
+const GetColor = (isHair = false,dictionary=null) => {
     let returnRgb = [];
 
     if (isHair) {
@@ -416,7 +425,7 @@ const GetColor = (isHair = false) => {
         }
     }
 
-    mp.gui.emmit(`window.events.callEvent("cef.clothes.getColor", '${JSON.stringify (returnRgb)}')`);
+    emitShop("cef.clothes.getColor",JSON.stringify(returnRgb),dictionary);
 }
 
 gm.events.add('client.clothes.getColor', GetColor);
@@ -426,16 +435,16 @@ gm.events.add('client.clothes.getColor', GetColor);
 /////////////
 
 const OnClothesBuy = (dictionary, id, texture) => {
-    const token=shopData.clothesOffer;shopData.clothesOffer="";if(shopData.isOpen&&shopData.type==="clothes"&&token)mp.events.callRemote("server.clothes.purchase",token,dictionary,id,texture);
+    const token=shopData.clothesOffer;shopData.clothesOffer="";if(shopData.isOpen&&shopData.type==="clothes"&&token){publishPurchaseReady();mp.events.callRemote("server.clothes.purchase",token,dictionary,id,texture);}
 }
 
 gm.events.add('client.clothes.buy', OnClothesBuy);
-gm.events.add('client.shop.clothes.offer',token=>{if(shopData.isOpen&&shopData.type==="clothes")shopData.clothesOffer=typeof token==="string"&&/^[a-f0-9]{32}$/i.test(token)?token:"";});
+gm.events.add('client.shop.clothes.offer',token=>{if(shopData.isOpen&&shopData.type==="clothes"){shopData.clothesOffer=typeof token==="string"&&/^[a-f0-9]{32}$/i.test(token)?token:"";publishPurchaseReady();}});
 
 /////////////
 
 const OnBarberBuy = (dictionary, id, color, colorHighlight, opacity) => {
-    const token=shopData.appearanceOffer;shopData.appearanceOffer="";if(shopData.isOpen&&shopData.type==="barber"&&token)mp.events.callRemote("server.appearance.barber",token,dictionary,id,color,colorHighlight,opacity);
+    const token=shopData.appearanceOffer;shopData.appearanceOffer="";if(shopData.isOpen&&shopData.type==="barber"&&token){publishPurchaseReady();mp.events.callRemote("server.appearance.barber",token,dictionary,id,color,colorHighlight,opacity);}
 }
 
 gm.events.add('client.barber.buy', OnBarberBuy);
@@ -443,8 +452,8 @@ gm.events.add('client.barber.buy', OnBarberBuy);
 /////////////
 
 const OnTattooBuy = (dictionary, id) => {
-    const token=shopData.appearanceOffer;shopData.appearanceOffer="";if(shopData.isOpen&&shopData.type==="tattoo"&&token)mp.events.callRemote("server.appearance.tattoo",token,dictionary,id);
+    const token=shopData.appearanceOffer;shopData.appearanceOffer="";if(shopData.isOpen&&shopData.type==="tattoo"&&token){publishPurchaseReady();mp.events.callRemote("server.appearance.tattoo",token,dictionary,id);}
 }
 
 gm.events.add('client.tattoo.buy', OnTattooBuy);
- gm.events.add("client.shop.appearance.offer",token=>{if(shopData.isOpen&&(shopData.type==="barber"||shopData.type==="tattoo"))shopData.appearanceOffer=typeof token==="string"&&/^[a-f0-9]{32}$/i.test(token)?token:"";});
+ gm.events.add("client.shop.appearance.offer",token=>{if(shopData.isOpen&&(shopData.type==="barber"||shopData.type==="tattoo")){shopData.appearanceOffer=typeof token==="string"&&/^[a-f0-9]{32}$/i.test(token)?token:"";publishPurchaseReady();}});

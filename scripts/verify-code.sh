@@ -46,6 +46,8 @@ node tests/regal-appearance-purchase-client.mjs
 node tests/regal-pet-purchase-client.mjs
 node tests/regal-virtual-catalog-client.mjs
 node tests/regal-clothes-purchase-client.mjs
+python3 tests/check_regal_fitting_contract.py
+node tests/regal-fitting-client.mjs
 node tests/regal-vehicle-dirt-client.mjs
 node tests/regal-impound-client.mjs
 node tests/regal-resident-client.mjs

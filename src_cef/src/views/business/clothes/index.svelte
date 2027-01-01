@@ -9,6 +9,9 @@
     import { menu, getClothesDictionary, getBarberDictionary, clothesEmpty, getTattooDictionary } from 'json/clothes.js'
     import { clothesName } from '@/views/player/menu/elements/inventory/functions.js';
     import InputBlock from './input_item.svelte';
+    import RegalClothing from './RegalClothing.svelte';
+    import RegalBarber from './RegalBarber.svelte';
+    import RegalTattoo from './RegalTattoo.svelte';
 
     export let viewData;
 
@@ -29,14 +32,28 @@
     let selectMenu = {};
 
     let isFraction = viewData.priceType === 2;
+    const regalShop=!isFraction&&["clothes","barber","tattoo"].includes(viewData.type);
+    let purchaseReady=false;
+    const updatePurchaseReady=(type,value)=>{if(regalShop&&viewData.type===type)purchaseReady=value===true;};
+    window.events.addEvent("cef.shop.purchaseReady",updatePurchaseReady);
+    const categoryOrder=['Tops','Undershort','Legs','Shoes','Hat','Glasses','Masks','Accessories','Bugs','Torsos','Watches','Bracelets','Ears','BodyArmors','Decals'];
+    const priceValue=row=>viewData.priceType===1?row?.Donate:row?.Price;
+    const validPrice=row=>Number.isSafeInteger(priceValue(row))&&priceValue(row)>0;
+    const canBuy=()=>purchaseReady&&!isLoad&&!!selectDictionary&&dictionaryData.includes(selectDictionary)&&validPrice(selectDictionary)&&
+        (viewData.type!=="clothes"||Array.isArray(selectDictionary.Textures)&&selectDictionary.Textures.includes(selectTexture))&&
+        (viewData.type!=="barber"||(!selectMenu.color||colorsData.some(c=>c.gtaid===selectColor))&&
+          (!selectMenu.colorHighlight||colorsHighlightData.some(c=>c.gtaid===selectColorHighlight))&&
+          (!selectMenu.opacity||Number.isFinite(selectOpacity)&&selectOpacity>=0&&selectOpacity<=1));
+
 
     let isLoad = false;
 
     const onSelectMenu = data => {
-        if (selectMenu == data)
+        if (!data || selectMenu == data || regalShop&&isLoad)
             return;
         
         selectDictionary = false;
+        if(regalShop){dictionaryData=[];textureSort=[];colorsData=[];colorsDataSort=[];colorsHighlightData=[];colorsHighlightDataSort=[];}
         isLoad = true;
         selectMenu = data;
         selectSort = 0;
@@ -44,19 +61,19 @@
         switch (viewData.type) {
             case "clothes":
                 selectTexture = 0;
-                executeClient ('client.clothes.getDictionary', getDictionary (selectMenu.dictionary, getClothesDictionary (gender, selectMenu.dictionary)));
+                executeClient ('client.clothes.getDictionary', getDictionary (selectMenu.dictionary, getClothesDictionary (gender, selectMenu.dictionary)),selectMenu.dictionary);
                 executeClient ('client.clothes.updateCameraToBone', selectMenu.camera);
                 
                 break;
             case "barber":
                 selectColor = 0;
                 selectColorHighlight = 0;
-                selectOpacity = 100;
-                executeClient ('client.clothes.getDictionary', getDictionary (selectMenu.dictionary, getBarberDictionary (gender, selectMenu.dictionary)));
+                selectOpacity = 1;
+                executeClient ('client.clothes.getDictionary', getDictionary (selectMenu.dictionary, getBarberDictionary (gender, selectMenu.dictionary)),selectMenu.dictionary);
                 executeClient ('client.clothes.updateCameraToBone', selectMenu.camera);
                 break;
             case "tattoo":
-                executeClient ('client.clothes.getDictionary', getDictionary (selectMenu.dictionary, getTattooDictionary (selectMenu.dictionary)));
+                executeClient ('client.clothes.getDictionary', getDictionary (selectMenu.dictionary, getTattooDictionary (selectMenu.dictionary)),selectMenu.dictionary);
                 executeClient ('client.clothes.updateCameraToBone', selectMenu.camera);
                 break;
         }
@@ -69,12 +86,15 @@
             menuList = false;
 
         let newMenu = [];
+        let offered=null;
+        if(regalShop){try{offered=JSON.parse(viewData.priceList);}catch{offered={};}}
         menu.forEach(data => {
             if (data.type == type && (!menuList || menuList.includes (data.dictionary)) && (!data.gender || data.gender === gender)) {
-                newMenu.push (data)
+                if(!regalShop||Array.isArray(offered?.[data.dictionary])&&offered[data.dictionary].length>0)newMenu.push(data);
             }
         });
 
+        if(regalShop&&type==="clothes")newMenu.sort((a,b)=>categoryOrder.indexOf(a.dictionary)-categoryOrder.indexOf(b.dictionary));
         menuData = newMenu;
         onSelectMenu (menuData [0]);
     }
@@ -129,10 +149,13 @@
         window.events.removeEvent("cef.clothes.getTorso", GetTorso);
         window.events.removeEvent("cef.clothes.getColor", GetColor);
         window.events.removeEvent("cef.clothes.getTop", GetTop);
+        window.events.removeEvent("cef.shop.purchaseReady",updatePurchaseReady);
+        if(regalShop)MouseUse(true);
     });
 
     onMount(() => {
         OnOpen (viewData.type, viewData.menuList);
+        if(regalShop)executeClient("client.shop.purchaseReady");
     });
 
     //
@@ -147,13 +170,21 @@
     let torsos = {};
     let torsosTexture = 0;
 
-    const UpdateDictionary = (json) => {
+    const UpdateDictionary = (json,dictionary) => {
+        if(regalShop&&dictionary!==selectMenu.dictionary)return;
         if (refCategory)
             refCategory.scrollTop = 0;
             
-        dictionaryData = JSON.parse (json);
-        OnSelectDictionary (dictionaryData[0]);
-        OnSettingConditions ();
+        try {const result=typeof json==="string"?JSON.parse(json):json;dictionaryData=Array.isArray(result)?result:[];}catch{dictionaryData=[];}
+        if(regalShop){
+            const seen=new Set();
+            dictionaryData=dictionaryData.filter(row=>{
+                if(!row||!Number.isInteger(row.Id)||seen.has(row.Id))return false;
+                seen.add(row.Id);return true;
+            });
+        }
+        if(dictionaryData.length){OnSelectDictionary(dictionaryData[0]);OnSettingConditions();}
+        else {selectDictionary=false;textureSort=[];}
 
         window.loaderData.delay ("clothes.OnBuy", 1.5, false)
         isLoad = false;
@@ -162,10 +193,15 @@
 
     window.events.addEvent("cef.clothes.updateDictionary", UpdateDictionary);
 
-    const setName = (name) => {
+    const setName = (name,id,texture,dictionary) => {
+        if(regalShop&&(!selectDictionary||id!==selectDictionary.Id||texture!==selectTexture||dictionary!==selectMenu.dictionary))return;
         for(let i = 0; i < dictionaryData.length; i++) {
             if (dictionaryData [i] === selectDictionary) {
-                dictionaryData [i].descName = name;
+                if(regalShop){
+                    const updated={...dictionaryData[i],descName:name};
+                    dictionaryData=dictionaryData.map((row,index)=>index===i?updated:row);
+                    selectDictionary=updated;
+                }else dictionaryData[i].descName=name;
                 break;
             }
         }
@@ -177,7 +213,7 @@
     let refCategory;
 
     const OnSelectDictionary = data => {
-        if (selectDictionary == data)
+        if (!data || selectDictionary == data)
             return;
 
         selectDictionary = data;
@@ -185,7 +221,7 @@
         switch (viewData.type) {
             case "clothes":
                 selectSort = 0;
-                if (selectDictionary.Textures) {
+                if (selectDictionary.Textures && selectDictionary.Textures.length) {
                     
                     textureSort = selectDictionary.Textures.slice (0, length);
                     OnSelectClothes (selectDictionary.Textures [0]);
@@ -211,9 +247,10 @@
     }
 
     const OnSelectClothes = (index) => {
+        if(regalShop&&(!selectDictionary||!selectDictionary.Textures?.includes(index)))return;
         selectSort = 0;
         selectTexture = index;
-        executeClient ('client.shop.getIndexToTextureName', selectDictionary.Name, selectDictionary.TName, selectTexture, selectDictionary.Id);
+        executeClient ('client.shop.getIndexToTextureName', selectDictionary.Name, selectDictionary.TName, selectTexture, selectDictionary.Id,selectMenu.dictionary);
 
         const func = selectMenu.function;
         if (func && func[0] && func[0].event) {
@@ -292,7 +329,7 @@
     let colorsHighlightData = [];
     let colorsHighlightDataSort = [];
     let selectColorHighlight = 0;  
-    let selectOpacity = 100;  
+    let selectOpacity = 1;
 
     const OnSelectColor = (colorId) => {
         selectSort = 1;
@@ -331,7 +368,7 @@
 
 
     const OnSelectOpacity = (opacity) => {
-        selectOpacity = opacity;  
+        selectOpacity = Math.max(0,Math.min(1,Number.isFinite(Number(opacity))?Number(opacity):1));
         const func = selectMenu.function;
         if (func && func[0] && func[0].event) {
             executeClient ('client.clothes.setHeadOverlay', 
@@ -373,7 +410,7 @@
         }
         
         if (selectMenu.color != undefined) {
-            executeClient ('client.clothes.getColor', selectMenu.isHair);
+            executeClient ('client.clothes.getColor', selectMenu.isHair,selectMenu.dictionary);
         }        
     }
 
@@ -428,6 +465,7 @@
     window.events.addEvent("cef.clothes.getTop", GetTop);
 
     const OnInitConditions = () => {
+        if(!selectDictionary)return;
         if (selectDictionary && selectDictionary.Torso != undefined) {//Если передеваем верх
 
             executeClient ('client.clothes.setComponentVariation', 8, clothesEmpty[gender][8], 0, false);
@@ -536,8 +574,10 @@
         }
     }*/
 
-    const GetColor = (json) => {
-        colorsData = JSON.parse (json);
+    const GetColor = (json,dictionary) => {
+        if(regalShop&&dictionary!==selectMenu.dictionary)return;
+        try{const result=typeof json==="string"?JSON.parse(json):json;colorsData=Array.isArray(result)?result:[];}catch{colorsData=[];}
+        if(regalShop){const seen=new Set();colorsData=colorsData.filter(c=>{if(!c||!Number.isInteger(c.gtaid)||seen.has(c.gtaid))return false;seen.add(c.gtaid);return true;});}
 
         colorsDataSort = colorsData.slice (0, length);
 
@@ -551,6 +591,7 @@
 
     const handleKeyDown = (event) => {
         const { keyCode } = event;
+        if(regalShop&&(isLoad||keyCode===13&&event.target?.tagName==="BUTTON"))return;
 
         if (keyCode != 13) 
             window.loaderData.delay ("clothes.OnBuy", 1.5, false)
@@ -593,6 +634,7 @@
                 OnSelectDictionary (dictionaryData [index]);
 
                 const el = document.querySelector(`#menu_${index}`);
+                if(!el||!refCategory)return;
                 const bounds = el.getBoundingClientRect();
                 refCategory.scrollTop = (bounds.height * index) + ((bounds.height / 10) * index);
                 break;
@@ -610,6 +652,7 @@
                 OnSelectDictionary (dictionaryData [index]);
 
                 const el = document.querySelector(`#menu_${index}`);
+                if(!el||!refCategory)return;
                 const bounds = el.getBoundingClientRect();
                 refCategory.scrollTop = (bounds.height * index) + ((bounds.height / 10) * index);
                 break;
@@ -618,7 +661,7 @@
             case 37:
                 switch (selectSort) {
                     case 0:
-                        if (!selectDictionary.Textures)
+                        if (!selectDictionary||!selectDictionary.Textures)
                             return;
 
                         let index = selectDictionary.Textures.findIndex(a => a == selectTexture);
@@ -657,7 +700,7 @@
             case 39:
                 switch (selectSort) {
                     case 0:
-                        if (selectDictionary.Textures === undefined)
+                        if (!selectDictionary||selectDictionary.Textures === undefined)
                             return;
 
                         let index = selectDictionary.Textures.findIndex(a => a == selectTexture);
@@ -722,6 +765,7 @@
 
         if (!window.loaderData.delay ("clothes.OnBuy", 1.5))
             return;
+        if(regalShop){if(!canBuy())return;purchaseReady=false;}
 
         switch (viewData.type) {
             case "clothes":
@@ -742,6 +786,13 @@
 
 <svelte:window on:keyup={handleKeyUp} on:keydown={handleKeyDown} />
 
+{#if regalShop&&viewData.type==='clothes'}
+    <RegalClothing {menuData} {selectMenu} {dictionaryData} {selectDictionary} {selectTexture} {isLoad} {purchaseReady} priceType={viewData.priceType} bind:refCategory={refCategory} chooseMenu={onSelectMenu} chooseItem={OnSelectDictionary} chooseTexture={OnSelectClothes} getName={getName} onBuy={OnBuy} onExit={OnExit} camera={MouseUse}/>
+{:else if regalShop&&viewData.type==='barber'}
+    <RegalBarber {menuData} {selectMenu} {dictionaryData} {selectDictionary} {selectColor} {selectColorHighlight} {selectOpacity} {colorsData} {colorsHighlightData} {isLoad} {purchaseReady} priceType={viewData.priceType} bind:refCategory={refCategory} chooseMenu={onSelectMenu} chooseItem={OnSelectDictionary} chooseColor={OnSelectColor} chooseHighlight={OnSelectColorHighlight} chooseOpacity={OnSelectOpacity} getName={getName} onBuy={OnBuy} onExit={OnExit} camera={MouseUse}/>
+{:else if regalShop&&viewData.type==='tattoo'}
+    <RegalTattoo {menuData} {selectMenu} {dictionaryData} {selectDictionary} {isLoad} {purchaseReady} priceType={viewData.priceType} bind:refCategory={refCategory} chooseMenu={onSelectMenu} chooseItem={OnSelectDictionary} getName={getName} onBuy={OnBuy} onExit={OnExit} camera={MouseUse}/>
+{:else}
 <div id="newbarbershop">
     <div class="box-date">
         <div class="box-time">
@@ -889,3 +940,4 @@
         </div>
     </div>
 </div>
+{/if}
