@@ -82,7 +82,7 @@ namespace NeptuneEvo.Database
             return result?.Where(g=>g.Id!=target).ToArray();
         }
         private static bool ValidCars(HouseSaleCar[] cars)=>cars!=null&&cars.All(c=>c!=null&&c.Id>0&&!string.IsNullOrWhiteSpace(c.Owner)&&!string.IsNullOrWhiteSpace(c.Model)&&PurchaseStore.CanonicalPlate(c.Number)!=null&&c.KeyNum>=0)&&cars.Select(c=>c.Id).Distinct().Count()==cars.Length;
-        public static HouseSaleResult Buy(ServerBD db,HouseSaleSnapshot s,int buyerCash,int sellerCash,Func<string,bool> isAir)
+        public static HouseSaleResult Buy(ServerBD db,HouseSaleSnapshot s,int buyerCash,int sellerCash,Func<string,bool> isAir,Func<ServerBD,int,int,string,int,bool> capture=null)
         {
             if(!BusinessSaleStore.ValidParties(s)||!ValidPrice(s.Type,s.MarketPrice,s.Price)||s.BuyerVip<0||s.BuyerVip>5||s.Operation==Guid.Empty||
                 s.BankId<=0||s.Balance<MinimumReserve(s.MarketPrice)||s.BankHolder==null||s.Garage==null||s.Garage.Id<=0||
@@ -150,6 +150,9 @@ namespace NeptuneEvo.Database
                 if(db.Garages.Where(row=>row.Id==g.Key).Set(row=>row.CarSlots,AdminClearVehicleStore.SerializeSlots(g.Value)).Update()!=1)throw new InvalidOperationException("House sale garage changed.");
             if(db.Characters.Where(c=>c.Uuid==s.Buyer&&c.Money==buyerCash).Set(c=>c.Money,nextBuyer).Update()!=1||db.Characters.Where(c=>c.Uuid==s.Seller&&c.Money==sellerCash).Set(c=>c.Money,nextSeller).Update()!=1)
                 throw new InvalidOperationException("House sale wallet changed.");
+            // Gross asset movement, not job income; both entries must commit with the receipt.
+            if(capture!=null&&!capture(db,s.Buyer,s.Seller,token,s.Price))
+                throw new InvalidOperationException("House sale finance capture failed.");
             tx.Commit();return new HouseSaleResult{Garages=output};
         }
     }

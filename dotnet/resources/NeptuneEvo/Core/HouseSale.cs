@@ -287,7 +287,7 @@ namespace NeptuneEvo.Core
                     if(!NeptuneEvo.Database.Models.Money.CommitTrade(first,second,sellerFirst?0:intent.Price,sellerFirst?intent.Price:0,
                         (db,firstCash,secondCash)=>
                         {
-                            result=HouseSaleStore.Buy(db,scope,sellerFirst?secondCash:firstCash,sellerFirst?firstCash:secondCash,VehicleModel.AirAutoRoom.isAirCar);
+                            result=HouseSaleStore.Buy(db,scope,sellerFirst?secondCash:firstCash,sellerFirst?firstCash:secondCash,VehicleModel.AirAutoRoom.isAirCar,FinanceLedgerStore.AppendPrivateHouseSale);
                             return result!=null;
                         }))return false;
                     if(!ValidAsset(seller,house,garage,intent.Price)||!Matches(seller,buyer,house,intent)||Occupied(house,garage)||!TargetGarageScopeIsComplete(garage,handles)||

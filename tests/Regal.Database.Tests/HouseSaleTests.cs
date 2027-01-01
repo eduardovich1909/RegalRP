@@ -40,8 +40,10 @@ internal static class HouseSaleTests
             db.Insert(new Furnitures{Uuid=id,Furniture="{}",Data=null,Access="{}"});
             s.BuyerCars=HouseSaleStore.ReadBuyerCars(db,buyer);s.OldSlotCars=HouseSaleStore.ReadSlotCars(db,slots);
             s.ExternalGarages=HouseSaleStore.ReadBuyerGarages(db,s.BuyerCars,garage);
-            HouseSaleResult Buy(int bc=30000,int sc=100)=>HouseSaleStore.Buy(db,s,bc,sc,_=>false);
-            bool Unchanged()=>db.Houses.Single(h=>h.Id==sid).Owner==seller&&db.Houses.Single(h=>h.Id==sid).Roommates==roommates&&db.Garages.Single(g=>g.Id==garage).CarSlots==slots&&db.Garages.Single(g=>g.Id==other).CarSlots==otherSlots&&db.Characters.Single(c=>c.Uuid==su).Money==100&&db.Characters.Single(c=>c.Uuid==bu).Money==30000&&!db.GetTable<PropertySaleReceipt>().Any(r=>r.Token==s.Operation.ToString("N"));
+            HouseSaleResult Buy(int bc=30000,int sc=100)=>HouseSaleStore.Buy(db,s,bc,sc,_=>false,FinanceLedgerStore.AppendPrivateHouseSale);
+            int Events()=>db.Execute<int>("SELECT COUNT(*) FROM regal_finance_events WHERE source=@source AND actor IN (@a,@b)",new DataParameter("source",FinanceLedgerStore.PrivateHouseSale),new DataParameter("a",su),new DataParameter("b",bu));
+            int Delta(int actor,Guid op)=>db.Execute<int>("SELECT COALESCE(SUM(delta),0) FROM regal_finance_events WHERE source=@source AND actor=@actor AND operation_id=@operation",new DataParameter("source",FinanceLedgerStore.PrivateHouseSale),new DataParameter("actor",actor),new DataParameter("operation",op.ToString("N")));
+            bool Unchanged()=>Events()==0&&db.Houses.Single(h=>h.Id==sid).Owner==seller&&db.Houses.Single(h=>h.Id==sid).Roommates==roommates&&db.Garages.Single(g=>g.Id==garage).CarSlots==slots&&db.Garages.Single(g=>g.Id==other).CarSlots==otherSlots&&db.Characters.Single(c=>c.Uuid==su).Money==100&&db.Characters.Single(c=>c.Uuid==bu).Money==30000&&!db.GetTable<PropertySaleReceipt>().Any(r=>r.Token==s.Operation.ToString("N"));
             check(!HouseSaleStore.ValidPrice(10,10000,15000)&&!HouseSaleStore.ValidPrice(-1,10000,15000),"house sale rejects unknown house types");
             s.Price=4999;check(Buy()==null&&Unchanged(),"house sale rejects below half market");s.Price=30001;check(Buy()==null&&Unchanged(),"house sale rejects above triple house market");s.Price=15000;
             s.BuyerLogin=sl;check(Buy()==null&&Unchanged(),"house sale rejects same account");s.BuyerLogin=bl;
@@ -115,11 +117,16 @@ internal static class HouseSaleTests
             check(Buy()==null&&Unchanged(),"house sale refuses buyer with active house auction bid");db.Auctions.Where(r=>r.AutoId==lot).Delete();
             db.Execute($"CREATE TRIGGER {fault} BEFORE UPDATE ON characters FOR EACH ROW BEGIN IF OLD.uuid={su} AND OLD.money<>NEW.money THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced seller credit failure'; END IF; END");
             try{bool failed=false;try{Buy();}catch(Exception){failed=true;}check(failed&&Unchanged(),"house sale rolls back receipt, owner, garages and wallets");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
-            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");try{return HouseSaleStore.Buy(conn,s,30000,100,_=>false);}catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}})));
+            // The buyer event is appended before the seller event. Reject the second
+            // write to prove the first entry and all ownership/wallet changes roll back.
+            db.Execute($"CREATE TRIGGER {fault} BEFORE INSERT ON regal_finance_events FOR EACH ROW BEGIN IF NEW.actor={su} AND NEW.source='house-private-sale' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced seller ledger failure'; END IF; END");
+            try{bool failed=false;try{Buy();}catch(Exception){failed=true;}check(failed&&Unchanged(),"house sale second ledger entry failure rolls back buyer entry, receipt, wallets, property and garages");}finally{db.Execute($"DROP TRIGGER IF EXISTS {fault}");}
+            var race=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>{using var conn=new ServerBD("MainDB");try{return HouseSaleStore.Buy(conn,s,30000,100,_=>false,FinanceLedgerStore.AppendPrivateHouseSale);}catch(MySqlConnector.MySqlException){return null;}catch(MySql.Data.MySqlClient.MySqlException){return null;}})));
             var done=race.Single(x=>x!=null);var h=db.Houses.Single(x=>x.Id==sid);
             check(h.Owner==buyer&&h.Roommates=="{}"&&h.Healkit==1&&h.Alarm==1&&h.Locked==1&&db.Money.Single(m=>m.Id==bank).Balance==200&&db.Furniture.Single(f=>f.Uuid==id).Furniture=="{}"&&db.Garages.Single(g=>g.Id==garage).Upgraded==2&&done.Garages[garage][0]==newCar&&done.Garages[other].Count==1&&done.Garages[other][1]==foreignCar&&db.Vehicles.Single(v=>v.AutoId==old).Holder==seller&&db.Vehicles.Single(v=>v.AutoId==residentCar).Holder==resident&&db.Characters.Single(c=>c.Uuid==su).Money==15100&&db.Characters.Single(c=>c.Uuid==bu).Money==15000&&db.GetTable<PropertySaleReceipt>().Count(r=>r.Token==original.ToString("N"))==1,"house sale settles once, preserves improvements, reserve, furniture and vehicles; moves only buyer garage reference");
+            check(Events()==2&&Delta(bu,original)==-15000&&Delta(su,original)==15000,"private house sale records exactly two opposing gross asset movements, no tax reserve event");
             db.Houses.Where(x=>x.Id==sid).Set(x=>x.Owner,seller).Set(x=>x.Roommates,roommates).Update();db.Garages.Where(g=>g.Id==garage).Set(g=>g.CarSlots,slots).Update();foreach(var previous in s.ExternalGarages)db.Garages.Where(g=>g.Id==previous.Id).Set(g=>g.CarSlots,previous.Slots).Update();db.Characters.Where(c=>c.Uuid==su).Set(c=>c.Money,100).Update();db.Characters.Where(c=>c.Uuid==bu).Set(c=>c.Money,30000).Update();
-            check(Buy()==null&&db.Houses.Single(x=>x.Id==sid).Owner==seller,"house sale old receipt refuses replay after reacquisition");s.Operation=Guid.NewGuid();check(Buy()!=null,"house sale accepts distinct later authorization");
+            check(Buy()==null&&db.Houses.Single(x=>x.Id==sid).Owner==seller&&Events()==2,"house sale old receipt refuses replay after reacquisition without double capture");s.Operation=Guid.NewGuid();check(Buy()!=null&&Events()==4&&Delta(bu,s.Operation)==-15000&&Delta(su,s.Operation)==15000,"house sale accepts distinct later authorization and captures exact new receipt");
             db.Houses.Where(x=>x.Id==sid).Set(x=>x.Owner,seller).Set(x=>x.Roommates,roommates).Set(x=>x.Type,7).Set(x=>x.Healkit,(sbyte?)0).Set(x=>x.Alarm,(sbyte)0).Update();
             db.Garages.Where(g=>g.Id==garage).Set(g=>g.CarSlots,slots).Set(g=>g.Type,7).Set(g=>g.Upgraded,-1).Update();
             foreach(var previous in s.ExternalGarages)db.Garages.Where(g=>g.Id==previous.Id).Set(g=>g.CarSlots,previous.Slots).Update();
@@ -130,11 +137,12 @@ internal static class HouseSaleTests
             check(parking!=null&&db.Houses.Single(x=>x.Id==sid).Owner==buyer&&db.Characters.Single(c=>c.Uuid==bu).Money==5000&&
                 db.Characters.Single(c=>c.Uuid==su).Money==35100&&!db.Furniture.Any(f=>f.Uuid==id)&&parking.Garages[garage][0]==newCar,
                 "parking sale above triple market preserves absence of furniture and exact ownership");
+            check(Events()==6&&Delta(bu,s.Operation)==-35000&&Delta(su,s.Operation)==35000,"parking property sale records exact gross asset price separately from wages");
 
         }
         finally
         {
-            db.Execute($"DROP TRIGGER IF EXISTS {fault}");db.Auctions.Where(r=>r.AutoId==lot).Delete();db.GetTable<PropertySaleReceipt>().Where(r=>r.Kind==0&&r.AssetId==id&&r.Seller==su&&r.Buyer==bu).Delete();db.Furniture.Where(f=>f.Uuid==id).Delete();db.Houses.Where(h=>h.Id==sid||h.Id==oid).Delete();db.Garages.Where(g=>g.Id==garage||g.Id==other).Delete();db.Vehicles.Where(v=>v.AutoId==old||v.AutoId==residentCar||v.AutoId==newCar||v.AutoId==foreignCar).Delete();db.Money.Where(m=>m.Id==bank||m.Id==bank2).Delete();db.Characters.Where(c=>c.Uuid==su||c.Uuid==bu).Delete();db.Accounts.Where(a=>a.Login==sl||a.Login==bl).Delete();
+            db.Execute($"DROP TRIGGER IF EXISTS {fault}");db.Execute("DELETE FROM regal_finance_events WHERE source=@source AND actor IN (@a,@b)",new DataParameter("source",FinanceLedgerStore.PrivateHouseSale),new DataParameter("a",su),new DataParameter("b",bu));db.Auctions.Where(r=>r.AutoId==lot).Delete();db.GetTable<PropertySaleReceipt>().Where(r=>r.Kind==0&&r.AssetId==id&&r.Seller==su&&r.Buyer==bu).Delete();db.Furniture.Where(f=>f.Uuid==id).Delete();db.Houses.Where(h=>h.Id==sid||h.Id==oid).Delete();db.Garages.Where(g=>g.Id==garage||g.Id==other).Delete();db.Vehicles.Where(v=>v.AutoId==old||v.AutoId==residentCar||v.AutoId==newCar||v.AutoId==foreignCar).Delete();db.Money.Where(m=>m.Id==bank||m.Id==bank2).Delete();db.Characters.Where(c=>c.Uuid==su||c.Uuid==bu).Delete();db.Accounts.Where(a=>a.Login==sl||a.Login==bl).Delete();
         }
     }
 }
