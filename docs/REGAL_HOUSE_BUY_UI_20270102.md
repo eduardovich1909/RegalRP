@@ -1,0 +1,2 @@
+# REGAL house purchase information
+Owner-approved compact overlay with real world visible behind it. Reads only current HouseBuy data: house ID, class, available garage spaces, tax, state price or owner/door state. Existing native one-use purchase capability, preview and close events remain unchanged. The UI only offers purchase/preview for the unowned valid state, prevents repeated key/click actions, and shows no invented data if malformed. No server, cash, database or settlement changes.

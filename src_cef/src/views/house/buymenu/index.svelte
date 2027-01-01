@@ -1,121 +1,58 @@
 <script>
-    import { executeClient } from 'api/rage'
-    import './main.sass'
-    import './fonts/style.css'
-    import { format } from 'api/formatter'
-    import { houseType } from 'json/realEstate.js'
-    import keys from 'store/keys'
-    import keysName from 'json/keys.js'
-
-
-    export let viewData;
-
-    $: if (viewData && typeof viewData === "string") {
-        viewData = JSON.parse (viewData)
+    import { executeClient } from 'api/rage';
+    import { houseType } from 'json/realEstate.js';
+    import '@/views/assets/fonts/regal-inter/font.sass';
+    import './main.sass';
+    let { viewData }=$props();
+    const isNumber=n=>Number.isSafeInteger(n)&&n>=0;
+    function parse(raw){
+        try{
+            const data=typeof raw==='string'?JSON.parse(raw):raw;
+            return data&&isNumber(data.id)&&isNumber(data.type)&&data.type<houseType.length?data:null;
+        }catch{return null;}
     }
-
-    const handleKeyUp = (event) => {
-        const { keyCode } = event;
-        
-        if (keyCode === 27) 
-            onEsc ();
+    let data=$derived(parse(viewData));
+    let unowned=$derived(data&&data.owner===undefined&&isNumber(data.price));
+    let busy=$state(false);
+    $effect(()=>{viewData;busy=false;});
+    const money=n=>isNumber(n)?'$ '+String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' '):'—';
+    function close(){
+        if(busy)return;
+        busy=true;executeClient('client.houseinfo.close');
     }
-
-    const handleKeyDown = (event) => {
-        const { keyCode } = event;
-        
-        if (keyCode === 13)
-            onBuy ();
-        else if (keyCode === 69)
-            onInt ();
+    function action(name){
+        if(!unowned||busy)return;
+        busy=true;executeClient('client.houseinfo.action',name);
     }
-
-    const onEsc = () => {        
-        executeClient ("client.houseinfo.close");
-    }
-
-    const onBuy = () => {
-        executeClient ("client.houseinfo.action", "buy");
-    }
-
-    const onInt = () => {
-        executeClient ("client.houseinfo.action", "int");
+    function onKey(event){
+        if(event.repeat)return;
+        if(event.key==='Escape'){event.preventDefault();close();}
+        else if(unowned&&(event.key==='Enter'||event.code==='KeyE'||event.key.toLowerCase()==='e')){
+            event.preventDefault();action(event.key==='Enter'?'buy':'int');
+        }
     }
 </script>
-
-<svelte:window on:keyup={handleKeyUp} on:keydown={handleKeyDown} />
-
-<div id="rielt">
-    <div class="rielt__panel">
-        <div class="rielt__header">Информация о доме</div>
-        <div class="rielt__mainmenu">
-            <div class="rielt__mainmenu_block">
-        </div>
-        <div class="rielt__mainmenu_center">
-            <div class="rielt__rielt_info">
-                <div class="houseicon-house rielt__rielt_house-icon"></div>
-                <div class="rielt__rielt_header">Дом №{viewData.id}</div>
-                <div class="rielt__gray">{viewData.owner ? "" : "Замечательный дом по доступной цене"}</div>
-                <div class="rielt__rielt_stat">
-                    {#if viewData.tax != undefined}
-                    <div class="rielt__rielt_element">
-                        <div class="rielt__gray">Налоги:</div>
-                        <div>${format("money", viewData.tax)}</div>
-                    </div>
-                    {/if}
-                    <div class="rielt__rielt_element">
-                        <div class="rielt__gray">Класс:</div>
-                        <div>{houseType[viewData.type]}</div>
-                    </div>
-                    {#if viewData.cars != undefined}
-                    <div class="rielt__rielt_element">
-                        <div class="rielt__gray">Гаражных мест:</div>
-                        <div>{viewData.cars}</div>
-                    </div>
-                    {/if}
-                    {#if viewData.owner != undefined}
-                    <div class="rielt__rielt_element">
-                        <div class="rielt__gray">Владелец:</div>
-                        <div>{viewData.owner.replace(/_/g, ' ')}</div>
-                    </div>
-                    {/if}
-                    {#if viewData.door != undefined}
-                    <div class="rielt__rielt_element">
-                        <div class="rielt__gray">Состояние дверей:</div>
-                        <div>{!viewData.door ? "Открыты" : "Закрыты"}</div>
-                    </div>
-                    {/if}
-                </div>
-                {#if viewData.price}
-                <div class="box-column">
-                    <div class="rielt__rielt_price">${format("money", viewData.price)}</div>
-                    <div class="rielt__gray">Гос. цена:</div>
-                </div>
-                {/if}
+<svelte:window onkeydown={onKey}/>
+<div id="regal-house-buy">
+    <div class="house-buy-panel" role="dialog" aria-modal="true" aria-label="Информация о доме">
+        <header><h1>{data?'Дом №'+data.id:'Дом'}</h1><button class="house-buy-close" type="button" aria-label="Закрыть" onclick={close} disabled={busy}>ESC</button></header>
+        {#if data}
+            <div class="house-buy-stats">
+                <div><span>Класс</span><strong>{houseType[data.type]}</strong></div>
+                {#if isNumber(data.cars)}<div><span>Гаражные места</span><strong>{data.cars}</strong></div>{/if}
+                {#if unowned&&isNumber(data.tax)}<div><span>Налог</span><strong>{money(data.tax)}</strong></div>{/if}
+                {#if typeof data.owner==='string'&&data.owner}<div><span>Владелец</span><strong>{data.owner.replace(/_/g,' ')}</strong></div>{/if}
+                {#if typeof data.door==='boolean'}<div><span>Состояние дверей</span><strong>{data.door?'Закрыты':'Открыты'}</strong></div>{/if}
             </div>
-        </div>
-        <div class="rielt__mainmenu_block">
-         
-        </div>
-    </div>
-    <div class="box-between">
-        {#if viewData.owner == undefined}
-        <div class="house__bottom_left">
-            <div class="house_bottom_buttons" on:click={onInt}>
-                <div>Посмотреть интерьер</div>
-                <div class="house_bottom_button">E</div>
-            </div>
-        </div>
-        <div class="house_bottom_buttons back" on:click={onBuy}>
-            <div>Купить дом</div>
-            <div class="house_bottom_button">ENTER</div>
-        </div>
+            {#if unowned}
+                <div class="house-buy-price"><span>Стоимость</span><strong>{money(data.price)}</strong></div>
+                <div class="house-buy-actions">
+                    <button class="house-buy-preview" type="button" onclick={()=>action('int')} disabled={busy}><kbd>E</kbd>Посмотреть интерьер</button>
+                    <button class="house-buy-purchase" type="button" onclick={()=>action('buy')} disabled={busy}><kbd>ENTER</kbd>Купить дом</button>
+                </div>
+            {/if}
+        {:else}
+            <p class="house-buy-empty">Информация недоступна</p>
         {/if}
-        <div class="house_bottom_buttons esc" on:click={onEsc}>
-            <div>Выйти</div>
-            <div class="house_bottom_button">ESC</div>
-        </div>
-    </div>
-    <div class="houseicon-house rielt__background"></div>
     </div>
 </div>
