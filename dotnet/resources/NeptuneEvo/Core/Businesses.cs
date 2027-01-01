@@ -2520,7 +2520,7 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                         else continue;
                         lock(session)session.SimpleShopQuotes[index]=(biz.ID,biz.Owner,product.Name,price,expires);
                     }
-                    Trigger.ClientEvent(player,"client.sm.openShop",JsonConvert.SerializeObject(jsonData));
+                    Trigger.ClientEvent(player,"client.sm.openShop",JsonConvert.SerializeObject(jsonData),biz.Type);
                 }
             }
             catch(Exception e){Log.Write($"OpenBizShopMenu Exception: {e.GetType().Name}");}

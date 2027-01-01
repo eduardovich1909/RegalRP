@@ -1,5 +1,21 @@
 let stType = 0;
 let blackRedeemToken = "";
+let marketMode=false,marketOffers=new Map(),marketLastClick=new Map();
+const clearMarket=()=>{marketMode=false;marketOffers.clear();marketLastClick.clear();};
+const readMarketOffers=json=>{
+    try {
+        const rows=JSON.parse(json);
+        if(!Array.isArray(rows))return;
+        const counts=new Map();
+        for(const row of rows)if(row&&Number.isSafeInteger(row.Id))counts.set(row.Id,(counts.get(row.Id)||0)+1);
+        for(const row of rows){
+            if(!row||!Number.isSafeInteger(row.Id)||row.Id<0||counts.get(row.Id)!==1||!Number.isInteger(row.ItemId)||typeof row.Price!=="string"||!/^\d+\$$/.test(row.Price)||!Number.isSafeInteger(Number(row.Price.slice(0,-1)))||Number(row.Price.slice(0,-1))<=0||typeof row.Name!=="string")continue;
+            const special=row.ItemId===0&&(row.Name==="Сим-карта"||row.Name==="Лотерейный билет");
+            if(row.ItemId===0&&!special)continue;
+            marketOffers.set(row.Id,special);
+        }
+    }catch{}
+};
 
 gm.events.add('client.sm.open', async (title, titleIcon, json) => {
     try
@@ -36,16 +52,19 @@ gm.events.add('client.sm.openBlack', async (json, redeemToken) => {
     }
 });
 
-gm.events.add('client.sm.openShop', async (json) => {
+gm.events.add('client.sm.openShop', async (json,bizType) => {
     try
     {
         if (global.menuCheck()) return;
         mp.gui.emmit(`window.router.setView("BusinessMenu")`);
         global.menuOpen()
         stType = 2;
-        await global.wait(50); 
-        mp.gui.emmit(`window.smOpen('${translateText("Магазин")}', 'sm-icon-logo-shop', 'green', '${json}');`);
-        gm.discord('Закупается в 24/7');
+        clearMarket();
+        marketMode=bizType===0;
+        if(marketMode)readMarketOffers(json);
+        await global.wait(50);
+        mp.gui.emmit(`window.smOpen(...${JSON.stringify([translateText("Магазин"),"sm-icon-logo-shop","green",json,0,marketMode])});`);
+        gm.discord(marketMode?'Закупается в 24/7':'Закупается');
     }
     catch (e) 
     {
@@ -102,7 +121,7 @@ gm.events.add('client.sm.click', (id) => {
                 } else mp.events.callRemote('server.sm.black', id);
                 break;
             case 2: //Магазин
-                mp.events.callRemote('server.sm.shop', id);
+                if(!marketMode)mp.events.callRemote('server.sm.shop', id);
                 break;
             case 3: //Магазин
                 mp.events.callRemote('server.sm.saluteShop', id);
@@ -118,9 +137,22 @@ gm.events.add('client.sm.click', (id) => {
     }
 });
 
+// Only the approved market interface can use this entrypoint; the
+// authoritative server still checks the exact active shop quote and wallet.
+gm.events.add('client.sm.marketBuy',id=>{
+    if(stType!==2||!marketMode||!Number.isSafeInteger(id)||!marketOffers.has(id))return;
+    const now=Date.now(),last=marketLastClick.get(id);
+    if(last!==undefined&&now-last<500)return;
+    const singleUse=marketOffers.get(id);
+    if(singleUse)marketOffers.delete(id);
+    marketLastClick.set(id,now);
+    mp.events.callRemote('server.sm.shop',id);
+});
+
 gm.events.add('client.sm.exit', () => {
     if (stType === 1 && blackRedeemToken) mp.events.callRemote('server.sm.black.redeem.cancel', blackRedeemToken);
     blackRedeemToken = "";
+    clearMarket();
     mp.gui.emmit(`window.router.setHud();`);
     global.menuClose();
 })

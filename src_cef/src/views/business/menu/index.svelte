@@ -4,7 +4,9 @@
     import './css/main.sass'
     //import './fonts/style.css'
     import { ItemType, itemsInfo, ItemId } from 'json/itemsInfo.js'
-    import { getPng } from './getPng.js' 
+    import { getPng } from './getPng.js'
+    import MarketShop from './MarketShop.svelte';
+    import { onDestroy } from 'svelte';
 
 
 
@@ -13,15 +15,20 @@
         titleIcon = '',
         btn = '',
         elements = [],
-        type = 0;
+        type = 0,
+        market = false;
 
-    window.smOpen = (_title, _titleIcon, _btn, _json, _type = 0) => {
+    const smOpen = (_title, _titleIcon, _btn, _json, _type = 0, _market = false) => {
         title = _title;
         titleIcon = _titleIcon;
         btn = _btn;
-        elements = JSON.parse (_json);
+        try{const rows=JSON.parse(_json);elements=Array.isArray(rows)?rows:[];}catch{elements=[];}
         type = _type;
+        market = _market === true;
     }
+
+    window.smOpen=smOpen;
+    onDestroy(()=>{if(window.smOpen===smOpen)delete window.smOpen;});
 
     const configImages = [
         { name: 'Сим-карта', url: 'inventoryItems/items/271.png' },
@@ -134,6 +141,9 @@
     }
 </script>
 <svelte:window on:keyup={HandleKeyDown} />
+{#if market}
+    <MarketShop {elements} onExit={ClickExit}/>
+{:else}
 <div id='shop'>
     <div class="box-ch">
         <div class="box-info">
@@ -179,3 +189,4 @@
         
     </div>
 </div>
+{/if}

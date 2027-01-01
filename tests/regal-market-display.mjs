@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { marketRows,filterMarketRows } from '../src_cef/src/api/market-display.mjs';
+let rows=marketRows([{Id:7,Name:"Чипсы",ItemId:3,Price:'30$'},{Id:19,Name:'Канистра',ItemId:2,Price:'120$'},{Id:20,Name:'Сим-карта',ItemId:0,Price:'170$'},{Id:21,Name:'Лотерейный билет',ItemId:0,Price:'500$'},{Id:22,Name:'Bad',ItemId:42,Price:'not price'},{Id:19,Name:'duplicate',ItemId:2,Price:'120$'},{Id:3,Name:'Unknown',ItemId:999,Price:'10$'}],{3:{Name:'Чипсы',functionType:6},2:{Name:'Канистра',Type:'Инструменты'}});
+assert.deepEqual(rows.map(x=>x.id),[7,20,21,3]);
+assert.equal(rows[1].price,170);assert.equal(rows[1].artId,271);assert.equal(rows[2].artId,null);assert.equal(rows[1].singleUse,true);
+assert.deepEqual(filterMarketRows(rows,'tools','КАН').map(r=>r.id),[]);
+assert.deepEqual(filterMarketRows(rows,'food','').map(r=>r.id),[7]);
+assert.deepEqual(filterMarketRows(rows,'all','unknown').map(r=>r.id),[3]);
+assert.deepEqual(filterMarketRows(marketRows([{Id:19,Name:'Канистра',ItemId:2,Price:'120$'}],{2:{Type:'Инструменты'}}),'tools','КАН').map(r=>r.id),[19]);
+assert.deepEqual(marketRows(null,{}),[]);
+console.log('PASS market display uses exact IDs, prices, art, local search and category filters.');

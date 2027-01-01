@@ -1,0 +1,230 @@
+#regal-market
+    position: absolute
+    inset: 0
+    background: #0b0c0d
+    color: #f5f5f6
+    font-family: 'Regal Inter', Inter, Arial, sans-serif
+    font-size: min(.833333vw,1.48148vh)
+    font-variant-numeric: tabular-nums
+    box-sizing: border-box
+    overflow: hidden
+    h1,h2,p
+        padding: 0
+        margin: 0
+    button,input
+        font: inherit
+        box-sizing: border-box
+        border: 0
+        color: inherit
+    button
+        cursor: pointer
+        border-radius: .6em
+        &:disabled
+            opacity: .5
+            cursor: default
+        &:focus-visible
+            outline: 2px solid white
+            outline-offset: 2px
+    header
+        position: absolute
+        top: 3.9vh
+        left: 2.92vw
+        right: 2.92vw
+        height: 7.3vh
+        display: flex
+        align-items: flex-start
+        justify-content: space-between
+        border-bottom: 1px solid #25272a
+    .market-heading
+        display: flex
+        align-items: baseline
+        gap: 1.3em
+        h1
+            font-size: 2.375em
+        span
+            font-size: 1.4375em
+            color: #d7d9de
+    .market-account
+        display: flex
+        gap: 2em
+        align-items: flex-start
+        div
+            display: flex
+            flex-direction: column
+            align-items: flex-end
+            gap: .35em
+            span
+                color: #a9abb1
+                font-size: .9375em
+            strong
+                font-size: 1.75em
+        .market-exit
+            display: flex
+            align-items: center
+            gap: .75em
+            padding: .65em .8em
+            background: #202124
+            font-size: 1.125em
+        kbd
+            background: #303236
+            border-radius: .35em
+            font: inherit
+            font-size: .8em
+            font-weight: 700
+            padding: .7em 1em
+    .market-toolbar
+        position: absolute
+        left: 2.92vw
+        right: 26.56vw
+        top: 13.89vh
+        height: 4.82vh
+        display: flex
+        gap: .7em
+        justify-content: space-between
+        nav
+            display: flex
+            min-width: 0
+            gap: .75em
+            button
+                padding: .65em 1.35em
+                background: #212326
+                font-size: 1.125em
+                white-space: nowrap
+                &.active
+                    background: #ededee
+                    color: #141517
+                    font-weight: 700
+        .market-search
+            background: #1c1e20
+            border-radius: .6em
+            width: 29.4%
+            display: flex
+            align-items: center
+            padding: 0 .85em
+            gap: .7em
+            color: #a0a4aa
+            svg
+                width: 1.5em
+                height: 1.5em
+            input
+                background: transparent
+                outline: none
+                padding: 0
+                flex: 1
+                min-width: 0
+                font-size: 1.1875em
+                color: #f5f5f6
+    .market-grid
+        position: absolute
+        left: 2.92vw
+        right: 26.2vw
+        top: 21.3vh
+        bottom: 5.55vh
+        padding-right: .45em
+        display: grid
+        grid-template-columns: repeat(4,minmax(0,1fr))
+        align-content: start
+        grid-auto-rows: 22.13vh
+        gap: .95em
+        overflow-y: auto
+        scrollbar-width: thin
+        .market-tile
+            position: relative
+            min-width: 0
+            display: flex
+            flex-direction: column
+            text-align: left
+            padding: .8em 1.2em .8em
+            gap: .45em
+            background: #232527
+            border: 1px solid transparent
+            &.active
+                background: #303236
+                border: 1px solid #ededee
+            &:hover:not(.active)
+                background: #2b2d2f
+            .market-thumb
+                display: flex
+                justify-content: center
+                align-items: center
+                flex: 1
+                min-height: 0
+                color: #9da2aa
+                img
+                    max-height: 100%
+                    width: 76%
+                    object-fit: contain
+                svg
+                    height: 73%
+                    width: 64%
+            span
+                font-size: 1.1875em
+                overflow: hidden
+                text-overflow: ellipsis
+                white-space: nowrap
+            strong
+                font-size: 1.25em
+                font-weight: 700
+    .market-side
+        position: absolute
+        right: 2.92vw
+        top: 13.89vh
+        bottom: 5.55vh
+        width: 21.56vw
+        background: #171819
+        border-radius: .875em
+        padding: 1.5em
+        box-sizing: border-box
+        display: flex
+        flex-direction: column
+        gap: 1.15em
+        h2
+            font-size: 1.75em
+            overflow-wrap: anywhere
+        .market-detail-art
+            display: flex
+            align-items: center
+            justify-content: center
+            height: 39vh
+            color: #9da2aa
+            img
+                width: 100%
+                max-height: 100%
+                object-fit: contain
+            svg
+                width: 70%
+                height: 60%
+        p
+            font-size: 1.1875em
+            line-height: 1.45
+            color: #b3b6bc
+            overflow-y: auto
+        .market-bottom
+            margin-top: auto
+            padding-top: 1.4em
+            border-top: 1px solid #303236
+            display: flex
+            flex-direction: column
+            gap: 1.2em
+            small
+                color: #d2d4d7
+            div
+                display: flex
+                justify-content: space-between
+                align-items: center
+                gap: .5em
+                span
+                    color: #b5b7bc
+                    font-size: 1.125em
+                strong
+                    font-size: 1.9375em
+                    white-space: nowrap
+            .market-buy
+                background: #ededee
+                color: #141517
+                font-weight: 700
+                min-height: 3.25em
+                font-size: 1.375em
+    .market-empty
+        padding: 1em
+        color: #b3b6bc
