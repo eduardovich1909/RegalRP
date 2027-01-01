@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -246,7 +246,7 @@ namespace NeptuneEvo.BattlePass
         {
             try
             {
-                if (!player.IsCharacterData()) 
+                if (player.GetCharacterData()?.UUID != uuid)
                     return;
 
                 var battlePassData = player.BattlePassData;
@@ -260,8 +260,8 @@ namespace NeptuneEvo.BattlePass
                         .Set(bt => bt.Lvl, battlePassData.Lvl)
                         .Set(bt => bt.Exp, battlePassData.Exp)
                         .Set(bt => bt.IsPremium, battlePassData.IsPremium)
-                        .Set(bt => bt.TookReward, JsonConvert.SerializeObject (battlePassData.TookReward))
-                        .Set(bt => bt.TookRewardPremium, JsonConvert.SerializeObject (battlePassData.TookRewardPremium))
+                        // Receipt lists are owned by BattlePassClaimStore.
+                        // A delayed save must never overwrite a committed claim.
                         .Set(bt => bt.Time, battlePassData.Time)
                         .UpdateAsync();    
                 }
@@ -338,6 +338,7 @@ namespace NeptuneEvo.BattlePass
                         if (player.Exists) Trigger.ClientEvent(player, "client.battlepass.f2.error", request);
                         return;
                     }
+                    session.BattlePassF2ClaimScope.Clear();
                     if (SeasonId == SeasonId.Close)
                     {
                         Trigger.ClientEvent(player, "client.battlepass.f2.closed", request, actor);
@@ -346,13 +347,60 @@ namespace NeptuneEvo.BattlePass
                     var data = F2Snapshot.Build(actor, SeasonId, character.Gender, player.BattlePassData,
                         player.MissionData, BattlePassAwards, BattlePassAwardsPremium, BattlePassTask,
                         MaxExp, MaxLvl, MaxTime, TimeExp, OneMissionExp, id => isActiveBox(player, id));
-                    Trigger.ClientEvent(player, "client.battlepass.f2.result", request, actor, JsonConvert.SerializeObject(data));
+                    Trigger.ClientEvent(player, "client.battlepass.f2.result", request, actor, JsonConvert.SerializeObject(data),
+                        session.BattlePassF2ClaimScope.Issue(actor, (int)SeasonId, Environment.TickCount64), "");
                 }
             }
             catch (Exception e)
             {
                 Log.Write($"LoadF2 Exception: {e}");
                 if (player.Exists) Trigger.ClientEvent(player, "client.battlepass.f2.error", request);
+            }
+        }
+
+        [RemoteEvent("server.battlepass.f2.claim")]
+        public static void ClaimF2(ExtPlayer player, int request, int actor, int season, string token, int index, bool premium)
+        {
+            if(player==null||!player.Exists||request<=0||actor<=0)return;
+            try
+            {
+                var session=player.GetSessionData();
+                var account=player.GetAccountData();
+                var character=player.GetCharacterData();
+                var progress=player.BattlePassData;
+                bool Current()=>player.Exists&&session!=null&&account!=null&&character!=null&&progress!=null&&
+                    ReferenceEquals(player.GetSessionData(),session)&&ReferenceEquals(player.GetAccountData(),account)&&
+                    ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.BattlePassData,progress)&&
+                    session.IsConnect&&session.LoggedIn&&character.IsSpawned&&character.UUID==actor&&
+                    ReferenceEquals(Main.GetPlayerByUUID(actor),player);
+                lock(Character.Change.Repository.Gate)
+                {
+                    if(!Current()||season!=(int)SeasonId||SeasonId==SeasonId.Close||!session.BalanceWritesOpen||
+                        !session.BattlePassF2ClaimRequests.TryStart(Environment.TickCount64,out _)||
+                        !session.BattlePassF2ClaimScope.Consume(token,actor,season,Environment.TickCount64))
+                    {
+                        if(player.Exists)Trigger.ClientEvent(player,"client.battlepass.f2.error",request);
+                        return;
+                    }
+                    var result=ClaimOne(player,index,premium,true);
+                    if(!Current()||season!=(int)SeasonId)return;
+                    if(result?.Unknown==true||result?.CachePublished==false||!session.BalanceWritesOpen)
+                    {
+                        Trigger.ClientEvent(player,"client.battlepass.f2.error",request);
+                        Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,"Переподключитесь для синхронизации боевого пропуска.",5000);
+                        return;
+                    }
+                    var data=F2Snapshot.Build(actor,SeasonId,character.Gender,progress,player.MissionData,
+                        BattlePassAwards,BattlePassAwardsPremium,BattlePassTask,MaxExp,MaxLvl,MaxTime,TimeExp,OneMissionExp,id=>isActiveBox(player,id));
+                    var outcome=result?.Applied==true?"applied":result?.Already==true?"already":"rejected";
+                    Trigger.ClientEvent(player,"client.battlepass.f2.result",request,actor,JsonConvert.SerializeObject(data),
+                        session.BattlePassF2ClaimScope.Issue(actor,season,Environment.TickCount64),outcome);
+                }
+            }
+            catch(Exception e)
+            {
+                Log.Write($"ClaimF2 Exception: {e.GetType().Name}");
+                if(player.Exists)Trigger.ClientEvent(player,"client.battlepass.f2.error",request);
             }
         }
 
@@ -490,37 +538,9 @@ namespace NeptuneEvo.BattlePass
 
         public static List<int> RandomTasks(List<BattlePassTasks> deleteTask, int maxCount, Dictionary<int, BattlePassRewardDiff> missionSlotIdToDiff = null)
         {
-            var battlePassTask = BattlePassTask.ToList();
-
-            foreach (var battlePass in deleteTask)
-            {
-                var battlePassDell = battlePassTask
-                                        .FirstOrDefault(bt => bt.Id == battlePass.Index);
-                
-                if (battlePassTask.Contains(battlePassDell))
-                    battlePassTask.Remove(battlePassDell);
-            }
-
-            if (battlePassTask.Count == 0) return new List<int>();
-
-            var rand = new Random();
-
-            var tasks = new List<int>();
-            for (var i = 0; i < maxCount; i++)
-            {
-                var _battlePassTask = battlePassTask;
-
-                if (missionSlotIdToDiff != null)
-                    _battlePassTask = _battlePassTask.Where(bt => bt.Diff == missionSlotIdToDiff[i]).ToList();
-
-                var index = rand.Next(0, _battlePassTask.Count);
-                
-                var battlePass = _battlePassTask [index];
-                battlePassTask.Remove(battlePass);
-                tasks.Add(battlePass.Id);
-            }
-            
-            return tasks;
+            if (deleteTask == null) return new List<int>();
+            return MissionSelection.Draw(BattlePassTask, deleteTask.Select(x => x.Index),
+                maxCount, missionSlotIdToDiff, new Random());
         }
         
         public static void UpdateDay(ExtPlayer player)
@@ -545,6 +565,7 @@ namespace NeptuneEvo.BattlePass
             });
             
             var randomTasks = RandomTasks(deleteTasks, MaxCountTasks);
+            if (randomTasks.Count != MaxCountTasks) return;
 
             foreach (var index in randomTasks)
             {
@@ -580,6 +601,7 @@ namespace NeptuneEvo.BattlePass
             });
             
             var randomTasks = RandomTasks(deleteTasks, MaxCountTasks);
+            if (randomTasks.Count != MaxCountTasks) return;
 
             foreach (var index in randomTasks)
             {
@@ -596,45 +618,37 @@ namespace NeptuneEvo.BattlePass
 
         public static void UpdateMission(ExtPlayer player)
         {
-            var sessionData = player.GetSessionData();
-            if (sessionData == null) 
-                return;
-            
-            var missionData = player.GetMissionData();
-            if (missionData == null)
-                return;
+            TryUpdateMission(player);
+        }
 
+        private static bool TryUpdateMission(ExtPlayer player, bool paid = false)
+        {
+            var sessionData = player.GetSessionData();
+            var missionData = player.GetMissionData();
             var battlePassData = player.BattlePassData;
-                     
+            if (sessionData == null || missionData == null || battlePassData == null)
+                return false;
+
+            // Do not rotate a paid chain before it is completely rewarded.
+            if (paid && (missionData.Select != -1 || missionData.Tasks.Count != 20 ||
+                         missionData.Tasks.Any(x => !x.IsReward)))
+                return false;
+
             var deleteTasks = battlePassData.TasksDay.ToList();
             deleteTasks.AddRange(battlePassData.TasksWeek);
             foreach (var item in missionData.Tasks)
-            {
-                deleteTasks.Add(new BattlePassTasks
-                {
-                    Index = item.Index
-                });
-            }
-            
+                deleteTasks.Add(new BattlePassTasks { Index = item.Index });
+
             var randomTasks = RandomTasks(deleteTasks, 20, MissionSlotIdToDiff);
+            Func<bool> tryDebit = null;
+            if (paid)
+                tryDebit = () => UpdateData.RedBucks(player, -500, msg:"BPOnSkip");
 
-            if (randomTasks.Count == 0)
-                return;
-            
-            var tasks = new List<MissionTasks>();   
-            foreach (var index in randomTasks)
-            {
-                var missionTasks = new MissionTasks
-                {
-                    Index = index,
-                    Count = 0,
-                };
-                tasks.Add(missionTasks);
-            }
+            if (!MissionSelection.TryReplace(missionData, randomTasks, 20, tryDebit))
+                return false;
 
-            missionData.Tasks = tasks;
-            missionData.Select = tasks[0].Index;
             sessionData.IsInitMission = false;
+            return true;
         }
         //
         
@@ -720,163 +734,119 @@ namespace NeptuneEvo.BattlePass
             }
         }
 
-        public static void GiveBonus(ExtPlayer player, BattlePassReward award, bool isMessage = true)
+        private static NeptuneEvo.Database.BattlePassClaim ClaimOne(ExtPlayer player, int index, bool premium, bool isMessage)
         {
+            var character = player.GetCharacterData();
+            var session = player.GetSessionData();
+            var progress = player.BattlePassData;
+            if(character==null||session==null||progress==null||SeasonId==SeasonId.Close||
+                !session.BalanceWritesOpen||index<0||index>=progress.Lvl||premium&&!progress.IsPremium)return null;
+            var matches=(premium?BattlePassAwardsPremium:BattlePassAwards)
+                .Where(x=>x.Id==index&&NeptuneEvo.Database.BattlePassClaimStore.MatchesGender(x.Gender,character.Gender)).Take(2).ToList();
+            if(matches.Count!=1||matches[0].Type==BattlePassRewardType.None)return null;
+            var award=matches[0];
+            Func<int,string> itemData=null;
+            if(award.Type==BattlePassRewardType.Item)
+            {
+                var itemId=(ItemId)award.ItemId;
+                if(!Chars.Repository.ItemsInfo.ContainsKey(itemId))return null;
+                itemData=_=>CustomDamage.WeaponsHP.TryGetValue(itemId,out int hp)?$"{GetSerial()}_{hp}":
+                    itemId==ItemId.BodyArmor?"100":award.Data??"";
+            }
+            var result=NeptuneEvo.Database.Models.Money.ClaimBattlePassReward(player,SeasonId,award,premium,itemData);
+            if(result?.Applied!=true||!result.CachePublished||!ReferenceEquals(player.GetSessionData(),session)||
+                !ReferenceEquals(player.GetCharacterData(),character)||!ReferenceEquals(player.BattlePassData,progress))return result;
             try
             {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                
-                switch (award.Type)
+                switch(award.Type)
                 {
                     case BattlePassRewardType.Item:
-                        
-                        if (award.Count > 1)
-                        {
-                            for (int i = 0; i < award.Count; i++)
-                            {
-                                if (CustomDamage.WeaponsHP.ContainsKey((ItemId)award.ItemId))
-                                    Chars.Repository.AddNewItemWarehouse(player, (ItemId)award.ItemId, 1, $"{GetSerial()}_{CustomDamage.WeaponsHP[(ItemId)award.ItemId]}");
-                                else if ((ItemId)award.ItemId == ItemId.BodyArmor)
-                                    Chars.Repository.AddNewItemWarehouse(player, (ItemId)award.ItemId, 1, $"100");
-                                else
-                                    Chars.Repository.AddNewItemWarehouse(player, (ItemId)award.ItemId, 1, award.Data);
-                            }
-                        }
-                        else
-                        {
-                            if (CustomDamage.WeaponsHP.ContainsKey((ItemId)award.ItemId))
-                                Chars.Repository.AddNewItemWarehouse(player, (ItemId)award.ItemId, 1, $"{GetSerial()}_{CustomDamage.WeaponsHP[(ItemId)award.ItemId]}");
-                            else if ((ItemId)award.ItemId == ItemId.BodyArmor)
-                                Chars.Repository.AddNewItemWarehouse(player, (ItemId)award.ItemId, 1, $"100");
-                            else
-                                Chars.Repository.AddNewItemWarehouse(player, (ItemId)award.ItemId, 1, award.Data);
-                        }
-
-                        GameLog.Money($"system", $"player({characterData.UUID})", 1, $"BPGiveBonus({award.ItemId},{award.Data})");
-                        if (isMessage) 
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetItemSklad, Chars.Repository.ItemsInfo[(ItemId)award.ItemId].Name), 6000);
+                        Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.Warehouse,
+                            LangFunc.GetText(LangType.Ru,DataName.Posilka,Chars.Repository.ItemsInfo[(ItemId)award.ItemId].Name),DateTime.Now);
+                        if(isMessage)Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,
+                            LangFunc.GetText(LangType.Ru,DataName.YouGetItemSklad,Chars.Repository.ItemsInfo[(ItemId)award.ItemId].Name),6000);
                         break;
                     case BattlePassRewardType.Vip:
-                        Chars.Repository.UpdateVipStatus(player, award.ItemId, award.Count, true, true, "BonusVIP");
-                        GameLog.Money($"system", $"player({characterData.UUID})", 1, $"BPGiveBonus(VIP,{award.ItemId},{award.Data})");
-                        if (isMessage)
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouGetVipDays, Group.GroupNames[award.ItemId], award.Count), 6000);
+                        if(isMessage)Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,
+                            LangFunc.GetText(LangType.Ru,DataName.YouGetVipDays,Group.GroupNames[award.ItemId],award.Count),6000);
                         break;
                     case BattlePassRewardType.Money:
-                        MoneySystem.Wallet.Change(player, +award.Count);
-                        GameLog.Money($"system", $"player({characterData.UUID})", award.Count, $"BPGiveBonus");
-                        //PlayerStats(player);
-                        if (isMessage) 
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouWonMoneyAmount, MoneySystem.Wallet.Format(award.Count)), 6000);
+                        GameLog.Money("system",$"player({character.UUID})",award.Count,"BPGiveBonus");
+                        if(isMessage)Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,
+                            LangFunc.GetText(LangType.Ru,DataName.YouWonMoneyAmount,Wallet.Format(award.Count)),6000);
                         break;
                     case BattlePassRewardType.Donate:
-                        UpdateData.RedBucks(player, award.Count, msg: "BPGiveBonus");
-                        if (isMessage) 
-                            Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouWinRb, award.Count), 5000);
+                        if(isMessage)Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,
+                            LangFunc.GetText(LangType.Ru,DataName.YouWinRb,award.Count),5000);
                         break;
                 }
             }
-            catch (Exception e)
-            {
-                Log.Write($"GiveBonus Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"Battle Pass reward presentation failed: {e.GetType().Name}");}
+            return result;
         }
-        
+
+        private static void PublishClaims(ExtPlayer player,BattlePassData data)
+        {
+            if(data==null||!ReferenceEquals(player.BattlePassData,data))return;
+            Trigger.ClientEvent(player,"client.battlepass.takeSuccess",
+                JsonConvert.SerializeObject(data.TookReward),JsonConvert.SerializeObject(data.TookRewardPremium));
+        }
+
         [RemoteEvent("server.battlepass.take")]
         public void Take(ExtPlayer player, int index, bool isPrem)
         {
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-            
-            var battlePassData = player.BattlePassData;
-
-            var award = (!isPrem ? BattlePassAwards : BattlePassAwardsPremium).FirstOrDefault(bp => bp.Id == index && (bp.Gender == BattlePassRewardGender.None || (bp.Gender == BattlePassRewardGender.Man && characterData.Gender) || (bp.Gender == BattlePassRewardGender.Woman && !characterData.Gender)));
-
-            if (award != null && (!isPrem || battlePassData.IsPremium))
+            var data=player.BattlePassData;
+            var session=player.GetSessionData();
+            var character=player.GetCharacterData();
+            if(data==null||session==null||character==null)return;
+            var result=ClaimOne(player,index,isPrem,true);
+            if(!ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetCharacterData(),character))return;
+            if(result?.Applied==true)
             {
-                if (award.Id >= battlePassData.Lvl)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BpNoLevel), 6000);
-                    return;
-                }
-                
-                if (award.Type == BattlePassRewardType.None)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CantTakeThisItem), 3000);
-                    return;
-                }
-                
-                if ((!isPrem && battlePassData.TookReward.Contains(award.Id)) || (isPrem && battlePassData.TookRewardPremium.Contains(award.Id)))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyTakeAward), 3000);
-                    Trigger.ClientEvent(player, $"client.battlepass.takeSuccess", JsonConvert.SerializeObject(battlePassData.TookReward), JsonConvert.SerializeObject(battlePassData.TookRewardPremium));
-                    return;
-                }
-                
-                GiveBonus(player, award);
-                
-                if (!isPrem)
-                    battlePassData.TookReward.Add(award.Id);
-                else
-                    battlePassData.TookRewardPremium.Add(award.Id);
-                
-                Trigger.ClientEvent(player, $"client.battlepass.takeSuccess", JsonConvert.SerializeObject(battlePassData.TookReward), JsonConvert.SerializeObject(battlePassData.TookRewardPremium));
+                PublishClaims(player,data);
+                if(!result.CachePublished)Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,
+                    "Награда сохранена. Переподключитесь для синхронизации.",5000);
                 return;
             }
-            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoActiveAwards), 6000);
+            if(result?.Already==true)
+            {
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.AlreadyTakeAward),3000);
+                PublishClaims(player,data);return;
+            }
+            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Не удалось получить награду. Попробуйте позже.",5000);
         }
-        
-        
+
         [RemoteEvent("server.battlepass.takeAll")]
         public void TakeAll(ExtPlayer player)
         {
-            var characterData = player.GetCharacterData();
-            if (characterData == null) 
-                return;
-
-            var isAdd = false;
-            var battlePassData = player.BattlePassData;
-
-            var awards = BattlePassAwards
-                .Where(pa => pa.Id < battlePassData.Lvl && !battlePassData.TookReward.Contains(pa.Id) && pa.Type != BattlePassRewardType.None && (pa.Gender == BattlePassRewardGender.None || (pa.Gender == BattlePassRewardGender.Man && characterData.Gender) || (pa.Gender == BattlePassRewardGender.Woman && !characterData.Gender)));
-            
-            foreach (var award in awards)
+            var character=player.GetCharacterData();
+            var session=player.GetSessionData();
+            var data=player.BattlePassData;
+            if(character==null||session==null||data==null||data.TookReward==null||data.TookRewardPremium==null||!session.BalanceWritesOpen)return;
+            var candidates=BattlePassAwards.Where(x=>x.Id>=0&&x.Id<data.Lvl&&x.Type!=BattlePassRewardType.None&&
+                    NeptuneEvo.Database.BattlePassClaimStore.MatchesGender(x.Gender,character.Gender)&&!data.TookReward.Contains(x.Id))
+                .Select(x=>(id:x.Id,premium:false)).Distinct().ToList();
+            if(data.IsPremium)candidates.AddRange(BattlePassAwardsPremium.Where(x=>x.Id>=0&&x.Id<data.Lvl&&x.Type!=BattlePassRewardType.None&&
+                    NeptuneEvo.Database.BattlePassClaimStore.MatchesGender(x.Gender,character.Gender)&&!data.TookRewardPremium.Contains(x.Id))
+                .Select(x=>(id:x.Id,premium:true)).Distinct());
+            int applied=0,failed=0;
+            foreach(var candidate in candidates)
             {
-                if (battlePassData.TookReward.Contains(award.Id))
-                    continue;
-                
-                GiveBonus(player, award, isMessage: false);
-                battlePassData.TookReward.Add(award.Id);
-                isAdd = true;
+                if(!session.BalanceWritesOpen||!ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetCharacterData(),character)||
+                    !ReferenceEquals(player.BattlePassData,data)){failed++;break;}
+                var result=ClaimOne(player,candidate.id,candidate.premium,false);
+                if(result?.Applied==true)applied++;
+                else if(result?.Already!=true)failed++;
+                if(result?.Unknown==true||result?.CachePublished==false){if(result?.Applied==true)failed++;break;}
             }
-
-            if (battlePassData.IsPremium)
-            {
-                var awardsPremium = BattlePassAwardsPremium
-                    .Where(pa => pa.Id < battlePassData.Lvl && !battlePassData.TookRewardPremium.Contains(pa.Id) && pa.Type != BattlePassRewardType.None && (pa.Gender == BattlePassRewardGender.None || (pa.Gender == BattlePassRewardGender.Man && characterData.Gender) || (pa.Gender == BattlePassRewardGender.Woman && !characterData.Gender)));
-
-                foreach (var award in awardsPremium)
-                {
-                    if (battlePassData.TookRewardPremium.Contains(award.Id))
-                        continue;
-                    
-                    GiveBonus(player, award, isMessage: false);
-                    battlePassData.TookRewardPremium.Add(award.Id);
-                    isAdd = true;
-                }
-            }
-
-            if (isAdd)
-            {
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouTakeAllAwards), 3000);
-                Trigger.ClientEvent(player, $"client.battlepass.takeSuccess", JsonConvert.SerializeObject(battlePassData.TookReward), JsonConvert.SerializeObject(battlePassData.TookRewardPremium));
-            }
+            if(!ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetCharacterData(),character))return;
+            PublishClaims(player,data);
+            if(failed>0||applied<candidates.Count&& !session.BalanceWritesOpen)
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,$"Получено наград: {applied}. Остальные попробуйте получить позже.",5000);
+            else if(applied>0)
+                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.YouTakeAllAwards),3000);
             else
-            {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoActiveAwards), 7000);
-            }
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.NoActiveAwards),7000);
         }
 
         //[RemoteEvent("server.battlepass.buyPremium")]
@@ -884,10 +854,12 @@ namespace NeptuneEvo.BattlePass
         {
             
             var accountData = player.GetAccountData();
-            if (accountData == null)
+            if (accountData == null || (!isBuyDonate &&
+                (!player.IsCharacterData() || player.GetSessionData()?.BalanceWritesOpen != true)))
                 return;
             
             var battlePassData = player.BattlePassData;
+            if (battlePassData == null) return;
             if (battlePassData.IsPremium)
             {
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyHaveBp), 3000);
@@ -905,14 +877,19 @@ namespace NeptuneEvo.BattlePass
                 return;
             }
             
-            battlePassData.IsPremium = true;
+            // isBuyDonate is reached only from the existing server-confirmed
+            // DonatePack payment path, not a client-supplied argument.
+            if (!BattlePassPurchase.TryUnlockPremium(battlePassData,
+                () => isBuyDonate || UpdateData.RedBucks(player, -PricePremium, msg:"BPBuyPremium")))
+            {
+                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter,
+                    LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
+                return;
+            }
             
             //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouBuyBp), 3000);
             Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RegalRP, LangFunc.GetText(LangType.Ru, DataName.YouBuyBp), DateTime.Now);
-            
-            if (!isBuyDonate)
-                UpdateData.RedBucks(player, -PricePremium, msg:"BPBuyPremium");
-            
+
             Trigger.ClientEvent(player, "client.battlepass.buyPremiumSuccess");
         }
         
@@ -1005,10 +982,16 @@ namespace NeptuneEvo.BattlePass
         {
             
             var accountData = player.GetAccountData();
-            if (accountData == null)
+            if (accountData == null || !player.IsCharacterData() || player.GetSessionData()?.BalanceWritesOpen != true)
                 return;
 
-            var buyLvl = BattlePassBuyLvls[index];
+            if (!BattlePassPurchase.TryGetOffer(BattlePassBuyLvls, index, out var buyLvl))
+                return;
+            if (DonatePack.IsDonate(player))
+            {
+                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.PaymetnLoad), 5000);
+                return;
+            }
             
             if (accountData.RedBucks < buyLvl.PriceRB)
             {
@@ -1016,18 +999,22 @@ namespace NeptuneEvo.BattlePass
                 return;
             }
             var battlePassData = player.BattlePassData;
+            if (battlePassData == null) return;
             if (IsMaxLvl (battlePassData.Lvl))
             {
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyMaxLvl), 3000);
                 return;
             }
 
-            AddLvl(player, buyLvl.Lvl);
-            
-            //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BpBuyLvl), 7000);
-            Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RegalRP, LangFunc.GetText(LangType.Ru, DataName.BpBuyLvl, buyLvl.Lvl, buyLvl.PriceRB), DateTime.Now);
-            UpdateData.RedBucks(player, -buyLvl.PriceRB, msg:$"BPBuyLvl({buyLvl.Lvl})");
-            battlePassData = player.BattlePassData;
+            if (!BattlePassPurchase.TryBuyLevels(battlePassData, buyLvl, MaxLvl,
+                price => UpdateData.RedBucks(player, -price, msg:$"BPBuyLvl({buyLvl.Lvl})"), out var granted))
+            {
+                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
+                return;
+            }
+
+            GameLog.AccountLog(accountData.Login, accountData.HWID, accountData.IP, accountData.SocialClub, $"BattlePassLvlUp({battlePassData.Lvl})");
+            Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RegalRP, LangFunc.GetText(LangType.Ru, DataName.BpBuyLvl, granted, buyLvl.PriceRB), DateTime.Now);
             
             Trigger.ClientEvent(player, "client.battlepass.updateLvlAndExp", battlePassData.Lvl, battlePassData.Exp, IsMaxLvl (battlePassData.Lvl));
         }
@@ -1228,11 +1215,14 @@ namespace NeptuneEvo.BattlePass
                         return;
                     }
             
-                    UpdateData.RedBucks(player, -500, msg:"BPOnSkip");
+                    if (!TryUpdateMission(player, paid: true))
+                    {
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter,
+                            "Не удалось обновить сеть заданий. Средства не списаны.", 5000);
+                        return;
+                    }
                     Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RefreshMissions), 3000);
-                    
-                    UpdateMission(player);         
-                    
+
                     var missionsTask = GetMissionTasks(missionData.Tasks);
                 
                     sessionData.IsInitMission = true;

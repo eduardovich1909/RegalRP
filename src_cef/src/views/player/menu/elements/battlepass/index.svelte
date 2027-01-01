@@ -7,13 +7,14 @@
     import Reward from './reward.svelte';
     import './regal.css';
     let snapshot=$state({state:'loading',scope:null,data:null,columns:[]});
-    let generation=0, readVersion=0, destroyed=false, pending=false, timeout, refresh;
+    let generation=0, readVersion=0, destroyed=false, timeout, refresh;
+    let pending=$state(false), claiming=$state(null), feedback=$state('');
     let expectedActor=$state(null),mounted=$state(false);
     let selected=$state('rewards'),rail=$state(),dragging=$state(false);
     let pointerId=null,startX=0,startScroll=0;
     const unavailable=()=>({state:'error',scope:null,data:null,columns:[]});
     function load(actor=$charUUID, keep=false){
-        const seq=++generation;expectedActor=actor;pending=true;
+        const seq=++generation;expectedActor=actor;pending=true;claiming=null;if(!keep)feedback='';
         clearTimeout(timeout);if(!keep||snapshot.scope!==actor||snapshot.state!=='ready')snapshot={state:'loading',scope:null,data:null,columns:[]};
         if(!Number.isSafeInteger(actor)||actor<=0){pending=false;snapshot=unavailable();return;}
         timeout=setTimeout(()=>{if(!destroyed&&seq===generation&&pending){generation++;pending=false;executeClient('client.battlepass.f2.cancel');snapshot=unavailable();}},10000);
@@ -26,8 +27,22 @@
             if(destroyed||seq!==generation||version!==readVersion||actor!==$charUUID||!pending)return;
             const value=typeof raw==='string'?JSON.parse(raw):raw;
             const next=parseSnapshot(value,actor);
-            if(next.state!=='loading'){snapshot=next;pending=false;clearTimeout(timeout);}
-        }catch{if(!destroyed&&seq===generation&&version===readVersion&&pending){pending=false;clearTimeout(timeout);snapshot=unavailable();}}
+            if(next.state!=='loading'){
+                if(claiming){feedback=next.state==='ready'?
+                    value.outcome==='applied'?'Награда получена':value.outcome==='already'?'Награда уже получена':'Не удалось получить награду':
+                    'Не удалось подтвердить получение. Обновите данные.';}
+                snapshot=next;pending=false;claiming=null;clearTimeout(timeout);
+            }
+        }catch{if(!destroyed&&seq===generation&&version===readVersion&&pending){pending=false;claiming=null;clearTimeout(timeout);snapshot=unavailable();}}
+    }
+    function claim(reward,premium){
+        const actor=$charUUID;
+        if(pending||snapshot.state!=='ready'||snapshot.scope!==actor||!data||!reward||
+            reward.Claimed||reward.Type<0||reward.Id>=data.Level||premium&&!data.IsPremium)return;
+        const seq=++generation;pending=true;claiming={id:reward.Id,premium};feedback='';
+        clearTimeout(timeout);
+        timeout=setTimeout(()=>{if(!destroyed&&seq===generation&&pending){generation++;pending=false;claiming=null;executeClient('client.battlepass.f2.cancel');snapshot=unavailable();}},10000);
+        executeClient('client.battlepass.f2.claim',actor,data.Season,reward.Id,premium);
     }
     // Remount and actor changes invalidate all previous results; never show previous character data.
     $effect(()=>{if(mounted&&expectedActor!==$charUUID){executeClient('client.battlepass.f2.cancel');load($charUUID);}});
@@ -44,7 +59,7 @@
     function wheelAttachment(node){node.addEventListener('wheel',wheel,{passive:false});return ()=>node.removeEventListener('wheel',wheel);}
     function railKeys(event){if(rail&&['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();rail.scrollLeft+=(event.key==='ArrowRight'?1:-1)*rail.clientWidth*.3;}}
     function dragStart(event){
-        if(event.pointerType!=='mouse'||event.button!==0||!rail)return;
+        if(event.pointerType!=='mouse'||event.button!==0||!rail||event.target?.closest?.('button'))return;
         pointerId=event.pointerId;startX=event.clientX;startScroll=rail.scrollLeft;dragging=true;rail.setPointerCapture?.(pointerId);
     }
     function dragMove(event){if(dragging&&event.pointerId===pointerId&&rail)rail.scrollLeft=startScroll-(event.clientX-startX);}
@@ -72,10 +87,11 @@
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Scrollable rail requires keyboard and pointer access.) -->
                 <div class={"regal-bp-rail"+(dragging?" dragging":"")} bind:this={rail} tabindex="0" role="region" aria-label="Награды по уровням" {@attach wheelAttachment} onkeydown={railKeys} onpointerdown={dragStart} onpointermove={dragMove} onpointerup={dragEnd} onpointercancel={dragEnd} onlostpointercapture={dragEnd}>
                     {#each snapshot.columns as column (column.id)}
-                        <div class="regal-bp-column"><div class={"regal-bp-level"+(data.Level>column.id?" reached":"")}>{column.id+1}</div><Reward reward={column.free} reached={data.Level>column.id}/><Reward reward={column.premium} reached={data.Level>column.id} premium={true} premiumActive={data.IsPremium}/></div>
+                        <div class="regal-bp-column"><div class={"regal-bp-level"+(data.Level>column.id?" reached":"")}>{column.id+1}</div><Reward reward={column.free} reached={data.Level>column.id} busy={pending} collecting={claiming?.id===column.id&&!claiming?.premium} onclaim={()=>claim(column.free,false)}/><Reward reward={column.premium} reached={data.Level>column.id} premium={true} premiumActive={data.IsPremium} busy={pending} collecting={claiming?.id===column.id&&claiming?.premium} onclaim={()=>claim(column.premium,true)}/></div>
                     {/each}
                 </div>
             </div>
+            {#if feedback}<p class="regal-bp-feedback" role="status">{feedback}</p>{/if}
         {:else if selected==='tasks'}
             {#each [{title:'Ежедневные',rows:data.Day},{title:'Еженедельные',rows:data.Week}] as section}
                 <h3>{section.title}</h3><div class="regal-bp-task-grid">

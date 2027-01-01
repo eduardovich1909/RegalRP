@@ -14,3 +14,5 @@
 @media(max-width:1300px){.regal-bp-hero{gap:8px}.regal-bp-season,.regal-bp-stat{min-height:94px}.regal-bp-task-grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
 
 .regal-bp button.regal-bp-help{padding:0;border:1px solid #5d5d63;border-radius:50%;color:#eee;font-size:12px;line-height:1}
+
+.regal-bp .regal-bp-claim{background:#eee;color:#141414;font-size:.75em;font-weight:650;padding:3px 8px;line-height:1.15;border-radius:4px;cursor:pointer;min-height:20px;white-space:nowrap}.regal-bp .regal-bp-claim:disabled{opacity:.55;cursor:default}.regal-bp-reward:has(.regal-bp-claim){gap:3px;padding:5px 6px}.regal-bp-reward:has(.regal-bp-claim) .regal-bp-art{height:clamp(26px,4vh,48px)}.regal-bp-feedback{font-size:.85em;color:#e5e5e5;margin:6px 0 0}

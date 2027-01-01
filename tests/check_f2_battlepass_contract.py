@@ -9,4 +9,10 @@ assert 'CharacterMenuActive' in client and 'rpc.battlepass.f2.snapshot' in clien
 assert 'setView(' not in client and 'menuOpen(' not in client
 component=(root/'src_cef/src/views/player/menu/elements/battlepass/index.svelte').read_text()
 assert 'setGroup' not in component and 'battlepass.take' not in component and 'battlepass.buy' not in component
-print('PASS F2 Battle Pass uses one menu, read-only snapshot and no new mutation routes')
+assert 'server.battlepass.f2.claim' in server
+claim=server.split('[RemoteEvent("server.battlepass.f2.claim")]',1)[1].split('[RemoteEvent',1)[0]
+assert 'ClaimOne(player,index,premium,true)' in claim and 'BattlePassF2ClaimScope.Consume(token,actor,season' in claim
+assert 'ReferenceEquals(Main.GetPlayerByUUID(actor),player)' in claim and 'season!=(int)SeasonId' in claim
+assert 'client.battlepass.f2.claim' in component and 'server.battlepass.f2.claim' in client
+assert 'server.battlepass.take' not in client and 'server.battlepass.buy' not in client
+print('PASS F2 Battle Pass uses one menu and scoped durable claims only')

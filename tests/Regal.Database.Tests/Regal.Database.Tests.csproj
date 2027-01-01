@@ -80,4 +80,10 @@
   <Compile Include="../../dotnet/resources/NeptuneEvo/Database/VehicleIdleStore.cs" Link="VehicleIdleStore.cs" />
 </ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/RealtorInfoStore.cs" Link="RealtorInfoStore.cs" /><Compile Include="../../dotnet/resources/NeptuneEvo/Houses/Rieltagency/RealtorMenuScope.cs" Link="RealtorMenuScope.cs" /></ItemGroup>
+<ItemGroup>
+  <Compile Include="../../dotnet/resources/NeptuneEvo/Database/BattlePassClaimStore.cs" Link="BattlePassClaimStore.cs" />
+  <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/BattlePassReward.cs" Link="BattlePassReward.cs" />
+  <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/BattlePassRewardType.cs" Link="BattlePassRewardType.cs" />
+  <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/SeasonId.cs" Link="SeasonId.cs" />
+</ItemGroup>
 </Project>

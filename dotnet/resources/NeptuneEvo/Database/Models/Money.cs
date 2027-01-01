@@ -448,6 +448,61 @@ namespace NeptuneEvo.Database.Models
             return result;
         }
 
+        public static BattlePassClaim ClaimBattlePassReward(ExtPlayer player, BattlePass.Models.SeasonId season,
+            BattlePass.Models.BattlePassReward award, bool premium, Func<int,string> itemData)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            var progress=player.BattlePassData;
+            if(account==null||character==null||session==null||progress==null||award==null||Core.Admin.IsServerStoping)return null;
+            bool Current()=>session.IsConnect&&session.BalanceWritesOpen&&ReferenceEquals(player.GetSessionData(),session)&&
+                ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetAccountData(),account)&&ReferenceEquals(player.BattlePassData,progress)&&account.Chars.Contains(character.UUID);
+            BattlePassClaim result=null;
+            lock(account)
+            lock(character)
+            lock(Chars.WarehouseCache.Gate(character.UUID))
+            {
+                if(!Current()||character.Money<0||character.Money>int.MaxValue||account.ReferralVipUncertain||character.PurchaseProgressUncertain||
+                    Chars.InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID)))return null;
+                if(!WriteGate.Wait(2000))return null;
+                bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money)||!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks)||!Current())return null;
+                    started=true;
+                    result=BattlePassClaimStore.Claim(db,account.Login,character.UUID,season,character.Gender,progress.Lvl,progress.Exp,
+                        progress.IsPremium,award,premium,(int)character.Money,account.RedBucks,character.EarnedMoney,account.VipLvl,account.VipDate,
+                        Chars.WarehouseCache.Reserved(character.UUID),itemData,DateTime.Now);
+                    if(!result.Applied&&!result.Already)return result;
+                    progress.TookReward=result.Free;progress.TookRewardPremium=result.Premium;
+                    if(!result.Applied)return result;
+                    character.Money=result.Cash;character.EarnedMoney=result.Earned;
+                    account.RedBucks=result.Rb;account.VipLvl=result.Rank;account.VipDate=result.VipDate;
+                    foreach(var item in result.Items)if(!Chars.WarehouseCache.Publish(character.UUID,item))result.CachePublished=false;
+                    if(!result.CachePublished){session.BalanceWritesOpen=false;Chars.InventoryAccess.Block(WarehouseStore.LocationName(character.UUID));}
+                }
+                catch(Exception e)
+                {
+                    if(started){session.BalanceWritesOpen=false;account.ReferralVipUncertain=true;character.PurchaseProgressUncertain=true;Chars.InventoryAccess.Block(WarehouseStore.LocationName(character.UUID));}
+                    Log.Write($"Battle Pass reward failed: {e.GetType().Name}",nLog.Type.Error);
+                    if(result?.Applied==true){result.CachePublished=false;return result;}
+                    return new BattlePassClaim{Unknown=started};
+                }
+                finally{WriteGate.Release();}
+            }
+            if(!Current())return result;
+            try
+            {
+                Trigger.ClientEvent(player,"client.charStore.Money",result.Cash);
+                Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
+                Trigger.ClientEvent(player,"client.accountStore.Vip",result.Rank);
+                Trigger.ClientEvent(player,"client.accountStore.VipDate",result.VipDate.ToString("s"),true);
+                Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"BattlePassReward:{(int)season}:{premium}:{award.Id}");
+            }
+            catch(Exception e){Log.Write($"Battle Pass reward notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
         public static CaseClaim ClaimCaseReward(ExtPlayer player,string round,int index,bool sell)
         {
             var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();

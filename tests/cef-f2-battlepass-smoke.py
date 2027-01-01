@@ -1,4 +1,4 @@
-"""Actual packaged F2 read-only BP page with a scoped native test fixture."""
+"""Actual packaged F2 BP page with a scoped native test fixture."""
 import os
 from pathlib import Path
 from urllib.parse import urlparse
@@ -15,16 +15,22 @@ with sync_playwright() as p:
   page.add_init_script("""window.name='regal-preview';window.__regalCalls=[];
   const reward=(Id,Type=2,Claimed=false)=>({Id,Type,Count:100,Name:'',ItemId:0,Data:'',Claimed});
   const task=(Id,Name,Text,Exp,Money=0,Available=true)=>({Id,Name,Text,Count:2,MaxCount:5,Exp,Money,Done:false,Claimed:false,Available,Selected:false});
-  window.__bpData={Actor:77,Season:4,Level:3,Exp:12,MaxExp:50,MaxLevel:15,Time:60,BonusMinutes:180,BonusExp:2,IsPremium:false,Free:[reward(1,2,true),{...reward(3,0),ItemId:1,Count:3},...Array.from({length:11},(_,i)=>reward(i+4))],Premium:[reward(1,3),reward(7,-1),reward(9,1)],Day:[task(2,'','Пять поездок',12)],Week:[],Missions:[task(9,'Первая миссия','Выполните задачу',2,250,false)]};
+  window.__bpData={Actor:77,Season:4,Level:3,Exp:12,MaxExp:50,MaxLevel:15,Time:60,BonusMinutes:180,BonusExp:2,IsPremium:false,Free:[reward(0,2),reward(1,2,true),{...reward(3,0),ItemId:1,Count:3},...Array.from({length:11},(_,i)=>reward(i+4))],Premium:[reward(1,3),reward(7,-1),reward(9,1)],Day:[task(2,'','Пять поездок',12)],Week:[],Missions:[task(9,'Первая миссия','Выполните задачу',2,250,false)]};
   window.__bp={state:'ready',scope:77,data:window.__bpData};
-  window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>{window.__regalCalls.push(args);if(args[0]==='client.battlepass.f2.load')setTimeout(()=>window.listernEvent('battlePassF2Snapshot'),15);if(args[0]!=='__rpc:process')return;const req=JSON.parse(args[1]);if(req.req&&req.name==='rpc.battlepass.f2.snapshot')setTimeout(()=>window['__rpc:process'](JSON.stringify({ret:1,id:req.id,env:'client',res:JSON.stringify(window.__bp)})),0);},invoke:()=>{}};""")
+  window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>{window.__regalCalls.push(args);if(args[0]==='client.battlepass.f2.claim'){setTimeout(()=>{window.__bpData.Free[0].Claimed=true;window.__bp={state:'ready',scope:77,data:window.__bpData,outcome:'applied'};window.listernEvent('battlePassF2Snapshot');},100);}if(args[0]==='client.battlepass.f2.load')setTimeout(()=>window.listernEvent('battlePassF2Snapshot'),15);if(args[0]!=='__rpc:process')return;const req=JSON.parse(args[1]);if(req.req&&req.name==='rpc.battlepass.f2.snapshot')setTimeout(()=>window['__rpc:process'](JSON.stringify({ret:1,id:req.id,env:'client',res:JSON.stringify(window.__bp)})),0);},invoke:()=>{}};""")
   page.goto(url,wait_until='domcontentloaded',timeout=60000);page.wait_for_function("typeof window.router==='object'&&typeof window.gameMenuView==='function'")
   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(77);window.charStore.charName('Preview Player');window.router.updateStatic('PlayerGameMenu')")
   page.get_by_role('button',name='Боевой пропуск',exact=True).click();bp=page.locator('.regal-bp');bp.get_by_text('Уровень 3',exact=True).wait_for()
-  cols=bp.locator('.regal-bp-column');assert cols.count()==13;assert cols.first.locator('.regal-bp-level').inner_text()=='2';assert cols.nth(1).locator('.regal-bp-level').inner_text()=='4'
-  assert cols.first.get_by_text('Получено',exact=True).count()==1;assert cols.first.get_by_text('Закрыто',exact=True).count()==1
-  cols.nth(1).get_by_text('Аптечка',exact=True).wait_for();page.wait_for_function("Array.from(document.querySelectorAll('.regal-bp-art img')).some(i=>i.complete&&i.naturalWidth>0)")
-  assert cols.nth(1).locator('.regal-bp-reward').first.evaluate("e=>e.querySelector('img').getBoundingClientRect().bottom<=e.querySelector('strong').getBoundingClientRect().top+1"),'Item image overlaps reward label'
+  cols=bp.locator('.regal-bp-column');assert cols.count()==14;assert cols.first.locator('.regal-bp-level').inner_text()=='1';assert cols.nth(2).locator('.regal-bp-level').inner_text()=='4'
+  assert cols.nth(1).get_by_text('Получено',exact=True).count()==1;assert cols.nth(1).get_by_text('Закрыто',exact=True).count()==1
+  cols.nth(2).get_by_text('Аптечка',exact=True).wait_for();page.wait_for_function("Array.from(document.querySelectorAll('.regal-bp-art img')).some(i=>i.complete&&i.naturalWidth>0)")
+  assert cols.nth(2).locator('.regal-bp-reward').first.evaluate("e=>e.querySelector('img').getBoundingClientRect().bottom<=e.querySelector('strong').getBoundingClientRect().top+1"),'Item image overlaps reward label'
+  assert bp.get_by_role('button',name='Получить награду',exact=True).count()==1
+  claim=bp.get_by_role('button',name='Получить награду',exact=True)
+  claim.click();cols.first.get_by_text('Получено',exact=True).wait_for()
+  assert page.evaluate("window.__regalCalls.filter(c=>c[0]==='client.battlepass.f2.claim')")==[['client.battlepass.f2.claim',77,4,0,False]]
+  assert bp.get_by_text('Награда получена',exact=True).count()==1
+  assert bp.get_by_role('button',name='Получить награду',exact=True).count()==0
   if shots:bp.screenshot(path=f'{shots}/rewards-initial-{width}.png')
   assert bp.get_by_text('12 / 50 BP XP',exact=True).count()==1;assert bp.get_by_text('Подключить премиум',exact=False).count()==0
   assert page.locator('.box-inventory').count()==0
@@ -41,6 +47,6 @@ with sync_playwright() as p:
   assert page.evaluate("window.__regalCalls.some(c=>c[0]==='client.battlepass.f2.cancel')")
   assert not page.evaluate("window.__regalCalls.some(c=>/^client\\.battlepass\\.(take|buy|setMissions)/.test(c[0]))")
   assert not errors,errors
-  print(f'PASS {width}x{height}: scoped F2, real track ids/XP, wheel, missions, wrong actor, no mutations')
+  print(f'PASS {width}x{height}: scoped F2, real track ids/XP, wheel, missions, wrong actor, exact claim mock')
   page.close()
  browser.close()

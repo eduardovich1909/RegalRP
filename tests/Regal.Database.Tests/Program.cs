@@ -35,6 +35,8 @@ Accounts NewAccount(string login, string email) => new() {
     Characters="[-2,-2,-2,-2,-2,-2]", @case="[0,0,0]", SubscribeEndTime=now, SubscribeTime=now,
     CollectionGifts="[]", ReceivedAward="[]", Unique=tag[..16], ExitDate=now, Ga=""
 };
+await BattlePassClaimTests.Run(NewAccount, Check, tag, now);
+if(args.Contains("--battle-pass-only")) { Console.WriteLine($"{count} Battle Pass database checks passed."); return; }
 int itemId=0;
 string trigger = tag + "_note_fail";
 try {

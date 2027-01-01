@@ -1,6 +1,6 @@
 <script>
     import {getPng} from '../inventory/getPng';
-    let {reward=null,reached=false,premium=false,premiumActive=false}=$props();
+    let {reward=null,reached=false,premium=false,premiumActive=false,busy=false,collecting=false,onclaim=()=>{}}=$props();
     let art=$state(''),name=$state(''),value=$state('');
     function present(r){
         art='';name='';value='';
@@ -20,6 +20,9 @@
     {#if reward&&reward.Type>=0}
         <div class="regal-bp-art" aria-hidden="true">{#if art}<img src={art} alt="" onerror={()=>art=''}/>{:else if reward.Type===2}<span>$</span>{:else if reward.Type===3}<span>RB</span>{:else if reward.Type===1}<span>VIP</span>{:else}<span>◇</span>{/if}</div>
         <strong title={name}>{name}</strong><small>{value}</small>
-        <span class="regal-bp-reward-state">{reward.Claimed?'Получено':premium&&!premiumActive?'Закрыто':reached?'Достигнуто':'Закрыто'}</span>
+        <!-- Only authoritative snapshot eligibility exposes a claim action. -->
+        {#if !reward.Claimed && reached && (!premium||premiumActive)}
+            <button type="button" class="regal-bp-claim" disabled={busy} aria-label="Получить награду" onclick={onclaim}>{collecting?'Получение…':'Получить'}</button>
+        {:else}<span class="regal-bp-reward-state">{reward.Claimed?'Получено':'Закрыто'}</span>{/if}
     {:else}<span aria-label="Нет награды">—</span>{/if}
 </div>
