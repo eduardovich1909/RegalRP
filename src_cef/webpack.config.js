@@ -12,6 +12,7 @@ module.exports = {
         main: './src/main.js'
     },
     resolve: {
+        extensions: ['...', '.ts'],
         conditionNames: ["svelte", "..."],
         alias: {
 
@@ -38,6 +39,11 @@ module.exports = {
     ],
     module: {
         rules: [
+            {
+                test: /\.ts$/,
+                exclude: /node_modules/,
+                use: { loader: 'ts-loader', options: { transpileOnly: true } }
+            },
             {
 				test: /\.svelte$/,
 				use: {

@@ -289,7 +289,7 @@ gm.events.add('render', (nametags) => {
 		global.trycatchtime["player/gamertag"] = new Date().getTime();
 		mp.events.callRemote("client_trycatch", "player/gamertag", "render", e.toString());
 	}
-});
+}, "native.nametags.render");
 
 
 const drawSprites = [

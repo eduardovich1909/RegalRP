@@ -2,11 +2,12 @@
   "name": "svelte-app",
   "version": "1.0.0",
   "scripts": {
-    "build": "node --max-old-space-size=6144 ./node_modules/webpack/bin/webpack.js --config webpack.config.js",
-    "buildtest": "node --max-old-space-size=6144 ./node_modules/webpack/bin/webpack.js --config webpackru.config.js",
-    "builden": "node --max-old-space-size=6144 ./node_modules/webpack/bin/webpack.js --config webpacken.config.js",
+    "build": "npm run typecheck && node --max-old-space-size=6144 ./node_modules/webpack/bin/webpack.js --config webpack.config.js",
+    "buildtest": "npm run typecheck && node --max-old-space-size=6144 ./node_modules/webpack/bin/webpack.js --config webpackru.config.js",
+    "builden": "npm run typecheck && node --max-old-space-size=6144 ./node_modules/webpack/bin/webpack.js --config webpacken.config.js",
     "dev": "node --max-old-space-size=6144 ./node_modules/webpack/bin/webpack.js --config webpack.config.js --watch",
-    "preview": "node preview.cjs"
+    "preview": "node preview.cjs",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "devDependencies": {
     "autoprefixer": "10.4.21",
@@ -19,6 +20,8 @@
     "sass-loader": "13.3.3",
     "svelte": "5.63.0",
     "svelte-loader": "3.2.4",
+    "ts-loader": "9.5.4",
+    "typescript": "5.9.3",
     "webpack": "5.114.4",
     "webpack-cli": "5.1.4"
   },

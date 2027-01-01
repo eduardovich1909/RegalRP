@@ -1,10 +1,11 @@
 import App from './App.svelte';
+import { wait } from './api/wait';
 
 import moment from 'moment';
 import momentDurationFormatSetup from 'moment-duration-format';
 momentDurationFormatSetup(moment)
 
-window.wait = time => new Promise(resolve => setTimeout(resolve, time))
+window.wait = wait
 
 moment.locale('ru');
 

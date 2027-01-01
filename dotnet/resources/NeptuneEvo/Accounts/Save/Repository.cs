@@ -18,6 +18,8 @@ namespace NeptuneEvo.Accounts.Save
         private static readonly nLog Log = new nLog("Accounts.Save.Repository");
         public static async Task SaveSql(ServerBD db, ExtPlayer player)
         {
+            double saveStart = ServerPerformance.Stamp();
+            bool saveError = false;
             try
             {
                 var accountData = player.GetAccountData();
@@ -68,7 +70,12 @@ namespace NeptuneEvo.Accounts.Save
             }
             catch (Exception e)
             {
+                saveError = true;
                 Log.Write($"SaveSql Exception: {e.ToString()}");
+            }
+            finally
+            {
+                ServerPerformance.Observe(ServerPerformance.AccountSave, saveStart, saveError);
             }
         }
         public static void SaveReceived(ExtPlayer player)

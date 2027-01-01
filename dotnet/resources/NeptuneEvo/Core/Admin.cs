@@ -291,6 +291,7 @@ namespace NeptuneEvo.Core
 
         public static async void SaveServer()
         {
+            var performancePass = ServerPerformance.BeginSave();
             try
             {
                 foreach (var foreachPlayer in Character.Repository.GetPlayers())
@@ -304,15 +305,19 @@ namespace NeptuneEvo.Core
                 foreach (var vehicle in vehiclesLocalData)
                     vehicle.SavePosition();
 
+                ServerPerformance.CaptureFinished(performancePass);
                 await NAPI.Task.WaitForMainThread();
 
                 Trigger.SetTask(async () =>
-                { 
+                {
+                    ServerPerformance.WorkerStarted(performancePass);
+                    bool passError = false;
                     try
                     {
                         Log.Write("Saving Database...");
                         
                         await using var db = new ServerBD("MainDB");//В отдельном потоке
+                        ServerPerformance.AttachSqlTrace(db);
                         
                         foreach (ExtPlayer foreachPlayer in Character.Repository.GetPlayers())
                         {
@@ -332,6 +337,7 @@ namespace NeptuneEvo.Core
                             }
                             catch (Exception e)
                             {
+                                passError = true;
                                 Log.Write($"saveDatabase Foreach #1 Exception: {e.ToString()}");
                             }
                         }
@@ -370,12 +376,18 @@ namespace NeptuneEvo.Core
                     }
                     catch (Exception e)
                     {
+                        passError = true;
                         Log.Write($"saveDatabase Exception: {e.ToString()}");
+                    }
+                    finally
+                    {
+                        ServerPerformance.FinishSave(performancePass, passError);
                     }
                 });
             }
             catch (Exception e)
             {
+                ServerPerformance.FinishSave(performancePass, true);
                 Log.Write($"saveDatabase Exception: {e.ToString()}");
             }            
         }

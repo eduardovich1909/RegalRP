@@ -92,6 +92,7 @@ python3 tests/check_stored_parking_contract.py
 node tests/regal-public-parking-client.mjs
 node tests/regal-public-parking-world.mjs
 node tests/regal-car-hud-telemetry.mjs
+node tests/regal-client-perf.mjs
 node tests/regal-hud-v30-vehicle.mjs
 python3 tests/check_regal_hud_v30_contract.py
 python3 tests/check_regal_passport_contract.py
@@ -101,6 +102,7 @@ python3 tests/check_hud_layout_contract.py
 node tests/regal-hud-chat-layout.mjs
 dotnet run --project tests/Regal.ChatLayout.Tests/Regal.ChatLayout.Tests.csproj
 python3 tests/check_vehicle_mileage_contract.py
+python3 tests/check_regal_performance_contract.py
 python3 tests/check_atm_layout_contract.py
 python3 tests/check_atm_cash_contract.py
 python3 tests/check_atm_house_tax_contract.py
@@ -112,6 +114,7 @@ node tests/regal-entry-glass.mjs
 node tests/figma-onboarding-contract.mjs
 node tests/regal-auth-scene-client.mjs
 dotnet run --project tests/Regal.VehicleMileage.Tests/Regal.VehicleMileage.Tests.csproj
+dotnet run --project tests/Regal.ServerPerformance.Tests/Regal.ServerPerformance.Tests.csproj
 python3 tests/check_rental_request_contract.py
 node --test tests/regal-rental-quote-client.mjs
 python3 tests/check_phone_gps_contract.py
@@ -184,4 +187,5 @@ dotnet run --project tests/Regal.Survival.Tests/Regal.Survival.Tests.csproj
 dotnet run --project tests/Regal.SafeZones.Tests/Regal.SafeZones.Tests.csproj
 dotnet build dotnet/resources/NeptuneEvo/NeptuneEvo.csproj
 node scripts/build-client.cjs
+node tests/regal-typescript-migration.cjs
 node tests/project-assets.mjs

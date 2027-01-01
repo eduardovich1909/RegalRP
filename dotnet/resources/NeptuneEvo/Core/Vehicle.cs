@@ -934,32 +934,56 @@ namespace NeptuneEvo.Core
         }
         public static Task SaveSql(ServerBD db, string number)
         {
+            double saveStart = ServerPerformance.Stamp();
+            double waitStarted = -1, entered = -1, exited = -1, sqlStarted = -1, sqlFinished = -1;
+            bool saveError = false;
             try
             {
                 var vehicleData = GetVehicleToNumber(number);
                 if (vehicleData == null) return Task.CompletedTask;
+                waitStarted = ServerPerformance.Stamp();
                 lock(vehicleData)
                 {
-                    if(!ReferenceEquals(GetVehicleToNumber(number),vehicleData)||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))return Task.CompletedTask;
-
-                db.Vehicles
-                    .Where(v => v.AutoId == vehicleData.SqlId)
-                    .Set(v => v.Holder, vehicleData.Holder)
-                    .Set(v => v.Model, vehicleData.Model)
-                    .Set(v => v.Health, vehicleData.Health)
-                    .Set(v => v.Fuel, vehicleData.Fuel)
-                    .Set(v => v.Components, JsonConvert.SerializeObject(vehicleData.Components))
-                    .Set(v => v.Position, vehicleData.Position == null ? "" : vehicleData.Position)
-                    .Set(v => v.Rotation, vehicleData.Rotation == null ? "" : vehicleData.Rotation)
-                    .Set(v => v.Keynum, vehicleData.KeyNum)
-                    .Set(v => v.Dirt, vehicleData.Dirt)
-                    .Set(v => v.Tag, vehicleData.Tag)
-                    .Update();
+                    entered = ServerPerformance.Stamp();
+                    try
+                    {
+                        if(!ReferenceEquals(GetVehicleToNumber(number),vehicleData)||Players.Phone.Auction.Repository.IsAssetBlocked(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))return Task.CompletedTask;
+                        sqlStarted = ServerPerformance.Stamp();
+                        try
+                        {
+                            db.Vehicles
+                                .Where(v => v.AutoId == vehicleData.SqlId)
+                                .Set(v => v.Holder, vehicleData.Holder)
+                                .Set(v => v.Model, vehicleData.Model)
+                                .Set(v => v.Health, vehicleData.Health)
+                                .Set(v => v.Fuel, vehicleData.Fuel)
+                                .Set(v => v.Components, JsonConvert.SerializeObject(vehicleData.Components))
+                                .Set(v => v.Position, vehicleData.Position == null ? "" : vehicleData.Position)
+                                .Set(v => v.Rotation, vehicleData.Rotation == null ? "" : vehicleData.Rotation)
+                                .Set(v => v.Keynum, vehicleData.KeyNum)
+                                .Set(v => v.Dirt, vehicleData.Dirt)
+                                .Set(v => v.Tag, vehicleData.Tag)
+                                .Update();
+                        }
+                        finally
+                        {
+                            sqlFinished = ServerPerformance.Stamp();
+                        }
+                    }
+                    finally
+                    {
+                        exited = ServerPerformance.Stamp();
+                    }
                 }
             }
             catch (Exception e)
             {
+                saveError = true;
                 Log.Write($"SaveSql Exception: {e.ToString()}");
+            }
+            finally
+            {
+                ServerPerformance.RecordVehicle(saveStart, waitStarted, entered, exited, sqlStarted, sqlFinished, saveError);
             }
             return Task.CompletedTask;
         }

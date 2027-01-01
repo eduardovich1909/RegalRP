@@ -2960,8 +2960,18 @@ namespace NeptuneEvo
         private void GarbageCollector()
         {
             Log.Write($"Start Clear");
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
+            double gcStart = ServerPerformance.BeginGc();
+            bool gcError = true;
+            try
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                gcError = false;
+            }
+            finally
+            {
+                ServerPerformance.EndGc(gcStart, gcError);
+            }
             Log.Write($"End Clear");
         }
 
@@ -2969,13 +2979,18 @@ namespace NeptuneEvo
         
         private int TickServer = 0;
         [ServerEvent(Event.Update)]
-        public void OnUpdate() => TickServer++;
+        public void OnUpdate()
+        {
+            TickServer++;
+            ServerPerformance.ObserveUpdate();
+        }
 
         private void enviromentChangeTrigger()
         {
             try
             {
                 TickServer = 0;
+                ServerPerformance.ReportIfDue();
 
                 if (ServerDateTime.Minute != DateTime.Now.Minute)
                 {

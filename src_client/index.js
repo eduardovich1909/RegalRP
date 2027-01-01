@@ -309,7 +309,7 @@ require('./utils/checkpoints.js');
 require('./utils/nativeui.bundle.js');
 require('./utils/other.js');
 require('./utils/screeneffects.js');
-require('./utils/utils.js');
+require('./utils/utils.ts');
 require('./utils/validator.js');
 
 require('./player/protection.js');

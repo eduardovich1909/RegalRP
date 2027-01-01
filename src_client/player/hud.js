@@ -8,6 +8,7 @@ const publishVehicleHud=(snapshot,force=false)=>{
     if(force||payload!==lastVehicleHudSnapshot||now-lastVehicleHudPublish>=1000){
         lastVehicleHudSnapshot=payload;lastVehicleHudPublish=now;
         mp.gui.emmit(`window.vehicleState.telemetry(${payload})`);
+        if (global.regalClientPerf?.enabled) global.regalClientPerf.recordSnapshot();
     }
 };
 global.showhud = false;
@@ -549,7 +550,7 @@ gm.events.add(global.renderName ["125ms"], () => {
     } catch(e) {
         mp.events.callRemote("client_trycatch","player/hud",global.renderName ["125ms"],e.toString());
     }
-});
+}, "native.vehicle.125ms");
 
 gm.events.add(global.renderName ["5s"], () => {
 	try {
@@ -588,7 +589,7 @@ gm.events.add("render", () => {
 	mp.game.ui.hideHudComponentThisFrame(19); // HUD_WEAPON_WHEEL
 	mp.game.ui.hideHudComponentThisFrame(20); // HUD_WEAPON_WHEEL_STATS
 	mp.game.ui.hideHudComponentThisFrame(22); // MAX_HUD_WEAPONS
-});
+}, "native.hud.render");
 
 let FixTrailer = null;
 const AttachTrailerToVehicle = (vehicle) => {

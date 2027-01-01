@@ -53,6 +53,8 @@ REGAL RP не заявляет об официальном партнёрств�
 | svelte | 5.63.0 | MIT |
 | svelte-apexcharts | 1.0.2 | MIT |
 | svelte-loader | 3.2.4 | MIT |
+| ts-loader | 9.5.4 | MIT |
+| typescript | 5.9.3 | Apache-2.0 |
 | webpack | 5.114.4 | MIT |
 | webpack-cli | 5.1.4 | MIT |
 
@@ -60,6 +62,8 @@ REGAL RP не заявляет об официальном партнёрств�
 
 | Пакет | Версия | Заявленная лицензия |
 | --- | --- | --- |
+| ts-loader | 9.5.4 | MIT |
+| typescript | 5.9.3 | Apache-2.0 |
 | webpack | 5.114.4 | MIT |
 | webpack-cli | 4.10.0 | MIT |
 

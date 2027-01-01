@@ -10,16 +10,16 @@ module.exports = (env, argv) => {
     return {
         entry: './index.js',
         mode,
-        /*module: {
+        resolve: { extensions: ['...', '.ts'] },
+        module: {
             rules: [
                 {
-                    test: /\.js$/,
+                    test: /\.ts$/,
                     exclude: /node_modules/,
-                    loader: 'babel-loader',
-
+                    use: { loader: 'ts-loader', options: { transpileOnly: true } }
                 }
             ]
-        },*/
+        },
         optimization: {
             minimize: isProduction
         },

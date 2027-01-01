@@ -24,6 +24,8 @@ namespace NeptuneEvo.Character.Save
         private static readonly nLog Log = new nLog("Core.Character.Save");
         public static async Task SaveSql(ServerBD db, ExtPlayer player)
         {
+            double saveStart = ServerPerformance.Stamp();
+            bool saveError = false;
             try
             {
                 var characterData = player.GetCharacterData();
@@ -190,7 +192,12 @@ namespace NeptuneEvo.Character.Save
             }
             catch (Exception e)
             {
+                saveError = true;
                 Log.Write($"SaveSql Exception: {e.ToString()}");
+            }
+            finally
+            {
+                ServerPerformance.Observe(ServerPerformance.CharacterSave, saveStart, saveError);
             }
         }
         
