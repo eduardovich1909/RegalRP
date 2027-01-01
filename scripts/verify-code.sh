@@ -110,7 +110,7 @@ node tests/regal-phone-notifications.mjs
 node --test tests/regal-camera-close.mjs
 python3 tests/check_mayor_treasury_contract.py
 node scripts/generate-safe-zones.mjs
-node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs
+node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs tests/regal-station-fuel-display.mjs
 node tests/ems-heal-zone-reference.mjs
 node tests/client-regressions.mjs
 node tests/regal-store-offer.mjs

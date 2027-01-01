@@ -472,19 +472,24 @@ with sync_playwright() as p:
  # The actual station component captures the native server quote at mount.
  token_a='a'*32
  token_b='b'*32
- page.evaluate("(t)=>{window.stationFuelQuote=t;window.__regalCalls=[];window.router.setView('PlayerGasStation')}",token_a)
+ fixture={"bizId":18,"x":-70.15056,"y":-1760.3136,"z":28.41404,"address":"Davis Avenue","model":"coquette4","displayName":"Coquette D10","fuel":18,"maxFuel":60,"unitPrice":12,"stock":100,"cash":1000,"governmentLiters":0}
+ page.evaluate("([t,d])=>{window.stationFuelQuote=t;window.stationFuelDisplay=d;window.__regalCalls=[];window.router.setView('PlayerGasStation')}",[token_a,fixture])
  gas=page.locator('.petrol-menu')
  gas.wait_for(timeout=10000)
- gas.locator('input').fill('0'); gas.locator('.btn.yes').click()
+ assert gas.get_by_role('button',name='Заправить',exact=True).is_disabled()
  assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='petrol').length")==0
- gas.locator('input').fill('25'); gas.locator('.btn.yes').click(); gas.locator('.btn.yes').click()
+ gas.get_by_role('spinbutton',name='Количество литров').fill('25')
+ assert gas.locator('.fuel-total').inner_text()=='$300'
+ gas.get_by_role('button',name='Заправить',exact=True).click()
+ assert gas.get_by_role('button',name='Запрос обрабатывается…').is_disabled()
  assert page.evaluate("(t)=>window.__regalCalls.filter(x=>x[0]==='petrol').length===1&&window.__regalCalls.some(x=>x[0]==='petrol'&&x[1]===t&&x[2]===25)",token_a)
  print('PASS station validates quantity and sends exact quote once')
  page.evaluate("window.router.setHud()")
  gas.wait_for(state='detached',timeout=10000)
- page.evaluate("(t)=>{window.stationFuelQuote=t;window.__regalCalls=[];window.router.setView('PlayerGasStation')}",token_b)
+ page.evaluate("([t,d])=>{window.stationFuelQuote=t;window.stationFuelDisplay=d;window.__regalCalls=[];window.router.setView('PlayerGasStation')}",[token_b,fixture])
  gas.wait_for(timeout=10000)
- gas.locator('.btn.full').click();gas.locator('.btn.gov').click()
+ gas.get_by_role('button',name='Полный бак',exact=True).click()
+ gas.get_by_role('button',name='Заправить',exact=True).click()
  assert page.evaluate("(t)=>window.__regalCalls.filter(x=>x[0]==='petrol.full').length===1&&window.__regalCalls.some(x=>x[0]==='petrol.full'&&x[1]===t)&&!window.__regalCalls.some(x=>x[0]==='petrol.gov')",token_b)
  print('PASS remounted station captures new token and full purchase is single-use')
  print('page errors:',errors[:10])

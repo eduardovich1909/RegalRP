@@ -344,7 +344,20 @@ namespace NeptuneEvo.Core
                             offer=existing;
                         else Offers[scope.Quote.Buyer]=offer;
                     }
-                    Trigger.ClientEvent(player,"openPetrol",offer.Token.ToString("N"));
+                    // Only display data from the same authoritative, single-use offer.
+                    // Confirm still re-captures the exact actor, station and vehicle and settles server-side.
+                    var display=offer.Scope.Quote;
+                    int governmentLiters=0;
+                    if(offer.Government!=null&&GovernmentStationFuelStore.TryQuote(display.Fuel,display.MaxFuel,display.UnitPrice,offer.Government.Budget.Left,out int approvedLiters,out _)&&display.Stock>=approvedLiters)
+                        governmentLiters=approvedLiters;
+                    var point=offer.Scope.Biz.EnterPoint;
+                    var cash=Math.Min(int.MaxValue,Math.Max(0L,player.GetCharacterData().Money));
+                    var payload=Newtonsoft.Json.JsonConvert.SerializeObject(new {
+                        bizId=display.BizId,x=point.X,y=point.Y,z=point.Z,address=offer.Scope.Biz.Address??"",
+                        model=display.Model,hash=offer.Scope.Vehicle.Vehicle.Model,fuel=display.Fuel,maxFuel=display.MaxFuel,
+                        unitPrice=display.UnitPrice,stock=display.Stock,cash,governmentLiters
+                    });
+                    Trigger.ClientEvent(player,"openPetrol",offer.Token.ToString("N"),payload);
                     EventSys.SendCoolMsg(player,"Заправка","Добро пожаловать!",$"Цена за литр: {scope.Quote.UnitPrice}$","",10000);
                 }
             }
