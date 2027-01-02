@@ -9,10 +9,11 @@ const player=()=>mp.players.local;
 function ownDriver(v){try{return !!v&&mp.vehicles.exists(v)&&player().vehicle===v&&v.handle>0&&v.getPedInSeat(-1)===player().handle;}catch{return false;}}
 function clear(){if(timer!==null){clearInterval(timer);timer=null;}active=null;}
 function cancel(){if(active){active.probe.cancel();clear();chat('Замер отменён.');}}
-function report(r,model){
+function report(r,model,mode){
     if(r.status==='invalid'){chat('Замер недействителен: '+(r.reason||'неполные данные')+'. Повтори на ровной дороге.');return;}
     if(r.status!=='complete'||!r.measurement)return;
     const m=r.measurement,parts=[];
+    if(mp.console&&typeof mp.console.logInfo==='function')mp.console.logInfo('[Handling measurement] '+JSON.stringify({schema:1,modelHash:model>>>0,mode,measurement:m}));
     if(m.zeroTo100Seconds!==null)parts.push('0–100: '+m.zeroTo100Seconds.toFixed(2)+' с');
     if(m.maxObservedKmh!==null)parts.push('наблюдаемый максимум: '+m.maxObservedKmh.toFixed(1)+' км/ч');
     if(m.observedPlateauKmh!==null)parts.push('плато 5 с: '+m.observedPlateauKmh.toFixed(1)+' км/ч');
@@ -24,7 +25,7 @@ function tick(){
     try{
         const v=s.vehicle;if(!ownDriver(v)||v.handle!==s.handle||v.remoteId!==s.remoteId||v.model!==s.model){cancel();return;}
         const r=s.probe.observe({tMs:now(),speedMps:v.getSpeed(),vehicle:s.handle,driver:true,onGround:v.isOnAllWheels(),collision:v.hasCollidedWithAnything(),throttle:mp.game.controls.getControlNormal(0,71),brake:mp.game.controls.getControlNormal(0,72)});
-        if(r.status!=='waiting'&&r.status!=='running'){clear();report(r,s.model);}
+        if(r.status!=='waiting'&&r.status!=='running'){clear();report(r,s.model,s.mode);}
     }catch{clear();chat('Нативные данные недоступны; замер отменён.');}
 }
 // Server command authorizes an admin to start the local, read-only capture.
@@ -47,7 +48,7 @@ mp.events.add('client.regal.handling.probe',mode=>{
         return;
     }
     cancel();
-    try{active={vehicle:v,handle:v.handle,remoteId:v.remoteId,model:v.model,probe:createHandlingProbe(mode,v.handle,now(),analyzeHandlingRun)};timer=setInterval(tick,50);chat(mode==='acceleration'?'Остановись на ровной дороге, затем удерживай газ. Отпусти газ для результата.':'На ровной дороге достигни 100–102 км/ч и полностью нажми тормоз.');}
+    try{active={vehicle:v,handle:v.handle,remoteId:v.remoteId,model:v.model,mode,probe:createHandlingProbe(mode,v.handle,now(),analyzeHandlingRun)};timer=setInterval(tick,50);chat(mode==='acceleration'?'Остановись на ровной дороге, затем удерживай газ. Отпусти газ для результата.':'На ровной дороге достигни 100–102 км/ч и полностью нажми тормоз.');}
     catch{clear();chat('Не удалось начать замер.');}
 });
 mp.events.add('playerLeaveVehicle',cancel);

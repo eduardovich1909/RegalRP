@@ -46,6 +46,11 @@ test('native capture is bounded, local-only, exact driver and timer cleanup',asy
  start('acceleration');assert.ok(cb);time=100;cb();throttle=1;time=200;cb();
  for(let i=1;i<=55;i++){time=200+i*100;speed=i/50*K100;cb();}
  time=5800;throttle=0;cb();assert.equal(cb,null);assert.ok(messages.some(x=>x.includes('5.00')));assert.ok(cleared>=1);
+ const records=logs.filter(l=>l.startsWith('[Handling measurement] '));
+ assert.equal(records.length,1);const record=JSON.parse(records[0].slice('[Handling measurement] '.length));
+ assert.deepEqual(Object.keys(record).sort(),['measurement','mode','modelHash','schema']);
+ assert.equal(record.modelHash,123);assert.equal(record.mode,'acceleration');assert.equal(record.measurement.zeroTo100Seconds,5);
+ assert.equal(record.measurement.valid,true);
  time=6000;speed=0;start('acceleration');assert.ok(cb);events.get('playerLeaveVehicle')();assert.equal(cb,null);
  assert.doesNotMatch(source,/callRemote|setHandling\(|setMaxSpeed\(|setControlNormal\(/);
 });
