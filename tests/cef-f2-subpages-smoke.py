@@ -78,6 +78,11 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Настройки худа',exact=True).click()
     assert page.get_by_text('Спидометр',exact=True).is_visible()
     page.get_by_role('button',name='Настройки персонажа',exact=True).click()
+    page.set_viewport_size({'width':1280,'height':1024});fits()
+    page.get_by_role('button',name='Задания',exact=True).click()
+    page.evaluate("window.questStore.init(JSON.stringify([{ActorName:'npc_zdobich',Line:7,Stage:1}]))");fits()
+    page.get_by_role('button',name='Награды',exact=True).click()
+    page.evaluate("rows=>window.listernEvent('rewardList.day.init',JSON.stringify({actor:77,state:'ready',rows}))",rows);fits()
     page.set_viewport_size({'width':1187,'height':904});fits()
     page.get_by_role('button',name='Задания',exact=True).click()
     page.evaluate("window.questStore.init(JSON.stringify([{ActorName:'npc_zdobich',Line:7,Stage:1}]))")
@@ -87,5 +92,5 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Награды',exact=True).click()
     page.evaluate("rows=>window.listernEvent('rewardList.day.init',JSON.stringify({actor:77,state:'ready',rows}))",rows);fits()
     assert not errors,errors
-    print('PASS actual F2 quest, reward and settings pages; exact bridge actions, live snapshot, 1920 and 1187 widths')
+    print('PASS actual F2 quest, reward and settings pages; exact bridge actions, live snapshot, 1920, 1280 and 1187 widths')
     browser.close()

@@ -23,6 +23,7 @@
     import RewardsList from "./elements/rewardslist/index.svelte";
     import BattlePass from "./elements/battlepass/index.svelte";
     import Store from "@/views/donate/main/index.svelte";
+    import RbHistory from "@/views/donate/main/elements/history/index.svelte";
     import MiniGames from "./elements/minigames.svelte";
     import Reports from "./elements/reports/index.svelte";
     import Table from "./elements/fractions/index.svelte";
@@ -49,7 +50,7 @@
     let profileTab = 'Основное';
     let settingsTab = 'Main';
     let storeTab = 'MainMenu', storeRevision = 0, storePopupOpen = false;
-    const storeTabs = [{id:'MainMenu',label:'Обзор'},{id:'Shop',label:'Услуги'},{id:'Personal',label:'Наборы'},{id:'Cases',label:'Кейсы'},{id:'Premium',label:'Подписки и VIP'}];
+    const storeTabs = [{id:'MainMenu',label:'Обзор'},{id:'Shop',label:'Услуги'},{id:'Personal',label:'Наборы'},{id:'Cases',label:'Кейсы'},{id:'Premium',label:'Подписки и VIP'},{id:'History',label:'Детализация'}];
     function selectStoreTab(id){storeTab=id;storeRevision++;}
     const settingsTabs = [{id:'Main',label:'Персонаж',aria:'Настройки персонажа'},{id:'Hud',label:'HUD',aria:'Настройки худа'},{id:'Chat',label:'Чат',aria:'Настройки чата'},{id:'Sound',label:'Игра и звук',aria:'Настройки игры и звуков'},{id:'Pricel',label:'Прицел',aria:'Настройки прицела'},{id:'Acc',label:'Аккаунт',aria:'Настройки аккаунта'}];
     const profileTabs = ['Основное', 'Статистика', 'Имущество', 'Навыки', 'Лицензии'];
@@ -127,7 +128,7 @@
                     {/each}
                 </nav>
             </aside>
-            <main class="regal-character-main">
+            <main class="regal-character-main" class:regal-history-main={selectView==='Store'&&storeTab==='History'}>
                 <header class="regal-character-header">
                     <div>
                         <h1>{selectView === "Stats" ? profileTab : selectView === "Settings" ? settingsTabs.find(tab=>tab.id===settingsTab)?.label : selectView === "Store" ? storeTabs.find(tab=>tab.id===storeTab)?.label : currentPage.label}</h1>
@@ -142,7 +143,7 @@
                     </div>
                 </header>
                 <div class="regal-character-content" class:regal-character-legacy={selectView !== 'Stats' && selectView !== 'BattlePass' && selectView !== 'Store' && selectView !== 'MiniGames' && selectView !== 'Reports'}>
-                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else if selectView === "Settings"}<Settings selectedCategory={settingsTab}/>{:else if selectView === "Store"}<Store embedded={true} section={storeTab} revision={storeRevision} onSection={id=>storeTab=id} onPopup={open=>storePopupOpen=open}/>{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
+                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else if selectView === "Settings"}<Settings selectedCategory={settingsTab}/>{:else if selectView === "Store" && storeTab === "History"}<RbHistory />{:else if selectView === "Store"}<Store embedded={true} section={storeTab} revision={storeRevision} onSection={id=>storeTab=id} onPopup={open=>storePopupOpen=open}/>{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
                 </div>
             </main>
         </section>

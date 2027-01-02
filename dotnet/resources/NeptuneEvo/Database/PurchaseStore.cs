@@ -152,7 +152,7 @@ namespace NeptuneEvo.Database
                 result.Items.Add(item);left-=take;
             }
             if(chars.Where(c=>c.Money==cash).Set(c=>c.Money,nextCash).Update()!=1||
-                accounts.Where(a=>a.Redbucks==rb&&a.Unique==account.Unique).Set(a=>a.Redbucks,nextRb).Set(a=>a.Unique,nextUnique).Update()!=1)
+                RbHistoryStore.Label(db,exact,rb,nextRb,category=="cases"?RbHistoryStore.CasePurchase:RbHistoryStore.ItemPurchase,()=>accounts.Where(a=>a.Redbucks==rb&&a.Unique==account.Unique).Set(a=>a.Redbucks,nextRb).Set(a=>a.Unique,nextUnique).Update())!=1)
                 throw new InvalidOperationException("Purchased item debit changed.");
             tx.Commit();result.Applied=true;result.Cash=nextCash;result.Rb=nextRb;result.Price=price;result.Unique=nextUnique;return result;
         }
@@ -186,7 +186,7 @@ namespace NeptuneEvo.Database
             else if(slot==1)update=update.Set(a=>a.Character2,-1);
             else if(slot==2)update=update.Set(a=>a.Character3,-1);
             else{extra[slot-3]=-1;update=update.Set(a=>a.Characters,JsonSerializer.Serialize(extra));}
-            if(update.Update()!=1)throw new InvalidOperationException("Character slot purchase changed.");
+            if(RbHistoryStore.Label(db,exact,rb,rb-price,RbHistoryStore.Slot,()=>update.Update())!=1)throw new InvalidOperationException("Character slot purchase changed.");
             tx.Commit();result.Applied=true;result.Slot=slot;result.Rb=rb-price;result.Price=price;result.VipRank=rank;result.VipDate=date;return result;
         }
 
@@ -200,7 +200,7 @@ namespace NeptuneEvo.Database
             if(accounts.Set(a=>a.Redbucks,a=>a.Redbucks).Update()!=1)return result;
             var account=accounts.Single();if(account.Redbucks!=rb||!CompensationStore.Owns(account,uuid))return result;
             if(db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete&&c.Warns==warns).Set(c=>c.Warns,warns-1).Update()!=1)return result;
-            if(accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,rb-price).Update()!=1)throw new InvalidOperationException("Warn purchase changed.");
+            if(RbHistoryStore.Label(db,exact,rb,rb-price,RbHistoryStore.Warn,()=>accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,rb-price).Update())!=1)throw new InvalidOperationException("Warn purchase changed.");
             tx.Commit();result.Applied=true;result.Rb=rb-price;result.Price=price;result.Warns=warns-1;return result;
         }
 
@@ -216,7 +216,7 @@ namespace NeptuneEvo.Database
             var account=accounts.Single();
             if(account.Redbucks!=rb||account.Unique!=expectedUnique||
                 !TryPrice(account.Unique,category,index,basePrice,out int price,out string nextUnique)||rb<price)return result;
-            if(accounts.Where(a=>a.Redbucks==rb&&a.Unique==expectedUnique).Set(a=>a.Redbucks,rb-price).Set(a=>a.Unique,nextUnique).Update()!=1)return result;
+            if(RbHistoryStore.Label(db,exact,rb,rb-price,category=="cases"?RbHistoryStore.CasePurchase:RbHistoryStore.ItemPurchase,()=>accounts.Where(a=>a.Redbucks==rb&&a.Unique==expectedUnique).Set(a=>a.Redbucks,rb-price).Set(a=>a.Unique,nextUnique).Update())!=1)return result;
             tx.Commit();result.Applied=true;result.Rb=rb-price;result.Price=price;result.Unique=nextUnique;return result;
         }
     }

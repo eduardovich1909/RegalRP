@@ -100,7 +100,7 @@ namespace NeptuneEvo.Database
                     throw new InvalidOperationException("Reward ledger update failed.");
             }
             int balance=checked(expectedBalance+result.Credit);
-            if(result.Credit>0&&accounts.Where(a=>a.Redbucks==expectedBalance).Set(a=>a.Redbucks,balance).Update()!=1)
+            if(result.Credit>0&&RbHistoryStore.Label(db,exact,expectedBalance,balance,RbHistoryStore.Daily,()=>accounts.Where(a=>a.Redbucks==expectedBalance).Set(a=>a.Redbucks,balance).Update())!=1)
                 throw new InvalidOperationException("Reward credit failed.");
             if(db.Insert(new DailyOnlineRewardReceipt{Token=token,Login=login,Day=day,Uuid=uuid,ActiveMilliseconds=elapsed,Credit=result.Credit})!=1)
                 throw new InvalidOperationException("Reward receipt failed.");

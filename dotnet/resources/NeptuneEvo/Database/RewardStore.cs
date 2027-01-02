@@ -215,8 +215,8 @@ namespace NeptuneEvo.Database
             DateTime end=purchase?now.AddDays(30):account.SubscribeEndTime;
             DateTime next=due?now.AddDays(1):account.SubscribeTime;
             if(chars.Where(c=>c.Money==cash).Set(c=>c.Money,(int)nextCash).Update()!=1||
-                accounts.Where(a=>a.Redbucks==rb&&a.SubscribeTime==account.SubscribeTime&&a.SubscribeEndTime==account.SubscribeEndTime&&a.IsSubscribe==account.IsSubscribe)
-                    .Set(a=>a.Redbucks,(int)nextRb).Set(a=>a.IsSubscribe,true).Set(a=>a.SubscribeEndTime,end).Set(a=>a.SubscribeTime,next).Update()!=1)
+                RbHistoryStore.Label(db,exact,rb,(int)nextRb,purchase?RbHistoryStore.Subscription:RbHistoryStore.SubscriptionReward,()=>accounts.Where(a=>a.Redbucks==rb&&a.SubscribeTime==account.SubscribeTime&&a.SubscribeEndTime==account.SubscribeEndTime&&a.IsSubscribe==account.IsSubscribe)
+                    .Set(a=>a.Redbucks,(int)nextRb).Set(a=>a.IsSubscribe,true).Set(a=>a.SubscribeEndTime,end).Set(a=>a.SubscribeTime,next).Update())!=1)
                 throw new InvalidOperationException("Subscription changed.");
             tx.Commit();result.Status=RewardStatus.Applied;result.Subscribed=true;result.SubscribeEnd=end;result.SubscribeTime=next;
             result.Cash=(int)nextCash;result.Rb=(int)nextRb;result.GrantedCash=due?money:0;return result;
@@ -236,7 +236,7 @@ namespace NeptuneEvo.Database
                 !db.Characters.Any(c=>c.Uuid==uuid&&!c.IsDelete))return result;
             if(account.Viplvl>0&&account.Vipdate>now){result.Status=RewardStatus.Active;return result;}
             var date=now.AddDays(30);
-            if(accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,rb-price).Set(a=>a.Viplvl,rank).Set(a=>a.Vipdate,date).Update()!=1)return result;
+            if(RbHistoryStore.Label(db,exact,rb,rb-price,RbHistoryStore.Vip,()=>accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,rb-price).Set(a=>a.Viplvl,rank).Set(a=>a.Vipdate,date).Update())!=1)return result;
             tx.Commit();result.Status=RewardStatus.Applied;result.Rb=rb-price;result.VipRank=rank;result.VipDate=date;return result;
         }
     }

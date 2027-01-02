@@ -2822,6 +2822,8 @@ namespace NeptuneEvo
                             Log.Write("Partial finance capture enabled for this boot.", nLog.Type.Success);
                         else
                             Log.Write("Finance capture disabled: apply additive finance migration while stopped and restart. Existing gameplay remains available; F2 totals unavailable.", nLog.Type.Warn);
+                        if (RbHistoryStore.Configure(db)) Log.Write("RB history available for this boot.", nLog.Type.Success);
+                        else Log.Write("RB history unavailable; apply additive RB history migration while stopped.", nLog.Type.Warn);
 
                     }
                     catch

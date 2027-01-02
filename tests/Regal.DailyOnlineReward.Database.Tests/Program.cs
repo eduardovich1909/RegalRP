@@ -27,6 +27,7 @@ try
 {
     using(var db=new ServerBD("MainDB"))
     {
+        Check(RbHistoryStore.Configure(db),"RB history capture installed for actual reward operations");
         day=db.GetTable<DailyOnlineRewardConfig>().Single(c=>c.Id==1).FirstRewardDay;
         next=DateTime.Parse(day).AddDays(1).ToString("yyyy-MM-dd");
         prior=DateTime.Parse(day).AddDays(-1).ToString("yyyy-MM-dd");
@@ -61,6 +62,12 @@ try
     Check(Commit(day,second,1634,3600000).Credit==0&&Balance()==1634,"400 RB daily account cap survives character switch");
     Check(Commit(next,second,1634,0).ActiveMilliseconds==0,"06:00 next day starts empty while historical row survives");
     Check(Commit(day,first,1634,0).Claimed==3,"historical day remains immutable against repeat credit");
+    using(var db=new ServerBD("MainDB"))
+    {
+        var credits=RbHistoryStore.ReadOwned(db,tag,first,1,"Ежедневная награда","").Rows;
+        Check(credits.Length==2&&credits.Select(r=>r.Amount).OrderBy(n=>n).SequenceEqual(new long[]{150,250})&&credits.All(r=>r.Reason==RbHistoryStore.Daily),"exact 150/250 RB history, no duplicate replay or rolled-back award");
+        Check(RbHistoryStore.ReadOwned(db,tag,second,1,"Ежедневная награда","").Rows.Length==2&&RbHistoryStore.ReadOwned(db,tag,foreign,1,"","")==null,"account history shared only by owned characters");
+    }
     Console.WriteLine("PASS: daily online transaction suite");
 }
 finally

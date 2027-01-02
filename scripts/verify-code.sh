@@ -149,6 +149,7 @@ node tests/regal-job-selector.mjs
 node tests/regal-active-reward-pin.mjs
 node tests/regal-online-reward-native.mjs
 node tests/regal-f2-store-native.mjs
+node tests/regal-rb-history-native.mjs
 python3 tests/check_f2_store_contract.py
 node tests/regal-store-polish.mjs
 python3 tests/check_f2_reports_contract.py

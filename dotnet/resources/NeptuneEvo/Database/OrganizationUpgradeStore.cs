@@ -121,7 +121,7 @@ namespace NeptuneEvo.Database
         if(db.GetTable<OrganizationUpgradeReceipt>().Any(x=>x.Operation==token)||HasPending(db,a.Uuid,login,a.OrgId)||PendingOther(db,a.Uuid,a.OrgId,login))return null;
         int officeAfter=q.Action==1?q.Office:q.Office+1;bool stockAfter=q.Stock||q.Action==1;
         if(orgs.Where(x=>x.OwnerUUID==a.OwnerUuid&&x.Status==1&&x.OfficeUP==q.Office&&x.Stock==(q.Stock?1:0)&&x.IsOpen==(q.Open?1:0)).Set(x=>x.OfficeUP,(sbyte?)officeAfter).Set(x=>x.Stock,(sbyte?)(stockAfter?1:0)).Update()!=1||
-            chars.Where(x=>x.Money==q.Cash).Set(x=>x.Money,cash).Update()!=1||accounts.Where(x=>x.Redbucks==q.Rb).Set(x=>x.Redbucks,rb).Update()!=1)
+            chars.Where(x=>x.Money==q.Cash).Set(x=>x.Money,cash).Update()!=1||RbHistoryStore.Label(db,login,q.Rb,rb,RbHistoryStore.Family,()=>accounts.Where(x=>x.Redbucks==q.Rb).Set(x=>x.Redbucks,rb).Update())!=1)
             throw new InvalidOperationException("Family upgrade exact paid flags changed.");
         var r=new OrganizationUpgradeReceipt{Operation=token,Actor=a.Uuid,Login=login,Name=a.ActorName,OrgId=a.OrgId,OrgName=q.OrgName,Owner=a.OwnerUuid,MemberRank=a.MemberRank,Joined=a.Joined.AddTicks(-(a.Joined.Ticks%TimeSpan.TicksPerSecond)),Action=q.Action,Price=q.Price,
             OfficeBefore=q.Office,OfficeAfter=officeAfter,StockBefore=q.Stock,StockAfter=stockAfter,Open=q.Open,CashBefore=q.Cash,CashAfter=cash,RbBefore=q.Rb,RbAfter=rb,Created=now.AddTicks(-(now.Ticks%TimeSpan.TicksPerSecond))};
