@@ -74,7 +74,7 @@ namespace NeptuneEvo.BattlePass
             }
             TaskRow[] Timed(IEnumerable<BattlePassTasks> rows) => rows.Select(x=>{
                 var def=definitionsById[x.Index];
-                return new TaskRow{Id=def.Id,Text=def.Text??String.Empty,Name=String.Empty,Count=x.Count,
+                return new TaskRow{Id=def.Id,Text=def.Text??String.Empty,Name=def.MissionName??String.Empty,Count=x.Count,
                     MaxCount=def.Count,Exp=def.Exp,Done=x.IsDone,Available=true};
             }).ToArray();
             var missions=mission.Tasks.Select(x=>{
