@@ -80,7 +80,7 @@ setTimeout(() => {
     gm.discord(translateText("Восхищается окном логина"));
 }, 150)
 
-const rememberStorage = require('./session-storage');
+const rememberStorage = require('./session-storage.ts');
 let rememberThisLogin = true;
 gm.events.add('client.auth', async (login) => {
     mp.gui.emmit(`window.listernEvent ('queueText', false);`);

@@ -590,7 +590,7 @@ class Regression(unittest.TestCase):
   self.assertIn('RememberSessionStore.Rotate',auth)
   client=read('src_client/player/auth.js')
   self.assertIn('rememberStorage.resume(mp.storage',client)
-  self.assertIn('server.session.resume',read('src_client/player/session-storage.js'))
+  self.assertIn('server.session.resume',read('src_client/player/session-storage.ts'))
   self.assertNotIn('accountStore.accountSessionToken',client)
  def test_password_change_requires_current_password(self):
   commands=read('dotnet/resources/NeptuneEvo/Core/Commands.cs')

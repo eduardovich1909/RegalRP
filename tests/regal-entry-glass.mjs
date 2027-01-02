@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import {readFileSync as read} from 'node:fs';
 import vm from 'node:vm';
-import {registrationIssues} from '../src_cef/src/api/regal-registration.mjs';
+import {stripTypeScriptTypes} from 'node:module';
+import {registrationIssues} from '../src_cef/src/api/regal-registration.ts';
 const native={global:{},mp:{events:{callRemote(){throw Error('unexpected validator exception')}}}};
-vm.runInNewContext(read('src_client/utils/validator.js','utf8'),native);
+vm.runInNewContext(stripTypeScriptTypes(read('src_client/utils/validator.ts','utf8')),native);
+assert.match(read('src_client/index.js','utf8'),/require\('\.\/utils\/validator\.ts'\)/);
+assert.match(read('src_cef/src/views/player/newauthentication/start/registration/index.svelte','utf8'),/api\/regal-registration\.ts/);
 for (const login of ['', 'a', 'Ab_1','a'.repeat(32),'a'.repeat(33),'русский','hello world','foo-bar',null]) {
   assert.equal(registrationIssues(login,'x@y.test','1234567890','1234567890').login,native.global.isInvalidLogin(login));
 }
@@ -14,6 +17,14 @@ assert.deepEqual(registrationIssues('regal','x@y.test','1234567890','1234567890'
 assert.equal(registrationIssues('regal','x@y.test','123456789','123456789').password,true);
 assert.equal(registrationIssues('regal','x@y.test','a'.repeat(129),'a'.repeat(129)).password,true);
 assert.equal(registrationIssues('regal','x@y.test','1234567890','1234567899').repeat,true);
+for (const [name, invalidCharacters, capitalized] of [['Pavel',false,true],['McCry',false,true],['ABC',false,false],['pavel',false,false],['Павел',true,false],['A-1',true,true],['',false,true]]) {
+  assert.equal(native.global.checkName(name),invalidCharacters, name);
+  assert.equal(native.global.checkName2(name),capitalized,name);
+}
+const failures=[];const isolated={global:{},mp:{events:{callRemote:(...args)=>failures.push(args)}}};
+vm.runInNewContext(stripTypeScriptTypes(read('src_client/utils/validator.ts','utf8')),isolated);
+assert.equal(isolated.global.checkName2(null),false);
+assert.deepEqual(failures[0].slice(0,3),['client_trycatch','utils/validator','checkName2']);
 const base='src_cef/src/views/player/newauthentication/';
 const css=read(base+'regal-figma-entry.css','utf8');
 assert.match(css,/--figma-panel:rgba\(23,25,32,\.38\)/);

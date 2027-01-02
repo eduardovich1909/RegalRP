@@ -1,7 +1,7 @@
 <script>
     import {accountLogin} from 'store/account';
     import {executeClient} from 'api/rage';
-    import {registrationIssues} from 'api/regal-registration.mjs';
+    import {registrationIssues} from 'api/regal-registration.ts';
     import AuthField from '../auth-field.svelte';
     import EnterHint from '../enter-hint.svelte';
     import userIcon from '../../art/user.svg';

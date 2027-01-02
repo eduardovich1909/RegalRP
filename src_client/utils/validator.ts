@@ -1,3 +1,17 @@
+// Native validation boundary. Login and email may come from an untyped CEF
+// event, while name checks are used on strings. Keep the existing rules and
+// global names; the server remains the authority for registration and names.
+export interface NativeValidators {
+    isInvalidLogin(value: unknown): boolean;
+    isInvalidEmail(value: unknown): boolean;
+    checkName(value: string): boolean;
+    checkName2(value: string): boolean;
+}
+declare const global: NativeValidators;
+declare const mp: {
+    events: { callRemote(event: "client_trycatch", module: "utils/validator", operation: keyof NativeValidators, message: string): void };
+};
+
 global.isInvalidLogin = (str) =>
 {
 	try
@@ -6,7 +20,7 @@ global.isInvalidLogin = (str) =>
 	}
 	catch (e) 
 	{
-		mp.events.callRemote("client_trycatch", "utils/validator", "isInvalidLogin", e.toString());
+		mp.events.callRemote("client_trycatch", "utils/validator", "isInvalidLogin", String(e));
 		return true;
 	}
 }
@@ -19,7 +33,7 @@ global.isInvalidEmail = (str) =>
 	}
 	catch (e) 
 	{
-		mp.events.callRemote("client_trycatch", "utils/validator", "isInvalidEmail", e.toString());
+		mp.events.callRemote("client_trycatch", "utils/validator", "isInvalidEmail", String(e));
 		return true;
 	}
 }
@@ -45,7 +59,7 @@ global.checkName2 = (str) =>
 	}
 	catch (e) 
 	{
-		mp.events.callRemote("client_trycatch", "utils/validator", "checkName2", e.toString());
+		mp.events.callRemote("client_trycatch", "utils/validator", "checkName2", String(e));
 		return false;
 	}
 }

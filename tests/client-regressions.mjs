@@ -1,11 +1,11 @@
 import { platePrice, simPrice } from '../src_cef/src/views/donate/main/popup/premium-prices.mjs';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import { createRequire, stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
 import fs from 'node:fs';
 import { availableSpawnIds, stepSpawnId } from '../src_cef/src/views/player/newauthentication/chars/spawn/options.mjs';
 const require=createRequire(import.meta.url);
-require('../src_client/utils/validator.js');
+vm.runInNewContext(stripTypeScriptTypes(fs.readFileSync(new URL('../src_client/utils/validator.ts',import.meta.url),'utf8')),{global,mp:{events:{callRemote(){throw Error('unexpected validator exception')}}}});
 let n=0;
 for(const v of ['regal_01','user0','abc']) {assert.equal(global.isInvalidLogin(v),false);n++;}
 for(const v of ['', 'a!b',null,'A'.repeat(33)]) {assert.equal(global.isInvalidLogin(v),true);n++;}
@@ -16,7 +16,7 @@ for(const [house,faction,org,expect] of [['-',0,0,[0]],['+',0,0,[0,2]],['-',1,0,
  let a=availableSpawnIds(house,faction,org);assert.deepEqual(a,expect);n++;
  for(let i=0;i<a.length;i++){assert.equal(stepSpawnId(a,a[i],1),a[(i+1)%a.length]);assert.equal(stepSpawnId(a,a[i],-1),a[(i+a.length-1)%a.length]);n+=2;}
 }
-const remember=require('../src_client/player/session-storage.js');
+const remember=require('../src_client/player/session-storage.ts');
 let flushed=0;
 const storage={data:{},flush:()=>flushed++};
 const token='A'.repeat(43),calls=[];
@@ -34,6 +34,12 @@ storage.data.regalRpRemember='bad';
 assert.equal(remember.resume(storage,'login',send),false);n++;
 assert.equal(storage.data.regalRpRemember,undefined);n++;
 assert.equal(remember.resume(null,'login',send),false);n++;
+assert.equal(remember.store(null,token),false);n++;
+const rejectedCalls=[];
+assert.equal(remember.resume({data:{regalRpRemember:token},flush(){}},'login',()=>{throw Error('transport failed')}),false);n++;
+assert.equal(remember.resume({data:{regalRpRemember:42},flush(){}},'login',(...args)=>rejectedCalls.push(args)),false);n++;
+assert.deepEqual(rejectedCalls,[]);n++;
+assert.equal(remember.store({data:{},flush(){throw Error('flush failed')}},token),false);n++;
 const handlers = new Map(), remote=[], emitted=[];
 const mocks = {
  gm:{events:{add:(name,fn)=>handlers.set(name,fn)}},rpc:{register:()=>{}},

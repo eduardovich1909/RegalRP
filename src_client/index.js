@@ -310,7 +310,7 @@ require('./utils/nativeui.bundle.js');
 require('./utils/other.js');
 require('./utils/screeneffects.js');
 require('./utils/utils.ts');
-require('./utils/validator.js');
+require('./utils/validator.ts');
 
 require('./player/protection.js');
 require('./admin/esp.js');
