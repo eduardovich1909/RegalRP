@@ -10,6 +10,9 @@
     let index=0,focusKey='drink',stockOpen=false,pending=false,closing=false,submitTimer=null,missingArt=[];
     const lastKeys=new Map();
     const actionFor={buy:0,take:1,craft:2,price:3};
+    // Tones are based on the actual approved packaged bottle/label art, not
+    // guessed product properties or generated backdrops.
+    const tones={20:'citrus',21:'berry',22:'silver',23:'amber',24:'emerald',25:'copper',26:'olive',27:'clear',28:'red',29:'copper',30:'amber',31:'copper'};
     const money=n=>'$ '+String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
     $: product=catalog.products[index];
     $: focusables=['drink',...(catalog.owner?['stock','take','craft']:[]),...(catalog.canSetPrice?['price']:[]),'buy','close'];
@@ -60,7 +63,7 @@
 <CompactMenu id="regal-club-menu" title={catalog.venue} label="Бар" wide={true} onClose={close} onCloseFocus={()=>focus('close')} closeSelected={focusKey==='close'}>
     <div class="club-drink-grid" aria-label="Напитки">
         {#each catalog.products as item,i (item.itemId)}
-            <button type="button" class="club-drink-card" class:selected={index===i} class:focused={index===i&&focusKey==='drink'} aria-pressed={index===i} aria-label={`${item.name}, ${money(item.price)}`} onclick={()=>choose(i)} onfocus={()=>choose(i)}>
+            <button type="button" class="club-drink-card" data-tone={tones[item.itemId]||'clear'} class:selected={index===i} class:focused={index===i&&focusKey==='drink'} aria-pressed={index===i} aria-label={`${item.name}, ${money(item.price)}`} onclick={()=>choose(i)} onfocus={()=>choose(i)}>
                 <div class="club-art">
                     {#if imageFor(item.itemId)&&!missingArt.includes(item.itemId)}
                         <img src={imageFor(item.itemId)} alt={item.name} draggable="false" onerror={()=>markMissing(item.itemId)}/>

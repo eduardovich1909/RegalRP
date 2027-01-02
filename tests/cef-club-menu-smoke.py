@@ -24,6 +24,9 @@ with sync_playwright() as p:
         assert menu.evaluate("e=>getComputedStyle(e).backgroundColor")=='rgba(9, 10, 12, 0.94)'
         assert menu.locator('.regal-compact-header h2').inner_text()=='Tequi-la-la'
         cards=menu.locator('.club-drink-card');assert cards.count()==3
+        assert [cards.nth(i).get_attribute('data-tone') for i in range(3)]==['amber','emerald','copper']
+        atmospheres=cards.locator('.club-art').evaluate_all("els=>els.map(e=>getComputedStyle(e).backgroundImage)")
+        assert len(set(atmospheres))==3 and all('radial-gradient' in value for value in atmospheres),atmospheres
         assert cards.locator('.club-product strong').all_inner_texts()==['Asahi','Midori','Yamazaki']
         assert cards.locator('.club-product span').all_inner_texts()==['$ 75','$ 115','$ 150']
         assert menu.locator('.club-drink-card.selected .club-product strong').inner_text()=='Asahi'
