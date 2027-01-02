@@ -30,4 +30,10 @@ assert 'Monitor.TryEnter(Manager.MembershipGate)' in family and 'ReferenceEquals
 assert 'Manager.AllMembers.TryGetValue(member.Id,out var members)' in family and 'ReferenceEquals(Manager.GetOrganizationData(member.Id),org)' in family
 assert 'tabletSession,request,actor,id,body' in family
 assert 'Wallet.Change' not in family and '.Update(' not in family and '.Insert(' not in family
-print('PASS server actor/request scope, exact bulk token, GPS identity, phone entry and prefetch removed')
+tablet=r/'src_cef/src/views/player/tablet'
+view=(tablet/'index.svelte').read_text();style=(tablet/'tablet.sass').read_text();roster=(tablet/'family.svelte').read_text()
+assert 'class:rt-home-shell={page===' in view and "{#if page!=='home'}" in view
+assert 'aria-label={item.label}' in view and 'rt-home-summary' in view
+assert 'background: #080809' in style and 'background: #131315' in style and 'color: #8f8f95' in style
+assert "client.tablet.property.inputFocus" in roster and 'Поиск участника' in roster and 'Участники не найдены.' in roster
+print('PASS server actor/request scope, exact bulk token, GPS identity, phone entry and prefetch removed; tablet launcher, F2 palette, roster filtering and focus')

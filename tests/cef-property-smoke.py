@@ -35,6 +35,17 @@ with sync_playwright() as p:
   page.goto(URL,wait_until='domcontentloaded',timeout=60000);page.wait_for_function("typeof window.router==='object'")
   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(123);window.regalTablet.setOpen(true,1,123)")
   root=page.get_by_role('region',name='Планшет REGAL');root.wait_for();cards=root.locator('.rt-item')
+  # Real launcher, only existing apps; no fake job/auction/progression routes.
+  assert root.locator('.rt-nav').count()==0
+  assert root.locator('.rt-apps .rt-app').count()==3
+  assert root.locator('.rt-apps .rt-app').get_by_text('Мой дом',exact=True).count()==1
+  assert root.locator('.rt-apps .rt-app').get_by_text('Мой бизнес',exact=True).count()==1
+  assert root.locator('.rt-apps .rt-app').get_by_text('Моя семья',exact=True).count()==1
+  page.wait_for_function("document.querySelector('.rt-widget-values')?.textContent.includes('2')")
+  values=root.locator('.rt-widget-values strong');assert values.all_inner_texts()==['1','2']
+  if snapshot:root.screenshot(path=f'{snapshot}/launcher-{width}.png')
+  root.get_by_role('button',name='Открыть список домов',exact=True).click();cards.first.wait_for();assert cards.count()==1
+  root.get_by_role('button',name='Главная',exact=True).click();assert root.locator('.rt-nav').count()==0
   page.evaluate("window.charStore.charOrganizationID(17)")
   root.get_by_role('button',name='Моя семья',exact=True).click()
   page.wait_for_function("window.__regalCalls.some(c=>c[0]==='client.tablet.family.load')")
@@ -42,15 +53,29 @@ with sync_playwright() as p:
   assert root.get_by_text("O'Connor",exact=True).count()==0
   page.evaluate("window.listernEvent('regal.tablet.family',1,window.__familyRequest,123,17,window.__familyFixture)")
   root.get_by_text("O'Connor",exact=True).wait_for();assert root.locator('.rt-family-member').count()==2
+  # F2 palette without altering the app routes; real local filtering of authoritative roster.
+  assert root.locator('.rt-nav').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(0, 0, 0)'
+  assert root.locator('.rt-nav button.active').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(19, 19, 21)'
+  assert root.locator('.rt-nav button:not(.active)').first.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(8, 8, 9)'
+  search=root.get_by_role('textbox',name='Поиск участника');search.fill('morgan');assert root.locator('.rt-family-member').count()==1
+  assert root.get_by_text('Alex Morgan',exact=True).is_visible()
+  assert page.evaluate("window.__regalCalls.some(c=>c[0]==='client.tablet.property.inputFocus'&&c[1]===1&&c[2]===true)")
+  root.get_by_role('button',name='Онлайн',exact=True).click();assert root.locator('.rt-family-member').count()==0
+  root.get_by_text('Участники не найдены.',exact=True).wait_for()
+  assert page.evaluate("window.__regalCalls.some(c=>c[0]==='client.tablet.property.inputFocus'&&c[1]===1&&c[2]===false)")
+  search.fill('');assert root.locator('.rt-family-member').count()==1
+  root.get_by_role('button',name='Все',exact=True).click();assert root.locator('.rt-family-member').count()==2
   if snapshot:root.screenshot(path=f'{snapshot}/family-{width}.png')
   root.get_by_role('button',name='Управление семьёй ›',exact=True).click()
   assert page.evaluate("window.__regalCalls.some(c=>c[0]==='client.tablet.family.manage'&&c[1]===1&&c[2]===17)")
+  search.fill('Artem');focus_count=page.evaluate("window.__regalCalls.filter(c=>c[0]==='client.tablet.property.inputFocus'&&c[2]===false).length")
   page.evaluate("window.charStore.charOrganizationID(0)")
   page.wait_for_function("window.__regalCalls.filter(c=>c[0]==='client.tablet.family.load').at(-1)[2]>window.__familyRequest")
   page.evaluate("window.listernEvent('regal.tablet.family',1,window.__familyRequest,123,17,window.__familyFixture)")
   assert root.get_by_text("O'Connor",exact=True).count()==0
   page.evaluate("window.listernEvent('regal.tablet.family',1,window.__regalCalls.filter(c=>c[0]==='client.tablet.family.load').at(-1)[2],123,0,'null')")
   root.get_by_text('Вы не состоите в семье.',exact=True).wait_for();assert root.get_by_role('button',name='Управление семьёй ›',exact=True).count()==0
+  assert page.evaluate("window.__regalCalls.filter(c=>c[0]==='client.tablet.property.inputFocus'&&c[2]===false).length")>focus_count
   root.get_by_role('button',name='Главная',exact=True).click()
   root.get_by_role('button',name='Мой дом',exact=True).click();cards.first.wait_for();assert cards.count()==1
   assert root.get_by_text('Загрузка имущества…',exact=True).count()==0

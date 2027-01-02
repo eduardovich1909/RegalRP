@@ -1,6 +1,6 @@
 <script>
     import {onMount,onDestroy,setContext} from 'svelte';
-    import {charUUID} from 'store/chars';
+    import {charUUID,charOrganizationID} from 'store/chars';
     import router from 'router';
     import {executeClient} from 'api/rage';
     import {propertyBridge} from 'api/property-rage';
@@ -17,7 +17,9 @@
     const {executeClientToGroup,executeClientAsyncToGroup}=propertyBridge();
     let page='home',selected=null,status='loading',rows=[],generation=0,destroyed=false,timeout,familyRequest=0;
     const nextFamilyRequest=()=>++familyRequest;
-    const tabs=[{id:'house',label:'Мой дом',kind:'house',type:0,detail:'Недвижимость, жильцы и обустройство'},{id:'business',label:'Мой бизнес',kind:'business',type:1,detail:'Склад, заказы и статистика'},{id:'family',label:'Моя семья',kind:'people',detail:'Участники и управление'}];
+    const tabs=[{id:'family',label:'Моя семья',kind:'people'},{id:'house',label:'Мой дом',kind:'house',type:0},{id:'business',label:'Мой бизнес',kind:'business',type:1}];
+    $: homeCount=rows.filter(row=>row.type===0).length;
+    $: businessCount=rows.filter(row=>row.type===1).length;
     $: tab=tabs.find(item=>item.id===page);
     $: visible=tab?rows.filter(row=>row.type===tab.type):[];
     function close(release=true){executeClient('client.tablet.close',session,release);}
@@ -51,15 +53,23 @@
 <svelte:window onkeydown={keydown}/>
 <section class="regal-tablet" aria-label="Планшет REGAL">
     <header class="rt-header"><div class="rt-brand"><small>REGAL</small><strong>Планшет</strong></div><button type="button" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} class="rt-close" onclick={()=>close()} aria-label="Закрыть планшет">×</button></header>
-    <div class="rt-shell">
-        <nav class="rt-nav" aria-label="Приложения планшета">
+    <div class="rt-shell" class:rt-home-shell={page==='home'}>
+        {#if page!=='home'}<nav class="rt-nav" aria-label="Приложения планшета">
             <button type="button" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} class:active={page==='home'} onclick={()=>openPage('home')}>Главная</button>
             {#each tabs as item}<button type="button" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} class:active={page===item.id} onclick={()=>openPage(item.id)}><PropertyIcon kind={item.kind}/>{item.label}</button>{/each}
-        </nav>
+        </nav>{/if}
         <main class="rt-main">
             {#if page==='home'}
-                <p class="rt-eyebrow">Личные сервисы</p><h1>Ваши приложения</h1>
-                <div class="rt-apps">{#each tabs as item}<button type="button" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} class="rt-app" onclick={()=>openPage(item.id)}><span class="rt-app-icon"><PropertyIcon kind={item.kind}/></span><strong>{item.label}</strong><small>{item.detail}</small><span class="rt-open">Открыть →</span></button>{/each}</div>
+                <div class="rt-home-summary">
+                    <section class="rt-widget rt-widget-property" aria-label="Имущество">
+                        <h2>Имущество</h2>
+                        {#if status==='ready'}<div class="rt-widget-values"><button type="button" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="Открыть список домов" onclick={()=>openPage('house')}><strong>{homeCount}</strong><small>Дома</small></button><button type="button" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="Открыть список бизнесов" onclick={()=>openPage('business')}><strong>{businessCount}</strong><small>Бизнесы</small></button></div>
+                        {:else if status==='loading'}<p role="status">Загрузка имущества…</p>
+                        {:else}<p role="status">Имущество недоступно</p><button class="rt-secondary" type="button" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>load(true)}>Повторить</button>{/if}
+                    </section>
+                    <section class="rt-widget rt-widget-family" aria-label="Семья"><h2>Семья</h2><button type="button" class="rt-widget-link" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} aria-label="Открыть обзор семьи" onclick={()=>openPage('family')}><strong>{Number($charOrganizationID)>0?'Вы состоите в семье':'Вы не состоите в семье'}</strong><span aria-hidden="true">›</span></button></section>
+                </div>
+                <div class="rt-apps">{#each tabs as item}<button type="button" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} class="rt-app" aria-label={item.label} onclick={()=>openPage(item.id)}><span class="rt-app-icon" data-app={item.id}><PropertyIcon kind={item.kind}/></span><strong>{item.label}</strong></button>{/each}</div>
             {:else if page==='family'}
                 <FamilyOverview {session} {actor} {nextFamilyRequest}/>
             {:else}
