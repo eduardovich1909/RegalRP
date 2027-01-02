@@ -132,6 +132,7 @@ python3 tests/check_clothing_inventory_purchase.py
 node tests/regal-entry-glass.mjs
 node tests/figma-onboarding-contract.mjs
 node tests/regal-auth-scene-client.mjs
+node tests/regal-auth-startup-bridge.mjs
 dotnet run --project tests/Regal.VehicleMileage.Tests/Regal.VehicleMileage.Tests.csproj
 dotnet run --project tests/Regal.ServerPerformance.Tests/Regal.ServerPerformance.Tests.csproj
 python3 tests/check_rental_request_contract.py

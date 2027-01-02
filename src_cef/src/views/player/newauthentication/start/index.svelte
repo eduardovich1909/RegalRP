@@ -29,14 +29,14 @@
     let SelectViews = "Welcome";
 
     const OnSelectViews = (view) => {
-        if ($isSend || SelectViews === view)
+        if ($accountLogin === -99 || $isSend || SelectViews === view)
             return;
         
         SelectViews = view;
     }
 
     function onClickQ() {
-        if ($isSend) return;
+        if ($accountLogin === -99 || $isSend) return;
         let index = PagesSorted.findIndex (p => p === SelectViews)
         
         if(--index >= 0) {
@@ -45,7 +45,7 @@
     }
 
     function onClickE() {
-        if ($isSend) return;
+        if ($accountLogin === -99 || $isSend) return;
         let index = PagesSorted.findIndex (p => p === SelectViews)
 
         if (++index < PagesSorted.length) {
@@ -54,7 +54,7 @@
     }
     
     const onKeyUp = (event) => {
-        if ($isInput || event.target instanceof HTMLInputElement || $isSend || event.target instanceof HTMLElement && event.target.closest("button,[role=button],input,textarea,select"))
+        if ($accountLogin === -99 || $isInput || event.target instanceof HTMLInputElement || $isSend || event.target instanceof HTMLElement && event.target.closest("button,[role=button],input,textarea,select"))
             return;
         const { keyCode } = event;
         
@@ -82,7 +82,7 @@
     <header class="regal-figma-header">
         <div class="regal-figma-brand"><span class="regal-auth-wordmark"></span><span class="regal-figma-divider"></span><span>Лос-Сантос</span></div>
         <div class="regal-figma-header-actions">
-            <button type="button" class="regal-figma-header-button" disabled={$isSend} onclick={()=>OnSelectViews(SelectViews==="News"?"Welcome":"News")}>{SelectViews==="News"?"В меню":"Новости"}</button>
+            <button type="button" class="regal-figma-header-button" disabled={$accountLogin === -99 || $isSend} onclick={()=>OnSelectViews(SelectViews==="News"?"Welcome":"News")}>{SelectViews==="News"?"В меню":"Новости"}</button>
             <span class="regal-figma-header-button" aria-label="Язык интерфейса русский">RU</span>
         </div>
     </header>

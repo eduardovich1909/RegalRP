@@ -1,6 +1,7 @@
 
 let cefInit = false;
 let cefInitData = [];
+let cefGeneration = 0;
 
 let last_pausemenustatus = false;
 let last_cursorstate = false;
@@ -22,8 +23,12 @@ gm.events.add('client.init', async (serverId) => {
 
 	mp.gui.chat.show(false);
 
-	if (main_browser !== null)
+	if (main_browser !== null) {
 		main_browser.destroy();
+		cefInitData = []; // Commands for a destroyed CEF must never cross sessions.
+	}
+	cefInit = false;
+	cefGeneration++;
 
 	main_browser = mp.browsers.new(getInterfaceUrl (serverId));
 	main_browser.markAsChat();
@@ -65,25 +70,26 @@ mp.gui.json = (name, json) => {
 
 //mp.gui.execute (`window.location='package://interface/index.html'`, false);
 
+// A delayed event from a destroyed browser may request a probe, but only
+// the currently mounted browser can receive and acknowledge its generation.
 gm.events.add("client:AuthInit", () => {
-
-	cefInit = true;
-
-	if (cefInitData.length) {
-		cefInitData.forEach((execute) => {
-			//mp.gui.execute (execute);
-			main_browser.execute (execute);
-		});
-		cefInitData = [];
-	}
-
-	setTimeout(() => {
-		global.FadeScreen (false, 2500);
-	}, 500);
-
-
+    if (main_browser && !cefInit)
+        main_browser.execute(`window.regalAuthBridgeOffer?.(${cefGeneration})`);
 });
 
+gm.events.add("client:AuthBridgeReady", (generation) => {
+    if (!main_browser || cefInit || generation !== cefGeneration)
+        return;
+
+    cefInit = true;
+    const pending = cefInitData;
+    cefInitData = [];
+    pending.forEach(execute => mp.gui.emmit(execute));
+
+    // The browser receives this after its queued commands. It, not a timer,
+    // knows when the initial authorization/queue screen is actually ready.
+    main_browser.execute("window.regalAuthBridgeFlushed?.()");
+});
 gm.events.add("client:OnBrowserInit", () => {
 	try
 	{

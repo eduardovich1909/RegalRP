@@ -5,8 +5,10 @@
     let outDuration = 0;
     let visible = true;
     let textInfo = true;
+    let startupPending = true;
 
     window.FadeScreen = (toggled, speed) => {
+        startupPending = false;
         visible = toggled;
         if (toggled) inDuration = speed / 3;
         else outDuration = speed / 3;
@@ -15,6 +17,13 @@
             textInfo = false;
         }
     }
+
+    // Only the initial connection overlay belongs to auth startup. An
+    // explicit game fade (including a character/spawn load) takes priority.
+    window.finishAuthStartup = () => {
+        if (startupPending)
+            window.FadeScreen(false, 300); // existing speed / 3 = 100ms
+    };
 </script>
 {#if visible}
 <div id="fadecontainer" in:fade={{duration: inDuration}} out:fade={{duration: outDuration}}>

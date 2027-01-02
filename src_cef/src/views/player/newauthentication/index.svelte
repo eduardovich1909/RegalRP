@@ -1,6 +1,5 @@
 <script>
     import { translateText } from 'lang'
-    import { executeClient } from 'api/rage'
     import './fonts/auth/auth.css';
     import './main.sass';
     import '@/views/assets/fonts/regal-inter/font.sass';
@@ -25,29 +24,27 @@
 
     import { onMount, onDestroy } from 'svelte'
     import { addListernEvent } from "api/functions";
+    import { authQueueText } from "./store.js";
 
     onMount(() => {
         window.events.addEvent("cef.authentication.setView", OnSelectViews);
-		setTimeout(() => {
-			executeClient ("client:AuthInit");
-		}, 150)
     });
 
     onDestroy(() => {
         window.events.removeEvent("cef.authentication.setView", OnSelectViews);
+        authQueueText.set(false);
     });
 
-    let queueText = false;
     addListernEvent ("queueText", (text) => {
-        queueText = text;
+        authQueueText.set(text);
     })
 </script>
 
 
-{#if queueText}
+{#if $authQueueText}
     <div class="newauthentication__popup regal-queue">
         <div class="regal-verification-card"><div class="regal-auth-eyebrow">REGAL RP</div><div class="newauthentication__popup_title">{translateText('player2', 'Вы находитесь в очереди')}</div>
-        <div class="newauthentication__popup_subtitle">{queueText}</div>
+        <div class="newauthentication__popup_subtitle">{$authQueueText}</div>
         <div class="regal-queue-spinner" aria-hidden="true"></div></div>
     </div>
 {:else}

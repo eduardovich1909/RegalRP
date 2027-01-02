@@ -14,7 +14,8 @@
 	import 'api/imgSave'
 	import 'store/customization';
 
-	import 'store/account';
+	import { accountLogin } from 'store/account';
+	import { authQueueText } from '@/views/player/newauthentication/store.js';
     import { charIsPet } from 'store/chars'
 	import 'store/loader';
 	import 'store/keys';
@@ -265,7 +266,27 @@
 
 
 
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+    let authBridgeFlushed = false;
+    let startupFinished = false;
+
+    const initialScreenReady = (route, login, queue) =>
+        route.view === 'PlayerRestart' ||
+        (route.popup === 'PopupMain' && ['kick', 'ban', 'restart'].includes(route.popupData?.Type)) ||
+        (route.view === 'PlayerAuthentication' && (login !== -99 || Boolean(queue)));
+
+    const revealInitialScreen = async () => {
+        // Wait for the authoritative route/queue updates to be mounted.
+        await tick();
+        if (!startupFinished && authBridgeFlushed &&
+            initialScreenReady($router, $accountLogin, $authQueueText)) {
+            startupFinished = true;
+            window.finishAuthStartup();
+        }
+    };
+    $: if (authBridgeFlushed && initialScreenReady($router, $accountLogin, $authQueueText))
+        revealInitialScreen();
+
 
 	onMount(() => {
 		executeClient ("client:OnBrowserInit");
@@ -286,6 +307,21 @@
 		} else {
 			//window.router.close ();
 			window.router.setView('PlayerAuthentication');
+            let alive = true;
+            // Do not drain the native queue until the selected route and its
+            // listeners exist. The bridge confirms this browser generation.
+            tick().then(() => {
+                if (!alive) return;
+                window.regalAuthBridgeOffer = generation =>
+                    executeClient('client:AuthBridgeReady', generation);
+                window.regalAuthBridgeFlushed = () => { authBridgeFlushed = true; };
+                executeClient('client:AuthInit');
+            });
+            return () => {
+                alive = false;
+                delete window.regalAuthBridgeOffer;
+                delete window.regalAuthBridgeFlushed;
+            };
 		}
 	});
 	//window.router.updateStatic("PlayerGameMenu", [{ActorName:"", Line:""}])
