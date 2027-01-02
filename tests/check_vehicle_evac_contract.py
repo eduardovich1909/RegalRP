@@ -17,7 +17,12 @@ assert part.index("VehicleEvacStore.Settle")<part.index("vehicle.Position =")<pa
 assert "RestoreEvacPending" in (base/"Main.cs").read_text()
 assert '[RemoteEvent("server.vehicle.action")]' in house
 assert "client.vehicle.action" in (root/"src_client/house/index.js").read_text()
-assert "client.vehicle.action" in (root/"src_cef/src/views/player/hudevo/phonenew/components/cars/car.svelte").read_text()
+cef=(root/"src_cef/src/views/player/hudevo/phonenew/components/cars/car.svelte").read_text()
+native=(root/"src_client/phone/cars.js").read_text()
+assert "executeClientToGroup('cars.action',carKey(selectedCar),action,revision)" in cef
+assert 'mp.events.call("client.vehicle.action",car.number,intent.action)' in native
+assert 'JSON.stringify(car)!==intent.row' in native and 'revision!==intent.request' in native
+assert 'request(true)' in native, "phone delivery must refresh the selected native row before dispatch"
 assert "vehicle.EngineStatus=false" in part and "vehicle.Locked" in part and 'vehicle.GetSharedData<int>("PETROL")' in part
 assert "TryTransitionRegistry" in (base/"Houses/GarageManager.cs").read_text()
 assert "VehicleEvacStore.TryMoveRegistry" in code and "TryAdd(plate,handle)" in (base/"Database/VehicleEvacStore.cs").read_text()
