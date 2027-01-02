@@ -62,6 +62,7 @@ python3 tests/check_house_invite_contract.py
 node tests/regal-house-invite-client.mjs
 node tests/regal-org-evac-client.mjs
 node tests/regal-org-upgrade-client.mjs
+node --test tests/regal-org-table-bridge.mjs
 node tests/regal-org-fleet-client.mjs
 node tests/regal-showroom-display.mjs
 node tests/regal-showroom-client.mjs

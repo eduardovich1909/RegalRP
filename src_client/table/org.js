@@ -28,14 +28,15 @@ gm.events.add(clientName + "mainInit", (_leaderData, _membersOnlineStats, _stats
     board = JSON.parse(_board);
     global.tableInFocus = false;
 
-    mp.gui.emmit(`window.listernEvent ('table.online', '${JSON.stringify(membersOnlineStats)}');`);
-    mp.gui.emmit(`window.listernEvent ('table.tableInfo', '${JSON.stringify(info)}');`);
+    mp.gui.emmit(`window.listernEvent ('table.online', ${JSON.stringify(JSON.stringify(membersOnlineStats))});`);
+    mp.gui.emmit(`window.listernEvent ('table.tableInfo', ${JSON.stringify(JSON.stringify(info))});`);
     mp.gui.emmit(`window.listernEvent ('table.mainInit');`);
 });
 
 gm.events.add(clientName + "inputFocus", (toggled) => {
+    if (typeof toggled !== "boolean") return;
     global.tableInFocus = toggled;
-    global.menuOpen(!inFocus);
+    if (global.menuOpened) global.menuOpen(!toggled);
 });
 
 rpc.register(rpcName + "getLeader", () => {
@@ -112,7 +113,7 @@ gm.events.add(clientName + "setUpgrate", (_upgrate,stockToken,officeToken,action
     try { const parsed=JSON.parse(optionTokens||"{}"); if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))for(const [key,value] of Object.entries(parsed))if(valid(value))optionUpgradeTokens[key]=value; } catch {}
     leaderTokens=Object.create(null);
     try { const parsed=JSON.parse(leaderOffers||"{}"); if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))for(const [key,value] of Object.entries(parsed))if(/^[1-9][0-9]*$/.test(key)&&valid(value))leaderTokens[key]=value; } catch {}
-    mp.gui.emmit(`window.listernEvent ('table.upgrate', '${_upgrate}');`);
+    mp.gui.emmit(`window.listernEvent ('table.upgrate', ${JSON.stringify(_upgrate)});`);
 });
 
 gm.events.add(clientName + "buyUpgrate", (type) => {
@@ -198,13 +199,13 @@ gm.events.add(clientName + "members", (_member, _members) => {
     _member = table.getMember(_member);
     _members = table.getMembers(_members);
 
-    mp.gui.emmit(`window.listernEvent ('table.members', \`${JSON.stringify(_member)}\`, \`${JSON.stringify(_members)}\`, \`${JSON.stringify(membersOnlineStats)}\`);`);
+    mp.gui.emmit(`window.listernEvent ('table.members', ${JSON.stringify(JSON.stringify(_member))}, ${JSON.stringify(JSON.stringify(_members))}, ${JSON.stringify(JSON.stringify(membersOnlineStats))});`);
 });
 
 gm.events.add(clientName + "updateMember", (_member) => {
     _member = table.getMember(_member);
 
-    mp.gui.emmit(`window.listernEvent ('table.updateMember', \`${JSON.stringify(_member)}\`);`);
+    mp.gui.emmit(`window.listernEvent ('table.updateMember', ${JSON.stringify(JSON.stringify(_member))});`);
 });
 
 
@@ -266,7 +267,7 @@ gm.events.add(clientName + "rankAccessLoad", (id) => {
 
 gm.events.add(clientName + "rankAccessInit", (_access, _lock) => {
     const access = table.getAccess(_access, _lock);
-    mp.gui.emmit(`window.listernEvent ('table.rankAccess', \`${JSON.stringify(access)}\`);`);
+    mp.gui.emmit(`window.listernEvent ('table.rankAccess', ${JSON.stringify(JSON.stringify(access))});`);
 });
 
 rpc.register(rpcName + "getRanks", () => {
@@ -311,7 +312,7 @@ gm.events.add(clientName + "departmentsLoad", () => {
 gm.events.add(clientName + "departmentsInit", (_departments) => {
     _departments = table.getDepartments(_departments);
 
-    mp.gui.emmit(`window.listernEvent ('table.departments', \`${JSON.stringify(_departments)}\`);`);
+    mp.gui.emmit(`window.listernEvent ('table.departments', ${JSON.stringify(JSON.stringify(_departments))});`);
 });
 
 gm.events.add(clientName + "createDepartment", (name, tag) => {
@@ -375,7 +376,7 @@ gm.events.add(clientName + "departmentInit", (_department, _members, _membersOnl
 
     _membersOnlineStats = table.getOnline(_membersOnlineStats);
 
-    mp.gui.emmit(`window.listernEvent ('table.department', \`${JSON.stringify(department)}\`, \`${JSON.stringify(_members)}\`, \`${JSON.stringify(_membersOnlineStats)}\`);`);
+    mp.gui.emmit(`window.listernEvent ('table.department', ${JSON.stringify(JSON.stringify(department))}, ${JSON.stringify(JSON.stringify(_members))}, ${JSON.stringify(JSON.stringify(_membersOnlineStats))});`);
 });
 
 gm.events.add(clientName + "departmentRankLoad", (departmentId) => {
@@ -385,7 +386,7 @@ gm.events.add(clientName + "departmentRankLoad", (departmentId) => {
 gm.events.add(clientName + "departmentRankInit", (_ranks) => {
     _ranks = table.getDepartmentRanks(_ranks);
 
-    mp.gui.emmit(`window.listernEvent ('table.departmentRankInit', \`${JSON.stringify(_ranks)}\`);`);
+    mp.gui.emmit(`window.listernEvent ('table.departmentRankInit', ${JSON.stringify(JSON.stringify(_ranks))});`);
 });
 
 gm.events.add(clientName + "departmentRankAccessLoad", (departmentId, rank) => {
@@ -447,7 +448,7 @@ gm.events.add(clientName + "vehicles", (isVehicleUpdateRank, _vehicles, isSellVe
 
     _vehicles = table.getVehicles(_vehicles);
 
-    mp.gui.emmit(`window.listernEvent ('table.vehicles', ${isVehicleUpdateRank}, \`${JSON.stringify(_vehicles)}\`, ${isSellVehicle});`);
+    mp.gui.emmit(`window.listernEvent ('table.vehicles', ${JSON.stringify(isVehicleUpdateRank)}, ${JSON.stringify(JSON.stringify(_vehicles))}, ${JSON.stringify(isSellVehicle)});`);
 });
 
 gm.events.add(clientName + "sellCar", (number) => {
