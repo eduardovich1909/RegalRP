@@ -95,7 +95,7 @@ namespace NeptuneEvo.Database
                 db.Execute<int>("SELECT COUNT(*) FROM othervehicles WHERE UPPER(TRIM(number))=@v",new DataParameter("v",q.Number))!=0||
                 db.Execute<int>("SELECT COUNT(*) FROM items_data WHERE UPPER(LEFT(data_id,8))='VEHICLE_' AND UPPER(TRIM(SUBSTRING(data_id,9)))=@v",new DataParameter("v",q.Number))!=0)return null;
             if(db.Insert(new Orgvehicles{Organization=a.OrgId,Number=q.Number,Model=q.Model,Position=(sbyte)q.Slot,Rank=0,Components=q.Components,Petrol=100,Dirt=0})!=1||
-                chars.Where(x=>x.Money==q.Cash).Set(x=>x.Money,cash).Update()!=1||accounts.Where(x=>x.Redbucks==q.Rb).Set(x=>x.Redbucks,rb).Update()!=1)throw new InvalidOperationException("Family fleet acquisition changed.");
+                chars.Where(x=>x.Money==q.Cash).Set(x=>x.Money,cash).Update()!=1||RbHistoryStore.Label(db,login,q.Rb,rb,RbHistoryStore.Vehicle,()=>accounts.Where(x=>x.Redbucks==q.Rb).Set(x=>x.Redbucks,rb).Update())!=1)throw new InvalidOperationException("Family fleet acquisition changed.");
             var r=new OrganizationFleetReceipt{Operation=operation,Actor=a.Uuid,Login=login,Name=a.ActorName,OrgId=a.OrgId,Owner=a.OwnerUuid,Route=q.Route,Price=q.Price,Office=q.Office,Number=q.Number,Model=q.Model,Slot=q.Slot,Components=q.Components,CashBefore=q.Cash,CashAfter=cash,RbBefore=q.Rb,RbAfter=rb,Created=now.AddTicks(-(now.Ticks%TimeSpan.TicksPerSecond))};
             if(db.Insert(r)!=1)throw new InvalidOperationException("Family fleet receipt failed.");tx.Commit();return r;
         }

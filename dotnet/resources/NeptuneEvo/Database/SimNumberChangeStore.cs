@@ -42,7 +42,7 @@ namespace NeptuneEvo.Database
             if(!Available(db,uuid,oldNumber,number))return false;
             if(db.Execute("INSERT INTO retired_sim_numbers (number,former_uuid,retired_at) VALUES (@number,@uuid,@now)",
                 new DataParameter("number",oldNumber),new DataParameter("uuid",uuid),new DataParameter("now",now))!=1||
-                chars.Set(c=>c.Sim,number).Update()!=1||accounts.Set(a=>a.Redbucks,rb-price).Update()!=1)
+                chars.Set(c=>c.Sim,number).Update()!=1||RbHistoryStore.Label(db,exact,rb,rb-price,RbHistoryStore.Sim,()=>accounts.Set(a=>a.Redbucks,rb-price).Update())!=1)
                 throw new InvalidOperationException("SIM number change transaction changed.");
             tx.Commit();return true;
         }

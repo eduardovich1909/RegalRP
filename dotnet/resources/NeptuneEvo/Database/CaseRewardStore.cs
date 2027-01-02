@@ -142,7 +142,7 @@ namespace NeptuneEvo.Database
             catch(OverflowException){return result;}
             if(chars.Where(c=>c.Money==cash).Set(c=>c.Money,result.Cash).Set(c=>c.Lvl,result.Level).Set(c=>c.Exp,result.Exp)
                 .Set(c=>c.Earnedmoney,result.Earned).Set(c=>c.Licenses,JsonSerializer.Serialize(result.Licenses)).Update()!=1||
-                accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,result.Rb).Set(a=>a.Viplvl,result.Rank).Set(a=>a.Vipdate,result.VipDate).Update()!=1||
+                RbHistoryStore.Label(db,account.Login,rb,result.Rb,p.Kind=="rb"?RbHistoryStore.CaseReward:RbHistoryStore.CaseSale,()=>accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,result.Rb).Set(a=>a.Viplvl,result.Rank).Set(a=>a.Vipdate,result.VipDate).Update())!=1||
                 query.Where(r=>!r.Claimed).Set(r=>r.Claimed,true).Update()!=1)throw new InvalidOperationException("Case claim changed.");
             tx.Commit();result.Applied=true;return result;
         }

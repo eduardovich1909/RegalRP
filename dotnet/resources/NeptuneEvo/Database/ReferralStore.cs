@@ -112,7 +112,7 @@ namespace NeptuneEvo.Database
             reward.Source=login;reward.Owner=ownerLogin;reward.Uuid=ownerUuid;reward.Settled=false;
             db.Insert(reward);
             if(chars.Where(c=>c.Money==cash).Set(c=>c.Money,nextCash).Update()!=1||
-                accountQuery.Where(a=>a.Refpresent==0&&a.Redbucks==rb).Set(a=>a.Redbucks,nextRb).Set(a=>a.Refpresent,(sbyte)1).Update()!=1||
+                RbHistoryStore.Label(db,exactLogin,rb,nextRb,RbHistoryStore.Referral,()=>accountQuery.Where(a=>a.Refpresent==0&&a.Redbucks==rb).Set(a=>a.Redbucks,nextRb).Set(a=>a.Refpresent,(sbyte)1).Update())!=1||
                 db.Refferals.Where(r=>r.Uuid==refs[0].Uuid&&r.Uuidref==ownerUuid&&r.Success==false).Set(r=>r.Success,true).Set(r=>r.Successdate,now).Update()!=1)
                 throw new InvalidOperationException("Referral completion changed.");
             tx.Commit();return result;
@@ -156,7 +156,7 @@ namespace NeptuneEvo.Database
                 result.Items.Add(item);
             }
             if(chars.Where(c=>c.Money==cash).Set(c=>c.Money,nextCash).Update()!=1||
-                accountQuery.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,nextRb).Set(a=>a.Viplvl,vip.rank).Set(a=>a.Vipdate,vip.date).Update()!=1||
+                RbHistoryStore.Label(db,exactLogin,rb,nextRb,RbHistoryStore.Referral,()=>accountQuery.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,nextRb).Set(a=>a.Viplvl,vip.rank).Set(a=>a.Vipdate,vip.date).Update())!=1||
                 pending.Where(r=>r.Source==reward.Source).Set(r=>r.Settled,true).Update()!=1)
                 throw new InvalidOperationException("Referral owner claim changed.");
             tx.Commit();return result;

@@ -71,7 +71,7 @@ namespace NeptuneEvo.Database
             }
             if(reward.Money>0&&charQuery.Where(c=>c.Money==expectedCash).Set(c=>c.Money,(int)cash).Update()!=1)
                 throw new InvalidOperationException("Compensation cash update failed.");
-            if(reward.Donate>0&&accountQuery.Where(a=>a.Redbucks==expectedRb).Set(a=>a.Redbucks,(int)rb).Update()!=1)
+            if(reward.Donate>0&&RbHistoryStore.Label(db,account.Login,expectedRb,(int)rb,RbHistoryStore.Compensation,()=>accountQuery.Where(a=>a.Redbucks==expectedRb).Set(a=>a.Redbucks,(int)rb).Update())!=1)
                 throw new InvalidOperationException("Compensation RB update failed.");
             if(eligible.Where(c=>c.AutoId==reward.AutoId).Set(c=>c.Toggled,false).Update()!=1)
                 throw new InvalidOperationException("Compensation was already claimed.");

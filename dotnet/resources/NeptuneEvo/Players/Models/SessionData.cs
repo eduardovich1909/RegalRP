@@ -25,6 +25,8 @@ namespace NeptuneEvo.Players.Models
         internal int SimNumberChangeLastRequest;
         internal long SimNumberChangeNextQuote;
         internal readonly Phone.Cars.CatalogLoadGate StoreF2Requests = new Phone.Cars.CatalogLoadGate();
+        internal readonly Phone.Cars.CatalogLoadGate RbCreditHistoryRequests = new Phone.Cars.CatalogLoadGate();
+        internal readonly Phone.Cars.CatalogLoadGate RbDebitHistoryRequests = new Phone.Cars.CatalogLoadGate();
         public int Value { get; set; } = -1;
         public uint Dimension { get; set; } = 0;
         public string Name { get; set; } = "";

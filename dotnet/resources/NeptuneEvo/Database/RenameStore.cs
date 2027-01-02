@@ -94,7 +94,7 @@ namespace NeptuneEvo.Database
             var spouses=db.Characters.Where(c=>!c.IsDelete&&c.WeddingUUID==uuid).Select(c=>c.Uuid).ToArray();
             db.Characters.Where(c=>!c.IsDelete&&c.WeddingUUID==uuid).Set(c=>c.WeddingName,newName).Update();
             if(chars.Set(c=>c.Firstname,parts[0]).Set(c=>c.Lastname,parts[1]).Update()!=1)throw new InvalidOperationException("Renamed character changed.");
-            if(price>0&&accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,rb-price).Update()!=1)throw new InvalidOperationException("Rename debit changed.");
+            if(price>0&&RbHistoryStore.Label(db,exact,rb,rb-price,RbHistoryStore.Rename,()=>accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,rb-price).Update())!=1)throw new InvalidOperationException("Rename debit changed.");
             result.Applied=true;result.Rb=price>0?rb-price:rb;result.Scope=scope;result.Spouses=spouses;return result;
         }
     }

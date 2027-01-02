@@ -264,7 +264,7 @@ namespace NeptuneEvo.Database
                 if(db.Garages.Where(x=>x.Id==q.GarageId&&x.Type==q.GarageBaseType&&x.Upgraded==q.GarageUpgrade).Set(x=>x.CarSlots,slotsAfter).Update()!=1)
                     throw new InvalidOperationException("Purchased personal garage slot changed.");
             }
-            if(chars.Where(x=>x.Money==q.Cash).Set(x=>x.Money,cash).Update()!=1||accounts.Where(x=>x.Redbucks==q.Rb).Set(x=>x.Redbucks,rb).Update()!=1)throw new InvalidOperationException("Personal showroom debit changed.");
+            if(chars.Where(x=>x.Money==q.Cash).Set(x=>x.Money,cash).Update()!=1||RbHistoryStore.Label(db,login,q.Rb,rb,RbHistoryStore.Vehicle,()=>accounts.Where(x=>x.Redbucks==q.Rb).Set(x=>x.Redbucks,rb).Update())!=1)throw new InvalidOperationException("Personal showroom debit changed.");
             PersonalShowroomReceipt r=q.Route==1?new PersonalDealerReceipt():new PersonalShowroomReceipt();
             r.Operation=token;r.Actor=q.Actor;r.Login=login;r.Name=q.Name;r.Route=q.Route;r.Price=q.Price;r.CashBefore=q.Cash;r.CashAfter=cash;r.RbBefore=q.Rb;r.RbAfter=rb;r.VehicleId=id;r.Number=q.Number;r.Model=q.Model;r.Components=q.Components;r.Air=q.Air;
             r.KeyId=key.AutoId;r.KeyLocation=key.Location;r.KeySlot=key.SlotId.Value;r.HouseId=q.HouseId;r.GarageId=q.GarageId;r.GarageBase=q.GarageBaseType;r.GarageUpgrade=q.GarageUpgrade;r.GarageSlot=assigned;r.GarageSlots=slotsAfter;r.Created=now.AddTicks(-(now.Ticks%TimeSpan.TicksPerSecond));

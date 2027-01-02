@@ -116,7 +116,7 @@ namespace NeptuneEvo.Database
             if(award.Type==BattlePassRewardType.Money&&chars.Where(c=>c.Money==cash&&(c.Earnedmoney??0UL)==(character.Earnedmoney??0UL))
                 .Set(c=>c.Money,result.Cash).Set(c=>c.Earnedmoney,result.Earned).Update()!=1)
                 throw new InvalidOperationException("Battle Pass cash changed.");
-            if(award.Type==BattlePassRewardType.Donate&&accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,result.Rb).Update()!=1)
+            if(award.Type==BattlePassRewardType.Donate&&RbHistoryStore.Label(db,exact,rb,result.Rb,RbHistoryStore.BattlePass,()=>accounts.Where(a=>a.Redbucks==rb).Set(a=>a.Redbucks,result.Rb).Update())!=1)
                 throw new InvalidOperationException("Battle Pass RB changed.");
             if(award.Type==BattlePassRewardType.Vip&&accounts.Set(a=>a.Viplvl,result.Rank).Set(a=>a.Vipdate,result.VipDate).Update()!=1)
                 throw new InvalidOperationException("Battle Pass VIP changed.");

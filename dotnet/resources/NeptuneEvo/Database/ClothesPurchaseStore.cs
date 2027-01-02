@@ -156,7 +156,7 @@ namespace NeptuneEvo.Database
             }
             bool Settle()
             {
-                if(q.Donate){if(accounts.Set(x=>x.Redbucks,rbAfter).Update()!=1)throw new InvalidOperationException("Clothing premium balance changed.");}
+                if(q.Donate){if(RbHistoryStore.Label(db,login,rb,rbAfter,RbHistoryStore.Clothing,()=>accounts.Set(x=>x.Redbucks,rbAfter).Update())!=1)throw new InvalidOperationException("Clothing premium balance changed.");}
                 else if(biz.Set(x=>x.Products,next).Update()!=1||!gov&&bank.Set(x=>x.Balance,bankAfter).Update()!=1||chars.Set(x=>x.Money,cashAfter).Update()!=1)throw new InvalidOperationException("Clothing shop settlement changed.");
                 int history=q.Donate?0:db.InsertWithInt32Identity(new Businesshistories{Bizid=q.BizId,Uuid=q.Actor,Item=q.Product,Price=q.Price,Date=now});
                 if(!q.Donate&&history<=0)throw new InvalidOperationException("Clothing history insert failed.");

@@ -127,8 +127,8 @@ namespace NeptuneEvo.Database
             int nextCash=cash+cashGrant;ulong nextEarned=earned+(ulong)cashGrant;
             if(chars.Where(c=>c.Money==cash).Set(c=>c.Money,nextCash).Set(c=>c.Exp,progress.exp).Set(c=>c.Lvl,progress.level)
                 .Set(c=>c.Licenses,JsonSerializer.Serialize(nextLicenses)).Set(c=>c.Earnedmoney,nextEarned).Update()!=1||
-                accounts.Where(a=>a.Redbucks==rb&&a.Unique==unique).Set(a=>a.Redbucks,rb-price).Set(a=>a.Unique,nextUnique)
-                .Set(a=>a.Viplvl,def.Rank).Set(a=>a.Vipdate,nextVip).Update()!=1)
+                RbHistoryStore.Label(db,exact,rb,rb-price,RbHistoryStore.Package,()=>accounts.Where(a=>a.Redbucks==rb&&a.Unique==unique).Set(a=>a.Redbucks,rb-price).Set(a=>a.Unique,nextUnique)
+                .Set(a=>a.Viplvl,def.Rank).Set(a=>a.Vipdate,nextVip).Update())!=1)
                 throw new InvalidOperationException("Package entitlement changed.");
             tx.Commit();result.Applied=true;result.Cash=nextCash;result.Rb=rb-price;result.Price=price;result.Unique=nextUnique;
             result.Rank=def.Rank;result.VipDate=nextVip;result.Level=progress.level;result.Exp=progress.exp;result.Earned=nextEarned;result.Licenses=nextLicenses;return result;

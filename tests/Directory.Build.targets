@@ -1,0 +1,6 @@
+<Project>
+  <!-- Database suites link real store files, not a second implementation. -->
+  <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').EndsWith('.Database.Tests'))">
+    <Compile Include="$(MSBuildThisFileDirectory)../dotnet/resources/NeptuneEvo/Database/RbHistoryStore.cs" Link="RbHistoryStore.cs" />
+  </ItemGroup>
+</Project>

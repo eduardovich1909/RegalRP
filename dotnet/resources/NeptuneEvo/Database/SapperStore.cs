@@ -62,7 +62,8 @@ namespace NeptuneEvo.Database
             using var tx=db.BeginTransaction();
             var accountQuery=db.Accounts.Where(a=>a.Login.ToLower()==login);
             if(accountQuery.Set(a=>a.Redbucks,a=>a.Redbucks).Update()!=1)throw new InvalidOperationException("Ambiguous Sapper account.");
-            int balance=accountQuery.Select(a=>a.Redbucks).Single();
+            var account=accountQuery.Select(a=>new{a.Login,a.Redbucks}).Single();
+            int balance=account.Redbucks;
             if(balance!=expectedBalance)throw new InvalidOperationException("Stale Sapper balance.");
             var rounds=db.GetTable<SapperRoundRow>();
             var current=rounds.SingleOrDefault(r=>r.Login==login);
@@ -78,7 +79,7 @@ namespace NeptuneEvo.Database
                 var fresh=new SapperRoundRow{Login=login,Id=Guid.NewGuid().ToString("N"),Stake=stake,Mines=SapperRules.NewBoard()};
                 if(current!=null && rounds.Where(r=>r.Login==login&&r.Id==current.Id&&r.Settled).Delete()!=1)
                     throw new InvalidOperationException("Round changed.");
-                if(db.Insert(fresh)!=1 || accountQuery.Where(a=>a.Redbucks==balance).Set(a=>a.Redbucks,balance-stake).Update()!=1)
+                if(db.Insert(fresh)!=1 || RbHistoryStore.Label(db,account.Login,balance,balance-stake,RbHistoryStore.SapperStake,()=>accountQuery.Where(a=>a.Redbucks==balance).Set(a=>a.Redbucks,balance-stake).Update())!=1)
                     throw new InvalidOperationException("Round start failed.");
                 tx.Commit();return Result(fresh,balance-stake,true);
             }
@@ -103,7 +104,7 @@ namespace NeptuneEvo.Database
                 }
                 else
                 {
-                    if(accountQuery.Where(a=>a.Redbucks==balance).Set(a=>a.Redbucks,balance+payout).Update()!=1)
+                    if(RbHistoryStore.Label(db,account.Login,balance,balance+payout,RbHistoryStore.SapperPayout,()=>accountQuery.Where(a=>a.Redbucks==balance).Set(a=>a.Redbucks,balance+payout).Update())!=1)
                         throw new InvalidOperationException("Round payout failed.");
                     balance+=payout;current.Payout=payout;current.Settled=true;
                 }
