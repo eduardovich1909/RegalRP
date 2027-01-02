@@ -60,12 +60,12 @@ with sync_playwright() as p:
     assert detail.locator('[data-kind=license-heli]').count()==1
     assert detail.locator('[data-kind=license-plane]').count()==1
     assert detail.locator('[data-kind=license-medic]').count()==1
-    coupon=detail.locator('.regal-case-reward').filter(has_text='Buffalo2');assert coupon.locator('.regal-coupon-model').inner_text().lower()=='buffalo2';assert 'inventoryItems/items/220.png' in coupon.locator('.roulette-element__img').get_attribute('style')
+    coupon=detail.locator('.regal-case-reward').filter(has_text='Buffalo2');assert coupon.locator('.regal-coupon-model').inner_text().lower()=='купон' and coupon.locator('.regal-coupon-model').get_attribute('title')=='Купон на транспорт: Buffalo2';assert 'inventoryItems/items/220.png' in coupon.locator('.roulette-element__img').get_attribute('style')
     assert detail.locator('.regal-case-reward').filter(has_text='FlareGun').locator('.inv-item-Flare-Gun').count()==1
     assert detail.locator('.regal-case-reward').filter(has_text='FlareGun').get_by_text('Нет изображения').count()==0
     last=detail.locator('.regal-case-reward').last.bounding_box();shell=page.locator('.regal-character-shell').bounding_box();assert last['y']+last['height']<=shell['y']+shell['height'], 'paid contents clipped at tested viewport'
    if shots:page.screenshot(path=str(shots/f'{"free" if idx==0 else "paid"}-{width}.png'))
-   nav.get_by_role('button',name='Кейсы',exact=True).click()
+   detail.get_by_role('button',name='Назад к кейсам').click()
   assert not page.evaluate("window.__regalCalls.some(c=>c[0]==='client.roullete.buy')"),'preview sent a purchase'
   assert not errs,errs
   print(f'PASS {width}x{height}: same detail/card layout, exact repo case rows, semantic VIP, signed inventory, 349/699 RB and no purchase')

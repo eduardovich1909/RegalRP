@@ -1,36 +1,35 @@
 import assert from 'node:assert/strict';
-import {readFileSync,existsSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {caseCoverArt} from '../src_cef/src/views/donate/main/elements/roulette/case-cover-art.mjs';
 const server=readFileSync('dotnet/resources/NeptuneEvo/Chars/Repository.cs','utf8');
 const matches=[...server.matchAll(/new RouletteCaseData\(ItemId\.Case(\d+),\s*"([^"]+)",\s*\d+,\s*new List<RouletteItemData>\(\),\s*"(keys_\d+)"/g)];
 assert.equal(matches.length,22);
-const identities=new Set();
+const root='src_cef/src/views/donate/main/elements/roulette';
+const component=readFileSync(root+'/case-symbol.svelte','utf8');
+const identities=new Set(),hashes=new Set(),names=new Set();
+let bytes=0;
 for(const [,id,name,key] of matches){
  const art=caseCoverArt(key);
  assert.equal(art.caseId,Number(id),name);
- assert.ok(art.theme&&art.layers.length>=2, name);
+ assert.ok(art.theme&&art.family,name);
+ assert.equal(art.file,key+'.png',name);
  assert.ok(!identities.has(art.theme),'each cover has a unique theme identity');
  identities.add(art.theme);
- for(const layer of art.layers){
-  assert.match(layer.path,/^(?:inventoryItems\/(items\/-?\d+|vehicle\/[a-z0-9_]+)|store\/(?:big-redbucks|money))\.png$/);
-  assert.ok(existsSync(layer.path.startsWith('store/')?'src_cef/src/views/donate/main/assets/images/'+layer.path.slice(6):'client_packages/interface/cloud/'+layer.path),layer.path);
-  assert.ok(!/\/items\/(25[0-9]|26[0-2])\.png$/.test(layer.path),'never use generic chest art');
- }
+ assert.ok(component.includes(`import ${key} from './art/${key}.png';`),name);
+ const img=readFileSync(root+'/art/'+art.file);
+ assert.equal(img.subarray(0,8).toString('hex'),'89504e470d0a1a0a',name);
+ assert.equal(img.readUInt32BE(16),480,name);
+ assert.equal(img.readUInt32BE(20),384,name);
+ assert.equal(img[25],6,'RGBA transparent sprite');
+ const hash=createHash('sha256').update(img).digest('hex');
+ assert.ok(!hashes.has(hash),name);hashes.add(hash);
+ names.add(art.file);bytes+=img.length;
 }
-const table=readFileSync('database/mainconfig.sql','utf8').split('INSERT INTO `roulette` (')[1].split('/*!40000 ALTER TABLE `roulette` ENABLE KEYS */')[0];
-for(const [,id,,key] of matches){
- for(const layer of caseCoverArt(key).layers){
-  const model=layer.path.match(/inventoryItems\/vehicle\/([a-z0-9_]+)\.png/);
-  if(model){
-   const rows=table.split('\n').filter(line=>new RegExp('^\\s*\\(\\d+, '+id+', ').test(line));
-   assert.ok(rows.some(line=>line.toLowerCase().includes(`'${model[1]}'`)),`misrepresented vehicle ${model[1]} in case ${id}`);
-  }
- }
-}
-for(const key of ['keys_7','keys_12','keys_14']){
- assert.ok(caseCoverArt(key).layers.some(x=>x.path==='inventoryItems/items/220.png'),'missing exact car photos represented by authentic vehicle voucher');
- assert.ok(caseCoverArt(key).layers.every(x=>!x.path.includes('/vehicle/')),'do not imply substitute model is actual reward');
-}
+assert.equal(hashes.size,22);assert.ok(bytes<8*1024*1024,'case art bundle stays under 8 MiB');
+assert.deepEqual(new Set(readdirSync(root+'/art')),names);
 assert.equal(caseCoverArt('https://evil.example/x'),null);
 assert.equal(caseCoverArt('keys_999'),null);
-console.log('PASS all 22 case identities and genuine validated local asset layers; no generic chest or substitute cars');
+assert.ok(!component.includes('regal-cover-index'),'no gratuitous case index overlay');
+assert.ok(!component.includes('regal-cover-prop'),'retired rejected collage');
+console.log('PASS all 22 configured case IDs, unique original RGBA PNGs, safe static mapping and bounded bundle');

@@ -21,6 +21,12 @@ with sync_playwright() as p:
   page.goto(url,wait_until='domcontentloaded',timeout=60000);page.wait_for_function("typeof window.router==='object'&&typeof window.gameMenuView==='function'")
   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(77);window.charStore.charName('Preview Player');window.router.updateStatic('PlayerGameMenu')")
   page.get_by_role('button',name='Боевой пропуск',exact=True).click();bp=page.locator('.regal-bp');bp.get_by_text('Уровень 3',exact=True).wait_for();assert bp.get_by_text('Загрузка боевого пропуска…').count()==0
+  assert bp.get_by_text('ЗИМНИЙ',exact=True).count()==1
+  assert bp.get_by_text('Сезон 4',exact=True).count()==1
+  assert bp.get_by_text('Получено наград',exact=True).count()==1
+  assert bp.locator('.regal-bp-ready').evaluate("e=>getComputedStyle(e).backgroundImage.includes('winter-scene.jpg')"), 'Seasonal art not bundled'
+  assert bp.locator('.regal-bp-rail').evaluate("e=>getComputedStyle(e).scrollbarWidth==='none'"), 'Visible scrollbar'
+  assert bp.get_by_role('button',name='Мой уровень',exact=True).count()==1
   assert bp.get_by_role('button',name='Получить награду',exact=True).is_disabled(),'cached display must not authorize a claim'
   cols=bp.locator('.regal-bp-column');assert cols.count()==14;assert cols.first.locator('.regal-bp-level').inner_text()=='1';assert cols.nth(2).locator('.regal-bp-level').inner_text()=='4'
   assert cols.nth(1).get_by_text('Получено',exact=True).count()==1;assert cols.nth(1).get_by_text('Закрыто',exact=True).count()==1
@@ -38,8 +44,15 @@ with sync_playwright() as p:
   assert page.locator('.box-inventory').count()==0
   rail=bp.locator('.regal-bp-rail');rail.hover();page.mouse.wheel(0,440);page.wait_for_function("document.querySelector('.regal-bp-rail').scrollLeft>0")
   assert rail.evaluate('e=>e.scrollWidth>e.clientWidth')
+  assert cols.first.locator('.regal-bp-reward').first.evaluate("e=>e.getBoundingClientRect().bottom<=e.nextElementSibling.getBoundingClientRect().top+1"),'Level timeline must sit between reward tracks'
+  bp.get_by_role('button',name='Мой уровень',exact=True).click()
+  page.wait_for_function("document.querySelector('.regal-bp-level.reached').getBoundingClientRect().left < document.querySelector('.regal-bp-rail').getBoundingClientRect().right")
   if shots:bp.screenshot(path=f'{shots}/rewards-{width}.png')
   bp.get_by_role('button',name='Задания',exact=True).click();bp.get_by_text('Пять поездок',exact=True).wait_for();assert bp.get_by_text('+12 BP XP',exact=True).count()==1
+  assert bp.get_by_role('progressbar',name='Прогресс задания').get_attribute('aria-valuenow')=='2'
+  if shots:bp.screenshot(path=f'{shots}/tasks-{width}.png')
+  bp.get_by_role('button',name='Еженедельные',exact=True).click();assert bp.get_by_text('Нет заданий',exact=True).count()==1
+  bp.get_by_role('button',name='Ежедневные',exact=True).click();bp.get_by_text('Пять поездок',exact=True).wait_for()
   bp.get_by_role('button',name='Сеть заданий',exact=True).click();bp.get_by_text('Первая миссия',exact=True).wait_for();assert bp.get_by_text('$250 · +2 BP XP',exact=True).count()==1
   bp.locator('.regal-bp-help').hover();assert bp.get_by_text('Выполните задачу',exact=True).is_visible()
   if shots:bp.screenshot(path=f'{shots}/missions-{width}.png')

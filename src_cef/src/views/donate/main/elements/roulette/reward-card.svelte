@@ -23,7 +23,7 @@
     <div class={'regal-case-reward-visual'+(art.couponModel?' regal-case-coupon':'')}>
         {#if art.src}
             <div class="roulette-element__img" style:background-image={'url("'+art.src+'")'} role="img" aria-label={art.title}></div>
-            {#if art.couponModel}<span class="regal-coupon-model" title="Купон на транспорт">{art.couponModel}</span>{/if}
+            {#if art.couponModel}<span class="regal-coupon-model" title={'Купон на транспорт: '+art.couponModel}>Купон</span>{/if}
         {:else if art.icon&&!glyphMissing}
             <span bind:this={glyph} class="regal-case-item-glyph {art.icon}" aria-hidden="true"></span>
         {:else}

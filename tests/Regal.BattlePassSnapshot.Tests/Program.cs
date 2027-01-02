@@ -13,6 +13,7 @@ Check(data.Premium.Length==2&&data.Premium[1].Id==7&&!data.Premium[0].Claimed&&!
 var female=F2Snapshot.Build(100,SeasonId.Four,false,bp,mission,free,premium,definitions,50,8,180,2,2,_=>true);
 Check(female.Free[1].ItemId==20&&female.Actor==100,"female scope uses own variant");
 Check(data.Day[0].Exp==12&&data.Day[0].Count==2&&!data.Day[0].Done&&data.Week[0].Done,"daily weekly real counts and XP");
+Check(data.Day[0].Name=="Миссия"&&data.Week[0].Name=="Миссия"&&data.Day[0].Text=="Задание","timed tasks use existing catalogue names and actual conditions");
 Check(data.Missions[0].Exp==2&&data.Missions[0].Money==250&&!data.Missions[0].Available&&data.Missions[0].Selected&&female.Missions[0].Available,"mission actual XP and server eligibility");
 bp.TookReward.Clear();free[0].Count=999;mission.Tasks[0].Count=0;
 Check(data.Free[0].Claimed&&data.Free[0].Count==100&&data.Missions[0].Count==3,"snapshot does not retain mutable data references");

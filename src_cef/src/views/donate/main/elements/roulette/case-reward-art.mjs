@@ -32,8 +32,11 @@ export function caseRewardVisual(value,assets=globalThis.window?.regalAssets,bas
     const data=configured?value?.data:'';
     const paths=[];
     if(kind==='item'&&Number.isSafeInteger(id)&&id!==0){
-        if(id===220&&typeof data==='string'&&/^[a-z0-9_]{1,64}$/i.test(data))
-            paths.push(`inventoryItems/vehicle/${data.toLowerCase()}.png`);
+        if(id===220&&typeof data==='string'&&/^[a-z0-9_]{1,64}$/i.test(data)) {
+            const model=data.toLowerCase();
+            paths.push(`inventoryItems/vehicle/${model}.png`,`img/roulette/${model}.png`);
+            if(value?.image===data)paths.push(`img/roulette/${data}.png`);
+        }
         const folder=folders[id];
         if(folder&&typeof data==='string'){
             const [drawable,texture,gender]=data.split('_');
@@ -44,7 +47,7 @@ export function caseRewardVisual(value,assets=globalThis.window?.regalAssets,bas
     }
     // A row-specific legacy picture is eligible only for actual item kinds,
     // and only when the exact safe name exists in the packaged manifest.
-    if(kind==='item'&&typeof value?.image==='string'&&/^[a-z0-9_-]{1,80}$/i.test(value.image))
+    if(kind==='item'&&id!==220&&typeof value?.image==='string'&&/^[a-z0-9_-]{1,80}$/i.test(value.image))
         paths.push(`img/roulette/${value.image}.png`);
     const path=paths.find(has);
     const actualIcon=kind==='item'&&!path&&Number.isSafeInteger(id)&&id!==0&&typeof lookup==='function'?lookup(id)?.Icon:null;

@@ -10,6 +10,7 @@
     import RewardCard from './reward-card.svelte';
     import './case-detail.css';
 
+    export let SetView;
     const counts=[1,2,3,4,5,10,25,50,100];
     let caseData=null,requested=null,generation=0,destroyed=false,error=false;
     let currentCount=1,antiFlud=0;
@@ -42,30 +43,34 @@
 {#if caseData}
     <div id="newdonate__roulette" class="regal-case-detail">
         <header class="regal-case-hero">
-            <div class="regal-case-cover">
-                <CaseSymbol image={caseData.image}/>
-            </div>
             <div class="regal-case-description">
+                <button type="button" class="regal-case-back" aria-label="Назад к кейсам" onclick={()=>SetView("Cases")}><span aria-hidden="true">‹</span> Кейсы</button>
                 <h2>{caseData.name}</h2>
                 {#if caseData.desc}<p>{caseData.desc}</p>{/if}
                 {#if caseData.price===0}<span class="regal-case-free">Бесплатный</span>{/if}
             </div>
-        </header>
-        {#if caseData.price>0}
-            <section class="regal-case-purchase" aria-label="Покупка кейса">
-                <div class="regal-case-countgroup">
-                    <h3>{translateText('donate','Количество кейсов')}</h3>
-                    <div class="newdonate__roulette-count regal-case-quantities">
-                        {#each counts as count}
-                            <button type="button" class="newdonate__roulette-circle" class:active={currentCount===count} aria-pressed={currentCount===count} onclick={()=>onCurrentCount(count)}>{count}</button>
-                        {/each}
+            <div class="regal-case-cover">
+                <CaseSymbol image={caseData.image}/>
+            </div>
+            {#if caseData.price>0}
+                <section class="regal-case-purchase" aria-label="Покупка кейса">
+                    <div class="regal-case-countgroup">
+                        <h3>{translateText('donate','Количество кейсов')}</h3>
+                        <div class="newdonate__roulette-count regal-case-quantities">
+                            {#each counts as count}
+                                <button type="button" class="newdonate__roulette-circle" class:active={currentCount===count} aria-pressed={currentCount===count} onclick={()=>onCurrentCount(count)}>{count}</button>
+                            {/each}
+                        </div>
                     </div>
-                </div>
-                <button type="button" class="newdonate__button_small regal-case-buy" disabled={exactPrice===null} onclick={onOpen}>
-                    <span class="newdonate__button-text">{exactPrice===null?'Недоступно':`${translateText('donate','Купить за')} ${format('money',exactPrice)} RB`}</span>
-                </button>
-            </section>
-        {/if}
+                    <button type="button" class="newdonate__button_small regal-case-buy" disabled={exactPrice===null} onclick={onOpen}>
+                        <span class="newdonate__button-text">{exactPrice===null?'Недоступно':`${translateText('donate','Купить за')} ${format('money',exactPrice)} RB`}</span>
+                    </button>
+                </section>
+            {/if}
+        </header>
+        <div class="regal-case-opening">
+            <button type="button" class="regal-case-open" onclick={()=>window.router.setPopUp("PopupRoulette",caseData.index)}>Открыть кейс</button>
+        </div>
         <section class="regal-case-contents" aria-label="Содержимое кейса">
             <h3>Содержимое кейса <span>{caseData.items.length}</span></h3>
             <div class="newdonate__roulette-items regal-case-grid">

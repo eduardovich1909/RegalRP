@@ -38,3 +38,37 @@
 @media(max-width:1100px){#newdonate #newdonate__roulette.regal-case-detail .regal-case-grid{grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr))}}
 
 @media(max-width:1400px){.regal-case-detail .regal-case-hero{grid-template-columns:180px minmax(0,1fr)}.regal-case-detail .regal-case-cover{width:180px;height:108px}.regal-case-detail .regal-case-reward-caption strong{font-size:12px}}
+
+/* Compact, three-part REGAL case hero; opening delegates to the existing inventory popup. */
+#newdonate #newdonate__roulette.regal-case-detail{gap:12px}
+.regal-case-detail .regal-case-hero{grid-template-columns:minmax(0,1fr) minmax(170px,1.15fr) minmax(200px,1fr);gap:18px;min-height:166px;background:#101012;border:1px solid #242426;border-radius:10px;padding:12px 20px}
+.regal-case-detail .regal-case-description{min-width:0}
+.regal-case-detail .regal-case-description h2{font-size:clamp(17px,1.3vw,24px)}
+.regal-case-detail .regal-case-cover{width:100%;height:clamp(138px,15vh,165px);overflow:visible}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-purchase{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:9px;background:#19191c;border:1px solid #343438;border-radius:8px;padding:11px 12px;margin:0}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-quantities{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;min-width:0}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-quantities button{width:100%;min-width:0;height:28px;padding:0;font-size:12px}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-buy{width:100%;min-width:0;height:34px;padding:7px 5px}
+.regal-case-detail .regal-case-opening{display:flex;justify-content:center;align-items:center;padding:0}
+.regal-case-detail .regal-case-open{display:block;width:clamp(170px,18vw,260px);min-height:36px;border:0;border-radius:7px;background:#ededee;color:#151517;font:650 13px/1.1 'Regal Inter',Inter,Arial,sans-serif;cursor:pointer}
+.regal-case-detail .regal-case-open:hover{background:#fff}
+.regal-case-detail .regal-case-contents h3{justify-content:center}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward{min-height:112px;gap:5px;padding-bottom:7px}
+.regal-case-detail .regal-case-reward-visual{height:60px;flex:0 0 60px}
+#newdonate #newdonate__roulette.regal-case-detail .roulette-element__img{height:55px}
+.regal-case-detail .regal-reward-illustration{height:55px}
+.regal-case-detail .regal-case-item-glyph{font-size:44px}
+@media(max-width:1400px){.regal-case-detail .regal-case-hero{grid-template-columns:minmax(0,1fr) minmax(125px,.9fr) minmax(170px,1fr);gap:10px;min-height:150px;padding:10px 12px}.regal-case-detail .regal-case-cover{height:138px}.regal-case-detail .regal-case-description p{font-size:12px}.regal-case-detail .regal-case-reward-caption strong{font-size:11px}}
+
+/* Final near-black reward palette, maintain actual rarity accent and exact case return. */
+.regal-case-detail .regal-case-hero{background:#080809;border-color:#1c1c1e}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-purchase{background:#0e0e10;border-color:#242426}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward{background:#080809;border-color:#1d1d20}
+.regal-case-detail .regal-case-reward-visual{background:radial-gradient(ellipse at 50% 30%,var(--reward-dark,#101012),#080809 79%);border-bottom:1px solid #1d1d20}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward[data-rarity=blue]{--reward-dark:#14202b}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward[data-rarity=yellow]{--reward-dark:#231d13}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward[data-rarity=pink]{--reward-dark:#211829}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward[data-rarity=red]{--reward-dark:#231518}
+.regal-case-detail .regal-case-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;padding:3px 7px 3px 0;background:none;border:0;color:#c5c5c9;font:600 12px/1.2 'Regal Inter',Inter,Arial,sans-serif;cursor:pointer}
+.regal-case-detail .regal-case-back span{font-size:22px;line-height:12px}
+.regal-case-detail .regal-case-back:hover{color:white}
