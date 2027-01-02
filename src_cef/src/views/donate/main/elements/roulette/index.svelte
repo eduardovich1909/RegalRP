@@ -10,6 +10,7 @@
     import RewardCard from './reward-card.svelte';
     import './case-detail.css';
 
+    export let SetView;
     const counts=[1,2,3,4,5,10,25,50,100];
     let caseData=null,requested=null,generation=0,destroyed=false,error=false;
     let currentCount=1,antiFlud=0;
@@ -43,6 +44,7 @@
     <div id="newdonate__roulette" class="regal-case-detail">
         <header class="regal-case-hero">
             <div class="regal-case-description">
+                <button type="button" class="regal-case-back" aria-label="Назад к кейсам" onclick={()=>SetView("Cases")}><span aria-hidden="true">‹</span> Кейсы</button>
                 <h2>{caseData.name}</h2>
                 {#if caseData.desc}<p>{caseData.desc}</p>{/if}
                 {#if caseData.price===0}<span class="regal-case-free">Бесплатный</span>{/if}

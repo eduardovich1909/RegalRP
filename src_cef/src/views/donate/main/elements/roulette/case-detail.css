@@ -59,3 +59,16 @@
 .regal-case-detail .regal-reward-illustration{height:55px}
 .regal-case-detail .regal-case-item-glyph{font-size:44px}
 @media(max-width:1400px){.regal-case-detail .regal-case-hero{grid-template-columns:minmax(0,1fr) minmax(125px,.9fr) minmax(170px,1fr);gap:10px;min-height:150px;padding:10px 12px}.regal-case-detail .regal-case-cover{height:138px}.regal-case-detail .regal-case-description p{font-size:12px}.regal-case-detail .regal-case-reward-caption strong{font-size:11px}}
+
+/* Final near-black reward palette, maintain actual rarity accent and exact case return. */
+.regal-case-detail .regal-case-hero{background:#080809;border-color:#1c1c1e}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-purchase{background:#0e0e10;border-color:#242426}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward{background:#080809;border-color:#1d1d20}
+.regal-case-detail .regal-case-reward-visual{background:radial-gradient(ellipse at 50% 30%,var(--reward-dark,#101012),#080809 79%);border-bottom:1px solid #1d1d20}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward[data-rarity=blue]{--reward-dark:#14202b}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward[data-rarity=yellow]{--reward-dark:#231d13}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward[data-rarity=pink]{--reward-dark:#211829}
+#newdonate #newdonate__roulette.regal-case-detail .regal-case-reward[data-rarity=red]{--reward-dark:#231518}
+.regal-case-detail .regal-case-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;padding:3px 7px 3px 0;background:none;border:0;color:#c5c5c9;font:600 12px/1.2 'Regal Inter',Inter,Arial,sans-serif;cursor:pointer}
+.regal-case-detail .regal-case-back span{font-size:22px;line-height:12px}
+.regal-case-detail .regal-case-back:hover{color:white}

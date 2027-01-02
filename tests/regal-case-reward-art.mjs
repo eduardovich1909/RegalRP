@@ -13,6 +13,7 @@ assert.equal(pick({title:'Bmx',itemId:220,data:'Bmx'}).src,'cloud/inventoryItems
 assert.equal(pick({title:'UnknownModel',itemId:220,data:'absent'}).src,'cloud/inventoryItems/items/220.png');
 assert.equal(pick({title:'Buffalo2',itemId:220,data:'Buffalo2'}).couponModel,'Buffalo2','authentic voucher stamped with exact model, not a fabricated render');
 assert.equal(pick({title:'Bmx',itemId:220,data:'Bmx'}).couponModel,null,'exact packaged vehicle image wins');
+assert.equal(caseRewardVisual({title:'Buffalo2',itemId:220,data:'Buffalo2',image:'Bmx'},new Set(['img/roulette/Bmx.png','inventoryItems/items/220.png']),'cloud/').src,'cloud/inventoryItems/items/220.png','never substitute another model');
 assert.equal(pick({title:'Кофта',itemId:-11,data:'12_2_true'}).src,'cloud/inventoryItems/clothes/male/tops/12_2.png');
 for(const [title,kind] of [['EXP','exp'],['Игровая валюта','cash'],['RedBucks','rb'],['Лицензия на вертолёт','license-heli'],['Лицензия на самолёт','license-plane'],['Лицензия парамедика','license-medic'],['Сим-карта','sim']]){
     const res=pick({title,itemId:1});

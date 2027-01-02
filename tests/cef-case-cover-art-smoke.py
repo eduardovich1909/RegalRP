@@ -88,7 +88,7 @@ with sync_playwright() as p:
     assert popup.locator('.newdonate__roulette-count .newdonate__roulette-circle').all_inner_texts()==['1','2','3','5','8']
     assert page.evaluate("window.__regalCalls.some(c=>c[0]==='client.donate.roulette.loadCase'&&Number(c[1])===5)")
     page.evaluate("window.router.setPopUp('')")
-   nav.get_by_role('button',name='Кейсы',exact=True).click()
+   detail.get_by_role('button',name='Назад к кейсам').click()
    grid.wait_for()
   nav.get_by_role('button',name='Обзор',exact=True).click()
   offer=page.locator('.regal-store-unique .regal-case-illustration[data-theme=special]')
