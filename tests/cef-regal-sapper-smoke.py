@@ -31,6 +31,9 @@ with sync_playwright() as p:
    page.evaluate("window.router.setView('DonateSapper')")
   root=page.locator('#sapper')
   root.wait_for()
+  art=root.locator('.regal-sapper-art')
+  assert art.count()==1, 'mini-game must render its original thematic illustration'
+  page.wait_for_function("document.querySelector('.regal-sapper-art')?.complete&&document.querySelector('.regal-sapper-art').naturalWidth>0")
   if embedded:
    assert root.locator('.regal-sapper-kicker').count()==0, 'F2 already displays section heading'
    assert root.evaluate("e=>{const r=e.getBoundingClientRect(),a=e.closest('.regal-character-content').getBoundingClientRect();return r.left>=a.left&&r.right<=a.right+1&&r.bottom<=a.bottom+1}")
@@ -58,9 +61,13 @@ with sync_playwright() as p:
   receive(state(progress=1,revealed=[1],available=110),True)
   assert cells.evaluate_all("xs=>xs.filter(x=>!x.disabled).length===5")
   assert cells.nth(1).get_attribute('aria-label').endswith('мина')
+  assert cells.nth(1).locator('img').count()==1, 'revealed mine must render prop sprite'
+  page.wait_for_function("document.querySelector('.regal-sapper-mine-art')?.complete&&document.querySelector('.regal-sapper-mine-art').naturalWidth>0")
   assert cells.nth(0).get_attribute('aria-label').endswith('без мины')
   assert root.locator('.regal-sapper-win').inner_text().startswith('110')
-  if shots: page.screenshot(path=f'{shots}/active-{width}.png')
+  if shots:
+   page.wait_for_timeout(200)
+   page.screenshot(path=f'{shots}/active-{width}.png')
   root.get_by_role('button',name='Забрать',exact=True).click()
   assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.cashout'&&x[1]==='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')")
   receive(state(progress=1,settled=True,revealed=[1],available=110,payout=110),True)

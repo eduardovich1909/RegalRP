@@ -4,6 +4,8 @@
     import { accountRedbucks } from 'store/account';
     import { onMount, onDestroy } from 'svelte';
     import './main.scss';
+    import bannerArt from './images/regal-sapper-banner.webp';
+    import mineArt from './images/regal-sapper-mine.webp';
 
     export let onBack=null;
     const betMin=10, betMax=5000;
@@ -80,11 +82,12 @@
 <main id="sapper" class:regal-sapper-standalone={!onBack}>
     <section class="regal-sapper-layout" aria-label="Сапёр">
         <header class="regal-sapper-header">
+            <img class="regal-sapper-art" src={bannerArt} alt="" aria-hidden="true" />
             <div class="regal-sapper-heading">
                 <span class="regal-sapper-emblem" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="6"/><path d="m15 8 3-3m-1-2 1 2 3 1M11 4v3M4 6l2 2M2 13h3m13 0h3M5 19l2-2m4 2v3m6-4 2 2"/></svg>
                 </span>
-                <div>{#if !onBack}<p class="regal-sapper-kicker">МИНИ-ИГРЫ</p>{/if}<h1>Сапёр</h1></div>
+                <div>{#if !onBack}<p class="regal-sapper-kicker">МИНИ-ИГРЫ</p>{/if}<h1>Сапёр</h1><p class="regal-sapper-subtitle">Игровое поле · 7 рядов</p></div>
             </div>
             <button class="exit" type="button" on:click={onExit}>Выйти <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
         </header>
@@ -111,11 +114,11 @@
                                             aria-label={`Ряд ${index+1}, ячейка ${indexSlot+1}${slot===9?', мина':slot===true?', без мины':', закрыта'}`}
                                             on:click={() => onSlotUse(index,indexSlot)}>
                                             {#if slot===9}
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/></svg>
+                                                <img class="regal-sapper-mine-art" src={mineArt} alt="" aria-hidden="true"/>
                                             {:else if slot===true}
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>
+                                                <svg class="regal-sapper-safe-art" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3 27 7v9c0 7-7 11-11 13C12 27 5 23 5 16V7l11-4Z" fill="rgba(104,175,130,.12)"/><path d="m10 16 4 4 8-8" stroke-width="2.2"/></svg>
                                             {:else}
-                                                <span class="regal-sapper-closed" aria-hidden="true"></span>
+                                                <svg class="regal-sapper-closed" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true"><path d="M14 3 25 14 14 25 3 14 14 3Z"/><path d="M14 9 19 14 14 19 9 14 14 9Z" fill="currentColor"/><path d="M1 7V1h6m14 0h6v6m0 14v6h-6m-14 0H1v-6" opacity=".5"/></svg>
                                             {/if}
                                         </button>
                                     </li>

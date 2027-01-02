@@ -71,3 +71,67 @@
         .regal-sapper-columns { grid-template-columns: minmax(0,1fr); }
     }
 }
+/* Decorative, original in-game illustration. No animation communicates a
+   payment success or encourages a new round. Tile animation only marks reveal. */
+#sapper {
+    .regal-sapper-header {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        min-height: clamp(96px,12.5vh,135px);
+        padding: 17px 20px;
+        border: 1px solid #414146;
+        border-radius: 10px;
+        background: #141316;
+    }
+    .regal-sapper-art {
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: 65%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 72% 51%;
+        z-index: -2;
+        opacity: .92;
+    }
+    .regal-sapper-header::before {
+        position: absolute; inset: 0; z-index: -1; content: "";
+        background: linear-gradient(90deg,#141316 18%, rgba(20,19,22,.97) 32%,rgba(20,19,22,.12) 67%,rgba(20,19,22,.45) 100%);
+        pointer-events: none;
+    }
+    .regal-sapper-heading { flex: 1; }
+    .regal-sapper-emblem { background: rgba(29,28,31,.82); border-color: rgba(255,255,255,.18); }
+    .regal-sapper-subtitle { color: #bababf; font-size: .83em; margin-top: 7px; }
+    .regal-sapper-header .exit { background: rgba(25,24,28,.9); }
+    .regal-sapper-cell {
+        position: relative;
+        background: linear-gradient(140deg,#29292e 0%,#222226 65%,#1e1e22 100%);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 -2px 0 rgba(0,0,0,.24);
+    }
+    svg.regal-sapper-closed {
+        width: clamp(17px,1.8vw,26px);
+        height: clamp(17px,1.8vw,26px);
+        background: transparent;
+        opacity: .66;
+    }
+    .regal-sapper-cell:not(:disabled) {
+        background: linear-gradient(140deg,#3d3d43,#2c2c30);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.14),inset 0 -2px 0 rgba(0,0,0,.22);
+    }
+    .regal-sapper-cell:not(:disabled):hover { background: linear-gradient(140deg,#4b4b50,#353539); }
+    .regal-sapper-cell.mine { background: radial-gradient(ellipse,#61343a 0%,#43282d 65%,#382329 100%); }
+    .regal-sapper-cell.success { background: radial-gradient(ellipse,#314c3c 0%,#263b2f 75%,#22332a 100%); }
+    .regal-sapper-mine-art {
+        width: clamp(32px,4.4vh,46px);
+        height: clamp(32px,4.4vh,46px);
+        object-fit: contain;
+        filter: drop-shadow(0 1px 2px rgba(0,0,0,.6));
+    }
+    .regal-sapper-safe-art { width: clamp(24px,3.9vh,36px); height: clamp(24px,3.9vh,36px); }
+    .regal-sapper-mine-art,.regal-sapper-safe-art { animation: regal-sapper-reveal 160ms ease-out both; }
+    @media (prefers-reduced-motion: reduce) { .regal-sapper-mine-art,.regal-sapper-safe-art { animation: none; } }
+}
+@keyframes regal-sapper-reveal {
+    from { opacity: .3; transform: scale(.93); }
+    to { opacity: 1; transform: scale(1); }
+}
