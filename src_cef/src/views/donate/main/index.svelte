@@ -128,7 +128,7 @@
 
 <svelte:window onkeyup={HandleKeyDown} />
 
-<div class={embedded?"regal-f2-store":"regal-standalone-store"} on:dragstart={e=>{if(e.target instanceof HTMLImageElement)e.preventDefault()}}>
+<div class={embedded?"regal-f2-store":"regal-standalone-store"} ondragstart={e=>{if(e.target instanceof HTMLImageElement)e.preventDefault()}}>
 {#if isLoad && (!embedded || expectedActor===$charUUID)}
     {#key catalogRevision}
     {#if Popups[SelectPopup]}
