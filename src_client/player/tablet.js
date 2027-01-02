@@ -24,6 +24,23 @@ global.binderFunctions.openTablet=()=>{
     return true;
 };
 gm.events.add('client.tablet.close',(session,release=true)=>{if(Number.isSafeInteger(session)&&typeof release==='boolean'&&(!release||!global.tabletDialogOpen&&!global.tabletLocalModal))close(session,release);});
+// The family overview is read-only. Management continues through the established guarded menu.
+gm.events.add('client.tablet.family.load',(session,request)=>{
+    if(!valid(session)||global.tabletDialogOpen||!Number.isSafeInteger(request)||request<=0||request>2147483647||request<=(active.familyRequest||0))return;
+    active.familyRequest=request;active.familyId=null;
+    mp.events.callRemote('server.tablet.family.load',session,request);
+});
+gm.events.add('client.tablet.family.result',(session,request,scope,orgId,payload)=>{
+    if(!valid(session)||active.familyRequest!==request||active.actor!==scope||!Number.isSafeInteger(orgId)||orgId< -1||typeof payload!=='string')return;
+    if(orgId>=0&&orgId!==Number(global.organizationId||0))return;
+    try{const data=JSON.parse(payload);if(orgId>0&&(!data||data.id!==orgId||!Array.isArray(data.members)))return;if(orgId<=0&&data!==null)return;}catch{return;}
+    active.familyId=orgId>0?orgId:null;
+    mp.gui.emmit(`window.listernEvent('regal.tablet.family',${session},${request},${scope},${orgId},${JSON.stringify(payload)})`);
+});
+gm.events.add('client.tablet.family.manage',(session,id)=>{
+    if(!valid(session)||global.tabletDialogOpen||global.tabletLocalModal||!Number.isSafeInteger(id)||id<=0||active.familyId!==id||Number(global.organizationId)!==id)return;
+    if(typeof global.binderFunctions.CharacterMenuOpen==='function'&&close(session))global.binderFunctions.CharacterMenuOpen('Organization');
+});
 gm.events.add('client.tablet.property.action',(session,name,...args)=>{
     if(!valid(session)||!actions.has(name)||global.tabletDialogOpen)return;
     mp.events.call('client.phone.'+name,...args);

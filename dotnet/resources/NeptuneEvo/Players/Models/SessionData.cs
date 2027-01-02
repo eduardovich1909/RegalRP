@@ -19,6 +19,7 @@ namespace NeptuneEvo.Players.Models
         internal readonly Phone.Cars.CatalogLoadGate BattlePassF2Requests = new Phone.Cars.CatalogLoadGate();
         internal readonly Phone.Cars.CatalogLoadGate BattlePassF2PrewarmRequests = new Phone.Cars.CatalogLoadGate();
         internal readonly Phone.Cars.CatalogLoadGate PropertyReadRequests = new Phone.Cars.CatalogLoadGate();
+        internal readonly Phone.Cars.CatalogLoadGate FamilyTabletReadRequests = new Phone.Cars.CatalogLoadGate();
         internal readonly Phone.Cars.CatalogLoadGate GalleryReadRequests = new Phone.Cars.CatalogLoadGate();
         internal readonly object SimNumberChangeGate=new object();
         internal SimNumberChangeQuote SimNumberChangeQuote;

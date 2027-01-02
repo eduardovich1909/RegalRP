@@ -22,4 +22,12 @@ history=read('Businesses/History/Repository.cs');assert 'session.SelectData.Tabl
 gps=read('Players/Phone/Gps/Repository.cs');assert 'OnTabletPropertyWaypoint' in gps and 'character.BizIDs.Contains(id)&&BusinessManager.BizList.TryGetValue(id' in gps and 'house.ID==id' in gps
 phone=r/'src_cef/src/views/player/hudevo/phonenew';assert "link:'property'" not in (phone/'components/mainmenu.svelte').read_text() and "import property from" not in (phone/'index.svelte').read_text()
 assert 'mp.events.call(clientName + "property.open")' not in (r/'src_client/phone/index.js').read_text()
+family=read('Organizations/Tablet/Overview.cs')
+assert '[RemoteEvent("server.tablet.family.load")]' in family and 'FamilyTabletReadRequests.TryStart' in family
+assert 'ReferenceEquals(player.GetSessionData(),session)' in family and 'ReferenceEquals(player.GetAccountData(),account)' in family
+assert 'ReferenceEquals(player.GetCharacterData(),character)' in family and 'ReferenceEquals(Main.GetPlayerByUUID(actor),player)' in family
+assert 'Monitor.TryEnter(Manager.MembershipGate)' in family and 'ReferenceEquals(Manager.GetOrganizationMemberData(actor,member.Id),member)' in family
+assert 'Manager.AllMembers.TryGetValue(member.Id,out var members)' in family and 'ReferenceEquals(Manager.GetOrganizationData(member.Id),org)' in family
+assert 'tabletSession,request,actor,id,body' in family
+assert 'Wallet.Change' not in family and '.Update(' not in family and '.Insert(' not in family
 print('PASS server actor/request scope, exact bulk token, GPS identity, phone entry and prefetch removed')

@@ -35,6 +35,23 @@ with sync_playwright() as p:
   page.goto(URL,wait_until='domcontentloaded',timeout=60000);page.wait_for_function("typeof window.router==='object'")
   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(123);window.regalTablet.setOpen(true,1,123)")
   root=page.get_by_role('region',name='Планшет REGAL');root.wait_for();cards=root.locator('.rt-item')
+  page.evaluate("window.charStore.charOrganizationID(17)")
+  root.get_by_role('button',name='Моя семья',exact=True).click()
+  page.wait_for_function("window.__regalCalls.some(c=>c[0]==='client.tablet.family.load')")
+  page.evaluate("""window.__familyRequest=window.__regalCalls.filter(c=>c[0]==='client.tablet.family.load').at(-1)[2];window.__familyFixture=JSON.stringify({id:17,name:"O'Connor",role:'Лидер',balance:85000,warehouse:true,members:[{id:123,name:'Artem Hayes',rank:'Лидер',online:true},{id:456,name:'Alex Morgan',rank:'Участник',online:false}]});window.listernEvent('regal.tablet.family',1,window.__familyRequest,456,17,window.__familyFixture)""")
+  assert root.get_by_text("O'Connor",exact=True).count()==0
+  page.evaluate("window.listernEvent('regal.tablet.family',1,window.__familyRequest,123,17,window.__familyFixture)")
+  root.get_by_text("O'Connor",exact=True).wait_for();assert root.locator('.rt-family-member').count()==2
+  if snapshot:root.screenshot(path=f'{snapshot}/family-{width}.png')
+  root.get_by_role('button',name='Управление семьёй ›',exact=True).click()
+  assert page.evaluate("window.__regalCalls.some(c=>c[0]==='client.tablet.family.manage'&&c[1]===1&&c[2]===17)")
+  page.evaluate("window.charStore.charOrganizationID(0)")
+  page.wait_for_function("window.__regalCalls.filter(c=>c[0]==='client.tablet.family.load').at(-1)[2]>window.__familyRequest")
+  page.evaluate("window.listernEvent('regal.tablet.family',1,window.__familyRequest,123,17,window.__familyFixture)")
+  assert root.get_by_text("O'Connor",exact=True).count()==0
+  page.evaluate("window.listernEvent('regal.tablet.family',1,window.__regalCalls.filter(c=>c[0]==='client.tablet.family.load').at(-1)[2],123,0,'null')")
+  root.get_by_text('Вы не состоите в семье.',exact=True).wait_for();assert root.get_by_role('button',name='Управление семьёй ›',exact=True).count()==0
+  root.get_by_role('button',name='Главная',exact=True).click()
   root.get_by_role('button',name='Мой дом',exact=True).click();cards.first.wait_for();assert cards.count()==1
   assert root.get_by_text('Загрузка имущества…',exact=True).count()==0
   assert page.evaluate("window.__regalCalls.some(c=>c[0]==='client.tablet.property.action'&&c[2]==='loadProperty'&&c[3]===false)")

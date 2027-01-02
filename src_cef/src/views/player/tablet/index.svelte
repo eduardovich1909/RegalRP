@@ -8,14 +8,16 @@
     import {buttonKeyDown,buttonKeyUp} from 'api/keyboard-access.mjs';
     import Houses from '@/views/player/hudevo/phonenew/components/property/houses/index.svelte';
     import Business from '@/views/player/hudevo/phonenew/components/property/business/index.svelte';
+    import FamilyOverview from './family.svelte';
     import PropertyIcon from '@/views/player/hudevo/phonenew/components/property/icon.svelte';
     import '@/views/player/hudevo/phonenew/components/property/property.sass';
     import './tablet.sass';
     export let session,actor;
     setContext('regal-property-session',session);
     const {executeClientToGroup,executeClientAsyncToGroup}=propertyBridge();
-    let page='home',selected=null,status='loading',rows=[],generation=0,destroyed=false,timeout;
-    const tabs=[{id:'house',label:'Мой дом',kind:'house',type:0,detail:'Недвижимость, жильцы и обустройство'},{id:'business',label:'Мой бизнес',kind:'business',type:1,detail:'Склад, заказы и статистика'}];
+    let page='home',selected=null,status='loading',rows=[],generation=0,destroyed=false,timeout,familyRequest=0;
+    const nextFamilyRequest=()=>++familyRequest;
+    const tabs=[{id:'house',label:'Мой дом',kind:'house',type:0,detail:'Недвижимость, жильцы и обустройство'},{id:'business',label:'Мой бизнес',kind:'business',type:1,detail:'Склад, заказы и статистика'},{id:'family',label:'Моя семья',kind:'people',detail:'Участники и управление'}];
     $: tab=tabs.find(item=>item.id===page);
     $: visible=tab?rows.filter(row=>row.type===tab.type):[];
     function close(release=true){executeClient('client.tablet.close',session,release);}
@@ -58,6 +60,8 @@
             {#if page==='home'}
                 <p class="rt-eyebrow">Личные сервисы</p><h1>Ваши приложения</h1>
                 <div class="rt-apps">{#each tabs as item}<button type="button" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} class="rt-app" onclick={()=>openPage(item.id)}><span class="rt-app-icon"><PropertyIcon kind={item.kind}/></span><strong>{item.label}</strong><small>{item.detail}</small><span class="rt-open">Открыть →</span></button>{/each}</div>
+            {:else if page==='family'}
+                <FamilyOverview {session} {actor} {nextFamilyRequest}/>
             {:else}
                 <p class="rt-eyebrow">Имущество</p><h1>{tab.label}</h1>
                 {#if !selected}
