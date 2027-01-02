@@ -14,22 +14,22 @@
 #regal-jobselector *, #regal-jobselector *::before, #regal-jobselector *::after { box-sizing: border-box; }
 #regal-jobselector .regal-job-panel {
     pointer-events: auto;
-    width: min(1210px, 92vw);
+    width: min(1120px, 90vw);
     max-height: calc(100vh - 2 * clamp(14px, 2.8vw, 38px));
-    padding: clamp(16px,1.5vw,26px);
+    padding: 20px;
     background: rgba(17,17,18,.97);
     border: 1px solid #ffffff18;
     border-radius: 14px;
     box-shadow: 0 18px 60px #0005;
     display: flex;
     flex-direction: column;
-    gap: clamp(14px,1.4vw,22px);
+    gap: 16px;
 }
 #regal-jobselector .regal-job-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 #regal-jobselector .regal-job-header h1 {
     color: #f5f5f7;
     margin: 0;
-    font-size: clamp(22px,1.8vw,32px);
+    font-size: clamp(24px,1.6vw,29px);
     line-height: 1.17;
     font-weight: 700;
 }
@@ -57,8 +57,8 @@
 #regal-jobselector .regal-job-close:hover { background: #37373a; color: #fff; }
 #regal-jobselector .regal-job-grid {
     display: grid;
-    grid-template-columns: repeat(4,minmax(0,1fr));
-    gap: clamp(10px,1vw,16px);
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 10px;
     min-height: 0;
     overflow: auto;
     scrollbar-width: thin;
@@ -66,33 +66,36 @@
 }
 #regal-jobselector .regal-job-card {
     min-width: 0;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(160px,39%) minmax(0,1fr);
     overflow: hidden;
-    background: #252527;
-    border-radius: 10px;
+    background: #242426;
+    border-radius: 9px;
+    border: 1px solid #ffffff0c;
+    transition: border-color .15s ease;
 }
+#regal-jobselector .regal-job-card:hover { border-color: #ffffff24; }
 #regal-jobselector .regal-job-art {
     position: relative;
-    height: clamp(128px, 12vw, 174px);
-    background: radial-gradient(ellipse at 50% 82%, #47474c 0%, #2b2b30 45%, #202023 100%);
+    min-height: 160px;
+    background: radial-gradient(ellipse at 50% 78%, #424246 0%, #303034 40%, #222225 100%);
     overflow: hidden;
 }
 #regal-jobselector .regal-job-art img {
     display: block; width: 100%; height: 100%; object-fit: contain;
     filter: drop-shadow(0 8px 5px #0004);
 }
-#regal-jobselector .regal-job-art .vehicle { padding: 8px 12px; }
+#regal-jobselector .regal-job-art .vehicle { position: absolute; inset: 0; padding: 8px 9px; }
 #regal-jobselector .regal-job-art img:not(.vehicle) {
     position: absolute; width: 100%; height: auto; left: 50%; top: 50%;
-    transform: translate(-50%,-50%) scale(1.72);
+    transform: translate(-50%,-50%) scale(1.98);
     filter: brightness(1.22) contrast(1.04);
 }
-#regal-jobselector .regal-job-art img.electrician { clip-path: polygon(46.18% 19.09%, 46.82% 16.24%, 48.89% 14.81%, 50.96% 15.38%, 52.39% 17.95%, 52.87% 21.65%, 52.87% 28.49%, 51.75% 33.05%, 51.75% 35.61%, 54.62% 37.89%, 57.96% 40.46%, 60.67% 45.01%, 62.58% 54.42%, 64.01% 66.38%, 65.76% 79.20%, 65.61% 91.17%, 64.81% 100.00%, 37.42% 100.00%, 37.26% 92.88%, 36.31% 84.05%, 36.94% 73.22%, 37.74% 60.40%, 38.85% 47.86%, 40.45% 42.45%, 44.27% 39.60%, 46.34% 35.33%, 46.66% 33.33%, 45.54% 28.77%, 45.38% 22.79%); top: 0; width: 110%; transform: translateX(-50%); }
-#regal-jobselector .regal-job-art img.postal { clip-path: polygon(45.06% 18.52%, 45.86% 15.67%, 48.09% 14.53%, 50.48% 14.81%, 52.07% 15.95%, 53.03% 18.52%, 53.03% 22.79%, 52.55% 29.91%, 51.75% 33.62%, 53.18% 35.04%, 55.73% 37.61%, 58.28% 39.03%, 59.71% 42.17%, 60.99% 47.86%, 63.38% 58.69%, 63.54% 68.09%, 64.17% 77.21%, 64.65% 83.19%, 63.69% 90.31%, 61.78% 96.01%, 59.08% 100.00%, 39.97% 100.00%, 39.01% 94.87%, 37.90% 92.88%, 37.10% 88.03%, 37.26% 80.06%, 38.22% 70.66%, 38.22% 63.82%, 39.33% 50.71%, 40.29% 43.30%, 41.72% 39.89%, 44.75% 37.89%, 46.50% 34.19%, 45.70% 30.77%, 45.06% 24.22%); top: 0; width: 110%; transform: translateX(-50%); }
+#regal-jobselector .regal-job-art img.electrician { clip-path: polygon(46.18% 19.09%, 46.82% 16.24%, 48.89% 14.81%, 50.96% 15.38%, 52.39% 17.95%, 52.87% 21.65%, 52.87% 28.49%, 51.75% 33.05%, 51.75% 35.61%, 54.62% 37.89%, 57.96% 40.46%, 60.67% 45.01%, 62.58% 54.42%, 64.01% 66.38%, 65.76% 79.20%, 65.61% 91.17%, 64.81% 100.00%, 37.42% 100.00%, 37.26% 92.88%, 36.31% 84.05%, 36.94% 73.22%, 37.74% 60.40%, 38.85% 47.86%, 40.45% 42.45%, 44.27% 39.60%, 46.34% 35.33%, 46.66% 33.33%, 45.54% 28.77%, 45.38% 22.79%); top: -15px; width: 155%; transform: translateX(-50%); }
+#regal-jobselector .regal-job-art img.postal { clip-path: polygon(45.06% 18.52%, 45.86% 15.67%, 48.09% 14.53%, 50.48% 14.81%, 52.07% 15.95%, 53.03% 18.52%, 53.03% 22.79%, 52.55% 29.91%, 51.75% 33.62%, 53.18% 35.04%, 55.73% 37.61%, 58.28% 39.03%, 59.71% 42.17%, 60.99% 47.86%, 63.38% 58.69%, 63.54% 68.09%, 64.17% 77.21%, 64.65% 83.19%, 63.69% 90.31%, 61.78% 96.01%, 59.08% 100.00%, 39.97% 100.00%, 39.01% 94.87%, 37.90% 92.88%, 37.10% 88.03%, 37.26% 80.06%, 38.22% 70.66%, 38.22% 63.82%, 39.33% 50.71%, 40.29% 43.30%, 41.72% 39.89%, 44.75% 37.89%, 46.50% 34.19%, 45.70% 30.77%, 45.06% 24.22%); top: -15px; width: 155%; transform: translateX(-50%); }
 #regal-jobselector .regal-job-art .mechanic { clip-path: polygon(31.37% 48.43%, 34.71% 46.44%, 38.69% 43.87%, 41.56% 39.60%, 44.75% 36.18%, 49.52% 34.76%, 54.94% 34.19%, 59.71% 34.47%, 62.10% 36.18%, 64.81% 40.74%, 66.24% 44.44%, 68.95% 45.30%, 71.02% 46.72%, 71.02% 58.12%, 70.06% 63.25%, 68.63% 66.95%, 67.04% 68.66%, 65.76% 68.38%, 64.97% 62.68%, 62.10% 65.53%, 60.03% 67.24%, 58.28% 73.50%, 56.37% 76.64%, 53.98% 77.78%, 51.59% 76.35%, 50.48% 72.36%, 33.44% 71.51%, 30.41% 69.52%, 29.14% 66.10%, 28.98% 60.40%, 29.30% 54.13%, 30.25% 50.43%);  }
-#regal-jobselector .regal-job-art .truck { clip-path: polygon(40.45% 43.59%, 41.24% 36.18%, 42.36% 34.76%, 44.90% 32.76%, 45.22% 27.35%, 49.04% 25.36%, 53.66% 25.36%, 56.21% 25.36%, 59.55% 25.64%, 61.94% 26.78%, 62.74% 48.72%, 63.54% 51.85%, 64.49% 53.85%, 67.83% 55.84%, 68.63% 60.40%, 68.79% 65.53%, 67.68% 68.38%, 65.61% 68.66%, 63.69% 68.95%, 62.26% 67.81%, 61.46% 70.66%, 59.55% 73.79%, 57.96% 75.50%, 55.73% 75.21%, 54.30% 72.36%, 35.35% 72.08%, 34.24% 70.94%, 33.28% 68.09%, 32.17% 66.38%, 32.01% 61.54%, 32.96% 54.42%, 34.71% 53.28%, 34.87% 44.16%);  }
-#regal-jobselector .regal-job-card.locked .regal-job-art img { opacity: .94; }
+#regal-jobselector .regal-job-art .truck { filter: brightness(1.46) contrast(1.04); clip-path: polygon(40.45% 43.59%, 41.24% 36.18%, 42.36% 34.76%, 44.90% 32.76%, 45.22% 27.35%, 49.04% 25.36%, 53.66% 25.36%, 56.21% 25.36%, 59.55% 25.64%, 61.94% 26.78%, 62.74% 48.72%, 63.54% 51.85%, 64.49% 53.85%, 67.83% 55.84%, 68.63% 60.40%, 68.79% 65.53%, 67.68% 68.38%, 65.61% 68.66%, 63.69% 68.95%, 62.26% 67.81%, 61.46% 70.66%, 59.55% 73.79%, 57.96% 75.50%, 55.73% 75.21%, 54.30% 72.36%, 35.35% 72.08%, 34.24% 70.94%, 33.28% 68.09%, 32.17% 66.38%, 32.01% 61.54%, 32.96% 54.42%, 34.71% 53.28%, 34.87% 44.16%);  }
+#regal-jobselector .regal-job-card.locked .regal-job-art img { opacity: 1; }
 #regal-jobselector .regal-job-current {
     position: absolute;
     bottom: 9px;
@@ -113,57 +116,57 @@
 }
 #regal-jobselector .regal-job-body {
     display: flex;
-    flex: 1;
     flex-direction: column;
-    gap: 8px;
-    padding: clamp(10px,1vw,14px);
+    min-width: 0;
+    gap: 6px;
+    padding: 11px 12px;
 }
 #regal-jobselector .regal-job-body h2 {
-    min-height: 1.25em;
     margin: 0;
     color: #f5f5f7;
-    font-size: clamp(15px,1.05vw,19px);
+    font-size: 17px;
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.15;
     overflow-wrap: anywhere;
 }
 #regal-jobselector .regal-job-duty {
-    color: #c8c8cc; font-size: clamp(12px,.88vw,14px); line-height: 1.35;
-    min-height: 2.7em; margin: 0;
+    color: #c6c6ca; font-size: 13px; line-height: 1.33;
+    min-height: 2.66em; margin: 0;
 }
 #regal-jobselector .regal-job-pay {
-    display: grid; gap: 2px; border-top: 1px solid #ffffff13; padding-top: 8px;
-    min-height: 55px; font-size: clamp(11px,.82vw,13px); line-height: 1.3;
+    display: flex; align-items: flex-start; gap: 6px;
+    padding: 5px 0; border-top: 1px solid #ffffff13;
+    font-size: 12px; line-height: 1.24; min-height: 26px;
 }
-#regal-jobselector .regal-job-pay > span { color: #9b9ba1; }
-#regal-jobselector .regal-job-pay > strong { color: #e5e5e9; font-weight: 600; }
+#regal-jobselector .regal-job-pay > svg { width: 16px; height: 16px; flex: none; color: #bfbfc4; }
+#regal-jobselector .regal-job-pay > strong { color: #f5f5f7; font-weight: 600; }
+#regal-jobselector .regal-job-footer {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto;
+}
 #regal-jobselector .regal-job-meta {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    min-height: 19px;
-    color: #b3b3ba;
-    font-size: clamp(11px,.79vw,13px);
-    line-height: 1.25;
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    min-width: 0;
+    color: #cccdd0;
+    font-size: 11px;
+    line-height: 1.18;
+}
+#regal-jobselector .regal-job-meta > span:not(.regal-job-available) {
+    display: inline-flex; align-items: center; min-height: 23px; padding: 4px 6px;
+    border-radius: 4px; background: #343437; white-space: nowrap;
 }
 #regal-jobselector .regal-job-available {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    color: #c2e7cc;
-    white-space: nowrap;
+    display: none;
 }
-#regal-jobselector .regal-job-lock { width: 16px; height: 16px; flex: none; color: #96969a; }
+#regal-jobselector .regal-job-lock { width: 13px; height: 13px; flex: none; color: #96969a; }
 #regal-jobselector .regal-job-action {
-    width: 100%;
-    min-height: 38px;
-    padding: 8px 6px;
-    border-radius: 7px;
-    margin-top: auto;
+    min-width: 104px;
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 7px 10px;
+    border-radius: 6px;
     background: #f0f0f2;
     color: #101012;
-    font-size: clamp(12px,.9vw,15px);
+    font-size: 12px;
     line-height: 1.2;
     font-weight: 700;
 }
@@ -175,13 +178,12 @@
     color: #a0a0a5;
     cursor: default;
 }
-@media (max-width: 950px) {
+@media (max-width: 1050px) {
     #regal-jobselector .regal-job-panel { width: min(620px, 94vw); }
-    #regal-jobselector .regal-job-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #regal-jobselector .regal-job-grid { grid-template-columns: minmax(0,1fr); }
 }
-@media (max-height: 720px) and (min-width: 951px) {
-    #regal-jobselector .regal-job-panel { width: min(900px, 88vw); }
-    #regal-jobselector .regal-job-art { aspect-ratio: 2/1; }
-    #regal-jobselector .regal-job-body { gap: 6px; padding: 9px 11px; }
-    #regal-jobselector .regal-job-body h2 { min-height: 1.25em; }
+@media (max-height: 720px) and (min-width: 1051px) {
+    #regal-jobselector .regal-job-panel { max-height: 94vh; padding: 12px; gap: 10px; }
+    #regal-jobselector .regal-job-art { min-height: 146px; }
+    #regal-jobselector .regal-job-body { gap: 4px; padding: 8px 10px; }
 }

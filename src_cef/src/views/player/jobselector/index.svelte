@@ -54,7 +54,11 @@
                     <div class="regal-job-body">
                         <h2>{job.name}</h2>
                         <p class="regal-job-duty">{job.desc}</p>
-                        <div class="regal-job-pay"><span>Оплата</span><strong>{job.pay}</strong></div>
+                        <div class="regal-job-pay" aria-label={'Оплата: '+job.pay} title={'Оплата: '+job.pay}>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 10v4m11-4v4"/></svg>
+                            <strong>{job.pay}</strong>
+                        </div>
+                        <div class="regal-job-footer">
                         <div class="regal-job-meta">
                             <span>{job.minimum===null?'Уровень —':`Уровень ${job.minimum}`}</span>
                             {#if job.license}<span>Права {job.license}</span>{/if}
@@ -64,6 +68,7 @@
                         <button type="button" class="regal-job-action" class:leave={job.current&&job.eligible} disabled={!job.eligible} aria-label={`${!job.eligible?'Недоступно':job.current?translateText('player','Уволиться'):translateText('player','Устроиться')}: ${job.name}`} data-keyboard-control onclick={()=>selectJob(job.jobid)} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>
                             {!job.eligible?'Недоступно':job.current?translateText('player','Уволиться'):translateText('player','Устроиться')}
                         </button>
+                        </div>
                     </div>
                 </article>
             {/each}

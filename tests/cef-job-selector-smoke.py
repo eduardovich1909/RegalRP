@@ -46,8 +46,11 @@ with sync_playwright() as p:
    card=root.locator(f'[data-job-id="{id}"]')
    assert card.locator('.regal-job-duty').inner_text()
    assert card.locator('.regal-job-pay strong').inner_text()
+   assert card.locator('.regal-job-pay').get_attribute('aria-label').startswith('Оплата:')
+   assert card.evaluate("e=>Array.from(e.querySelectorAll('h2,.regal-job-duty,.regal-job-pay,.regal-job-meta,.regal-job-action')).every(x=>x.scrollWidth<=x.clientWidth+1&&x.scrollHeight<=x.clientHeight+1)"),'card text/controls overflow'
 
   panel=root.locator('.regal-job-panel').bounding_box();assert panel
+  assert panel['height']<800,panel # compact layout leaves the world visible
   assert panel['x']>20 and panel['y']>20 and panel['x']+panel['width']<w-20 and panel['y']+panel['height']<h-20,panel
   for card in cards.all():
    b=card.bounding_box();assert b['x']>=panel['x'] and b['x']+b['width']<=panel['x']+panel['width']+1 and b['y']+b['height']<=panel['y']+panel['height']+1,b
