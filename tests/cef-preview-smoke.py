@@ -151,19 +151,19 @@ with sync_playwright() as p:
  assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='buyNewSlot'||x[0]==='client.char.delete')"),'selecting a card triggered an irreversible action'
  print('PASS accessible character cards separate selection, gender, delete confirmation and locked-slot purchase')
  page.evaluate("window.accountStore.accountRedbucks(10000); window.router.setView('DonateSapper')")
- page.locator('#sapper .playZone .items li').first.wait_for(timeout=10000)
- assert page.locator('#sapper .playZone .items li').count()==35
+ page.locator('#sapper .playZone .items button').first.wait_for(timeout=10000)
+ assert page.locator('#sapper .playZone .items button').count()==35
  assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.view')")
  page.evaluate("window.events.callEvent('cef.sapper.state',JSON.stringify({Applied:false,Balance:10000,State:null}))")
  page.locator('#sapper input.rate').fill('100')
  page.locator('#sapper .input .btn').click()
  assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.bet'&&x[1]===100&&x[2]==='')")
  page.evaluate("window.events.callEvent('cef.sapper.state',JSON.stringify({Applied:true,Balance:9900,State:{Id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',Stake:100,Progress:0,Settled:false,LostRow:-1,Payout:0,Available:100,Revealed:[]}}))")
- assert page.locator('#sapper .items li.mine').count()==0
- page.locator('#sapper .playZone .items li').nth(2).click()
+ assert page.locator('#sapper .items button.mine').count()==0
+ page.locator('#sapper .playZone .items button').nth(2).click()
  assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.pick'&&x[1]==='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'&&x[2]===0&&x[3]===2)")
  page.evaluate("window.events.callEvent('cef.sapper.state',JSON.stringify({Applied:true,Balance:9900,State:{Id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',Stake:100,Progress:1,Settled:false,LostRow:-1,Payout:0,Available:110,Revealed:[1]}}))")
- assert page.locator('#sapper .items li.mine').count()==1
+ assert page.locator('#sapper .items button.mine').count()==1
  page.locator('#sapper .input .btn').click()
  assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.sapper.cashout'&&x[1]==='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')")
  page.evaluate("window.events.callEvent('cef.sapper.state',JSON.stringify({Applied:true,Balance:10010,State:{Id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',Stake:100,Progress:1,Settled:true,LostRow:-1,Payout:110,Available:110,Revealed:[1]}}))")

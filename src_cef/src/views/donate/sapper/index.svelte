@@ -1,11 +1,9 @@
 <script>
-    import { translateText } from 'lang';
     import { executeClient } from 'api/rage';
     import { format } from 'api/formatter';
     import { accountRedbucks } from 'store/account';
     import { onMount, onDestroy } from 'svelte';
     import './main.scss';
-    import logo from './images/logo-sapper.png';
 
     export let onBack=null;
     const betMin=10, betMax=5000;
@@ -79,57 +77,90 @@
     const onExit=()=>{if(onBack)onBack();else window.router.setView("DonateMain");};
 </script>
 
-<div id="sapper">
-    <div class="game">
-        <div class="box">
-
-            <div class="content">
-                <img src={logo} alt="" class="logoSapper" />
-
-                <div class="title">{translateText('donate', 'Игра')} -<span>{translateText('donate', 'Сапёр')}</span></div>
-                <p class="desc">{translateText('donate', 'Игра "Сапёр" - проверьте свою удачу, с каждым шагом двигаясь ко всё более крупному призу')}!</p>
-                <div class="title rb">{translateText('donate', 'Ваш баланс')}: <span>{format("money", $accountRedbucks)} RB</span></div>
-                
-
-                <div class="win">
-                    <div class="n">{format("money", available)} RB</div>
-                    <p>{translateText('donate', 'твой выигрыш')}</p>
+<main id="sapper" class:regal-sapper-standalone={!onBack}>
+    <section class="regal-sapper-layout" aria-label="Сапёр">
+        <header class="regal-sapper-header">
+            <div class="regal-sapper-heading">
+                <span class="regal-sapper-emblem" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="6"/><path d="m15 8 3-3m-1-2 1 2 3 1M11 4v3M4 6l2 2M2 13h3m13 0h3M5 19l2-2m4 2v3m6-4 2 2"/></svg>
+                </span>
+                <div><p class="regal-sapper-kicker">МИНИ-ИГРЫ</p><h1>Сапёр</h1></div>
+            </div>
+            <button class="exit" type="button" on:click={onExit}>Выйти <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+        </header>
+        <div class="regal-sapper-columns">
+            <section class="regal-sapper-board" aria-label="Игровое поле">
+                <div class="regal-sapper-section-heading">
+                    <div><h2>Игровое поле</h2><p>7 рядов · 5 ячеек</p></div>
+                    <span class="regal-sapper-round">
+                        {#if IsGame}Ряд {SelectSlot+1} из 7
+                        {:else if loaded && round}Раунд завершён
+                        {:else}Раунд не начат{/if}
+                    </span>
                 </div>
-
-                <ul class="playZone">
-
+                <div class="regal-sapper-table-head" aria-hidden="true"><span>Коэфф.</span><span>Ячейки</span></div>
+                <ol class="playZone">
                     {#each SlotListToggled as items, index}
-                        <li class="group">
-                            <div class="info" class:success={SlotToggled[index] === true} class:fail={SlotToggled[index] === false} class:half={SelectSlot === index}>
-                                {SlotListCoef [index]}X
-                            </div>
+                        <li class="group" class:current={SelectSlot===index&&IsGame}>
+                            <span class="info" class:success={SlotToggled[index]===true} class:fail={SlotToggled[index]===false} class:half={SelectSlot===index}>{SlotListCoef[index]}×</span>
                             <ul class="items">
                                 {#each items as slot, indexSlot}
-                                    <li class:checked={slot === false}
-                                        class:success={slot === true}
-                                        class:mine={slot === 9} 
-                                        on:click={() => onSlotUse (index, indexSlot)}></li>
+                                    <li>
+                                        <button type="button" class="regal-sapper-cell" class:checked={slot===false} class:success={slot===true} class:mine={slot===9}
+                                            disabled={!IsGame || index!==SelectSlot || pending || !round}
+                                            aria-label={`Ряд ${index+1}, ячейка ${indexSlot+1}${slot===9?', мина':slot===true?', без мины':', закрыта'}`}
+                                            on:click={() => onSlotUse(index,indexSlot)}>
+                                            {#if slot===9}
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/></svg>
+                                            {:else if slot===true}
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>
+                                            {:else}
+                                                <span class="regal-sapper-closed" aria-hidden="true"></span>
+                                            {/if}
+                                        </button>
+                                    </li>
                                 {/each}
                             </ul>
                         </li>
-                    {/each}             
-                </ul>
-                <div class="input">
-                    <input disabled={IsGame || pending || !loaded} class="rate" bind:value={inputCash} type="text" on:input={(event) => onHandleInput (event.target.value, 10)}>
-
-                    {#if pending}
-                    <div class="btn">Ожидание…</div>
-                    {:else if !loaded}
-                    <div class="btn" on:click={refresh}>Обновить</div>
-                    {:else if !IsGame}
-                    <div class="btn" on:click={onStartGame}>{translateText('donate', 'Играть')}</div>
-                    {:else}
-                    <div class="btn" on:click={onGetWin}>{translateText('donate', 'Забрать')}</div>
-                    {/if}
-                    <div class="exit" on:click={onExit}>{translateText('donate', 'Выйти')}</div>
+                    {/each}
+                </ol>
+                <div class="regal-sapper-legend" aria-hidden="true">
+                    <span><i></i> Закрытая</span><span><i class="safe"></i> Без мины</span><span><i class="bomb"></i> Мина</span>
                 </div>
-            </div>
-
+            </section>
+            <aside class="regal-sapper-controls" aria-label="Раунд и баланс">
+                <h2>Информация о раунде</h2>
+                <div class="regal-sapper-data">
+                    <span>Ваш баланс</span><strong>{format("money",$accountRedbucks)} <small>RB</small></strong>
+                </div>
+                <div class="regal-sapper-data">
+                    <span>{round&&round.Settled?'Выплата':'Доступно к получению'}</span>
+                    <strong class="regal-sapper-win">{loaded?format("money",available):'—'} <small>RB</small></strong>
+                </div>
+                <div class="regal-sapper-status" role="status">
+                    {#if pending}Ожидание ответа сервера…
+                    {:else if !loaded}Состояние не загружено
+                    {:else if IsGame}Выберите ячейку текущего ряда или завершите раунд.
+                    {:else if round && round.LostRow>=0}Раунд завершён: проигрыш
+                    {:else if round}Раунд завершён
+                    {:else}Нет активного раунда{/if}
+                </div>
+                <div class="input">
+                    <label for="regal-sapper-rate">Ставка, RB</label>
+                    <input id="regal-sapper-rate" disabled={IsGame || pending || !loaded} class="rate" bind:value={inputCash} type="text" inputmode="numeric" on:input={(event) => onHandleInput(event.target.value,10)}>
+                    <p class="regal-sapper-limits">От {betMin} до {format('money',betMax)} RB</p>
+                    {#if pending}
+                        <button class="btn" type="button" disabled>Ожидание…</button>
+                    {:else if !loaded}
+                        <button class="btn" type="button" on:click={refresh}>Обновить</button>
+                    {:else if !IsGame}
+                        <button class="btn" type="button" on:click={onStartGame}>Играть</button>
+                    {:else}
+                        <button class="btn" type="button" on:click={onGetWin}>Забрать</button>
+                    {/if}
+                </div>
+                <p class="regal-sapper-note">Результат раунда и размер выплаты определяет сервер. Попадание на мину завершает раунд без выплаты.</p>
+            </aside>
         </div>
-    </div>
-</div>
+    </section>
+</main>

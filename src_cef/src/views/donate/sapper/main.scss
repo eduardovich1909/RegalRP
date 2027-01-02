@@ -1,321 +1,73 @@
-@import '@/views/assets/css/main.sass';
-
+/* Neutral REGAL character-menu design; the same component is reused by the
+   standalone legacy route. No game rules or transactions live in this sheet. */
 #sapper {
-    position: absolute;
+    box-sizing: border-box;
     width: 100%;
-    height: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    font-family: UniNeue;
-    -moz-user-select: none;
-    -khtml-user-select: none;
-    user-select: none;   
+    min-width: 0;
+    color: #f2f2f4;
+    font: 400 clamp(13px, .90vw, 17px)/1.4 'Regal Inter', Inter, Arial, sans-serif;
+    user-select: none;
 
-    .game {
-        background-image: url("data:image/svg+xml,%3Csvg width='340' height='794' viewBox='0 0 340 794' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M327 1.46905e-05C334.18 1.50044e-05 340 5.82031 340 13V253.004C339.834 253.001 339.667 253 339.5 253C320.998 253 306 267.998 306 286.5C306 305.002 320.998 320 339.5 320C339.667 320 339.834 319.999 340 319.996L340 781C340 788.18 334.18 794 327 794H13C5.8203 794 -3.13835e-07 788.18 0 781L2.01511e-05 319.996C18.271 319.729 33 304.835 33 286.5C33 268.165 18.271 253.271 2.30795e-05 253.004L3.35703e-05 13C3.38842e-05 5.8203 5.82033 0 13 0L327 1.46905e-05Z' fill='url(%23paint0_linear)'/%3E%3Cdefs%3E%3ClinearGradient id='paint0_linear' x1='170' y1='0' x2='170' y2='794' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%238E8E8E'/%3E%3Cstop offset='1' stop-color='%23424242'/%3E%3C/linearGradient%3E%3C/defs%3E%3C/svg%3E%0A");
-        display: flex;
-        @include fluid("width", 340);
-        @include fluid("height", 794);
-        background-size: 100%;
+    *, *::before, *::after { box-sizing: border-box; }
+    h1,h2,p,ol,ul { margin: 0; padding: 0; }
+    ol,ul { list-style: none; }
+    button,input { font: inherit; }
+    button:focus-visible,input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+    button:disabled { cursor: default; }
+    svg { display: block; width: 22px; height: 22px; flex: none; }
 
-        .box {
-            width: 100%;
-            height: 100%;
-            position: relative;
-        }
-
-        .box:after {
-            background-image: url("data:image/svg+xml,%3Csvg width='340' height='794' viewBox='0 0 340 794' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M327 1.46905e-05C334.18 1.50044e-05 340 5.82031 340 13V253.004C339.834 253.001 339.667 253 339.5 253C320.998 253 306 267.998 306 286.5C306 305.002 320.998 320 339.5 320C339.667 320 339.834 319.999 340 319.996L340 781C340 788.18 334.18 794 327 794H13C5.8203 794 -3.13835e-07 788.18 0 781L2.01511e-05 319.996C18.271 319.729 33 304.835 33 286.5C33 268.165 18.271 253.271 2.30795e-05 253.004L3.35703e-05 13C3.38842e-05 5.8203 5.82033 0 13 0L327 1.46905e-05Z' fill='%23F0F0F0'/%3E%3C/svg%3E%0A");
-            @include fluid("width", 340);
-            @include fluid("height", 794);
-            background-size: 100%;
-            content:" ";
-            position: absolute;
-            width: 100%;
-            @include fluid("bottom", 15);
-            height: 100%;
-            left: 0;
-            z-index: 0;
-        }
-
-        .content {
-            position: relative;
-            z-index: 1;
-            display: flex;
-            justify-content: center;
-            flex-direction: column;
-
-            .logoSapper {
-               
-                margin: auto;
-                @include fluid("margin-bottom", 17);
-                @include fluid("margin-top", 46);
-                @include fluid("width", 162);
-                @include fluid("height", 71);
-            }
-            .desc {
-                font-weight: 500;
-                @include fluid("font-size", 10);
-                text-align: center;
-                @include fluid("padding-left", 25);
-                @include fluid("padding-right", 25);
-                color: #000000;
-                @include fluid("margin-bottom", 5);
-            }
-            .title {
-                font-weight: bold;
-                @include fluid("font-size", 24);
-                color: #000000;
-                @include fluid("margin-bottom", 11);
-                text-align: center;
-                span {
-                    color: #FFA928;
-                }
-                &.rb {
-                    @include fluid("font-size", 16);
-                    margin-bottom: 0
-                    
-                    span {
-                        color: #FF5271;
-                    }
-                    
-                }
-            }
-
-            .win {
-                text-align: center;
-                .n {
-                    color: #FF5271;
-                    font-weight: bold;
-                    @include fluid("font-size", 48)
-                }
-                & p {
-                    font-weight: 500;
-                    color: #656565;
-                    @include fluid("font-size", 14)
-                }
-               
-            }
-
-            .input {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                @include fluid("margin-top", 28);
-                .rate {
-                    text-align: center;
-                    @include fluid("width", 197);
-                    font-weight: 500;
-                    @include fluid("font-size", 18);
-                    color: #5C5C5C;
-                    background: #C4C4C4;
-                    box-shadow: inset 0px 4px 4px rgba(0, 0, 0, 0.25);
-                    @include fluid("border-radius", 15);
-                    @include fluid("margin-bottom", 11);
-                }
-                .btn {
-                    background: #FF5372;
-                    @include fluid("height", 47);
-                    @include fluid("font-size", 24);
-                    display: flex;
-                    justify-content: center;
-                    align-items: center;
-                    color: #fff;
-                    @include fluid("width", 197);
-                    @include fluid("margin-bottom", 9);
-                    transition: ease all .2s;
-                    &:hover {
-                        background: #f84264;
-                    }
-                }
-
-                .exit {
-                    font-weight: bold;
-                    @include fluid("font-size", 12);
-                    color: #5C5C5C;
-                    transition: ease all .2s;
-
-                    &:hover {
-                        text-decoration: underline;
-                    }
-
-                }
-            }
-
-
-
-            .playZone {
-                display: flex;
-                flex-direction: column-reverse;
-                @include fluid("margin-top", 21);
-
-                .group:last-child {
-                    .info:after { 
-                        display: none;
-                    }
-                }
-
-
-
-                .group.success {
-                    &:nth-child(1) {
-                        .info:after { 
-                            background: #5CCA36;
-                        }
-                    }
-                }
-                .group.success {
-                    &:last-child {
-                        .info:after { 
-                            background: #5CCA36;
-                        }
-                    }
-                }
-
-
-                
-                .group {
-                    display: flex;
-                    width: 100%;
-                    @include fluid("padding-left", 29);
-                    @include fluid("margin-bottom", 11);
-
-                    .info {
-                        font-weight: 500;
-                        @include fluid("width", 25);
-                        display: flex;
-                        justify-content: center;
-                        align-items: center;
-                        @include fluid("font-size", 14);
-                        color: #909090;
-                        @include fluid("margin-right", 12);
-                        position: relative;
-
-                        &:after {
-                            @include fluid("height", 23);
-                            background: #919191;
-                            content: "";
-                            @include fluid("width", 1);
-                            @include fluid("top", -17);
-                            position: absolute;
-                        }
-                        &.success {
-                            color: #5CCA36;
-                        }
-                        &.fail {
-                            color: red
-                        }
-                        &.half {
-                            color:#ee7b00
-                        }
-
-                    }
-
-                    .items
-                    {
-                        display: flex;
-                        
-                        & li {
-
-
-
-                            @include fluid("width", 30);
-                            @include fluid("margin-right", 16);
-                            @include fluid("height", 30);
-                            position: relative;
-                            @include fluid("border-radius", 100);
-                            &.checked {
-                                background: linear-gradient(180deg, #E2E2E2 0%, #C4C4C4 55.21%, #A5A5A5 100%);
-                                border: 1px solid #AFAFAF;
-
-                                &:before {
-                                    background: linear-gradient(180deg, #FFFFFF 0%, #F1F1F1 55.21%, #D9D9D9 100%);
-                                    @include fluid("border-width", 1);
-                                    @include fluid("border-radius", 100);
-                                    border-style: solid;
-                                    border-color: #AFAFAF;
-                                    @include fluid("max-width", 30);
-                                    @include fluid("max-height", 30);
-                                    width: 100%;
-                                    height: 100%;
-                                    @include fluid("left", -1);
-                                    @include fluid("top", -1);
-                                    opacity: 0;
-                                    position: absolute;
-                                    content: "";
-                                    transition: ease all .2s;
-                                }
-                                &:hover:before {
-                                    opacity: 1;
-                                }
-
-                            }
-                            &.mine {
-                            
-                                border: 1px solid #AFAFAF;
-                                
-                                &:before {
-                                    background-image: url("./images/logo-sapper.png");
-                                    position: absolute;
-                                    @include fluid("width", 22);
-                                    @include fluid("height", 9);
-                                    background-size: 100%;
-                                    left: 0;
-                                    content: "";
-                                    right: 0;
-                                    top: 0;
-                                    bottom: 0;
-                                    margin: auto;
-                                }
-
-                            }
-                            &.success {
-                            
-                                border: 1px solid #AFAFAF;
-                                
-                                &:before {
-                                    background-image: url("data:image/svg+xml,%3Csvg width='16' height='16' viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='8' cy='8' r='7.5' fill='url(%23paint0_linear)' stroke='%2367B34C'/%3E%3Cdefs%3E%3ClinearGradient id='paint0_linear' x1='8' y1='0' x2='8' y2='16' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%239DFF7A'/%3E%3Cstop offset='0.598958' stop-color='%2347BF1D'/%3E%3Cstop offset='1' stop-color='%232B7212'/%3E%3C/linearGradient%3E%3C/defs%3E%3C/svg%3E%0A");
-                                    position: absolute;
-                                    @include fluid("width", 16);
-                                    @include fluid("height", 16);
-                                    background-size: 100%;
-                                    left: 0;
-                                    content: "";
-                                    right: 0;
-                                    top: 0;
-                                    bottom: 0;
-                                    margin: auto;
-                                }
-
-                            }
-
-                            &:last-child {
-                                margin-right: 0;
-                            }
-
-                        }
-                    }
-
-
-                }
-
-                .info.half:after { 
-                    background: linear-gradient(0deg, #5CCA36 0%, #909090 100%), #C4C4C4;
-                }
-                .info.success:after { 
-                    background: #5CCA36;
-                }
-
-
-            }
-
-
-        }
-
-
+    &.regal-sapper-standalone { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; overflow: auto; background: rgba(0,0,0,.62); }
+    .regal-sapper-layout { width: 100%; max-width: 1000px; min-width: 0; margin: 0 auto; }
+    .regal-sapper-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; padding: 0 0 14px; border-bottom: 1px solid #414146; }
+    .regal-sapper-heading { display: flex; align-items: center; gap: 14px; }
+    .regal-sapper-emblem { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 9px; border: 1px solid #4b4b50; background: #242428; }
+    .regal-sapper-emblem svg { width: 29px; height: 29px; }
+    .regal-sapper-kicker { color: #a9a9b1; font-size: .72em; font-weight: 650; letter-spacing: .11em; }
+    h1 { font-size: 2em; line-height: 1.1; font-weight: 750; }
+    h2 { font-size: 1.13em; font-weight: 650; }
+    .exit { display: flex; gap: 10px; align-items: center; background: #26262a; color: #fff; border: 1px solid #44444a; border-radius: 7px; padding: 9px 14px; cursor: pointer; font-weight: 600; }
+    .exit:hover { background: #37373c; }
+    .exit svg { width: 17px; height: 17px; }
+    .regal-sapper-columns { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(230px,1fr); gap: 14px; align-items: start; }
+    .regal-sapper-board,.regal-sapper-controls { min-width: 0; padding: clamp(12px,1.25vw,22px); background: #151517; border: 1px solid #38383d; border-radius: 10px; }
+    .regal-sapper-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .regal-sapper-section-heading p { color: #aaaab1; font-size: .83em; margin-top: 3px; }
+    .regal-sapper-round { color: #d1d1d6; background: #242428; border-radius: 6px; padding: 5px 9px; font-size: .8em; white-space: nowrap; }
+    .regal-sapper-table-head { color: #aaaab1; display: grid; grid-template-columns: clamp(44px,4vw,64px) 1fr; gap: 8px; font-size: .75em; margin-bottom: 8px; }
+    .playZone { display: grid; gap: 6px; }
+    .group { display: grid; grid-template-columns: clamp(44px,4vw,64px) minmax(0,1fr); gap: 8px; align-items: stretch; }
+    .info { display: grid; place-items: center; border-radius: 6px; color: #b1b1b8; background: #222226; border: 1px solid #313137; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .info.success { border-color: #315a46; color: #8bd2a9; }
+    .info.fail { border-color: #74383d; color: #e99aa0; }
+    .info.half { background: #303035; border-color: #c2c2c7; color: #fff; }
+    .items { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
+    .regal-sapper-cell { display: grid; place-items: center; width: 100%; height: clamp(34px,4.7vh,51px); background: #242428; border: 1px solid #353539; color: #777781; border-radius: 6px; padding: 0; }
+    .regal-sapper-closed { width: 9px; height: 9px; background: currentColor; border-radius: 2px; opacity: .64; }
+    .regal-sapper-cell.success { background: #25372e; border-color: #3b654e; color: #9bd7b2; }
+    .regal-sapper-cell.mine { background: #422729; border-color: #764149; color: #ef9ca2; }
+    .regal-sapper-cell:not(:disabled) { background: #35353a; border-color: #95959e; color: #e6e6eb; cursor: pointer; }
+    .regal-sapper-cell:not(:disabled):hover { background: #45454a; border-color: #f2f2f4; }
+    .regal-sapper-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; color: #aaaab1; font-size: .76em; margin-top: 15px; }
+    .regal-sapper-legend span { display: flex; align-items: center; gap: 6px; }
+    .regal-sapper-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: #85858d; }
+    .regal-sapper-legend i.safe { background: #8bd2a9; }
+    .regal-sapper-legend i.bomb { background: #e99aa0; }
+    .regal-sapper-controls h2 { margin-bottom: 16px; }
+    .regal-sapper-data { display: flex; flex-direction: column; gap: 4px; background: #202024; border: 1px solid #35353a; border-radius: 6px; padding: 13px; margin-bottom: 9px; }
+    .regal-sapper-data span { color: #b7b7be; font-size: .83em; }
+    .regal-sapper-data strong { font-size: 1.5em; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .regal-sapper-data small { font-size: .55em; color: #b7b7be; font-weight: 550; }
+    .regal-sapper-status { min-height: 3em; color: #c5c5cc; font-size: .86em; padding: 6px 0 13px; }
+    .input { display: grid; gap: 7px; border-top: 1px solid #3c3c42; padding-top: 15px; }
+    .input label { font-weight: 600; }
+    .rate { background: #242428; color: #fff; border: 1px solid #494950; width: 100%; min-width: 0; padding: 11px 12px; border-radius: 6px; }
+    .rate:disabled { color: #a1a1a9; opacity: .8; }
+    .regal-sapper-limits,.regal-sapper-note { color: #aaaab1; font-size: .8em; }
+    .btn { background: #e2e2e6; color: #141417; border: none; padding: 11px 12px; border-radius: 6px; font-weight: 700; cursor: pointer; margin-top: 5px; }
+    .btn:not(:disabled):hover { background: #fff; }
+    .btn:disabled { background: #333338; color: #a6a6ae; }
+    .regal-sapper-note { margin-top: 14px; line-height: 1.5; }
+    @media(max-width: 900px) {
+        .regal-sapper-columns { grid-template-columns: minmax(0,1fr); }
     }
-
-
 }
-
