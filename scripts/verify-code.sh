@@ -132,6 +132,8 @@ node tests/client-regressions.mjs
 node tests/regal-store-offer.mjs
 node tests/regal-f2-store-native.mjs
 python3 tests/check_f2_store_contract.py
+python3 tests/check_f2_reports_contract.py
+node tests/regal-f2-reports-native.mjs
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs
 node --test tests/regal-f3-prefetch.mjs
 node tests/regal-character-statistics.mjs

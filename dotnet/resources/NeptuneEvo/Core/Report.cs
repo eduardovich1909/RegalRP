@@ -1,11 +1,10 @@
-﻿using System;
-using System.Data;
-using GTANetworkAPI;
-using NeptuneEvo.Handles;
-using MySqlConnector;
-using Redage.SDK;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using GTANetworkAPI;
+using NeptuneEvo.Handles;
+using Redage.SDK;
 using Database;
 using LinqToDB;
 using NeptuneEvo.Chars.Models;
@@ -13,506 +12,232 @@ using NeptuneEvo.Functions;
 using NeptuneEvo.Accounts;
 using NeptuneEvo.Players.Models;
 using NeptuneEvo.Players;
-using NeptuneEvo.Character.Models;
 using NeptuneEvo.Character;
+using Newtonsoft.Json;
 
 namespace NeptuneEvo.Core
 {
     class ReportSys : Script
     {
         private static readonly nLog Log = new nLog("Core.Report");
+        private static readonly object Gate = new object();
+        private static readonly HashSet<int> Creating = new HashSet<int>();
+        private static readonly ConditionalWeakTable<SessionData, Players.Phone.Cars.CatalogLoadGate> ReadGates =
+            new ConditionalWeakTable<SessionData, Players.Phone.Cars.CatalogLoadGate>();
         public class Report
         {
             public int ID { get; set; }
+            public int? AuthorUuid { get; set; }
             public string Author { get; set; }
             public string Question { get; set; }
-            public string Response { get; set; }
-            public string BlockedBy { get; set; }            
             public DateTime OpenedDate { get; set; }
-            public DateTime ClosedDate { get; set; }
-
             public bool Status { get; set; }
-
-            public void Send(ExtPlayer someone = null)
-            {
-                try
-                {
-                    if (someone == null)
-                    {
-                        foreach (ExtPlayer foreachPlayer in Main.AllAdminsOnline)
-                        {
-                            try
-                            {
-                                var foreachCharacterData = foreachPlayer.GetCharacterData();
-                                if (foreachCharacterData == null) continue;
-                                if (foreachCharacterData.AdminLVL < Main.ServerSettings.MinAdminLvlReport) continue;
-                                ExtPlayer author = (ExtPlayer) NAPI.Player.GetPlayerFromName(Author);
-                                var authorCharacterData = author.GetCharacterData();
-                                string authorName;
-                                if (authorCharacterData == null) authorName = $"{Author}[Вышел]";
-                                else authorName = $"{Author}[{author.Value}]";
-
-                                Trigger.ClientEvent(foreachPlayer, "addreport", ID, authorName, Question);
-                            }
-                            catch (Exception e)
-                            {
-                                Log.Write($"Send Foreach Exception: {e.ToString()}");
-                            }
-                        }
-                    }
-                    else
-                    {
-                        var someoneCharacterData = someone.GetCharacterData();
-                        if (someoneCharacterData == null) return;
-                        if (someoneCharacterData.AdminLVL < Main.ServerSettings.MinAdminLvlReport) return;
-                        ExtPlayer author = (ExtPlayer) NAPI.Player.GetPlayerFromName(Author);
-                        var authorCharacterData = author.GetCharacterData();
-                        string authorName;
-                        if (authorCharacterData == null) authorName = $"{Author}[Вышел]";
-                        else authorName = $"{Author}[{author.Value}]";
-
-                        Trigger.ClientEvent(someone, "addreport", ID, authorName, Question);
-                    }
-                }
-                catch (Exception e)
-                {
-                    Log.Write($"Send Exception: {e.ToString()}");
-                }
-            }
+            public int ClaimedUuid { get; set; }
+            public SessionData ClaimedSession { get; set; }
+            public ExtPlayer ClaimedPlayer { get; set; }
         }
-        public static Dictionary<int, Report> Reports;
-
+        public static Dictionary<int, Report> Reports = new Dictionary<int, Report>();
+        private static bool Ready;
+        private static bool Current(ExtPlayer player,int actor)
+        {
+            if(player==null||!player.Exists||actor<=0)return false;
+            var c=player.GetCharacterData();var s=player.GetSessionData();
+            return c!=null&&s!=null&&player.GetAccountData()!=null&&s.IsConnect&&s.LoggedIn&&c.IsSpawned&&c.UUID==actor
+                &&ReferenceEquals(Main.GetPlayerByUUID(actor),player);
+        }
+        private static bool Staff(ExtPlayer player,int actor)
+        {
+            return Current(player,actor)&&player.GetCharacterData().AdminLVL>0&&
+                player.GetCharacterData().AdminLVL>=Main.ServerSettings.MinAdminLvlReport;
+        }
+        private static bool Owns(ExtPlayer player,int actor,Report r)=>
+            r.ClaimedUuid==actor&&ReferenceEquals(r.ClaimedPlayer,player)&&ReferenceEquals(r.ClaimedSession,player.GetSessionData());
+        private static void Release(Report r){r.ClaimedUuid=0;r.ClaimedSession=null;r.ClaimedPlayer=null;}
+        private static void PruneClaims()
+        {
+            foreach(var r in Reports.Values)
+                if(r.ClaimedUuid!=0&&(!Staff(r.ClaimedPlayer,r.ClaimedUuid)||!Owns(r.ClaimedPlayer,r.ClaimedUuid,r)))Release(r);
+        }
+        // Legacy name-only rows are visible to authorized staff for resolution,
+        // but no guessed identity is assigned and no online target is inferred.
+        private static ExtPlayer Target(Report r)=>r.AuthorUuid.HasValue?Main.GetPlayerByUUID(r.AuthorUuid.Value):null;
+        private static bool TargetAllowed(ExtPlayer player,Report r)
+        {
+            var t=Target(r);
+            return t!=null&&t!=player&&Current(t,r.AuthorUuid.Value)&&
+                t.GetCharacterData().AdminLVL<=player.GetCharacterData().AdminLVL&&
+                !(t.GetCharacterData().ConfigData.AdminOption.HideMe&&t.GetCharacterData().AdminLVL>player.GetCharacterData().AdminLVL);
+        }
         public static void Init()
         {
             try
             {
-                Reports = new Dictionary<int, Report>();
-
-                string cmd = "SELECT * FROM questions;";
-                using DataTable result = MySQL.QueryRead(cmd);
-                if (result is null || result.Rows.Count == 0) return;
-                foreach(DataRow row in result.Rows)
+                using var db=new ServerBD("MainDB");
+                var rows=db.Questions.Where(q=>q.Status==0).ToList();
+                lock(Gate)
                 {
-                    if (Convert.ToBoolean((sbyte)row[7]) != false) continue;
-
-                    Reports.Add((int)row[0], new Report
-                    {
-                        ID = (int)row[0],
-                        Author = row[1].ToString(),
-                        Question = Main.BlockSymbols(row[2].ToString()),
-                        BlockedBy = "",
-                        Response = "",
-                        OpenedDate = (DateTime)row[5],
-                        ClosedDate = DateTime.MinValue,
-                        Status = false
-                    });
+                    Reports=rows.ToDictionary(q=>checked((int)q.ID),q=>new Report{
+                        ID=checked((int)q.ID),AuthorUuid=q.AuthorUuid,Author=q.Author,Question=q.Question,
+                        OpenedDate=q.Opened,Status=false});
+                    Ready=true;
                 }
-
             }
-            catch (Exception e)
-            {
-                Log.Write($"StartWork Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"Report initialization failed: {e.GetType().Name}");}
         }
-        public static void onAdminLoad(ExtPlayer player)
+        public static bool HasOpen(ExtPlayer player)
         {
-            try
-            {
-                if (!player.IsCharacterData()) return;
-                foreach (Report report in Reports.Values)
-                {
-                    try
-                    {
-                        report.Send(player);
-                    }
-                    catch (Exception e)
-                    {
-                        Log.Write($"onAdminLoad Foreach Exception: {e.ToString()}");
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"onAdminLoad Exception: {e.ToString()}");
-            }
+            int id=player.GetCharacterData()?.UUID??0;
+            lock(Gate)return !Ready||id<=0||Creating.Contains(id)||Reports.Values.Any(r=>r.AuthorUuid==id);
         }
-
+        public static void onAdminLoad(ExtPlayer player) { }
         public static void OnAdminDisconnect(ExtPlayer player)
         {
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (characterData.AdminLVL == 0) return;
-                foreach (Report report in Reports.Values)
-                {
-                    try
-                    {
-                        if (report.BlockedBy.Equals(player.Name))
-                        {
-                            ReportTake(player, report.ID);
-                            break;
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Log.Write($"OnAdminDisconnect Foreach Exception: {e.ToString()}");
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"OnAdminDisconnect Exception: {e.ToString()}");
-            }
+            lock(Gate)foreach(var r in Reports.Values.Where(r=>ReferenceEquals(r.ClaimedPlayer,player)))Release(r);
         }
+        public static void onAdminUnLoad(ExtPlayer player){OnAdminDisconnect(player);Trigger.ClientEvent(player,"client.regal.reports.invalidate");}
 
-        public static void onAdminUnLoad(ExtPlayer player)
+        [RemoteEvent("server.regal.reports.load")]
+        public static void Load(ExtPlayer player,int actor,int request)
         {
+            if(request<=0||!Current(player,actor))return;
             try
             {
-                if (!player.IsCharacterData()) return;
-                foreach (Report report in Reports.Values)
+                var session=player.GetSessionData();
+                if(!ReadGates.GetValue(session,_=>new Players.Phone.Cars.CatalogLoadGate()).TryStart(Environment.TickCount64,out _))return;
+                lock(Gate)
                 {
-                    try
-                    {
-                        Remove(report.ID, player);
-                    }
-                    catch (Exception e)
-                    {
-                        Log.Write($"onAdminUnLoad Foreach Exception: {e.ToString()}");
-                    }
+                    if(!Ready||!Current(player,actor)||!ReferenceEquals(session,player.GetSessionData()))return;
+                    PruneClaims();
+                    bool staff=Staff(player,actor);
+                    var queue=staff?Reports.Values.OrderBy(r=>r.OpenedDate).Take(250).Select(r=>new{
+                        id=r.ID, author=r.Author, question=r.Question, opened=r.OpenedDate.ToString("s"),
+                        claimed=r.ClaimedUuid!=0, mine=Owns(player,actor,r),
+                        owner=r.ClaimedPlayer?.Name??"",
+                        teleport=Owns(player,actor,r)&&TargetAllowed(player,r)&&CommandsAccess.CanUseCmd(player,AdminCommands.Tp,notify:false),
+                        spectate=Owns(player,actor,r)&&TargetAllowed(player,r)&&CommandsAccess.CanUseCmd(player,AdminCommands.Sp,notify:false)
+                    }).ToArray():null;
+                    using var db=new ServerBD("MainDB");
+                    var own=db.Questions.Where(q=>q.AuthorUuid==actor).OrderByDescending(q=>q.ID).Take(10).ToList().Select(q=>new{
+                        id=q.ID,question=q.Question,opened=q.Opened.ToString("s"),closed=q.Status==1,answer=q.Status==1?q.Response:null,
+                        respondent=q.Status==1?q.Respondent:null
+                    }).ToArray();
+                    if(!Current(player,actor)||!ReferenceEquals(session,player.GetSessionData())||staff!=Staff(player,actor))return;
+                    Trigger.ClientEvent(player,"client.regal.reports.result",actor,request,JsonConvert.SerializeObject(new{staff,queue,own}));
                 }
             }
-            catch (Exception e)
-            {
-                Log.Write($"onAdminUnLoad Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"Report snapshot failed: {e.GetType().Name}");}
         }
-
-        #region Remote Events
-        //Админ взял репорт на себя
-        [RemoteEvent("takereport")]
-        public static void ReportTake(ExtPlayer player, int id)
+        [RemoteEvent("server.regal.reports.action")]
+        public static void Action(ExtPlayer player,int actor,int id,string action,string answer)
         {
+            if(!Staff(player,actor)||id<=0)return;
             try
             {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (characterData.AdminLVL <= 0) return;
-                if (!Reports.ContainsKey(id))
+                lock(Gate)
                 {
-                    Remove(id, player);
-                    return;
-                }
-                Report report = Reports[id];
-                if (report.BlockedBy.Length > 1 && !report.BlockedBy.Equals(player.Name)) return;
-                else if(report.Status)
-                {
-                    Remove(id, player);
-                    return;
-                }
-                else if (Reports.Values.Any(a => a.BlockedBy == player.Name && a.ID != id))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Вы уже взяли один репорт.", 3000);
-                    return;
-                }
-
-                if (report.BlockedBy.Length > 1 && report.BlockedBy.Equals(player.Name)) report.BlockedBy = "";
-                else report.BlockedBy = player.Name;
-                foreach (ExtPlayer foreachPlayer in Main.AllAdminsOnline)
-                {
-                    try
+                    if(!Ready||!Staff(player,actor))return;
+                    PruneClaims();
+                    if(!Reports.TryGetValue(id,out var r)||r.Status)return;
+                    switch(action)
                     {
-                        var foreachCharacterData = foreachPlayer.GetCharacterData();
-                        if (foreachCharacterData == null) continue;
-                        if (foreachCharacterData.AdminLVL < Main.ServerSettings.MinAdminLvlReport) continue;
-                        Trigger.ClientEvent(foreachPlayer, "setreport", id, report.BlockedBy);
-                    }
-                    catch (Exception e)
-                    {
-                        Log.Write($"ReportTake Foreach Exception: {e.ToString()}");
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ReportTake Exception: {e.ToString()}");
-            }
-        }
-        [RemoteEvent("funcreport")]
-        public static void ReportFunc(ExtPlayer player, int ID, string funcName)
-        {
-            try
-            {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (characterData.AdminLVL <= 0) return;
-                if (!Reports.ContainsKey(ID)) return;
-                ExtPlayer target = (ExtPlayer) NAPI.Player.GetPlayerFromName(Reports[ID].Author);
-                if (!target.IsCharacterData()) Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, "Игрок не найден!", 3000);
-                else
-                {
-                    switch (funcName)
-                    {
+                        case "claim":
+                            if(r.ClaimedUuid!=0||Reports.Values.Any(x=>Owns(player,actor,x)))return;
+                            r.ClaimedUuid=actor;r.ClaimedSession=player.GetSessionData();r.ClaimedPlayer=player;return;
+                        case "release":
+                            if(Owns(player,actor,r))Release(r);return;
+                        case "reply":
+                            if(Owns(player,actor,r))Close(player,actor,r,answer);return;
                         case "tp":
-                            Commands.CMD_teleport(player, target.Value);
-                            return;
-                        case "metp":
-                            Admin.teleportTargetToPlayer(player, target);
+                            if(Owns(player,actor,r)&&TargetAllowed(player,r)&&CommandsAccess.CanUseCmd(player,AdminCommands.Tp))
+                                Commands.CMD_teleport(player,Target(r).Value);
                             return;
                         case "sp":
-                            AdminSP.Spectate(player, target.Value);
+                            if(Owns(player,actor,r)&&TargetAllowed(player,r)&&CommandsAccess.CanUseCmd(player,AdminCommands.Sp))
+                                AdminSP.Spectate(player,Target(r).Value);
                             return;
-                        case "stats":
-                            Commands.CMD_showPlayerStats(player, target.Value);
-                            return;
-                        case "kill":
-                            Admin.killTarget(player, target);
-                            return;
-                        case "ptime":
-                            Commands.CMD_pcheckPrisonTime(player, target.Value);
-                            return;
-                        case "checkdim":
-                            Commands.CMD_checkDim(player, target.Value);
-                            return;
-                        case "nhistory":
-                            Commands.CMD_NickHistory(player, target.Value);
-                            return;
-                        default:
-                            // Not supposed to end up here. 
-                            break;
                     }
                 }
             }
-            catch (Exception e)
-            {
-                Log.Write($"ReportFunc Exception: {e.ToString()}");
-            }
+            catch(Exception e){Log.Write($"Report action failed: {e.GetType().Name}");}
         }
-        
-        [RemoteEvent("sendreport")]
-        public static void ReportSend(ExtPlayer player, int ID, string answer)
+        // Old clients cannot send a toggle or arbitrary action. Only the scoped
+        // explicit F2 actions above may mutate the queue.
+        [RemoteEvent("takereport")] public static void ReportTake(ExtPlayer player,int id) { }
+        [RemoteEvent("funcreport")] public static void ReportFunc(ExtPlayer player,int id,string action) { }
+        [RemoteEvent("sendreport")] public static void ReportSend(ExtPlayer player,int id,string answer) { }
+
+        private static void Close(ExtPlayer player,int actor,Report r,string answer)
         {
-            try
+            if(!Staff(player,actor)||!Owns(player,actor,r)||string.IsNullOrWhiteSpace(answer)||answer.Length>299)return;
+            string response=Main.BlockSymbols(answer.Trim());
+            if(string.IsNullOrWhiteSpace(response)||response.Length>299)return;
+            uint repID=(uint)r.ID;
+            DateTime now=DateTime.Now;
+            using(var db=new ServerBD("MainDB"))
             {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (characterData.AdminLVL <= 0) return;
-                if (!Reports.ContainsKey(ID)) return;
-                if (!Reports[ID].Status) AddAnswer(player, ID, answer);
-                else
+                // SQL CAS is atomic; do not publish a response or remove a row
+                // until the same exact open report has been durably closed.
+                if(db.Questions.Where(v => v.ID == repID && v.Status == 0)
+                    .Where(v=>v.AuthorUuid==r.AuthorUuid&&v.Question==r.Question)
+                    .Set(v=>v.Respondent,player.Name).Set(v=>v.Response,response)
+                    .Set(v=>v.Status,(sbyte)1).Set(v=>v.Closed,now).Update()!=1)
                 {
-                    Trigger.SendChatMessage(player, "Эта жалоба более недоступна для изменения.");
-                    Remove(ID, player);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"ReportSend Exception: {e.ToString()}");
-            }
-        }
-        #endregion
-        
-        public static void AddReport(ExtPlayer player, string question, string name)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                if (!player.IsCharacterData()) return;
-                if (question.Length >= 150)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Вопрос содержит более 150 символов, задайте вопрос более коротко.", 5000);
+                    if(db.Questions.Any(v=>v.ID==repID&&v.Status==1))Reports.Remove(r.ID);
                     return;
                 }
-                question = Main.BlockSymbols(question);
-                
-                var accountData = player.GetAccountData();
-                if (accountData?.VipLvl != 4)
+            }
+            r.Status=true;Reports.Remove(r.ID);
+            var target=Target(r);
+            if(target!=null&&Current(target,r.AuthorUuid.Value))
+            {
+                Trigger.SendChatMessage(target,$"~o~Ваш вопрос: {r.Question}");
+                Trigger.SendChatMessage(target,$"{ChatColors.Report}Администратор {player.Name} ({player.Value}): {response}");
+                Trigger.ClientEvent(target,"StartDangerButtonSound_client","sounds/icq.mp3");
+            }
+            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Ответ сохранён.",3000);
+        }
+        public static void AddReport(ExtPlayer player,string question,string name)
+        {
+            var c=player.GetCharacterData();var session=player.GetSessionData();
+            if(c==null||session==null||!Current(player,c.UUID)||string.IsNullOrWhiteSpace(question)||question.Length<6||question.Length>150)return;
+            int actor=c.UUID;string author=player.Name;question=Main.BlockSymbols(question.Trim());
+            if(question.Length<6||question.Length>150)return;
+            lock(Gate)
+            {
+                if(HasOpen(player))return;
+                Creating.Add(actor);
+            }
+            if(player.GetAccountData()?.VipLvl!=4)session.TimingsData.NextReport=DateTime.Now.AddMinutes(1);
+            DateTime opened=DateTime.Now;
+            Trigger.SetTask(async () =>
+            {
+                int id=0;
+                try
                 {
-                    sessionData.TimingsData.NextReport = DateTime.Now.AddMinutes(1);
+                    await using var db=new ServerBD("MainDB");
+                    id=await db.InsertWithInt32IdentityAsync(new Questions{
+                        AuthorUuid=actor,Author=author,Question=question,Respondent="",Response="",Opened=opened,Closed=null,Status=0});
                 }
-
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Ваш вопрос {Reports.Count + 1} в очереди.", 5000);
-                Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, $"Ваш вопрос: {question}", 5000);
-
-                if (Main.AllAdminsOnline.Count <= 2) 
-                    Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, "В данный момент администрация может отвечать чуть дольше обычного, извиняемся за возможное ожидание и благодарим за понимание.", 8000);
-
-                Trigger.SetTask(async () =>
+                catch(Exception e){Log.Write($"Report creation failed: {e.GetType().Name}");}
+                Trigger.SetMainTask(()=>
                 {
-                    try
+                    lock(Gate)
                     {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        var id = await db.InsertWithInt32IdentityAsync(new Questions
-                        {
-                            Author = name,
-                            Question = question,
-                            Respondent = "",
-                            Response = "",
-                            Opened = DateTime.Now,
-                            Closed = DateTime.MinValue,
-                            Status = 0
-                        });
-
-                        Trigger.SetMainTask(() =>
-                        {
-                            try
-                            {
-                                var report = new Report
-                                {
-                                    ID = id,
-                                    Author = name,
-                                    Question = question,
-                                    BlockedBy = "",
-                                    Response = "",
-                                    Status = false,
-                                    OpenedDate = DateTime.Now,
-                                    ClosedDate = DateTime.MinValue
-                                };
-                                report.Send();
-                                Reports.Add(id, report);
-
-                                if (Reports.Count >= 1)
-                                {
-                                    foreach (ExtPlayer foreachPlayer in Main.AllAdminsOnline)
-                                    {
-                                        var foreachCharacterData = foreachPlayer.GetCharacterData();
-                                        if (foreachCharacterData == null) continue;
-                                        if (foreachCharacterData.AdminLVL == 0) continue;
-                                        NAPI.Notification.SendNotificationToPlayer(foreachPlayer, $"В системе ~r~{Reports.Count} ~s~репортов!", true);
-                                        //Sounds.Play2d(foreachPlayer, "sounds/icq.mp3",  2.3f / 100);
-                                        Trigger.ClientEvent(foreachPlayer, "StartDangerButtonSound_client", "sounds/icq.mp3");
-                                    }
-                                }
-                            }
-                            catch (Exception e)
-                            {
-                                Debugs.Repository.Exception(e);
-                            }
-                        });
+                        Creating.Remove(actor);
+                        if(id<=0)return;
+                        Reports.Add(id,new Report{ID=id,AuthorUuid=actor,Author=author,Question=question,OpenedDate=opened});
                     }
-                    catch (Exception e)
+                    if(Current(player,actor)&&ReferenceEquals(session,player.GetSessionData()))
+                        Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,$"Ваш вопрос #{id} принят.",5000);
+                    foreach(var admin in Main.AllAdminsOnline.ToArray())
                     {
-                        Debugs.Repository.Exception(e);
+                        int uuid=admin.GetCharacterData()?.UUID??0;
+                        if(!Staff(admin,uuid))continue;
+                        Notify.Send(admin,NotifyType.Info,NotifyPosition.BottomCenter,"Поступил новый репорт.",3000);
+                        Trigger.ClientEvent(admin,"StartDangerButtonSound_client","sounds/icq.mp3");
                     }
                 });
-                
-            }
-            catch (Exception e)
-            {
-                Log.Write($"AddReport Exception: {e.ToString()}");
-            }
-        }
-
-        /*
-        private static void CalculateTimeReport(Player player, int hrs, int min, int sec)
-        {
-            string answertime = "~r~Время ответа: ";
-            answertime += (hrs == 1 || hrs == 21) ? $"{hrs} час" : ((hrs >= 2 && hrs <= 4) || (hrs >= 22 && hrs <= 24)) ? $"{hrs} часа" : $"{hrs} часов";
-            answertime += (min == 1 || min == 21 || min == 31 || min == 41 || min == 51) ? $" {min} минута" : ((min >= 2 && min <= 4) || (min >= 22 && min <= 24) || (min >= 32 && min <= 34) || (min >= 42 && min <= 44) || (min >= 52 && min <= 54)) ? $" {min} минуты" : $" {min} минут";
-            answertime += (sec == 1 || sec == 21 || sec == 31 || sec == 41 || sec == 51) ? $" {sec} секунда" : ((sec >= 2 && sec <= 4) || (sec >= 22 && sec <= 24) || (sec >= 32 && sec <= 34) || (sec >= 42 && sec <= 44) || (sec >= 52 && sec <= 54)) ? $" {sec} секунды" : $" {sec} секунд";
-            if (!player.IsCharacterData()) return;
-            Trigger.SendChatMessage(player, answertime);
-        }
-        */
-
-        private static void AddAnswer(ExtPlayer player, int repID, string response)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                response = Main.BlockSymbols(response);
-                if (characterData.AdminLVL < Main.ServerSettings.MinAdminLvlReport) return;
-                if (!Reports.ContainsKey(repID)) return;
-                if (response.Length >= 300)
-                {
-                    ReportTake(player, repID);
-                    Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, "Ответ слишком длинный (более 300 символов).", 3000);
-                    return;
-                }
-                DateTime now = DateTime.Now;
-                ExtPlayer target = (ExtPlayer) NAPI.Player.GetPlayerFromName(Reports[repID].Author);
-                if (!target.IsCharacterData()) Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, "Игрок не найден!", 3000);
-                else
-                {
-                    Trigger.SendChatMessage(target, $"~o~Ваш вопрос: {Reports[repID].Question}");
-                    Trigger.SendChatMessage(target, $"{ChatColors.Report}Администратор {player.Name} ({player.Value}): {response}");
-                    TimeSpan responsetime = Reports[repID].OpenedDate - now;
-                    //Notify.Send(target, NotifyType.Info, NotifyPosition.BottomCenter, $"Ответ от {player.Name}: {response}", 7000);
-                    EventSys.SendCoolMsg(target,"Ответ на репорт", player.Name, $"{response}", "", 10000);
-                    Trigger.ClientEvent(target, "StartDangerButtonSound_client", "sounds/icq.mp3");
-                    
-                    Trigger.SendToAdmins(Main.ServerSettings.MinAdminLvlReport, $"{ChatColors.Report}[A][{responsetime.ToString("mm\\:ss")}] {player.Name}({player.Value}) для {target.Name}({target.Value}): {response}");
-                }
-
-                Trigger.SetTask(async () =>
-                {
-                    try
-                    {
-                        await using var db = new ServerBD("MainDB");//В отдельном потоке
-
-                        await db.Questions
-                            .Where(v => v.ID == repID)
-                            .Set(v => v.Respondent, sessionData.Name)
-                            .Set(v => v.Response, response)
-                            .Set(v => v.Status, (sbyte) 1)
-                            .Set(v => v.Closed, now)
-                            .UpdateAsync();
-                    }
-                    catch (Exception e)
-                    {
-                        Debugs.Repository.Exception(e);
-                    }
-                });
-                
-                Remove(repID);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"AddAnswer Exception: {e.ToString()}");
-            }
-        }
-        
-        private static void Remove(int ID_, ExtPlayer someone = null, bool force = false)
-        {
-            try
-            {
-                if (someone == null)
-                {
-                    foreach (ExtPlayer foreachPlayer in Main.AllAdminsOnline)
-                    {
-                        try
-                        {
-                            var foreachCharacterData = foreachPlayer.GetCharacterData();
-                            if (foreachCharacterData == null) continue;
-                            if (foreachCharacterData.AdminLVL < Main.ServerSettings.MinAdminLvlReport) continue;
-                            Trigger.ClientEvent(foreachPlayer, "delreport", ID_);
-                        }
-                        catch (Exception e)
-                        {
-                            Log.Write($"Remove Foreach Exception: {e.ToString()}");
-                        }
-                    }
-                    if (Reports.ContainsKey(ID_)) Reports.Remove(ID_);
-                }
-                else
-                {
-                    var someoneCharacterData = someone.GetCharacterData();
-                    if (someoneCharacterData == null) return;
-                    if (someoneCharacterData.AdminLVL < Main.ServerSettings.MinAdminLvlReport) return;
-                    Trigger.ClientEvent(someone, "delreport", ID_);
-                    if (force && Reports.ContainsKey(ID_)) Reports.Remove(ID_);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"Remove Exception: {e.ToString()}");
-            }
+            });
         }
     }
 }

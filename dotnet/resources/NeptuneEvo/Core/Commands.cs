@@ -6025,7 +6025,7 @@ namespace NeptuneEvo.Core
                 if (sessionData == null) return;
                 var characterData = player.GetCharacterData();
                 if (characterData == null) return;
-                if (message.Length <= 5 || message.Length > 150)
+                if (string.IsNullOrWhiteSpace(message) || message.Trim().Length <= 5 || message.Length > 150)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.MsgLonger5Shorter150), 3000);
                     return;
@@ -6046,7 +6046,7 @@ namespace NeptuneEvo.Core
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoReportMute), 3000);
                     return;
                 }
-                if (ReportSys.Reports.Values.FirstOrDefault(p => p.Author == player.Name && !p.Status) != null)
+                if (ReportSys.HasOpen(player))
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouInQueueReport), 5000);
                     return;
