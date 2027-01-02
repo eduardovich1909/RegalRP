@@ -272,3 +272,27 @@ test('seventh group includes original Japanese and electric specifications witho
   assert.equal(byModel.mbe420.fields.fMass,1700);
   assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
 });
+
+test('eighth group distinguishes classics and modern luxury without assuming unknown trims',async()=>{
+  const {handlingCandidates}=await import('../src_client/vehicle/handlingCandidates.ts');
+  const byModel=Object.fromEntries(handlingCandidates.map(p=>[p.model,p]));
+  const c=createHandlingController(handlingCandidates);
+  for(const name of ['dawn','ftype','rrsvr','escalade900','datsun','eldorado59','impala67','ffastback66']){
+    const p=byModel[name];assert.ok(p,'missing '+name);assert.equal(p.state,'candidate');validateProfile(p);
+    assert.ok(p.reference.sources.length);
+    assert.equal(c.apply(car(joaat(name))).status,'unknown');
+    if(p.reference.massKg===undefined)assert.equal(p.fields.fMass,undefined);
+    if(p.reference.maxKmh===undefined)assert.equal(p.fields.fInitialDriveMaxFlatVel,undefined);
+  }
+  assert.equal(byModel.dawn.fields.fMass,2560);
+  assert.equal(byModel.dawn.reference.maxKmh,250);
+  assert.equal(byModel.ftype.reference.zeroTo100Seconds,4.2);
+  assert.equal(byModel.rrsvr.reference.maxKmh,280);
+  assert.equal(byModel.escalade900.fields.fDriveBiasFront,undefined);
+  assert.equal(byModel.datsun.fields.fMass,undefined);
+  assert.equal(byModel.datsun.fields.fInitialDriveMaxFlatVel,undefined);
+  assert.equal(byModel.eldorado59.fields.fMass,undefined);
+  assert.equal(byModel.impala67.fields.nInitialDriveGears,undefined);
+  assert.equal(byModel.g636x6,undefined);
+  assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
+});
