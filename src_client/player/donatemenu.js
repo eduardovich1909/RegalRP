@@ -233,6 +233,7 @@ const colorList = [
     "yellow",
     "pink",
     "red",
+    "white",
 ]
 
 const getCasesData = (item) => {
@@ -252,14 +253,12 @@ const getCasesData = (item) => {
             title: itemData[0],
             image: itemData[1],
             color: colorList[itemData[2]],
-            itemId: Number.isSafeInteger(itemData[3])&&itemData[3]>0?itemData[3]:null,
+            itemId: Number.isSafeInteger(itemData[3])&&itemData[3]!==0?itemData[3]:null,
             data: typeof itemData[4]==='string'?itemData[4]:'',
         })
     });
 
-    items.sort(function(a, b) {
-        return a.color - b.color;
-    })
+    // Preserve authoritative reward order.
 
     returnItem.items = items;
 
