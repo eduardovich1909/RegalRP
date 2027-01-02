@@ -1,28 +1,43 @@
-let groupName = "";
 import { onDestroy } from 'svelte';
+import rpc from 'rage-rpc';
+
+// A group belongs to an actual mounted view, not just its name. Outgoing
+// transitions and nested legacy groups may finish after a replacement mounts.
+const groups = [];
+const currentGroup = () => groups[groups.length - 1];
 
 export let setGroup = (_groupName) => {
-    groupName = _groupName;
-
+    const group = { name: _groupName, alive: true };
+    groups.push(group);
     onDestroy(() => {
+        group.alive = false;
+        // Existing child teardown hooks save pending rank/access edits during
+        // destruction. Retain the old route until those synchronous hooks run,
+        // but remove only this registration, never a succeeding view.
         setTimeout(() => {
-            groupName = "";
-        }, 0)
+            const index = groups.indexOf(group);
+            if (index !== -1) groups.splice(index, 1);
+        }, 0);
     });
 }
 
 export let executeClientToGroup = (eventName, ...args) => {
-    //console.log(`[debug] Execute client ${eventName}: ${args}`);
-    if(window.mp !== undefined)
-        window.mp.trigger("client" + groupName + eventName, ...args);
+    const group = currentGroup();
+    if (group && window.mp !== undefined)
+        window.mp.trigger("client" + group.name + eventName, ...args);
 }
 
-import rpc from 'rage-rpc';
 export let executeClientAsyncToGroup = async (eventName, ...args) => {
-    if(window.mp !== undefined)
-        return await rpc.callClient ("rpc" + groupName + eventName, ...args);
-
-    return null;
+    const group = currentGroup();
+    const isCurrent = () => group.alive && currentGroup()?.name === group.name;
+    if (!group?.alive || window.mp === undefined) return null;
+    try {
+        const result = await rpc.callClient("rpc" + group.name + eventName, ...args);
+        return isCurrent() ? result : null;
+    } catch (error) {
+        if (isCurrent()) throw error;
+        return null;
+    }
 }
 
 /////
