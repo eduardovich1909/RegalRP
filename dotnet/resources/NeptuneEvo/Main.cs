@@ -3077,8 +3077,6 @@ namespace NeptuneEvo
                 if (!characterData.Achievements[16])
                 {
                     characterData.Achievements[16] = true;
-                    Notify.Send(player, NotifyType.Alert, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RbBonus1), 30000);
-                    Notify.SendToKey(player, NotifyType.Alert, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RbBonus2), 30000, 21);
                 }
             }
             catch (Exception e)
