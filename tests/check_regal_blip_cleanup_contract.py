@@ -10,9 +10,11 @@ for title in ('Полуостров','Танцпол','Остров','Кафе S
     assert f'new GpsItem("{title}"' not in gps, f'F3 still offers removed location: {title}'
 for title in ('Клуб Bahama Mamas West','Клуб Vanilla','Клуб Tequilla'):
     assert f'Main.BlipData(121, "{title}"' in fabrication and f'new GpsItem("{title}"' in gps
-for title in ('Склад','Мебельный магазин','Продавец питомцев','Черный рынок','Суд'):
-    assert f'new GpsItem("{title}"' in gps
-print('PASS eight owner-approved decorative blips and six matching F3 entries removed; active locations preserved')
+for title in ('Склад','Мебельный магазин','Продавец питомцев','Суд','Главный рынок'):
+    assert f'new GpsItem("{title}"' in gps, f'active location missing: {title}'
+for title in ('Черный рынок','Чёрный рынок'):
+    assert f'new GpsItem("{title}"' not in gps, 'retired black market must not appear in F3'
+print('PASS eight decorative blips, retired black market GPS and six matching F3 entries removed; active locations preserved')
 # The owner approved all illustrated replacement options except car showrooms.
 biz=(root/'Core/Businesses.cs').read_text();import re
 blips=biz.split('public static int[] BlipByType = new int[16]',1)[1].split('};',1)[0]
