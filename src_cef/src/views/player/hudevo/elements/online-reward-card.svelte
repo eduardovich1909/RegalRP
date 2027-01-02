@@ -1,8 +1,8 @@
 <script>
     import {onlineRewardRows,rewardResetLabel} from 'api/online-reward.mjs';
-    export let state;
-    $: rows=onlineRewardRows(state);
-    $: reset=rewardResetLabel(state);
+    let {state}=$props();
+    let rows=$derived(onlineRewardRows(state));
+    let reset=$derived(rewardResetLabel(state));
 </script>
 {#if rows.length}
 <div class="hudevo__quest regal-online-reward-card" aria-label="Ежедневная активность" data-reward-day={state.rewardDay}>
@@ -13,7 +13,7 @@
             <strong>+{row.amount} RB</strong>
         </div>
         <div class="regal-online-reward-track" role="progressbar" aria-label={row.goal+' минут активной игры'} aria-valuemin="0" aria-valuemax={row.goal} aria-valuenow={row.minutes}>
-            <i style:width={row.fraction*100+'%'} class:claimed={row.claimed}></i>
+            <i style:width={row.fraction*100+'%'} class={row.claimed?'claimed':''}></i>
         </div>
     {/each}
     <div class="regal-online-reward-meta">

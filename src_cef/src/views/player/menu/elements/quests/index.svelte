@@ -43,13 +43,13 @@
     const itemInfo = id => window.getItem?.(id);
     const itemArt = id => { const info=itemInfo(id); return info ? getPng({ItemId:id,Data:''},info) : ''; };
 </script>
-<svelte:window on:keyup={handleArrowKeys} />
+<svelte:window onkeyup={handleArrowKeys} />
 <div id="questsnewlist" class="regal-quest-layout">
     <aside class="regal-quest-list">
         <div class="regal-quest-list-header"><h2>Активные задания</h2><span>{QuestsList.length+(daily?1:0)}</span></div>
         {#if daily}<button type="button" class="regal-quest-entry" class:active={dailySelected} aria-pressed={dailySelected} onclick={()=>selectedActor=dailyActor}><span class="regal-quest-entry-icon"><CharacterIcon name="rewards"/></span><span><strong>Ежедневная активность</strong><small>{dailyDone} из 2 наград</small></span><span class="regal-quest-arrow">›</span></button>{/if}
         {#each QuestsList as entry (entry.ActorName)}
-            <button type="button" class="regal-quest-entry" class:active={!dailySelected&&quest===entry} aria-pressed={!dailySelected&&quest===entry} on:click={()=>selectedActor=entry.ActorName}>
+            <button type="button" class="regal-quest-entry" class:active={!dailySelected&&quest===entry} aria-pressed={!dailySelected&&quest===entry} onclick={()=>selectedActor=entry.ActorName}>
                 <span class="regal-quest-entry-icon"><CharacterIcon name="quests"/></span>
                 <span><strong>{entry.Title}</strong><small>{Math.min(entry.Stage,entry.Tasks.length)} из {entry.Tasks.length} этапов</small></span>
                 <span class="regal-quest-arrow">›</span>
@@ -89,8 +89,8 @@
             </section>
         {/if}
         <footer class="regal-quest-actions">
-            <button type="button" class="regal-quest-action primary" on:click={onRoute}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m3 11 18-8-8 18-2-8-8-2Z"/></svg>Построить маршрут <kbd>ENTER</kbd></button>
-            <button type="button" class="regal-quest-action" on:click={onSelect}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m8 3 8 0-1 6 4 4v2H5v-2l4-4-1-6Zm4 12v6"/></svg>{quest.ActorName===$selectQuest?'Открепить':'Закрепить'} <kbd>Z</kbd></button>
+            <button type="button" class="regal-quest-action primary" onclick={onRoute}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m3 11 18-8-8 18-2-8-8-2Z"/></svg>Построить маршрут <kbd>ENTER</kbd></button>
+            <button type="button" class="regal-quest-action" onclick={onSelect}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m8 3 8 0-1 6 4 4v2H5v-2l4-4-1-6Zm4 12v6"/></svg>{quest.ActorName===$selectQuest?'Открепить':'Закрепить'} <kbd>Z</kbd></button>
         </footer>
     </section>
     {:else}
