@@ -71,16 +71,10 @@ gm.events.add('donbuy', (id, data, surname) => {
             var newname = data + "_" + surname;
             mp.events.callRemote("donate", id, newname);
         }
-        else if(id === 999) {
-            if(data.length <= 0 || data.length > 50) {
-                mp.events.call('notify', 1, 9, translateText("Неправильный формат логина"), 3000);
-                return;
-            }
-            if(surname < 25 || surname > 9999) {
-                mp.events.call('notify', 1, 9, translateText("За раз можно отправить от 25 до 9.999 RedBucks"), 3000);
-                return;
-            }
-            mp.events.callRemote("giftdonate", data, surname);
+        else if(id === 999 || id === '999') {
+            // Reject stale gift-menu actions locally; RB are account-bound.
+            mp.events.call('notify', 1, 9, translateText("Премиальная валюта привязана к аккаунту. Передача другим игрокам недоступна."), 5000);
+            return;
         } else mp.events.callRemote("donate", id, data);
 
         //global.menuClose();

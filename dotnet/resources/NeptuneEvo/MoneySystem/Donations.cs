@@ -254,69 +254,11 @@ namespace NeptuneEvo.MoneySystem
         {
             try
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                login = login.ToLower();
-                if (login.Equals(accountData.Login)) return;
-                if (sum < 25 || sum > 9999)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RbTransferLimit), 3000);
-                    return;
-                }
-                if (accountData.RedBucks < sum)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
-                    return;
-                }
-                if (DateTime.Now < sessionData.TimingsData.NextGiftDonate)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Cooldown5min), 3000);
-                    return;
-                }
-                if (characterData.AdminLVL <= 5) sessionData.TimingsData.NextGiftDonate = DateTime.Now.AddMinutes(5);
-                else sessionData.TimingsData.NextGiftDonate = DateTime.Now.AddSeconds(10);
-                using MySqlCommand cmd = new MySqlCommand
-                {
-                    CommandText = "SELECT redbucks FROM `accounts` WHERE `login`=@lg"
-                };
-                cmd.Parameters.AddWithValue("@lg", login);
-                using DataTable result = MySQL.QueryRead(cmd);
-                if (result == null || result.Rows.Count == 0)
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RecoveryCantFind), 3000);
-                    return;
-                }
-                int targetrb = Convert.ToInt32(result.Rows[0]["redbucks"]);
-                UpdateData.RedBucks(player, -sum, msg: $"Подарок {login}");
-
-                using MySqlCommand cmdAccounts = new MySqlCommand
-                {
-                    CommandText = "UPDATE `accounts` SET `redbucks`=@val0 WHERE `login`=@val1; UPDATE `accounts` SET `redbucks`=@val2 WHERE `login`=@val3"
-                };
-                cmdAccounts.Parameters.AddWithValue("@val0", accountData.RedBucks);
-                cmdAccounts.Parameters.AddWithValue("@val1", accountData.Login);
-                ExtPlayer target = Accounts.Repository.GetPlayerToLogin(login);
-                var targetAccountData = target.GetAccountData();
-                if (targetAccountData == null)
-                {
-                    UpdateData.RedBucks(target, sum, msg: $"Подарок от {accountData.Login}");
-                    cmdAccounts.Parameters.AddWithValue("@val2", targetAccountData.RedBucks);
-                    cmdAccounts.Parameters.AddWithValue("@val3", targetAccountData.Login);
-                    Notify.Send(target, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы получили подарок: {sum} RedBucks от {player.Name.Replace('_', ' ')} ({player.Value})!", 5000);
-                }
-                else
-                {
-
-                    targetrb += sum;
-                    cmdAccounts.Parameters.AddWithValue("@val2", targetrb);
-                    cmdAccounts.Parameters.AddWithValue("@val3", login);
-                }
-                MySQL.Query(cmdAccounts);
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SucGiftRb, sum, login), 5000);
+                // Retired peer-to-peer RB transfer. Keep the remote event as a
+                // rejection-only endpoint for old clients and direct invocations.
+                if (player.GetSessionData()?.IsConnect != true || player.GetAccountData() == null) return;
+                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter,
+                    "Премиальная валюта привязана к аккаунту. Передача другим игрокам недоступна.", 5000);
             }
             catch (Exception e)
             {
@@ -329,6 +271,13 @@ namespace NeptuneEvo.MoneySystem
         {
             try
             {
+                // Do not let an old gift-menu action fall through to the
+                // legacy donate handler's balance-persistence path.
+                if (id == 999)
+                {
+                    GiftDonate(player, data, 0);
+                    return;
+                }
                 var accountData = player.GetAccountData();
                 if (accountData == null) return;
                 Type type = (Type)id;
