@@ -60,6 +60,9 @@
             },
         ],
         chart: {
+            // ApexCharts creates SVG text at runtime, outside the compiled CSS
+            // pass. Its inline presentation style can resolve the same token.
+            fontFamily: "var(--regal-ui-font)",
             type: "area",
             height: 250,
             zoom: {

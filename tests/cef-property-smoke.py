@@ -21,6 +21,7 @@ with sync_playwright() as p:
     if(args[0]==='client.phone.loadProperty')setTimeout(()=>window.listernEvent('phoneMainPropertyLoad'),10);
     if(args[0]==='client.phone.house.load')setTimeout(()=>window.listernEvent('phoneHouseInit'),10);
     if(args[0]==='client.phone.business.load')setTimeout(()=>window.listernEvent('phoneBusinessInit'),10);
+    if(args[0]==='client.phone.business.loadStats')setTimeout(()=>window.listernEvent('phoneBusinessStatsInit',JSON.stringify([['2027-01-01',1200],['2027-01-02',2450],['2027-01-03',1990]]),'[]','[]'),10);
     if(args[0]!=='__rpc:process')return;const req=JSON.parse(args[1]);if(!req.req)return;
     const mock={'rpc.phone.isCall':false,'rpc.phone.settings.wallpaper':'','rpc.phone.getMessages':'[]','rpc.phone.getRecents':'[]','rpc.phone.getCurrentWeather':JSON.stringify({weatherId:1,hour:13,minute:0,temp:18}),'rpc.phone.getWeather':'[]','rpc.phone.settings.display':JSON.stringify({brightness:100,doNotDisturb:false}),
     'rpc.phone.propertyCatalog':JSON.stringify(window.__catalog),'rpc.phone.house.snapshot':JSON.stringify(window.__houseSnapshot),'rpc.phone.house.houseData':JSON.stringify(window.__house),'rpc.phone.house.getStats':'["leavehouse"]','rpc.phone.house.residentsData':'{}',
@@ -104,10 +105,21 @@ with sync_playwright() as p:
   assert root.get_by_role('button',name='Активные заказы',exact=True).count()==0
   assert page.evaluate("window.__regalCalls.some(c=>c[0]==='client.phone.business.load'&&c[1]===94)")
   if snapshot:phone.locator('.newphone__image').screenshot(path=f'{snapshot}/business-{width}.png')
+  root.get_by_role('button',name='Статистика за месяц',exact=False).click()
+  chart=phone.locator('.apexcharts-title-text');chart.wait_for();assert 'Статистика' in chart.text_content()
+  assert 'Proxima Nova' in chart.evaluate('e=>getComputedStyle(e).fontFamily'),chart.evaluate('e=>getComputedStyle(e).fontFamily')
+  assert 'Regal Inter' in chart.evaluate('e=>getComputedStyle(e).fontFamily')
+  cdp=page.context.new_cdp_session(page);cdp.send('DOM.enable');cdp.send('CSS.enable')
+  root_id=cdp.send('DOM.getDocument')['root']['nodeId'];node=cdp.send('DOM.querySelector',{'nodeId':root_id,'selector':'.apexcharts-title-text'})['nodeId']
+  fonts=cdp.send('CSS.getPlatformFontsForNode',{'nodeId':node})['fonts']
+  assert any(f['glyphCount']>0 and 'inter' in f['familyName'].lower() for f in fonts),fonts
+  root.get_by_text('Назад',exact=True).click()
+  root.locator('.rp-profit b').wait_for()
+
   page.evaluate("window.__catalog={state:'error',scope:null,rows:[{type:1,isOwner:true,id:99}]}");back.click();root.get_by_text('Не удалось загрузить имущество',exact=True).wait_for();assert cards.count()==0
   page.evaluate("window.__catalog={state:'ready',scope:111,rows:[{type:1,isOwner:true,id:99}]}");root.get_by_role('button',name='Повторить',exact=True).click();root.get_by_text('Не удалось загрузить имущество',exact=True).wait_for();assert cards.count()==0
   page.evaluate("window.__catalog={state:'ready',scope:123,rows:[]}");root.get_by_role('button',name='Повторить',exact=True).click();root.get_by_text('Имущества нет',exact=True).wait_for();assert cards.count()==0
   assert not errs,errs
-  print(f'PASS {width}x{height}: real scoped property rows, filters, resident restrictions, exact business and distinct error/empty')
+  print(f'PASS {width}x{height}: real scoped property rows, filters, resident restrictions, exact business, actual SVG chart font, and distinct error/empty')
   page.close()
  browser.close()

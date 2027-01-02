@@ -30,5 +30,7 @@ ast.walkDecls(d=>{
 assert.ok(token && text>250 && shorthand>50,{token,text,shorthand});
 for(const family of ['inv-item','inventoryicons','phoneicons','hudevoicon','gamemenu','icomoon','houseicon','auth'])assert.ok(iconFamilies.has(family),family);
 assert.ok(!/url\([^)]*proxima[^)]*\)/i.test(css),'no proprietary font URL baked into distribution');
+const chart=fs.readFileSync(path.join(root,'src_cef/src/views/player/hudevo/phonenew/components/property/business/stats.svelte'),'utf8');
+assert.match(chart,/fontFamily:\s*["']var\(--regal-ui-font\)["']/,'runtime chart selects shared family');
 console.log('PASS actual CEF bundle typography:',text,'text font-family declarations,',shorthand,'text shorthand,',iconFamilies.size,'checked icon maps preserved');
 console.log('Untouched compiled family audit:',JSON.stringify([...untouched.keys()].sort()));
