@@ -1,0 +1,24 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const events={},remote=[],scripts=[];
+let menus=false;
+const env={global:{loggedin:true,isAdmin:false,regalUiActor:42,binderFunctions:{},renderName:{'500ms':'tick'},menuCheck:()=>menus,menuOpen:()=>menus=true,menuClose:()=>menus=false},
+gm:{events:{add:(name,cb)=>events[name]=cb}},mp:{events:{callRemote:(...args)=>remote.push(args)},gui:{emmit:script=>scripts.push(script)}},setTimeout:()=>{}};
+vm.runInNewContext(fs.readFileSync(new URL('../src_client/admin/regal-panel.js',import.meta.url),'utf8'),env);
+const open=env.global.binderFunctions.RegalAdminOpen;
+open();assert.equal(remote.length,0);
+env.global.isAdmin=true;open();assert.equal(remote[0][0],'server.regal.admin.snapshot');assert.equal(scripts.length,0);
+const request=remote[0][1];
+const snap={code:'ready',request,scope:'scope',actor:{uuid:42,rank:3,name:'Actual'},players:[{key:'target',uuid:17,actions:['player.kick']}],vehicles:[],actions:[]};
+events['client.regal.admin.snapshot'](JSON.stringify({...snap,request:'old'}));assert.equal(scripts.length,0);
+events['client.regal.admin.snapshot'](JSON.stringify(snap));assert(scripts[0].includes('PlayerRegalAdmin'));assert(menus);
+events['client.regal.admin.submit']('a'.repeat(32),'scope','player.ban','target','{}','');assert.equal(remote.length,1);
+events['client.regal.admin.submit']('a'.repeat(32),'scope','player.kick','target','{"reason":"test"}','');assert.equal(remote.length,2);
+events['client.regal.admin.submit']('b'.repeat(32),'scope','player.kick','target','{"reason":"test"}','');assert.equal(remote.length,2);
+events['client.regal.admin.result'](JSON.stringify({request:'a'.repeat(32),scope:'scope',actionId:'player.kick',code:'confirmation',confirmationToken:'q'}));
+assert(scripts.at(-1).includes('regalAdminResult'));
+events['client.regal.admin.submit']('b'.repeat(32),'scope','player.kick','target','{"reason":"test"}','q');assert.equal(remote.length,3);
+events['client.character.selection.accepted'](43);assert(scripts.at(-1).includes('regalAdminSnapshot'));
+events['client.regal.admin.submit']('c'.repeat(32),'scope','player.kick','target','{}','q');assert.equal(remote.length,3);
+console.log('PASS native F6 request/authorization, capability filtering, stale reply, busy action, actor invalidation');

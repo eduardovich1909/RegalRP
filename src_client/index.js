@@ -314,6 +314,7 @@ require('./utils/validator.ts');
 
 require('./player/protection.js');
 require('./admin/esp.js');
+require('./admin/regal-panel.js');
 require('./admin/markerteleport.js');
 require('./admin/noclip.js');
 require("./admin/spectate.js");
