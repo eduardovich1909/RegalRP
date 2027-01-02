@@ -54,6 +54,17 @@
 		if(value===true && session>navigationSession){navigationCatalog=snapshot;navigationSession=session;navigationVisible=true;}
 		else if(value===false&&session===navigationSession){navigationVisible=false;navigationCatalog=null;}
 	} };
+	import PlayerClubMenu from '@/views/player/clubMenu/index.svelte';
+	import {normalize as normalizeClubCatalog} from 'api/club-menu.mjs';
+	let clubVisible=false,clubSession=0,clubCatalog=null;
+	window.regalClubMenu={
+		setOpen(value,session,snapshot){
+			if(!Number.isSafeInteger(session)||session<=0)return;
+			if(value===true&&session>clubSession){const catalog=normalizeClubCatalog(snapshot);if(!catalog)return;clubCatalog=catalog;clubSession=session;clubVisible=true;}
+			else if(value===false&&session===clubSession){clubVisible=false;clubCatalog=null;}
+		},
+		setCatalog(session,snapshot){const catalog=normalizeClubCatalog(snapshot);if(clubVisible&&session===clubSession&&catalog&&catalog.club===clubCatalog?.club)clubCatalog=catalog;}
+	};
 	import PlayerLift from '@/views/player/lift/index.svelte';
 	import PlayerGasStation from '@/views/player/gasStation/index.svelte';
 	import PlayerBreakingLock from '@/views/player/breakingLock/index.svelte';
@@ -399,6 +410,9 @@
 	<PlayerHud visible={$router.PlayerHud} />
 	{#if navigationVisible && $router.PlayerHud && !$router.PlayerGameMenu && !$router.PlayerInventory && !$router.popup}
 		{#key navigationSession}<PlayerNavigation session={navigationSession} initialCatalog={navigationCatalog}/>{/key}
+	{/if}
+	{#if clubVisible && clubCatalog && $router.PlayerHud && !$router.PlayerGameMenu && !$router.PlayerInventory && !$router.popup}
+		{#key clubSession}<PlayerClubMenu session={clubSession} catalog={clubCatalog}/>{/key}
 	{/if}
 	<!--<svelte:component this={Views.PlayerGameMenu} visible={$router.PlayerGameMenu} />
 	<svelte:component this={Views.PlayerHud} visible={$router.PlayerHud} />

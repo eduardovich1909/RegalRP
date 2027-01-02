@@ -1,0 +1,16 @@
+/* Reusable in-world menu frame: no GTA sprite header or fullscreen scrim. */
+.regal-compact-menu{position:fixed;left:2.25vw;top:50%;transform:translateY(-50%);z-index:85;width:clamp(285px,19.4vw,372px);max-width:calc(100vw - 38px);max-height:72vh;overflow:hidden;display:flex;flex-direction:column;gap:13px;box-sizing:border-box;background:rgba(9,10,12,.94);border:1px solid rgba(255,255,255,.15);border-radius:13px;padding:15px;color:#f5f5f7;font:400 14px/1.35 'Regal Inter',Inter,Arial,sans-serif;pointer-events:auto;box-shadow:0 8px 26px rgba(0,0,0,.18)}
+.regal-compact-menu *{box-sizing:border-box}
+.regal-compact-header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.regal-compact-header>div{min-width:0}
+.regal-compact-header span{display:block;color:#a3a3a8;font-size:11px;line-height:1.2;margin-bottom:3px}
+.regal-compact-header h2{font:700 21px/1.15 'Regal Inter',Inter,Arial,sans-serif;margin:0;overflow-wrap:anywhere;min-width:0}
+.regal-compact-menu button{font:inherit;cursor:pointer;border:1px solid transparent;background:transparent;color:inherit}
+.regal-compact-menu button:focus-visible{outline:2px solid #f5f5f7;outline-offset:2px}
+.regal-compact-close{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:8px;background:#1c1c1e!important;color:#c7c7cc!important;padding:0}
+.regal-compact-close svg{width:17px;height:17px}
+.regal-compact-close:hover,.regal-compact-close.selected{border-color:#ececee;color:#fff!important}
+.regal-compact-body{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin;scrollbar-color:#4b4b4d transparent}
+@media(max-height:760px){.regal-compact-menu{max-height:80vh;gap:9px;padding:12px}.regal-compact-header h2{font-size:19px}.regal-compact-body{gap:5px}}
+
+.regal-compact-menu.wide{width:clamp(420px,32.2vw,618px);gap:17px;padding:18px;max-height:78vh}.regal-compact-menu.wide .regal-compact-header h2{font-size:25px}.regal-compact-menu.wide .regal-compact-header span{font-size:12px}.regal-compact-menu.wide .regal-compact-body{gap:12px}@media(max-width:620px){.regal-compact-menu.wide{width:calc(100vw - 28px);max-width:calc(100vw - 28px);left:14px;padding:12px}}

@@ -465,50 +465,69 @@ namespace NeptuneEvo.Fractions
         }
 
         #region Buy Menu
+        private static bool IsLiveClubActor(ExtPlayer player)
+        {
+            if(player==null||!player.Exists)return false;
+            var character=player.GetCharacterData();
+            return character?.IsSpawned==true&&player.GetSessionData()?.IsConnect==true&&ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player);
+        }
+        private static bool CanManageClub(ExtPlayer player,int club)
+        {
+            var character=player.GetCharacterData();
+            var member=player.GetFractionMemberData();
+            var fraction=member==null?null:Manager.GetFractionData(member.Id);
+            return character!=null&&member!=null&&member.UUID==character.UUID&&ReferenceEquals(Manager.GetFractionMemberData(character.UUID),member)&&
+                fraction!=null&&ClubMenuRules.CanManage(club,fraction.Id,member.Rank,fraction.LeaderRank());
+        }
+        private static void SendClubCatalog(ExtPlayer player,int club,string eventName)
+        {
+            lock(Manager.MembershipGate)
+            {
+                if(!IsLiveClubActor(player)||!ClubMenuRules.KnownClub(club)||!ClubsStocks.TryGetValue(club,out var row)||!DrinksInClubs.TryGetValue(club,out var drinks)||drinks.Count!=3||
+                    CustomColShape.GetDataToEnum(player,ColShapeEnums.BuyPoints)!=club)return;
+                var prices=new List<int>();
+                foreach(var basePrice in DrinksPrices)
+                {
+                    if(!ClubMenuRules.TryPrice(basePrice,row.PriceModifier,out var price))return;
+                    prices.Add(price);
+                }
+                var manager=CanManageClub(player,club);
+                var stock=new List<int>{row.Materials,row.Alco1,row.Alco2,row.Alco3};
+                var itemIds=drinks.Select(item=>(int)item).ToList();
+                Trigger.ClientEvent(player,eventName,club,row.PriceModifier,manager,stock,prices,manager&&player.IsFractionLeader(club),itemIds);
+            }
+        }
         [Interaction(ColShapeEnums.BuyPoints)]
         public static void OnBuyPoints(ExtPlayer player, int club)
         {
-            try
-            {
-                if (!player.IsCharacterData()) return;
-                var memberFractionData = player.GetFractionMemberData();
-                var isOwner = false;
-                if (memberFractionData != null)
-                {
-                    var fractionData = Manager.GetFractionData(memberFractionData.Id);
-                    if (fractionData != null)
-                        isOwner = (fractionData.Id == club && memberFractionData.Rank >= (fractionData.LeaderRank() - 1));
-                }
-               
-                var stock = new List<int>()
-                {
-                    ClubsStocks[club].Materials,
-                    ClubsStocks[club].Alco1,
-                    ClubsStocks[club].Alco2,
-                    ClubsStocks[club].Alco3,
-                };
-                Trigger.ClientEvent(player, "openAlco", club, ClubsStocks[club].PriceModifier, isOwner, stock);
-            }
-            catch (Exception e)
-            {
-                Log.Write($"OpenBuyAlcoholMenu Exception: {e.ToString()}");
-            }
+            try{SendClubCatalog(player,club,"openAlco");}
+            catch(Exception e){Log.Write($"OpenBuyAlcoholMenu Exception: {e}");}
         }
         [RemoteEvent("menu_alco")]
-        public static void RemoteEvent_alcoMenu(ExtPlayer player, int action, int index)
+        public static void RemoteEvent_alcoMenu(ExtPlayer player, int action, int index, int club, int expectedPrice)
         {
+            // Existing faction inventory operations use this lock order. Hold
+            // both through the authoritative permission check and mutation.
+            lock(Chars.Repository.InventoryDragGate)
+            lock(Manager.MembershipGate)
             try
             {
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                var fractionId = CustomColShape.GetDataToEnum(player, ColShapeEnums.BuyPoints);
-                if (fractionId == (int)ColShapeData.Error) return;
-                var fractionData = Manager.GetFractionData(fractionId);
-                if (fractionData == null)
-                    return;
-                
-                List<int> alcoCounts = new List<int>() { ClubsStocks[fractionId].Alco1, ClubsStocks[fractionId].Alco2, ClubsStocks[fractionId].Alco3 };
-                ItemId invItem = DrinksInClubs[fractionId][index];
+                if(!IsLiveClubActor(player))return;
+                var characterData=player.GetCharacterData();
+                var fractionId=CustomColShape.GetDataToEnum(player,ColShapeEnums.BuyPoints);
+                if(!ClubMenuRules.ValidRequest(action,index,club,fractionId)||!ClubsStocks.TryGetValue(fractionId,out var clubStock)||!DrinksInClubs.TryGetValue(fractionId,out var drinks)||index>=drinks.Count)return;
+                var fractionData=Manager.GetFractionData(fractionId);
+                if(fractionData==null)return;
+                var manager=CanManageClub(player,fractionId);
+                if(!ClubMenuRules.CanPerform(action,manager,manager&&player.IsFractionLeader(fractionId)))return;
+                if(!ClubMenuRules.TryPrice(DrinksPrices[index],clubStock.PriceModifier,out var authoritativePrice))return;
+                if(action==0&&!ClubMenuRules.QuoteMatches(DrinksPrices[index],clubStock.PriceModifier,expectedPrice))
+                {
+                    Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Цена изменилась. Проверьте стоимость.",3000);
+                    SendClubCatalog(player,fractionId,"client.club.update");return;
+                }
+                var alcoCounts=new List<int>{clubStock.Alco1,clubStock.Alco2,clubStock.Alco3};
+                ItemId invItem=drinks[index];
 
                 switch (action)
                 {
@@ -520,7 +539,7 @@ namespace NeptuneEvo.Fractions
                             return;
                         }
                         if (Chars.Repository.isFreeSlots(player, invItem) != 0) return;
-                        int price = Convert.ToInt32(DrinksPrices[index] * ClubsStocks[fractionId].PriceModifier);
+                        int price = authoritativePrice;
                         if (UpdateData.CanIChange(player, price, true) != 255) return;
                         using var treasury=fractionData.Treasury.TryAcquire();
                         if(price<0||treasury==null||!treasury.CanAdjust(price)||!MoneySystem.Wallet.Change(player,-price))return;
@@ -562,6 +581,7 @@ namespace NeptuneEvo.Fractions
                         ClubsStocks[fractionId].UpdateLabel();
                         //OpenBuyAlcoholMenu(player);
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили {Chars.Repository.ItemsInfo[invItem].Name}", 3000);
+                        SendClubCatalog(player,fractionId,"client.club.update");
                         return;
                     }
                     case 1: // take
@@ -609,6 +629,7 @@ namespace NeptuneEvo.Fractions
                         ClubsStocks[fractionId].UpdateLabel();
                         //OpenBuyAlcoholMenu(player);
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы взяли {Chars.Repository.ItemsInfo[invItem].Name}. На складе {alcoCounts[index] - 1}шт", 3000);
+                        SendClubCatalog(player,fractionId,"client.club.update");
                         return;
                     case 2: // craft
                         if (alcoCounts[index] >= 80)
@@ -642,6 +663,7 @@ namespace NeptuneEvo.Fractions
                         ClubsStocks[fractionId].UpdateLabel();
                         //OpenBuyAlcoholMenu(player);
                         Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы скрафтили {Chars.Repository.ItemsInfo[invItem].Name}. На складе {alcoCounts[index] + 1}шт", 3000);
+                        SendClubCatalog(player,fractionId,"client.club.update");
                         return;
                     case 3: // setprice
                         Trigger.ClientEvent(player, "openInput", "Установить цену", "Введите цену для алкоголя в процентах", 3, "club_setprice");
@@ -658,11 +680,13 @@ namespace NeptuneEvo.Fractions
         }
         public static void SetAlcoholPrice(ExtPlayer player, int price)
         {
+            lock(Manager.MembershipGate)
             try
             {
-                if (!player.IsCharacterData()) return;
-                var fracId = player.GetFractionId();
-                if (!player.IsFractionLeader() || !ClubsStocks.ContainsKey(fracId)) return;
+                if(!IsLiveClubActor(player))return;
+                var fracId=player.GetFractionId();
+                if(!ClubMenuRules.KnownClub(fracId)||CustomColShape.GetDataToEnum(player,ColShapeEnums.BuyPoints)!=fracId||
+                    !CanManageClub(player,fracId)||!player.IsFractionLeader(fracId)||!ClubsStocks.ContainsKey(fracId))return;
                 if (price < 50 || price > 150)
                 {
                     Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Установите цену от 50% до 150%", 3000);
