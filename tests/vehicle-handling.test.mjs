@@ -186,3 +186,25 @@ test('third group preserves unverified mass, speed and gear fields and remains d
   assert.equal(byModel.m750li.reference.massKg,1915);
   assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
 });
+
+test('fourth group uses distinct road and truck references without activating them',async()=>{
+  const {handlingCandidates}=await import('../src_client/vehicle/handlingCandidates.ts');
+  const byModel=Object.fromEntries(handlingCandidates.map(p=>[p.model,p]));
+  const controller=createHandlingController(handlingCandidates);
+  for(const name of ['brz13','subaruwrx','mlevox','volvoxc90','bmwe38','c7','c8','fordraptor','jeepsrt8']){
+    const p=byModel[name];assert.ok(p,'missing '+name);assert.equal(p.state,'candidate');validateProfile(p);
+    assert.ok(p.reference.sources.every(s=>s.startsWith('https://')));
+    assert.equal(controller.apply(car(joaat(name))).status,'unknown');
+    if(p.reference.massKg===undefined)assert.equal(p.fields.fMass,undefined);
+    if(p.reference.maxKmh===undefined)assert.equal(p.fields.fInitialDriveMaxFlatVel,undefined);
+  }
+  assert.equal(byModel.brz13.fields.fMass,1255);
+  assert.equal(byModel.subaruwrx.reference.zeroTo100Seconds,5.4);
+  assert.equal(byModel.mlevox.fields.nInitialDriveGears,5);
+  assert.equal(byModel.volvoxc90.fields.fInitialDriveMaxFlatVel,230);
+  assert.equal(byModel.c8.reference.maxKmh,296);
+  assert.equal(byModel.fordraptor.fields.nInitialDriveGears,10);
+  assert.ok(byModel.fordraptor.fields.fSuspensionForce<byModel.c8.fields.fSuspensionForce);
+  assert.equal(byModel.jeepsrt8.reference.massKg,2438);
+  assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
+});

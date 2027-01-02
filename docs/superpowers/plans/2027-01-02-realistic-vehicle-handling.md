@@ -31,3 +31,6 @@ Fifteen further reference profiles are prepared separately, not enabled: C63/C63
 
 ## Third group
 Seven more disabled road references: Supra, RX-7, 206 GTi, TT, GS F, LX 570 and 750Li. Manufacturer-linked trims are hypotheses, not a confirmed mesh match (especially Supra A80/A90, 206 GTi/RC, and TT/TTS). Missing mass and speed are not overwritten. The open DLC audit now matches 12 enabled and 20 disabled models, 71 unprofiled; two other candidates still require identity confirmation. No changes to the first twelve or the locked release.
+
+## Fourth group
+Nine more disabled models: BRZ, WRX, Evolution X, XC90, E38, Corvette C7/C8, F-150 Raptor, and Grand Cherokee SRT. Distinguish the BRZ rear drive, WRX/Evolution AWD, selectable Raptor drivetrain and luxury/performance SUVs. Preserve unknown curb masses and speeds, and Raptor native drive bias until its modes can be tested. The open DLC audit now matches 12 enabled and 29 disabled models, 62 unprofiled, with two candidate identities still unconfirmed. Locked release is unchanged.
