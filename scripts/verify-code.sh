@@ -159,6 +159,7 @@ dotnet run --project tests/Regal.ReportRules.Tests/Regal.ReportRules.Tests.cspro
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs
 node --test tests/regal-f3-prefetch.mjs
 node tests/regal-character-statistics.mjs
+node tests/regal-character-summary.mjs
 node --test tests/regal-phone-recents.mjs tests/regal-phone-display.mjs
 python3 tests/check_gallery_scope_contract.py
 node --test tests/regal-property-catalog.mjs tests/regal-phone-bank.mjs tests/regal-phone-gallery.mjs tests/regal-gallery-capture.mjs

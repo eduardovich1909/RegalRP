@@ -1,5 +1,5 @@
 """Actual packaged HUD/F2 preview with synthetic server snapshots; no local reward claims."""
-import os
+import os,base64
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
@@ -83,19 +83,23 @@ with sync_playwright() as p:
   reward()
   page.evaluate("window.router.updateStatic('PlayerGameMenu')")
   page.get_by_role('button',name='Задания',exact=True).click();menu=page.locator('.regal-quest-layout')
-  menu.get_by_role('button',name='Ежедневная активность',exact=False).click()
-  menu.get_by_role('button',name='Открепить',exact=False).click()
+  daily_card=menu.locator('section[aria-label="Ежедневная активность"]');story_card=menu.locator('.regal-quest-card')
+  assert daily_card.bounding_box()['x']<story_card.bounding_box()['x']
+  daily_card.get_by_role('button',name='Открепить',exact=False).click()
   assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.regal.onlineReward.pin'&&x[1]===false)")
-  reward(False);menu.get_by_role('button',name='Закрепить',exact=False).click()
+  reward(False);daily_card.get_by_role('button',name='Закрепить',exact=False).click()
   assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.regal.onlineReward.pin'&&x[1]===true)")
   reward(True)
-  if shots:page.screenshot(path=str(shots/f'quest-{w}.png'))
-  menu.get_by_role('button',name='Почти Вин Дизель',exact=False).click()
-  menu.get_by_role('button',name='Открепить',exact=False).click()
+  if shots:
+   fixture=Path('src_cef/src/views/games/other/images/bg.png')
+   if fixture.exists():page.evaluate("bg=>{document.documentElement.style.backgroundImage='url(data:image/png;base64,'+bg+')';document.documentElement.style.backgroundSize='cover';}",base64.b64encode(fixture.read_bytes()).decode())
+   page.add_style_tag(content="body::after{content:'ТЕСТОВЫЙ ПРЕДПРОСМОТР • ДАННЫЕ УСЛОВНЫЕ'!important}")
+   page.screenshot(path=str(shots/f'quest-{w}.png'))
+  story_card.get_by_role('button',name='Открепить',exact=False).click()
   assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.quest.selectQuest'&&x[1]==='')")
   page.evaluate("window.questStore.selectQuest('');window.questStore.init(JSON.stringify([{ActorName:'npc_zdobich',Line:7,Stage:1,Status:1,Complete:false}]))")
-  menu.get_by_role('button',name='Закрепить',exact=False).wait_for()
-  menu.get_by_role('button',name='Построить маршрут',exact=False).click()
+  story_card.get_by_role('button',name='Закрепить',exact=False).wait_for()
+  story_card.get_by_role('button',name='Маршрут',exact=False).click()
   assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.quest.router'&&x[1]==='npc_zdobich')")
   page.evaluate("window.router.setHud()")
   daily.wait_for();quest.wait_for(state='detached')

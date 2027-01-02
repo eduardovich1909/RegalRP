@@ -21,6 +21,7 @@ with sync_playwright() as p:
         WeddingName:'Нет',CreateDate:'2026-10-10',TodayTime:125,MonthTime:600,YearTime:1400,TotalTime:2500,
         houseId:12,houseCash:'$500 / $1000',houseCopiesHour:'$25',houseType:'Средний класс',housePaid:20,maxcars:3,
         BizId:3,BizCash:'$50 / $1000',BizCopiesHour:'$10',BizPaid:5,
+        Summary:{Actor:777,Kills:'16',Deaths:'21',ArrestSeconds:0,PaydayMinutes:19,RegistrationPromo:'preview',PersonalPromo:'fixture',OrganizationName:null},
         Licenses:[1,1,0,0,0,0,0,1,0],jobSkillsInfo:[{name:'Таксист',currentLevel:2,current:200,nextLevel:1000}]
       }));
       window.charStore.charUUID(777);window.charStore.charName('Preview Player');window.charStore.charLVL(5);window.charStore.charEXP(16);window.charStore.charWorkID(3);
@@ -33,7 +34,7 @@ with sync_playwright() as p:
     assert page.locator('.regal-character-nav.active').inner_text()=='Персонаж'
     assert shell.locator('.regal-character-sidebar .regal-stat-tab').count()==5
     assert shell.locator('.regal-character-keys').count()==0
-    assert shell.locator('.regal-character-nav svg').count()==6
+    assert shell.locator('.regal-character-nav svg').count()==8
     assert shell.locator('.regal-character-player svg').count()==1
     assert shell.locator('.regal-character-subnav .regal-stat-tab').first.evaluate("e=>getComputedStyle(e,'::before').content") != 'none'
     page.keyboard.press('e');page.keyboard.press('q')
@@ -48,11 +49,13 @@ with sync_playwright() as p:
     shell.get_by_role('button',name='Скрыть логин').click()
     assert 'preview_user' not in shell.inner_text()
 
-    balance=page.locator('.regal-stat-balance').nth(1)
-    assert '24500' in ''.join(filter(str.isdigit,balance.locator('strong').inner_text()))
+    balance=page.locator('.regal-profile-metric').filter(has=page.get_by_text('Денежные средства',exact=True))
+    assert '25500' in ''.join(filter(str.isdigit,balance.locator('strong').inner_text()))
     page.evaluate('window.charStore.charBankMoney(777777)')
-    assert '777777' in ''.join(filter(str.isdigit,balance.locator('strong').inner_text()))
-    timing=page.locator('.regal-stat-progress')
+    assert '778777' in ''.join(filter(str.isdigit,balance.locator('strong').inner_text()))
+    timing=page.locator('.regal-profile-metric').filter(has=page.get_by_text('До Payday',exact=True))
+    assert timing.locator('strong').inner_text()=='19 мин.'
+    assert page.locator('.regal-profile-overview').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" " ).length')==5
     assert 'До +1 EXP' not in timing.inner_text()
     page.evaluate('window.charStore.passiveXpMilliseconds(3599999)')
     timing.get_by_text('До +1 EXP: 1 мин.',exact=True).wait_for()
@@ -61,6 +64,7 @@ with sync_playwright() as p:
     page.evaluate('window.charStore.passiveXpActive(false)')
     timing.get_by_text('До +1 EXP: 1 мин. (пауза)',exact=True).wait_for()
     if os.environ.get('REGAL_CHARACTER_SNAPSHOT'):
+        page.add_style_tag(content="body::after{content:'ТЕСТОВЫЙ ПРЕДПРОСМОТР • ДАННЫЕ УСЛОВНЫЕ';position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:4px 10px;background:#111b;color:#fff;font:600 12px Arial;z-index:99999;pointer-events:none}")
         fixture=Path('src_cef/src/views/games/other/images/bg.png')
         if fixture.exists():page.evaluate("bg=>{document.documentElement.style.backgroundImage='url(data:image/png;base64,'+bg+')';document.documentElement.style.backgroundSize='cover';}",base64.b64encode(fixture.read_bytes()).decode())
         page.screenshot(path=os.environ['REGAL_CHARACTER_SNAPSHOT'])
@@ -68,9 +72,9 @@ with sync_playwright() as p:
     tab.focus();page.keyboard.down('Enter');assert tab.get_attribute('aria-current')!='page'
     page.keyboard.up('Enter');assert tab.get_attribute('aria-current')=='page'
     overview=shell.locator('.regal-stat-overview')
-    assert overview.locator('.regal-stat-metric').count()==10
+    assert overview.locator('.regal-stat-metric').count()==12
     labels=overview.locator('.regal-stat-metric .regal-stat-label').all_inner_texts()
-    assert labels==['Баланс','Уровень','До +1 EXP','Заработано','Потрачено','Время в игре','Дата регистрации','Промокод','Розыск','Предупреждения'],labels
+    assert labels==['Баланс','Уровень','До +1 EXP','Заработано','Потрачено','Время в игре','Дата регистрации','Промокод','Розыск','Предупреждения','Убийства','Текущий срок ареста'],labels
     assert overview.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')==5
     assert page.locator('#box-menu').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(11, 13, 18, 0.64)'
     assert shell.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(0, 0, 0)'
@@ -79,7 +83,7 @@ with sync_playwright() as p:
     assert tab.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(244, 244, 245)'
     assert tab.evaluate('e=>getComputedStyle(e).color')=='rgb(16, 16, 18)'
     cards=overview.locator('.regal-stat-metric')
-    assert cards.first.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(17, 17, 19)'
+    assert cards.first.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(7, 7, 7)'
     assert ''.join(filter(str.isdigit,cards.nth(0).locator('strong').inner_text()))=='778777'
     page.evaluate('window.charStore.charMoney(2500)')
     assert ''.join(filter(str.isdigit,cards.nth(0).locator('strong').inner_text()))=='780277'
@@ -100,14 +104,19 @@ with sync_playwright() as p:
     cards.nth(5).get_by_role('button',name='Месяц',exact=True).click()
     assert cards.nth(5).locator('strong').inner_text()=='10 ч. 0 мин.'
     assert cards.nth(5).get_by_role('button',name='Месяц',exact=True).evaluate('e=>getComputedStyle(e).color')=='rgb(255, 255, 255)'
-    assert cards.nth(7).locator('strong').inner_text()=='—'
+    assert cards.nth(7).locator('strong').inner_text()=='preview'
+    assert cards.nth(10).locator('strong').inner_text()=='16' and '21' in cards.nth(10).locator('small').inner_text()
+    assert cards.nth(11).locator('strong').inner_text()=='Нет'
     assert cards.nth(8).locator('strong').inner_text()=='2' and cards.nth(9).locator('strong').inner_text()=='1'
     if os.environ.get('REGAL_F2_STATS_SNAPSHOT'):page.screenshot(path=os.environ['REGAL_F2_STATS_SNAPSHOT'])
     page.set_viewport_size({'width':1280,'height':1024})
     assert overview.evaluate('e=>e.scrollWidth<=e.clientWidth+2')
-    assert overview.locator('.regal-stat-metric').count()==10
+    assert overview.locator('.regal-stat-metric').count()==12
+    assert overview.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" " ).length')==5
     for card in cards.all():assert card.evaluate('e=>e.scrollWidth<=e.clientWidth+2&&e.scrollHeight<=e.clientHeight+2')
     if os.environ.get('REGAL_F2_STATS_SNAPSHOT_1280'):page.screenshot(path=os.environ['REGAL_F2_STATS_SNAPSHOT_1280'])
+    page.get_by_role('button',name='Основное',exact=True).click()
+    if os.environ.get('REGAL_F2_OVERVIEW_SNAPSHOT_1280'):page.screenshot(path=os.environ['REGAL_F2_OVERVIEW_SNAPSHOT_1280'])
     page.set_viewport_size({'width':1920,'height':1080})
     page.get_by_role('button',name='Имущество',exact=True).click()
     assert '#12' in shell.inner_text() and 'Гаражных мест' in shell.inner_text()

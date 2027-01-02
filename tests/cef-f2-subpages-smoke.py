@@ -32,10 +32,10 @@ with sync_playwright() as p:
     assert '+1 XP' in page.locator('.regal-quest-reward-grid').inner_text()
     assert page.locator('.regal-quest-item').count()==1
     fits();snap('01-quests')
-    page.get_by_role('button',name='Построить маршрут').click()
+    page.get_by_role('button',name='Маршрут').click()
     assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.quest.router'&&x[1]==='npc_zdobich')")
-    page.get_by_role('button',name='Закреплено').click()
-    assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.quest.selectQuest'&&x[1]==='npc_zdobich')")
+    page.get_by_role('button',name='Открепить').click()
+    assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.quest.selectQuest'&&x[1]==='')")
     page.evaluate("window.questStore.init('[]')")
     page.get_by_text('Нет активных заданий',exact=True).wait_for()
     assert page.locator('.regal-quest-action').count()==0

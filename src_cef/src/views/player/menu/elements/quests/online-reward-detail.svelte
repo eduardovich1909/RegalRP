@@ -20,5 +20,5 @@
             </div>
         {/each}
     </section>
-    <footer class="regal-quest-actions"><button type="button" class="regal-quest-action" onclick={togglePin}>{snapshot.pinned?'Открепить':'Закрепить'} <kbd>Z</kbd></button></footer>
+    <footer class="regal-quest-actions"><button type="button" class="regal-quest-action" onclick={togglePin}>{snapshot.pinned?'Открепить':'Закрепить'}</button></footer>
 </section>

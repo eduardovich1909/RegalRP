@@ -74,3 +74,41 @@
 #box-menu .regal-quest-reward-art img{width:42px;height:42px;object-fit:contain}
 #box-menu .regal-quest-reward-art svg{width:27px;height:27px}
 @media(max-width:850px){#box-menu .regal-quest-reward-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Active quests are independent cards, in the same restrained palette as
+   Overview/Statistics. No decorative full-height gutters, no fake difficulty. */
+#box-menu .regal-character-legacy #questsnewlist.regal-quest-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;min-height:0;align-items:stretch}
+#box-menu .regal-quest-cards .regal-quest-detail{min-width:0;background:#070707;border:1px solid #ffffff0b;border-radius:5px;gap:0;overflow:hidden;padding:0;display:flex;flex-direction:column}
+#box-menu .regal-quest-cards .regal-quest-card.pinned{border-color:#ffffff21}
+#box-menu .regal-quest-cards .regal-quest-hero,#box-menu .regal-quest-cards .regal-quest-steps,#box-menu .regal-quest-cards .regal-quest-rewards{background:transparent;border:0;border-radius:0;padding:16px}
+#box-menu .regal-quest-cards .regal-quest-steps,#box-menu .regal-quest-cards .regal-quest-rewards{padding-top:12px;border-top:1px solid #ffffff09}
+#box-menu .regal-quest-cards .regal-quest-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+#box-menu .regal-quest-cards .regal-quest-heading-text{min-width:0}
+#box-menu .regal-quest-cards .regal-quest-heading-text p{margin:5px 0 0;color:#8e8e91;font-size:clamp(10px,.69vw,13px)}
+#box-menu .regal-quest-cards .regal-quest-hero h2{color:#f4f4f4;font-size:clamp(15px,1.05vw,20px);line-height:1.28;letter-spacing:-.025em;margin:0 0 5px}
+#box-menu .regal-quest-cards .regal-quest-card-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:#ffffff08;color:#b1b1b1}
+#box-menu .regal-quest-cards .regal-quest-card-icon svg{width:18px;height:18px}
+#box-menu .regal-quest-cards .regal-quest-description{margin:12px 0 0;color:#949497;font-size:clamp(11px,.73vw,14px);line-height:1.45}
+#box-menu .regal-quest-cards .regal-quest-progress{margin-top:11px;color:#929295;font-size:11px;gap:5px}
+#box-menu .regal-quest-cards .regal-quest-progress>div{height:3px;background:#ffffff0b}
+#box-menu .regal-quest-cards h3{font-size:clamp(12px,.77vw,15px);font-weight:650;margin-bottom:8px}
+#box-menu .regal-quest-cards .regal-quest-step{border:0;padding:5px 0;gap:8px;align-items:flex-start}
+#box-menu .regal-quest-cards .regal-quest-step-index{width:22px;height:22px;border-color:#ffffff0e;background:#ffffff05;color:#79797c;border-radius:4px}
+#box-menu .regal-quest-cards .regal-quest-step-index svg{width:14px;height:14px}
+#box-menu .regal-quest-cards .regal-quest-step.current .regal-quest-step-index,#box-menu .regal-quest-cards .regal-quest-step.done .regal-quest-step-index{color:#e8e8e8;border-color:#ffffff27;background:#ffffff0a}
+#box-menu .regal-quest-cards .regal-quest-step strong{font:500 clamp(11px,.73vw,14px)/1.44 'Regal Inter',Inter,sans-serif;color:#99999c;overflow-wrap:anywhere}
+#box-menu .regal-quest-cards .regal-quest-step.current strong{color:#f4f4f4}
+#box-menu .regal-quest-cards .regal-quest-step.done strong{color:#b4b4b4}
+#box-menu .regal-quest-cards .regal-quest-reward-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#box-menu .regal-quest-cards .regal-quest-reward-grid>div{min-height:36px;width:auto;gap:7px;min-width:0;padding:4px 7px;background:#ffffff06;border:1px solid #ffffff0b}
+#box-menu .regal-quest-cards .regal-quest-reward-art{width:26px;height:26px;font-size:18px;background:transparent;border:0}
+#box-menu .regal-quest-cards .regal-quest-reward-art img{width:25px;height:25px}
+#box-menu .regal-quest-cards .regal-quest-reward-art svg{width:20px;height:20px}
+#box-menu .regal-quest-cards .regal-quest-reward-grid strong{font-size:12px;line-height:1.35}
+#box-menu .regal-quest-cards .regal-quest-actions{display:flex;flex-wrap:wrap;padding:12px 16px 16px;gap:6px;margin-top:auto;border-top:1px solid #ffffff09}
+#box-menu .regal-quest-cards .regal-quest-action{flex:1;min-width:0;min-height:34px;background:#ffffff07;border-color:#ffffff10;border-radius:4px;color:#bcbcbc;font-size:11px;padding:7px 8px;gap:6px}
+#box-menu .regal-quest-cards .regal-quest-action:hover,#box-menu .regal-quest-cards .regal-quest-action.quest-pin-active{background:#ffffff13;color:#fff;border-color:#ffffff24}
+#box-menu .regal-quest-cards .regal-quest-action svg{width:14px;height:14px}
+#box-menu .regal-quest-cards .regal-quest-empty{grid-column:1/-1;background:#070707;border-color:#ffffff0b}
+@media(max-width:1400px){#box-menu .regal-character-legacy #questsnewlist.regal-quest-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){#box-menu .regal-character-legacy #questsnewlist.regal-quest-cards{grid-template-columns:minmax(0,1fr)}}

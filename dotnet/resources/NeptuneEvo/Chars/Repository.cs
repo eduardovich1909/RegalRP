@@ -8663,6 +8663,30 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 // Append only: legacy profile fields retain their original indices.
                 charData.Add(targetCharacterData.Time.WeekTime);//41
 
+                // Self-only extension. Keep the 42-slot legacy/administrative
+                // schema exact, so private promotion and gameplay counters can
+                // never be appended to separately redacted target inspection.
+                if (target == null && !adminPanel)
+                {
+                    var registrationPromo = targetAccountData.PromoCodes?.FirstOrDefault();
+                    var familyName = targetMemberOrganizationData == null ? null :
+                        Organizations.Manager.GetOrganizationData(targetMemberOrganizationData.Id)?.Name;
+                    var serverTime = DateTime.Now;
+                    // Main starts Payday at the next local whole hour and then
+                    // runs it hourly. This is the schedule, not payout eligibility.
+                    var untilPayday = 3600 - serverTime.Minute * 60 - serverTime.Second;
+                    charData.Add(new {
+                        Actor = targetCharacterData.UUID,
+                        Kills = targetCharacterData.Kills.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        Deaths = targetCharacterData.Deaths.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ArrestSeconds = Math.Max(0, targetCharacterData.ArrestTime),
+                        PaydayMinutes = (untilPayday + 59) / 60,
+                        RegistrationPromo = registrationPromo,
+                        PersonalPromo = targetCharacterData.RefCode,
+                        OrganizationName = familyName
+                    });//42
+                }
+
                 if(adminPanel)
                 {
                     if(target==null)return false;

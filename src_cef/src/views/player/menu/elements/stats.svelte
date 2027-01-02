@@ -1,5 +1,6 @@
 <script>
     import LicenseIcon from './license-icon.svelte';
+    import MetricIcon from './metric-icon.svelte';
     import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
     import { experienceThreshold } from 'api/progression.mjs';
     import { translateText } from 'lang';
@@ -7,7 +8,7 @@
     import { executeClient } from 'api/rage';
     import { charData, charUUID, charEXP, charLVL, charMoney, charBankMoney, charWanted, charWorkID, passiveXpMilliseconds, passiveXpActive } from 'store/chars';
     import { passiveMinutesRemaining } from 'api/passive-progress.mjs';
-    import { combinedBalance, onlineMinutes, financialPeriod, periods } from 'api/regal-character-statistics.mjs';
+    import { combinedBalance, onlineMinutes, financialPeriod, periods, profileSummary } from 'api/regal-character-statistics.mjs';
     import { format } from 'api/formatter';
     import moment from 'moment';
     import fraction from 'json/fraction.js';
@@ -38,9 +39,28 @@
     $: minutes = isOther ? null : passiveMinutesRemaining($passiveXpMilliseconds);
     $: hasHome = data?.houseId !== null && data?.houseId !== undefined;
     $: hasBusiness = data?.BizId !== null && data?.BizId !== undefined;
+    $: summary = isOther ? null : profileSummary(data, $charUUID);
+    $: family = data?.OrganizationID == null ? 'Нет' : Number(data.OrganizationID)>0 ? (summary?.OrganizationName || '#'+data.OrganizationID) : 'Нет';
+    $: membership = Number(data?.FractionID)>0 ? valueOrDash(fraction[data.FractionID]) : data?.FractionID==null||Number(data.FractionID)===0?'Нет':'—';
+    $: overviewCards = [
+        {label:'Денежные средства', icon:'wallet', value:money(totalBalance), sub:money(cash)+' · '+money(bankBalance)},
+        {label:'Недвижимость', icon:'home', value:hasHome?'Дом #'+data.houseId:'Нет', sub:hasHome?'Гаражных мест: '+valueOrDash(data.maxcars):null},
+        {label:'Работа', icon:'work', value:work==null?'—':jobs[work]||'Безработный'},
+        {label:'Семейное положение', icon:'heart', value:data.WeddingName==null?'—':data.WeddingName&&data.WeddingName!=='Нет'?'В браке':'Не в браке', sub:data.WeddingName&&data.WeddingName!=='Нет'?data.WeddingName:null},
+        {label:'Фракция', icon:'shield', value:membership, sub:Number(data.FractionID)>0?data.FractionLVL:null},
+        {label:'Семья / организация', icon:'group', value:family, sub:Number(data.OrganizationID)>0?data.OrganizationLVL:null},
+        {label:'Статус подписки', icon:'crown', value:data.VipLvl==null?'—':vipinfo[data.VipLvl]||'Игрок', sub:Number(data.VipLvl)>0?'До '+date(data.VipDate):null},
+        {label:'До Payday', icon:'timer', value:summary?.PaydayMinutes==null?'—':summary.PaydayMinutes+' мин.', sub:minutes===null?null:'До +1 EXP: '+minutes+' мин.'+($passiveXpActive===false?' (пауза)':'')},
+        {label:'Время в игре сегодня', icon:'timer', value:duration(data.TodayTime)},
+        {label:'Бизнес', icon:'work', value:hasBusiness?'#'+data.BizId:'Нет'},
+        {label:'Телефон', icon:'phone', value:Number(data.Sim)===-1?'Нет SIM-карты':valueOrDash(data.Sim)},
+        {label:'ID-карта', icon:'id', value:'#'+data.UUID, sub:data.Gender==null?null:bool(data.Gender)?'Мужской':'Женский'},
+        {label:'Банковский счёт', icon:'bank', value:valueOrDash(data.Bank), sub:money(bankBalance)},
+        {label:'Логин', icon:'lock', value:data.Login?showLogin?data.Login:'••••••••':'—', login:true},
+        {label:'Статус', icon:'person', value:data.isAdmin==null?'—':bool(data.isAdmin)?'Администратор':'Игрок', sub:'Предупреждения: '+valueOrDash(data.Warns)}
+    ];
     $: licenses = Array.isArray(data?.Licenses) ? data.Licenses : [];
     $: skills = Array.isArray(data?.jobSkillsInfo) ? data.jobSkillsInfo : [];
-    $: initials = (data?.Name || '').split(/\s+/).filter(Boolean).slice(0,2).map(s=>s[0].toUpperCase()).join('');
     const bool = value => String(value).toLowerCase() === 'true' || value === 1 || value === '1';
     const valueOrDash = value => value === undefined || value === null || value === '' ? '—' : value;
     const paidHours = (hours,hourly) => hourly === "$0" ? "Не начисляется" : hours == null ? "—" : hours+" ч.";
@@ -66,78 +86,40 @@
     ]
 
 
-    $: accountRows = ready ? [
-        ['Логин', data.Login],
-        ['Подписка', vipinfo[data.VipLvl] || 'Игрок'],
-        ...(Number(data.VipLvl)>0 ? [['Действует до', date(data.VipDate)]] : []),
-        ['Предупреждения', data.Warns],
-        ...(Number(data.Warns)>0 ? [['Снятие предупреждения',date(data.Unwarn)]] : []),
-        ['Дата создания', date(data.CreateDate)]
-    ] : [];
-    $: profileRows = ready ? [
-        ['Имя и фамилия', data.Name],
-        ['Статус', bool(data.isAdmin) ? 'Администратор' : 'Игрок'],
-        ['Пол', bool(data.Gender) ? 'Мужской' : 'Женский'],
-        ['Семейное положение', data.WeddingName || 'Нет'],
-        ['Телефон', Number(data.Sim) === -1 ? 'Нет SIM-карты' : data.Sim],
-        ['Работа', jobs[work] || 'Безработный'],
-        ...(Number(data.FractionID)>0 ? [['Фракция', fraction[data.FractionID]],['Должность',data.FractionLVL]]: []),
-        ...(Number(data.OrganizationID)>0 ? [['Организация','#'+data.OrganizationID],['Должность',data.OrganizationLVL]]: []),
-        ['ID-карта', '#'+data.UUID],
-        ['Номер банковского счёта', data.Bank]
-    ] : [];
     $: homeRows = hasHome ? [['Дом','#'+data.houseId],['Класс',data.houseType],['Налоговый счёт',data.houseCash],['Списывается в час',data.houseCopiesHour],['Оплачено на',paidHours(data.housePaid,data.houseCopiesHour)],['Гаражных мест',data.maxcars]] : [];
     $: businessRows = hasBusiness ? [['Бизнес','#'+data.BizId],['Налоговый счёт',data.BizCash],['Списывается в час',data.BizCopiesHour],['Оплачено на',paidHours(data.BizPaid,data.BizCopiesHour)]] : [];
 </script>
 
 {#if ready}
     <section class="regal-stats">
-        {#if selectedTab !== 'Статистика'}
-        <div class="regal-stat-hero">
-            <div class="regal-stat-identity">
-                <div class="regal-stat-avatar" aria-hidden="true">{initials}</div>
-                <div><span class="regal-stat-small">#{data.UUID}</span><h2>{data.Name}</h2><p>{jobs[work] || 'Безработный'} <span>·</span> {vipinfo[data.VipLvl] || 'Игрок'}</p></div>
-            </div>
-            <div class="regal-stat-progress">
-                <div class="regal-stat-progress-top"><span>Уровень <strong>{level}</strong></span><span>{experience} / {threshold} EXP</span></div>
-                <div class="regal-stat-progress-track" role="progressbar" aria-label="Прогресс уровня" aria-valuenow={progress} aria-valuemax="100" aria-valuemin="0"><span style:width={progress+'%'}></span></div>
-                {#if minutes !== null}<small>До +1 EXP: {minutes} мин.{$passiveXpActive === false ? ' (пауза)' : ''}</small>{/if}
-            </div>
-        </div>
-        {/if}
         {#if selectedTab === 'Основное'}
-            <div class="regal-stat-balance-grid">
-                <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Наличные</div><strong>{money(cash)}</strong></article>
-                <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Банковский счёт</div><strong>{money(bankBalance)}</strong><small>Счёт #{valueOrDash(data.Bank)}</small></article>
-                <article class="regal-stat-card regal-stat-balance"><div class="regal-stat-label">Время в игре сегодня</div><strong>{duration(data.TodayTime)}</strong></article>
-            </div>
-            <div class="graphite-profile-groups">
-                <article class="regal-stat-card"><h3>Личные данные</h3><dl class="regal-stat-rows">
-                    {#each profileRows as [name,val]}<div><dt>{name}</dt><dd>{valueOrDash(val)}</dd></div>{/each}
-                </dl></article>
-                <article class="regal-stat-card"><h3>Аккаунт</h3><dl class="regal-stat-rows">
-                    {#each accountRows as [name,val]}<div><dt>{name}</dt><dd>
-                        {#if name === 'Логин'}<div class="regal-stat-private"><strong>{showLogin ? valueOrDash(val) : '••••••••'}</strong><button type="button" aria-label={showLogin?'Скрыть логин':'Показать логин'} on:click={()=>showLogin=!showLogin}>{showLogin?'Скрыть':'Показать'}</button></div>{:else}{valueOrDash(val)}{/if}
-                    </dd></div>{/each}
-                </dl></article>
-            </div>
-            <div class="graphite-property-summary">
-                <article class="regal-stat-card"><span class="regal-stat-label">Недвижимость</span><strong>{hasHome ? '#'+data.houseId : 'Нет'}</strong></article>
-                <article class="regal-stat-card"><span class="regal-stat-label">Бизнес</span><strong>{hasBusiness ? '#'+data.BizId : 'Нет'}</strong></article>
-                {#if hasHome}<article class="regal-stat-card"><span class="regal-stat-label">Гаражных мест</span><strong>{valueOrDash(data.maxcars)}</strong></article>{/if}
+            <div class="regal-stat-overview regal-profile-overview" aria-label="Основное">
+                {#each overviewCards as card (card.label)}
+                    <article class="regal-stat-card regal-stat-metric regal-profile-metric">
+                        <span class="regal-stat-label">{card.label}</span>
+                        <strong>{card.value}</strong>
+                        {#if card.sub}<small>{card.sub}</small>{/if}
+                        {#if card.login&&data.Login}
+                            <button class="regal-profile-login" type="button" aria-label={showLogin?'Скрыть логин':'Показать логин'} on:click={()=>showLogin=!showLogin}>{showLogin?'Скрыть':'Показать'}</button>
+                        {/if}
+                        <span class="regal-profile-watermark"><MetricIcon name={card.icon}/></span>
+                    </article>
+                {/each}
             </div>
         {:else if selectedTab === 'Статистика'}
-            <div class="regal-stat-overview" aria-label="Статистика персонажа">
-                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Баланс</span><strong>{money(totalBalance)}</strong></article>
-                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Уровень</span><strong>{valueOrDash(level)}</strong><div class="regal-stat-progress-track" role="progressbar" aria-label="Прогресс уровня" aria-valuenow={progress} aria-valuemax="100" aria-valuemin="0"><span style:width={progress+'%'}></span></div><small>{valueOrDash(experience)} / {threshold || '—'} EXP</small></article>
-                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">До +1 EXP</span><strong>{minutes===null?'—':minutes+' мин.'}</strong>{#if minutes!==null&&$passiveXpActive===false}<small>Пауза</small>{/if}</article>
-                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Заработано</span><strong title={totalEarned===null?'История доходов пока недоступна':undefined}>{money(totalEarned)}</strong><div class="regal-stat-periods" aria-label="Период доходов">{#each periods as [id,label]}<button type="button" aria-pressed={earnedPeriod===id} class:active={earnedPeriod===id} on:click={()=>earnedPeriod=id}>{label}</button>{/each}</div></article>
-                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Потрачено</span><strong title={totalSpent===null?'История расходов пока недоступна':undefined}>{money(totalSpent)}</strong><div class="regal-stat-periods" aria-label="Период расходов">{#each periods as [id,label]}<button type="button" aria-pressed={spentPeriod===id} class:active={spentPeriod===id} on:click={()=>spentPeriod=id}>{label}</button>{/each}</div></article>
-                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Время в игре</span><strong title={playedMinutes===null?'Данные за этот период недоступны':undefined}>{duration(playedMinutes)}</strong><div class="regal-stat-periods" aria-label="Период игрового времени">{#each periods as [id,label]}<button type="button" aria-pressed={onlinePeriod===id} class:active={onlinePeriod===id} on:click={()=>onlinePeriod=id}>{label}</button>{/each}</div></article>
-                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Дата регистрации</span><strong>{data.CreateDate&&moment(data.CreateDate).isValid()?moment(data.CreateDate).format('DD.MM.YYYY'):'—'}</strong></article>
-                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Промокод</span><strong title="Связанный с персонажем промокод пока недоступен">—</strong></article>
-                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Розыск</span><strong class:regal-stat-alert={Number(wanted)>0}>{wanted==null?'—':Number(wanted)>0?wanted:'Нет'}</strong></article>
-                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Предупреждения</span><strong class:regal-stat-alert={Number(data.Warns)>0}>{valueOrDash(data.Warns)}</strong></article>
+            <div class="regal-stat-overview regal-profile-statistics" aria-label="Статистика персонажа">
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Баланс</span><strong>{money(totalBalance)}</strong><span class="regal-profile-watermark"><MetricIcon name="wallet"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Уровень</span><strong>{valueOrDash(level)}</strong><div class="regal-stat-progress-track" role="progressbar" aria-label="Прогресс уровня" aria-valuenow={progress} aria-valuemax="100" aria-valuemin="0"><span style:width={progress+'%'}></span></div><small>{valueOrDash(experience)} / {threshold || '—'} EXP</small><span class="regal-profile-watermark"><MetricIcon name="level"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">До +1 EXP</span><strong>{minutes===null?'—':minutes+' мин.'}</strong>{#if minutes!==null&&$passiveXpActive===false}<small>Пауза</small>{/if}<span class="regal-profile-watermark"><MetricIcon name="timer"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Заработано</span><strong title={totalEarned===null?'История доходов пока недоступна':undefined}>{money(totalEarned)}</strong><div class="regal-stat-periods" aria-label="Период доходов">{#each periods as [id,label]}<button type="button" aria-pressed={earnedPeriod===id} class:active={earnedPeriod===id} on:click={()=>earnedPeriod=id}>{label}</button>{/each}</div><span class="regal-profile-watermark"><MetricIcon name="up"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Потрачено</span><strong title={totalSpent===null?'История расходов пока недоступна':undefined}>{money(totalSpent)}</strong><div class="regal-stat-periods" aria-label="Период расходов">{#each periods as [id,label]}<button type="button" aria-pressed={spentPeriod===id} class:active={spentPeriod===id} on:click={()=>spentPeriod=id}>{label}</button>{/each}</div><span class="regal-profile-watermark"><MetricIcon name="down"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Время в игре</span><strong title={playedMinutes===null?'Данные за этот период недоступны':undefined}>{duration(playedMinutes)}</strong><div class="regal-stat-periods" aria-label="Период игрового времени">{#each periods as [id,label]}<button type="button" aria-pressed={onlinePeriod===id} class:active={onlinePeriod===id} on:click={()=>onlinePeriod=id}>{label}</button>{/each}</div><span class="regal-profile-watermark"><MetricIcon name="timer"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Дата регистрации</span><strong>{data.CreateDate&&moment(data.CreateDate).isValid()?moment(data.CreateDate).format('DD.MM.YYYY'):'—'}</strong><span class="regal-profile-watermark"><MetricIcon name="calendar"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Промокод</span><strong title="Промокод регистрации аккаунта">{summary?.RegistrationPromo??'—'}</strong>{#if summary?.PersonalPromo}<small>Личный: {summary.PersonalPromo}</small>{/if}<span class="regal-profile-watermark"><MetricIcon name="code"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Розыск</span><strong class:regal-stat-alert={Number(wanted)>0}>{wanted==null?'—':Number(wanted)>0?wanted:'Нет'}</strong><span class="regal-profile-watermark"><MetricIcon name="shield"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Предупреждения</span><strong class:regal-stat-alert={Number(data.Warns)>0}>{valueOrDash(data.Warns)}</strong>{#if Number(data.Warns)>0}<small>Снятие: {date(data.Unwarn)}</small>{/if}<span class="regal-profile-watermark"><MetricIcon name="warning"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Убийства</span><strong>{summary?.Kills??'—'}</strong><small>Смерти: {summary?.Deaths??'—'}</small><span class="regal-profile-watermark"><MetricIcon name="target"/></span></article>
+                <article class="regal-stat-card regal-stat-metric"><span class="regal-stat-label">Текущий срок ареста</span><strong>{summary?.ArrestSeconds==null?'—':summary.ArrestSeconds===0?'Нет':duration(Math.ceil(summary.ArrestSeconds/60))}</strong><span class="regal-profile-watermark"><MetricIcon name="lock"/></span></article>
             </div>
         {:else if selectedTab === 'Имущество'}
             <div class="regal-stat-grid">
