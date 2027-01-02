@@ -16,17 +16,22 @@ with sync_playwright() as p:
   page.goto(url,wait_until='domcontentloaded',timeout=60000)
   page.wait_for_function("typeof window.onlineRewardStore==='object'&&typeof window.questStore==='object'&&typeof window.router==='object'")
   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.hudStore.isHudVisible(true);window.hudStore.isPlayer(true);window.hudStore.isHelp(true);window.charStore.charUUID(77);window.charStore.charName('Preview Player');window.keysStore.updateName(63,113);window.questStore.selectQuest('npc_zdobich');window.questStore.init(JSON.stringify([{ActorName:'npc_zdobich',Line:7,Stage:1,Status:1,Complete:false}]));")
-  state=dict(uuid=77,rewardDay='2027-01-02',activeMilliseconds=7199999,firstClaimed=False,secondClaimed=False,active=True,resetUtc='2027-01-03T03:00:00Z',enabled=True)
+  state=dict(uuid=77,rewardDay='2027-01-02',activeMilliseconds=7140000,firstClaimed=False,secondClaimed=False,active=True,resetUtc='2027-01-03T03:00:00Z',enabled=True)
   def reward(pinned=True,**changes):
    page.evaluate("data=>window.onlineRewardStore.set(JSON.stringify(data))",dict(state={**state,**changes},pinned=pinned))
   reward()
   daily=page.locator('.regal-online-reward-card');daily.wait_for()
   quest=page.locator('.regal-quest-title');quest.wait_for()
-  assert daily.get_by_text('119 / 120 мин',exact=True).count()==1 and daily.get_by_text('119 / 180 мин',exact=True).count()==1
-  assert daily.get_by_text('+150 RB',exact=True).count()==1 and daily.get_by_text('+250 RB',exact=True).count()==1
-  assert daily.get_by_text('Сброс 06:00 МСК',exact=True).count()==1
+  assert daily.get_by_text('Бесплатная награда',exact=True).count()==1
+  assert daily.get_by_text('0/2',exact=True).count()==1
+  assert daily.locator('.regal-online-reward-amount').inner_text()=='+150 RB'
+  assert daily.get_by_text('01:00',exact=True).count()==1
+  assert daily.get_by_text('+250 RB',exact=True).count()==0
+  assert daily.get_attribute('title')=='Сброс 06:00 МСК'
+  assert daily.locator('[role=progressbar]').count()==0
+  assert daily.bounding_box()['height']<=85
   d=daily.bounding_box();q=quest.bounding_box();assert d['y']+d['height']<=q['y']+1, 'daily first & no overlap'
-  page.wait_for_timeout(1300);assert daily.get_by_text('119 / 120 мин',exact=True).count()==1, 'no local progress tick'
+  page.wait_for_timeout(1300);assert daily.get_by_text('01:00',exact=True).count()==1, 'no local progress tick'
   # Native getMinimapAnchor real ratios: normal, expanded, hidden.
   page.evaluate("([w,h])=>{window.hud.updateSafeZone(w,h,.96,w/h);window.hud.updateMapWidth(w/(4*(w/h)));}",[w,h])
   page.evaluate('window.hudStore.greenZone(true)')
@@ -50,7 +55,7 @@ with sync_playwright() as p:
   page.evaluate("window.hudStore.greenZone(true)");assert zone.count()==0
   page.evaluate("window.charStore.charUUID(77)");zone.wait_for(state='detached')
   page.evaluate("window.hudStore.greenZone(true)");zone.wait_for();assert_above_map()
-  assert daily.locator('.regal-online-reward-title').evaluate("e=>getComputedStyle(e).backgroundImage") != quest.evaluate("e=>getComputedStyle(e).backgroundImage")
+  assert daily.evaluate("e=>getComputedStyle(e).backgroundImage") != quest.evaluate("e=>getComputedStyle(e).backgroundImage")
   stack=page.locator('.hudevo__quests').bounding_box(); hints=page.locator('.regal-key-hints').bounding_box()
   assert hints['y'] >= stack['y']+stack['height']+8, 'key hints overlap pinned quests'
   if shots:
@@ -60,7 +65,19 @@ with sync_playwright() as p:
    page.wait_for_timeout(500)
    page.screenshot(path=str(shots/f'hud-{w}.png'))
   reward(activeMilliseconds=7200000,firstClaimed=True,active=False)
-  daily.get_by_text('✓ 120 мин',exact=True).wait_for();assert daily.get_by_text('Приостановлено',exact=True).count()==1
+  daily.get_by_text('1/2',exact=True).wait_for()
+  assert daily.locator('.regal-online-reward-amount').inner_text()=='+250 RB'
+  assert daily.get_by_text('1:00:00',exact=True).count()==1 and daily.get_by_text('Пауза',exact=True).count()==1
+  page.wait_for_timeout(1100);assert daily.get_by_text('1:00:00',exact=True).count()==1
+  reward(activeMilliseconds=10800000,firstClaimed=True,secondClaimed=False,active=True)
+  assert daily.get_by_text('00:00',exact=True).count()==1 and daily.get_by_text('Ожидается',exact=True).count()==1
+  assert daily.get_by_text('1/2',exact=True).count()==1
+  reward(activeMilliseconds=10800000,firstClaimed=True,secondClaimed=True,active=False)
+  daily.get_by_text('2/2',exact=True).wait_for()
+  assert daily.locator('.regal-online-reward-amount').inner_text()=='+400 RB'
+  assert daily.get_by_text('Получено',exact=True).count()==1 and daily.locator('.regal-online-reward-countdown').count()==0
+  reward(activeMilliseconds=0,rewardDay='2027-01-03',resetUtc='2027-01-04T03:00:00Z')
+  daily.get_by_text('2:00:00',exact=True).wait_for();assert daily.get_by_text('0/2',exact=True).count()==1
   reward(enabled=False);daily.wait_for(state='detached')
   reward(uuid=88);assert daily.count()==0
   reward()

@@ -16,3 +16,24 @@ assert.deepEqual(onlineRewardRows(complete).map(r=>[r.goal,r.minutes,r.amount,r.
 assert.deepEqual(onlineRewardRows(projectOnlineReward({...raw,enabled:false},77)),[]);
 assert.equal(onlineRewardRows(state)[0].minutes,119,'no local ticking');
 console.log('PASS daily active RB projection, Moscow reset, exact UUID, confirmed bits, disabled and no local clock');
+
+// Compact HUD card selects the first unawarded stage from server-confirmed bits.
+// Its timer is a projection of activeMilliseconds, not local time or wall clock.
+const {onlineRewardCard}=await import('../src_cef/src/api/online-reward.mjs');
+const snapshot=changes=>projectOnlineReward({...raw,...changes},77);
+assert.deepEqual(onlineRewardCard(snapshot({activeMilliseconds:119*60000})),{
+    awarded:0,total:2,amount:150,goal:120,remainingSeconds:60,remainingText:'01:00',status:'active'
+});
+assert.equal(onlineRewardCard(state).remainingText,'00:01','ceil partial second; never claim until server bit');
+assert.deepEqual(onlineRewardCard(snapshot({activeMilliseconds:7200000,firstClaimed:false})),{
+    awarded:0,total:2,amount:150,goal:120,remainingSeconds:0,remainingText:'00:00',status:'pending'
+});
+assert.deepEqual(onlineRewardCard(snapshot({activeMilliseconds:7200000,firstClaimed:true,active:false})),{
+    awarded:1,total:2,amount:250,goal:180,remainingSeconds:3600,remainingText:'1:00:00',status:'paused'
+});
+assert.equal(onlineRewardCard(snapshot({activeMilliseconds:7500000,firstClaimed:true,active:true})).remainingText,'55:00');
+assert.deepEqual(onlineRewardCard(complete),{awarded:2,total:2,amount:400,goal:null,remainingSeconds:0,remainingText:null,status:'complete'});
+assert.equal(onlineRewardCard(snapshot({enabled:false})),null);
+assert.equal(onlineRewardCard(null),null);
+assert.equal(onlineRewardCard(state).remainingText,'00:01','repeat projection cannot advance active time');
+console.log('PASS compact daily card server milliseconds, stage transition, pause, pending and complete');
