@@ -113,8 +113,8 @@ test('stream hooks retry a not-ready entity, cancel old timers on stream-out and
 test('explicitly approved pilot profiles are traceable and apply only to their exact model',async()=>{
   const { handlingCandidates }=await import('../src_client/vehicle/handlingCandidates.ts');
   const byModel=Object.fromEntries(handlingCandidates.map(p=>[p.model,p]));
-  assert.equal(handlingCandidates.length,12);
-  for(const p of handlingCandidates){validateProfile(p);assert.equal(p.state,'active');assert.ok(p.reference.trim.length>5);assert.ok(p.reference.sources.every(s=>s.startsWith('https://')));assert.ok(p.reference.sources.length>0);}
+  const active=handlingCandidates.filter(p=>p.state==='active');assert.equal(active.length,12);
+  for(const p of active){validateProfile(p);assert.equal(p.state,'active');assert.ok(p.reference.trim.length>5);assert.ok(p.reference.sources.every(s=>s.startsWith('https://')));assert.ok(p.reference.sources.length>0);}
   assert.ok(byModel.bmwm5.fields.fInitialDriveForce>byModel.camry.fields.fInitialDriveForce);
   assert.ok(byModel.camry.fields.fInitialDriveForce>byModel.apriora.fields.fInitialDriveForce);
   assert.equal(byModel.ferrari488.fields.fDriveBiasFront,0);
@@ -123,7 +123,7 @@ test('explicitly approved pilot profiles are traceable and apply only to their e
   assert.equal(byModel.bmwm5.reference.maxKmh,250);
   assert.equal(byModel.bmwm5.reference.optionalMaxKmh,305);
   const controller=createHandlingController(handlingCandidates);
-  for(const p of handlingCandidates){
+  for(const p of active){
     const v=car(joaat(p.model),100);v.values=Object.fromEntries(Object.entries(p.fields).map(([k,value])=>[k,nativeValue(k,value)*1.03+.02]));
     v.getHandling=function(k){return this.values[k];};v.setHandling=function(k,value){this.calls.push([k,value]);this.values[k]=value;};
     assert.equal(controller.apply(v).status,'applied',p.model);
@@ -149,4 +149,20 @@ test('native entry wiring has no side effects for candidate-only fleet; active p
   events.get('entityStreamIn')(v);assert.equal(v.values.fMass,1865);
   events.get('entityStreamOut')(v);v.values.fMass=1855;events.get('playerEnterVehicle')(v,-1);assert.equal(v.values.fMass,1865);
   assert.deepEqual(warnings,[]);
+});
+
+test('expanded manufacturer reference candidates do not silently activate or overwrite unavailable curb masses',async()=>{
+  const {handlingCandidates}=await import('../src_client/vehicle/handlingCandidates.ts');
+  const expected=['mbc63','mbc63s','mbg63','mbamggt','mb63gls','panamera','taycan','porschegt4','urus','lambo580','lambo640','lambo770','lambo770p','sian','gemera'];
+  const byModel=Object.fromEntries(handlingCandidates.map(p=>[p.model,p]));
+  const controller=createHandlingController(handlingCandidates);
+  assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
+  for(const name of expected){const p=byModel[name];assert.ok(p,'missing '+name);assert.equal(p.state,'candidate');validateProfile(p);assert.ok(p.reference.sources.length);assert.equal(controller.apply(car(joaat(name))).status,'unknown');if(p.reference.massKg===undefined)assert.equal(p.fields.fMass,undefined);else if(p.fields.fMass!==undefined)assert.equal(p.fields.fMass,p.reference.massKg);}
+  assert.equal(byModel.mbg63.reference.massKg,2485);
+  assert.equal(byModel.urus.reference.brake100ToZeroMetres,33.7);
+  assert.equal(byModel.mbc63s.reference.zeroTo100Seconds,4.0);
+  assert.equal(byModel.lambo580.fields.fDriveBiasFront,0);
+  assert.equal(byModel.lambo770.reference.maxIsMinimum,true);
+  assert.equal(byModel.sian.reference.zeroTo100IsMaximum,true);
+  assert.equal(byModel.gemera.fields.fInitialDriveMaxFlatVel,undefined);
 });
