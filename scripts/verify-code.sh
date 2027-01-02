@@ -217,6 +217,8 @@ dotnet run --project tests/Regal.BattlePassSnapshot.Tests/Regal.BattlePassSnapsh
 python3 tests/check_regal_catalog_death_contract.py
 node tests/regal-tent-offer-client.mjs
 dotnet run --project tests/Regal.TentOffer.Tests/Regal.TentOffer.Tests.csproj
+python3 tests/check_family_invite_scope.py
+node tests/regal-family-invite-client.mjs
 dotnet run --project tests/Regal.Security.Tests/Regal.Security.Tests.csproj
 dotnet run --project tests/Regal.Profile.Tests/Regal.Profile.Tests.csproj
 dotnet run --project tests/Regal.DrivingExam.Tests/Regal.DrivingExam.Tests.csproj

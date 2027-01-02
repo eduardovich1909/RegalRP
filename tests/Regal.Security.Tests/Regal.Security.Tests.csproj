@@ -15,4 +15,5 @@
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Chars/InventoryMoveRules.cs" Link="InventoryMoveRules.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Chars/InventoryBatchPlanner.cs" Link="InventoryBatchPlanner.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Core/RentRequestRules.cs" Link="RentRequestRules.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Organizations/Models/FamilyInviteScope.cs" Link="FamilyInviteScope.cs" /></ItemGroup>
 </Project>

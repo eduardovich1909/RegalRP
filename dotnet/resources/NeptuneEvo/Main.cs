@@ -2137,6 +2137,13 @@ namespace NeptuneEvo
 
                 if(callback!=null&&callback.StartsWith("TentBuy:",StringComparison.Ordinal)){Chars.Repository.ConfirmTentOffer(player,callback,true,yes&&!IHaveDemorgan(player,true));return;}
                 if(callback=="buy_tent")return;
+                if(callback!=null&&callback.StartsWith("FamilyInvite:",StringComparison.Ordinal))
+                {
+                    const string prefix="FamilyInvite:";
+                    if(callback.Length!=prefix.Length+32||!Guid.TryParseExact(callback.Substring(prefix.Length),"N",out var familyToken))return;
+                    Core.FamilyInvitation.Confirm(player,familyToken,yes&&!IHaveDemorgan(player,true));return;
+                }
+                if(callback=="INVITED_ORG")return;
                 if(callback!=null&&callback.StartsWith("RoomInvite:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=43||!Guid.TryParseExact(callback.Substring(11),"N",out var roomToken))return;
@@ -2450,39 +2457,7 @@ namespace NeptuneEvo
 
                                 return;
                             }
-                        case "INVITED_ORG":
-                            {
-                                try
-                                {
-                                    if (sessionData.InviteData.Organization != -1)
-                                    {
-                                        var target = sessionData.InviteData.Sender;
-                                        var orgId = sessionData.InviteData.Organization;
-                                        sessionData.InviteData = new InviteData();
-                                        var targetCharacterData = target.GetCharacterData();
-                                        if (targetCharacterData == null) return;
-                                        if (Organizations.Manager.GetOrganizationMemberData(player.Name) != null) 
-                                            return;
-                                        
-                                        organizationData = Organizations.Manager.GetOrganizationData(orgId);
-                                        if (organizationData == null) 
-                                            return;
-
-                                        player.AddOrganizationMemberData(orgId);
-                                        
-                                        //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.JoinFrac, organizationData.Name), 3000);
-                                        EventSys.SendCoolMsg(player,"Организация", "Добро пожаловать!", LangFunc.GetText(LangType.Ru, DataName.JoinFrac, organizationData.Name), "", 8000); 
-                                        Notify.Send(target, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AcceptedOrg, player.Name), 3000);
-                                        //EventSys.SendCoolMsg(target,"Организация", "Приглашение",  LangFunc.GetText(LangType.Ru, DataName.AcceptedOrg, player.Name), "", 8000); 
-                                        Organizations.Table.Logs.Repository.AddLogs(target, OrganizationLogsType.Invite, LangFunc.GetText(LangType.Ru, DataName.AcceptedFrac, player.Name, characterData.UUID));
-                                        Organizations.Table.Logs.Repository.AddLogs(player, OrganizationLogsType.Invite, LangFunc.GetText(LangType.Ru, DataName.InvitedFrac, target.Name, targetCharacterData.UUID));
-                                    }
-                                    else Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.InvitedOffline), 3000);
-                                }
-                                catch { Log.Write("RemoteEvent_DialogCallback23 ERROR"); }
-
-                                return;
-                            }
+                        case "INVITED_ORG": return; // Tokenless legacy confirmations cannot join a family.
                         case "BUSINESS_BUY": // Only the exact opaque offer can settle.
                             return;
                         case "ROOM_INVITE": return;

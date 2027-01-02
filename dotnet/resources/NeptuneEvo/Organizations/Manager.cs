@@ -767,65 +767,7 @@ namespace NeptuneEvo.Organizations
 
         public static void InviteToOrganization(ExtPlayer sender, ExtPlayer target)
         {
-            try
-            {
-                if (!sender.IsOrganizationAccess(RankToAccess.Invite))
-                    return;
-                
-                var memberOrganizationData = sender.GetOrganizationMemberData();
-                if (memberOrganizationData == null)
-                {
-                    Notify.Send(sender, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не состоите в семье", 3000);
-                    return;
-                }
-                
-                var organizationData = GetOrganizationData(memberOrganizationData.Id);
-                if (organizationData == null)
-                {
-                    Notify.Send(sender, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не состоите в семье", 3000);
-                    return;
-                }
-                
-                var targetSessionData = target.GetSessionData();
-                if (targetSessionData == null) 
-                    return;
-                var targetCharacterData = target.GetCharacterData();
-                if (targetCharacterData == null) 
-                    return;
-
-                if (sender.Position.DistanceTo(target.Position) > 3)
-                {
-                    Notify.Send(sender, NotifyType.Error, NotifyPosition.BottomCenter, "Игрок слишком далеко от Вас", 3000);
-                    return;
-                }
-                //if (Members.ContainsKey(target) || Fractions.Manager.isHaveFraction(target))
-                if (target.IsOrganizationMemberData())
-                {
-                    Notify.Send(sender, NotifyType.Error, NotifyPosition.BottomCenter, "Игрок уже состоит в семье", 3000);
-                    return;
-                }
-                if (targetCharacterData.AdminLVL >= 1 && targetCharacterData.AdminLVL <= 7) return;
-                if (targetCharacterData.LVL < 1)
-                {
-                    Notify.Send(sender, NotifyType.Error, NotifyPosition.BottomCenter, "Необходим как минимум 1 уровень для приглашcения игрока в семью", 3000);
-                    return;
-                }
-                if (targetCharacterData.Warns > 0)
-                {
-                    Notify.Send(sender, NotifyType.Error, NotifyPosition.BottomCenter, "Невозможно принять этого игрока", 3000);
-                    return;
-                }
-                targetSessionData.InviteData.Organization = organizationData.Id;
-                targetSessionData.InviteData.Sender = sender;
-                Trigger.ClientEvent(target, "openDialog", "INVITED_ORG", $"{sender.Name} пригласил Вас в семью {organizationData.Name}");
-                Notify.Send(sender, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы пригласили в семью {target.Name}", 3000);
-                //Chars.Repository.PlayerStats(target);
-
-            }
-            catch (Exception e)
-            {
-                Log.Write($"InviteToOrganization Exception: {e.ToString()}");
-            }
+            NeptuneEvo.Core.FamilyInvitation.Offer(sender, target);
         }
 
         public static void UnInviteFromOrganization(ExtPlayer sender, ExtPlayer target)

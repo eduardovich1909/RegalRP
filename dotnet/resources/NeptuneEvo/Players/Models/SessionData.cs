@@ -56,6 +56,8 @@ namespace NeptuneEvo.Players.Models
         public DeliveryData DeliveryData { get; set; } = new DeliveryData();
         public DeathData DeathData { get; set; } = new DeathData();
         public InviteData InviteData { get; set; } = new InviteData();
+        internal readonly NeptuneEvo.Organizations.Models.FamilyInviteSlot FamilyInviteSlot=new NeptuneEvo.Organizations.Models.FamilyInviteSlot();
+        internal readonly Phone.Cars.CatalogLoadGate FamilyInviteSendRequests = new Phone.Cars.CatalogLoadGate();
         public DiceData DiceData { get; set; } = new DiceData();
         public DSchoolData DSchoolData { get; set; } = new DSchoolData();
         public SelectData SelectData { get; set; } = new SelectData();

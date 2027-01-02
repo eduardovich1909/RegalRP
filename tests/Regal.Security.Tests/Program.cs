@@ -207,6 +207,27 @@ Check(NeptuneEvo.Core.RentRequestRules.TryBuildQuotes(150,false,1,3,out var vipQ
 Check(NeptuneEvo.Core.RentRequestRules.TryBuildQuotes(0,true,0,1,out var mowerQuote)&&mowerQuote.SequenceEqual(new[]{0}),"free mower exact one-hour quote");
 Check(!NeptuneEvo.Core.RentRequestRules.TryBuildQuotes(-1,false,0,1,out _)&&!NeptuneEvo.Core.RentRequestRules.TryBuildQuotes(int.MaxValue,false,0,1,out _),"invalid or overflowing catalogue produces no quote");
 Console.WriteLine($"{quoteChecks} exact VIP/level/duration quote checks passed.");
+// Production invitation scope, without a GTA runtime.
+var inviteNow=new DateTime(2027,1,3,1,0,0,DateTimeKind.Utc);
+var issuerEntity=new object();var issuerAccount=new object();var issuerCharacter=new object();var issuerSession=new object();
+var guestEntity=new object();var guestAccount=new object();var guestCharacter=new object();var guestSession=new object();
+var inviter=new NeptuneEvo.Organizations.Models.FamilyInviteActor(100,issuerEntity,issuerAccount,issuerCharacter,issuerSession);
+var guest=new NeptuneEvo.Organizations.Models.FamilyInviteActor(200,guestEntity,guestAccount,guestCharacter,guestSession);
+var sameGuest=new NeptuneEvo.Organizations.Models.FamilyInviteActor(200,guestEntity,guestAccount,guestCharacter,guestSession);
+var changedGuest=new NeptuneEvo.Organizations.Models.FamilyInviteActor(200,guestEntity,guestAccount,new object(),guestSession);
+var changedInviter=new NeptuneEvo.Organizations.Models.FamilyInviteActor(100,issuerEntity,issuerAccount,issuerCharacter,new object());
+var familyRef=new object();var membershipRef=new object();
+var offer1=new NeptuneEvo.Organizations.Models.FamilyInviteScope(inviter,guest,17,familyRef,membershipRef,inviteNow);
+var offer2=new NeptuneEvo.Organizations.Models.FamilyInviteScope(inviter,guest,18,new object(),new object(),inviteNow);
+var inviteSlot=new NeptuneEvo.Organizations.Models.FamilyInviteSlot();inviteSlot.Replace(offer1);inviteSlot.Replace(offer2);
+Check(offer1.Token!=offer2.Token&&!inviteSlot.TryTake(offer1.Token,sameGuest,inviteNow,out _),"superseded family invite cannot consume replacement");
+Check(!inviteSlot.TryTake(offer2.Token,changedGuest,inviteNow,out _),"changed recipient character cannot consume invite");
+Check(!inviteSlot.TryTake(offer2.Token,inviter,inviteNow,out _),"wrong player cannot consume invite");
+Check(inviteSlot.TryTake(offer2.Token,sameGuest,inviteNow,out var acceptedInvite)&&ReferenceEquals(acceptedInvite,offer2)&&acceptedInvite.OrganizationId==18,"exact current family invite consumed once");
+Check(!inviteSlot.TryTake(offer2.Token,guest,inviteNow,out _),"replay of family invitation denied");
+Check(offer1.MatchesInviter(inviter)&&!offer1.MatchesInviter(changedInviter)&&offer1.MatchesRecipient(sameGuest)&&!offer1.MatchesRecipient(changedGuest),"inviter and recipient sessions pinned");
+inviteSlot.Replace(offer1);Check(!inviteSlot.TryTake(offer1.Token,guest,inviteNow.AddMinutes(2),out _),"family invite expires at exact two minute boundary");
+Check(!inviteSlot.TryTake(offer1.Token,guest,inviteNow.AddMinutes(1),out _),"expired token cannot be revived after clock reversal");
 Console.WriteLine($"{passed} checks passed");
 
 sealed class FakeMail : NeptuneEvo.Accounts.Email.IMailTransport {
