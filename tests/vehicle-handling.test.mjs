@@ -228,3 +228,26 @@ test('fifth group keeps muscle cars, luxury cars and compact cars distinct and p
   assert.equal(byModel.db11.reference.zeroTo100Seconds,3.7);
   assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
 });
+
+test('sixth group uses road homologated speeds, not track records or dry weights',async()=>{
+  const {handlingCandidates}=await import('../src_client/vehicle/handlingCandidates.ts');
+  const byModel=Object.fromEntries(handlingCandidates.map(p=>[p.model,p]));
+  const c=createHandlingController(handlingCandidates);
+  for(const name of ['bug300ss','bug300ss2','bugatti','p1','monza','diablosv','lp700r']){
+    const p=byModel[name];assert.ok(p,'missing '+name);assert.equal(p.state,'candidate');validateProfile(p);
+    assert.ok(p.reference.sources.length);
+    assert.equal(c.apply(car(joaat(name))).status,'unknown');
+    if(p.reference.massKg===undefined)assert.equal(p.fields.fMass,undefined);
+    if(p.reference.maxKmh===undefined)assert.equal(p.fields.fInitialDriveMaxFlatVel,undefined);
+  }
+  assert.equal(byModel.bug300ss.reference.maxKmh,440);
+  assert.equal(byModel.bug300ss2.reference.maxKmh,440);
+  assert.deepEqual(byModel.bug300ss.fields,byModel.bug300ss2.fields);
+  assert.equal(byModel.bugatti.reference.maxKmh,407);
+  assert.equal(byModel.p1.reference.massKg,1490);
+  assert.equal(byModel.p1.reference.brake100ToZeroMetres,30);
+  assert.equal(byModel.monza.reference.maxIsMinimum,true);
+  assert.equal(byModel.diablosv.fields.fDriveBiasFront,0);
+  assert.equal(byModel.lp700r.reference.zeroTo100Seconds,3);
+  assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
+});

@@ -37,3 +37,6 @@ Nine more disabled models: BRZ, WRX, Evolution X, XC90, E38, Corvette C7/C8, F-1
 
 ## Fifth group
 Eight more disabled references: MINI Cooper S, Challenger Hellcat, Charger Hellcat, Viper, Cullinan, W223, Continental GT Speed, DB11 AMR. The Challenger and Charger top speeds are rounded from 199 and 204 mph respectively. The DB11 AMR is a separate 630 bhp reference, not the earlier 600 bhp V12. Retain unidentified variant mass, speed and gear fields. Open DLC coverage: 12 active / 37 candidates / 54 unprofiled, plus two still-unconfirmed candidate identities. Locked release stays unchanged.
+
+## Sixth group
+Seven additional disabled road references: both Chiron 300+ aliases, generic Bugatti (Veyron hypothesis), McLaren P1, Ferrari Monza, Diablo SV, Aventador LP700-4 Roadster. Use customer car 440 km/h, never the 490.484 km/h record prototype. The two Bugatti 300+ aliases share one provisional reference rather than invent differences without confirming their mesh. Keep track-only FXX K Evo separate until its aero and native behavior can be checked. Coverage: 12 active / 44 candidates matching open / 47 remaining, two candidate identities still unconfirmed. Locked release unchanged.
