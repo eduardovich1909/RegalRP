@@ -21,7 +21,7 @@ require("./mechanic/index.js");
 require("./message.js");
 require("./call.js");
 require("./gallery");
-require("./weather");
+require("./weather.ts");
 require("./news");
 require("./property/index");
 require("./recents");

@@ -4,7 +4,7 @@
     import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
     import { addListernEvent } from 'api/functions';
     import { onMount,onDestroy } from 'svelte';
-    import { parse,current,degrees } from 'api/weather-forecast.mjs';
+    import { parse,current,degrees } from 'api/weather-forecast.ts';
     import { weatherName,getWeatherIdToName } from './data';
     import WeatherIcon from './icon.svelte';
     import './widget.sass';

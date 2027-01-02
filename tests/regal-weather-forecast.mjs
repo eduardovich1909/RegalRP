@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {createRequire} from 'node:module';
+import {createRequire,stripTypeScriptTypes} from 'node:module';
 import contract from '../shared/weather-forecast.cjs';
 const {snapshot,current,degrees,legacy,rangePosition}=contract;
+const nativeWeather=new URL('../src_client/phone/weather.ts',import.meta.url);
+const displayWeather=new URL('../src_cef/src/views/player/hudevo/phonenew/components/weather/data.ts',import.meta.url);
 const valid = {
     version:1,revision:7,serverUnix:1800000000,today:'2026-12-31',overrideActive:false,
     current:{weatherId:2,hour:23,minute:11,temp:0},
@@ -32,12 +34,32 @@ test('bounded server forecast, ordered dates/slots and admin unknown temperature
     assert.equal(legacy('bad'),null);
     assert.deepEqual(legacy([[2,23,30,0],[1,0,0,-1]]),[{weatherId:2,hour:23,minute:30,temp:0},{weatherId:1,hour:0,minute:0,temp:-1}]);
 });
+test('typed phone display maps every condition, night boundaries and invalid inputs',async()=>{
+    const {getWeatherIdToName,weatherName,formatTime,weekdayNames}=await import(displayWeather.href);
+    const api=await import(new URL('../src_cef/src/api/weather-forecast.ts',import.meta.url).href);
+    assert.equal(api.snapshot,contract.snapshot,'both actual runtimes must use the exact same validator');
+    assert.deepEqual(api.snapshot(JSON.stringify(valid)),valid);
+    const day=['sunny','sunny','cloud','cloud','fog','cloud','rain','thunder','rain','cloud','snow','snow','snow','snow','halloween'];
+    for(let i=0;i<day.length;i++){
+        assert.equal(getWeatherIdToName(i,8),day[i]);
+        assert.equal(getWeatherIdToName(i,20),day[i]);
+        const night=day[i]==='halloween'?'halloween':day[i]==='sunny'?'night':'night'+day[i];
+        assert.equal(getWeatherIdToName(i,7),night);
+        assert.equal(getWeatherIdToName(i,21),night);
+        assert.equal(getWeatherIdToName(i,null),night);
+        assert.ok(weatherName[night]);
+    }
+    for(const id of [null,undefined,'1',NaN,Infinity,-1,15,2.1])assert.equal(getWeatherIdToName(id,12),'unknown');
+    for(const v of [null,'1',NaN,-1,60,5.5])assert.equal(formatTime(v),'—');
+    assert.equal(formatTime(0),'00');assert.equal(formatTime(9),'09');assert.equal(formatTime(59),'59');
+    assert.deepEqual(weekdayNames,['Вс','Пн','Вт','Ср','Чт','Пт','Сб']);
+});
 test('actual native bridge accepts authoritative revision and rejects legacy overwrite',()=>{
     const events=new Map(),rpcs=new Map(),emits=[];
-    const context={require:createRequire(new URL('../src_client/phone/weather.js',import.meta.url)),
+    const context={require:createRequire(nativeWeather),
       phoneData:{},gm:{events:{add:(name,fn)=>events.set(name,fn)}},
       rpc:{register:(name,fn)=>rpcs.set(name,fn)},mp:{gui:{emmit:command=>emits.push(command)}}};
-    vm.runInNewContext(fs.readFileSync(new URL('../src_client/phone/weather.js',import.meta.url),'utf8'),context);
+    vm.runInNewContext(stripTypeScriptTypes(fs.readFileSync(nativeWeather,'utf8')),context);
     const event=(n,...args)=>events.get('client.phone.'+n)(...args);
     const rpc=n=>JSON.parse(rpcs.get('rpc.phone.'+n)());
     assert.equal(rpc('getCurrentWeather'),null);
@@ -46,6 +68,8 @@ test('actual native bridge accepts authoritative revision and rejects legacy ove
     event('initWeather','[[2,23,30,0]]');
     assert.equal(rpc('getCurrentWeather').temp,0);
     event('weatherSnapshot',JSON.stringify(valid));
+    event('weatherSnapshot', {version:1,revision:'9'});
+    event('weatherSnapshot', {...valid,revision:9,current:{...valid.current,temp:'0'}});
     assert.deepEqual(rpc('getWeatherForecast'),valid);
     assert.equal(rpc('getWeather').length,3);assert.equal(rpc('getCurrentWeather').temp,0);
     event('addWeather',1,0,0,5);event('updWeather',1,5);event('initWeather','[[1,0,0,5]]');

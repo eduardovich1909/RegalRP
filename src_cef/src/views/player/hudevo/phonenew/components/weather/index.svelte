@@ -6,7 +6,7 @@
     import { addListernEvent } from 'api/functions';
     import { onMount,onDestroy } from 'svelte';
     import { weatherName,formatTime,getWeatherIdToName,weekdayNames } from './data';
-    import { parse,current,snapshot,degrees,rangePosition } from 'api/weather-forecast.mjs';
+    import { parse,current,snapshot,degrees,rangePosition } from 'api/weather-forecast.ts';
     import './weather.sass';
 
     let forecast=null, fallback=[], destroyed=false, generation=0, loading=true;

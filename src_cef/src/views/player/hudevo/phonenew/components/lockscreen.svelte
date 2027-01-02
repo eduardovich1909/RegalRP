@@ -6,7 +6,7 @@
     import { currentPage, selectNumber } from '../stores';
     import { currentView } from './calls/stores';
     import { weatherName, getWeatherIdToName } from './weather/data';
-    import { current as weatherCurrent, degrees } from 'api/weather-forecast.mjs';
+    import { current as weatherCurrent, degrees } from 'api/weather-forecast.ts';
     import { addListernEvent } from 'api/functions';
     import Header from './header.svelte';
     import AppIcon from './appicon.svelte';
