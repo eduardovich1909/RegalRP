@@ -32,6 +32,8 @@
         'faction.setLeader':[['id','Фракция','faction']], 'admin.rank':[['rank','Новый уровень','number']]
     };
     let snapshot=viewData?.code==='ready'?viewData:null;
+    let routedData=viewData;
+    $: if(viewData!==routedData){routedData=viewData;snapshot=viewData?.code==='ready'?viewData:null;pending=null;busy=false;blocked=false;resetSelection();}
     let tab='players',query='',selectedKey='',selectedUuid=null, chosen='', values={}, modal=null, busy=false,blocked=false,status='',sequence=0;
     const newid=()=>Date.now().toString(16).padStart(12,'0')+(++sequence).toString(16).padStart(8,'0')+Math.floor(Math.random()*0xffffffffffff).toString(16).padStart(12,'0');
     $: players=snapshot?.players||[];

@@ -15,7 +15,7 @@
 .admin-main header>div{display:flex;gap:8px;align-items:center}
 .admin-main header button{background:transparent;border:0;color:#aeb0b5;font:inherit;cursor:pointer}
 .admin-main kbd{padding:6px;background:#242527;border:1px solid #333537;border-radius:4px;font:inherit;color:white}
-.admin-columns{display:grid;grid-template-columns:minmax(0,42%) minmax(0,58%);gap:14px;flex:1;min-height:0}
+.admin-columns{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);gap:14px;flex:1;min-height:0}
 .admin-box{background:#111214;border:1px solid #292a2c;border-radius:8px;padding:clamp(12px,1vw,20px);min-width:0;min-height:0;overflow:auto;scrollbar-width:thin}
 .admin-box h2{font-size:clamp(17px,1.14vw,22px);margin:0 0 8px;letter-spacing:-.025em}
 .admin-box h3{font-size:clamp(12px,.78vw,15px);margin:0 0 10px;color:#b9bbc1}
