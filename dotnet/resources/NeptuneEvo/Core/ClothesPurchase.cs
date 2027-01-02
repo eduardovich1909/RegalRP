@@ -69,7 +69,6 @@ namespace NeptuneEvo.Core
             if(kind==ClothesComponent.Bugs)return ClothesComponents.ClothesBugsData.TryGetValue(id,out var bag)?bag:null;
             return ClothesComponents.ClothesComponentData.TryGetValue(gender,out var groups)&&groups.TryGetValue(kind,out var items)&&items.TryGetValue(id,out var data)?data:null;
         }
-        internal static int? ExpectedDrawable(ClothesPurchaseQuote q)=>Catalog(q.Gender,q.Category,q.CatalogId)?.Variation;
         internal static string IssueMenu(ExtPlayer p,Business biz,bool donate,List<string> categories,Dictionary<string,List<List<object>>> menu)
         {
             var c=p.GetCharacterData();if(c==null)return "";
@@ -156,7 +155,7 @@ namespace NeptuneEvo.Core
             }catch(Exception e){Log.Write($"Clothing purchase: {e.GetType().Name}",nLog.Type.Error);}
             finally
             {
-                if(!ok)Notify.Send(p,NotifyType.Error,NotifyPosition.BottomCenter,"Покупка не выполнена. Проверьте цену, доступность товара, средства и инвентарь.",4000);
+                if(!ok)Notify.Send(p,NotifyType.Error,NotifyPosition.BottomCenter,IsActorPending(c.UUID)?"Покупка требует сверки. Не повторяйте оплату до подтверждения.":"Покупка не выполнена. Проверьте цену, доступность товара, средства и инвентарь.",4000);
                 if(Current(menu,p))
                 {
                     lock(Gate)if(Menus.TryGetValue(c.UUID,out var current)&&ReferenceEquals(current,menu)){menu.Token=Guid.NewGuid();menu.Expires=DateTime.UtcNow.AddMinutes(10);}
@@ -199,7 +198,7 @@ namespace NeptuneEvo.Core
                     committed=sale.Receipt;if(committed==null||!CurrentExact()||committed.Operation!=token.ToString("N")||committed.ItemId!=q.ItemId||committed.ItemData!=q.Data||committed.Price!=q.Price)throw new InvalidOperationException("Clothing committed scope changed.");
                     c.Money=sale.Cash;a.RedBucks=sale.Rb;
                     if(!q.Donate)menu.Biz.PublishClothesSettlement(menu.Biz.Products[0],q.Stock,q.Markup,q.Quantity,q.Price,q.Owner,profit,sale);
-                    if(!Chars.Repository.PublishClothingPurchase(p,q,sale,rows)||!ReferenceEquals(p.GetCharacterData(),c)||!ReferenceEquals(p.GetAccountData(),a)||!ReferenceEquals(p.GetSessionData(),s)||c.Money!=committed.CashAfter||a.RedBucks!=committed.RbAfter||!ClothesPurchaseStore.Reconcile(db,committed))throw new InvalidOperationException("Clothing native inventory ACK failed.");
+                    if(!Chars.Repository.PublishClothingPurchase(p,q,sale,rows)||!ReferenceEquals(p.GetCharacterData(),c)||!ReferenceEquals(p.GetAccountData(),a)||!ReferenceEquals(p.GetSessionData(),s)||c.Money!=committed.CashAfter||a.RedBucks!=committed.RbAfter||!ClothesPurchaseStore.Reconcile(db,committed))throw new InvalidOperationException("Clothing owned inventory ACK failed.");
                     return true;
                 });
                 return applied?committed:null;
@@ -216,7 +215,7 @@ namespace NeptuneEvo.Core
                 else{Trigger.ClientEvent(p,"client.charStore.Money",result.CashAfter);GameLog.Money($"player({c.UUID})",$"biz({q.BizId})",q.Price,"buyClothes");}
                 GameLog.Items($"newItem({result.ItemSql})","char_"+c.UUID,result.ItemId,1,result.ItemData);
                 EventSys.SendCoolMsg(p,"Покупка","Покупка одежды",$"{LangFunc.GetText(LangType.Ru,DataName.BuyNewClothes)}","",6000);
-                Notify.Send(p,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.BuyNewClothesView,q.Price),2000);
+                Notify.Send(p,NotifyType.Success,NotifyPosition.BottomCenter,LangFunc.GetText(LangType.Ru,DataName.BuyNewClothesView,q.Price)+" Предмет в инвентаре.",3000);
                 BattlePass.Repository.UpdateReward(p,q.Category=="Masks"?34:8);
                 if(result.Location=="accessories"){qMain.UpdateQuestsStage(p,Zdobich.QuestName,(int)zdobich_quests.Stage2,1,isUpdateHud:true);qMain.UpdateQuestsComplete(p,Zdobich.QuestName,(int)zdobich_quests.Stage2,true);}
                 if(qMain.UpdateQuestsStage(p,Zdobich.QuestName,(int)zdobich_quests.Stage20,2,3,isUpdateHud:true))qMain.UpdateQuestsComplete(p,Zdobich.QuestName,(int)zdobich_quests.Stage20,true);

@@ -4887,7 +4887,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 return new InventoryItemData();
             }
         }
-        public static void SetItemData(ExtPlayer player, string Location, int SlotId, InventoryItemData item, bool send = false, bool check = false, bool isSqlUpdate = true, bool isInfo = false, bool isWeaponShot = false)
+        public static void SetItemData(ExtPlayer player, string Location, int SlotId, InventoryItemData item, bool send = false, bool check = false, bool isSqlUpdate = true, bool isInfo = false, bool isWeaponShot = false, bool notifyClothesMismatch = false)
         {
             try
             {
@@ -4947,8 +4947,8 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
 
                     if (Location == "accessories")
                     {
-                        AccessoriesUse(player, SlotId);
-                        ClothesComponents.UpdateClothes(player);
+                        AccessoriesUse(player, SlotId, notifyNativeMismatch:notifyClothesMismatch);
+                        ClothesComponents.UpdateClothes(player, notifyNativeMismatch:notifyClothesMismatch);
                     }
                     else if (Location == "fastSlots" && check)
                     {
@@ -5069,8 +5069,8 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     if(nextB!=null)newB.SqlId=nextB.AutoId;
                     // Committed identities only: no delayed single-slot INSERT,
                     // no stale queued snapshot, no optimistic double-credit.
-                    SetItemData(player,to,destination,newB,true,isSqlUpdate:false);
-                    SetItemData(player,from,source,newA,true,isSqlUpdate:false);
+                    SetItemData(player,to,destination,newB,true,isSqlUpdate:false,notifyClothesMismatch:to=="accessories");
+                    SetItemData(player,from,source,newA,true,isSqlUpdate:false,notifyClothesMismatch:from=="accessories");
                     started=false;
                 }
                 catch(Exception e)
@@ -5214,7 +5214,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 }
             }
         }
-        public static void AccessoriesUse(ExtPlayer player, int SlotId, bool toggled = false, bool gender = true)
+        public static void AccessoriesUse(ExtPlayer player, int SlotId, bool toggled = false, bool gender = true, bool notifyNativeMismatch = false)
         {
             try
             {
@@ -5253,7 +5253,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     case 1:
                     case 2:
                     case 3:
-                        ClothesComponents.SetHat(player, gender);
+                        ClothesComponents.SetHat(player, gender, notifyNativeMismatch);
                         break;
                     case 4://Accessories
                         if (Item.ItemId == ItemId.Debug)
@@ -5274,7 +5274,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     case 9:
                     case 12:
                         //ApplyClothes(player);
-                        ClothesComponents.SetTop(player, gender);
+                        ClothesComponents.SetTop(player, gender, notifyNativeMismatch);
                         break;
                     case 7:
                         
@@ -5373,7 +5373,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                             var braceletsData = ClothesComponents.ClothesComponentData[gender][ClothesComponent.Bracelets];
                             if (braceletsData.ContainsKey(Variation)) Variation = braceletsData[Variation].Variation;
 
-                            ClothesComponents.SetAccessories(player, 7, Variation, Texture);
+                            ClothesComponents.SetAccessories(player, 7, Variation, Texture, notifyNativeMismatch);
                         }
                         break;
                     case 11:
@@ -5387,7 +5387,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                             if (watchesData.ContainsKey(Variation)) 
                                 Variation = watchesData[Variation].Variation;
 
-                            ClothesComponents.SetAccessories(player, 6, Variation, Texture);
+                            ClothesComponents.SetAccessories(player, 6, Variation, Texture, notifyNativeMismatch);
                         }
                         break;
                     case 13:
@@ -5407,9 +5407,14 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                     case 14:
                         if (Item.ItemId == ItemId.Debug)
                         {
+                            Variation = Customization.EmtptySlots[gender][10];
+                            Texture = 0;
+                        }
+                        else
+                        {
                             var decalsData = ClothesComponents.ClothesComponentData[gender][ClothesComponent.Decals];
-                            if (decalsData.ContainsKey(Variation)) 
-                                Variation = decalsData[Variation].Variation;
+                            if (decalsData.TryGetValue(Variation,out var decal)) Variation = decal.Variation;
+                            else { if (notifyNativeMismatch) ClothesComponents.NotifyNativeClothingMismatch(player); return; }
                         }
                         //ClothesComponents.SetSpecialClothes(player, 6, Variation, Texture);
                         ClothesComponents.SetClothes(player, 10, Variation, Texture);
@@ -5419,6 +5424,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             catch (Exception e)
             {
                 Log.Write($"AccessoriesUse Exception: {e.ToString()}");
+                if (notifyNativeMismatch) ClothesComponents.NotifyNativeClothingMismatch(player);
             }
         }
         #endregion
@@ -7489,46 +7495,14 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         internal static bool PublishClothingPurchase(ExtPlayer p,ClothesPurchaseQuote q,ClothesPurchaseResult sale,IReadOnlyList<ItemsData> before)
         {
             if(p==null||q==null||sale?.Item==null||sale.Receipt==null||p.GetUUID()!=q.Actor||!Monitor.IsEntered(InventoryDragGate)||!FactionResourceTransferStore.EqualScope(before,CaptureOwnedInventoryScope(p)))return false;
-            var row=sale.Item;string owner="char_"+q.Actor;if(row.DataId!=owner||row.AutoId<=0||row.ItemId!=q.ItemId||row.ItemCount!=1||row.ItemData!=q.Data||row.Location!="inventory"&&row.Location!="accessories"||ReadCommittedCacheSlot(owner,row.Location,row.SlotId.Value).ItemId!=ItemId.Debug)return false;
-            if(row.Location=="inventory")PublishBatchSlot(p,new InventorySlotChange{After=row},0,true);
-            else
-            {
-                if(row.SlotId!=q.AccessorySlot)return false;
-                AddInventoryArray(owner,"accessories");var item=new InventoryItemData(row.AutoId,(ItemId)q.ItemId,1,row.ItemData,row.SlotId.Value);
-                if(!ItemsData[owner]["accessories"].TryAdd(row.SlotId.Value,item)){if(ItemsData[owner]["accessories"].TryGetValue(row.SlotId.Value,out var old)&&old.ItemId==ItemId.Debug)ItemsData[owner]["accessories"][row.SlotId.Value]=item;else return false;}
-                UpdatePlayerItemData(p,owner,"accessories",row.SlotId.Value,item,true);ItemsOtherUpdate(p,owner,"accessories",row.SlotId.Value,item);
-                var c=p.GetCharacterData();if(c==null)return false;
-                int slot=q.AccessorySlot;
-                bool propSlot=slot==0||slot==2||slot==3||slot==10||slot==11;
-                int component=slot==1?1:slot==4?7:slot==5?11:slot==6?8:slot==9?4:slot==12?3:slot==8?5:6;
-                // AccessoriesUse queues the component. UpdateClothes clears that
-                // queue after sending it, so capture the fresh expected values now.
-                if(!propSlot)c.Clothes.Remove(component);
-                AccessoriesUse(p,row.SlotId.Value);
-                int expectedDrawable=0,expectedTexture=0;
-                if(!propSlot)
-                {
-                    if(!c.Clothes.TryGetValue(component,out var desiredComponent))return false;
-                    expectedDrawable=desiredComponent.Drawable;expectedTexture=desiredComponent.Texture;
-                }
-                ClothesComponents.UpdateClothes(p,false);
-                if(propSlot)
-                {
-                    int prop=slot==0?0:slot==2?2:slot==3?1:slot==10?7:6;
-                    var mask=GetItemData(p,"accessories",1);var md=mask.GetData();
-                    bool hidden=slot<=3&&mask.ItemId==ItemId.Mask&&ClothesComponents.ClothesComponentData[q.Gender][ClothesComponent.Masks].TryGetValue(md["Variation"],out var maskData)&&(slot==0?maskData.IsHat:maskData.IsGlasses);
-                    if(hidden){if(c.Accessory.ContainsKey(prop)||NAPI.Player.GetPlayerAccessoryDrawable(p,prop)>=0)return false;}
-                    else
-                    {
-                        if(!c.Accessory.TryGetValue(prop,out var desired)||Core.ClothesPurchase.ExpectedDrawable(q)!=desired.Drawable||desired.Texture!=q.Texture||NAPI.Player.GetPlayerAccessoryDrawable(p,prop)!=desired.Drawable||NAPI.Player.GetPlayerAccessoryTexture(p,prop)!=desired.Texture)return false;
-                    }
-                }
-                else
-                {
-                    if(!c.UsedClothes.TryGetValue(component,out var used)||used.Drawable!=expectedDrawable||used.Texture!=expectedTexture||NAPI.Player.GetPlayerClothesDrawable(p,component)!=expectedDrawable||NAPI.Player.GetPlayerClothesTexture(p,component)!=expectedTexture)return false;
-                    if((slot==1||slot==4||slot==8||slot==13)&&(Core.ClothesPurchase.ExpectedDrawable(q)!=expectedDrawable||expectedTexture!=q.Texture))return false;
-                }
-            }
+            var row=sale.Item;string owner="char_"+q.Actor;
+            if(row.DataId!=owner||row.AutoId<=0||row.ItemId!=q.ItemId||row.ItemCount!=1||row.ItemData!=q.Data||row.Location!="inventory"||
+                !row.SlotId.HasValue||!InventoryMoveRules.Slot(row.SlotId.Value,MaxSlotsInventory)||
+                ReadCommittedCacheSlot(owner,"inventory",row.SlotId.Value).ItemId!=ItemId.Debug||
+                !FactionResourceTransferStore.Equal(row,ClothesPurchaseStore.Item(sale.Receipt)))return false;
+            // Confirm exact committed identity and inventory scope only. Native
+            // clothing application belongs to an explicit later equip action.
+            PublishBatchSlot(p,new InventorySlotChange{After=row},0,true);
             return ClothingPurchaseCacheProof(sale.Receipt);
         }
         internal static IReadOnlyList<ItemsData> CaptureVirtualBagScope(ExtPlayer p)=>CaptureOwnedInventoryScope(p);

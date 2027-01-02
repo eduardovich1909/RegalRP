@@ -955,7 +955,7 @@ namespace NeptuneEvo.Chars
                 return Variation;
             }
         }
-        public static void SetHat(ExtPlayer player, bool gender)
+        public static void SetHat(ExtPlayer player, bool gender, bool notifyNativeMismatch = false)
         {
             try
             {
@@ -1001,7 +1001,7 @@ namespace NeptuneEvo.Chars
                 }
                 else
                 {
-                    SetAccessories(player, 0, hatData[playerHatData["Variation"]].Variation, playerHatData["Texture"]);
+                    SetAccessories(player, 0, hatData[playerHatData["Variation"]].Variation, playerHatData["Texture"], notifyNativeMismatch);
                 }
 
                 var playerEars = GetItemData(player, "accessories", 2);
@@ -1014,7 +1014,7 @@ namespace NeptuneEvo.Chars
                 else
                 {
                     var earsData = ClothesComponentData[gender][ClothesComponent.Ears];
-                    SetAccessories(player, 2, earsData[playerEarsData["Variation"]].Variation, playerEarsData["Texture"]);
+                    SetAccessories(player, 2, earsData[playerEarsData["Variation"]].Variation, playerEarsData["Texture"], notifyNativeMismatch);
                 }
 
                 var playerGlasses = GetItemData(player, "accessories", 3);
@@ -1027,7 +1027,7 @@ namespace NeptuneEvo.Chars
                 else
                 {
                     var glassesData = ClothesComponentData[gender][ClothesComponent.Glasses];
-                    SetAccessories(player, 1, glassesData[playerGlassesData["Variation"]].Variation, playerGlassesData["Texture"]);
+                    SetAccessories(player, 1, glassesData[playerGlassesData["Variation"]].Variation, playerGlassesData["Texture"], notifyNativeMismatch);
                 }
 
                 if (!isMask || playerMask.ItemId == ItemId.Debug)
@@ -1065,6 +1065,7 @@ namespace NeptuneEvo.Chars
             catch (Exception e)
             {
                 Log.Write($"SetHat Exception: {e.ToString()}");
+                if (notifyNativeMismatch) NotifyNativeClothingMismatch(player);
             }
         }
 
@@ -1072,7 +1073,7 @@ namespace NeptuneEvo.Chars
         /// Установка верхней нижней одежды и рук
         /// </summary>
         /// <param name="player"></param>
-        public static void SetTop(ExtPlayer player, bool gender)
+        public static void SetTop(ExtPlayer player, bool gender, bool notifyNativeMismatch = false)
         {
             try
             {
@@ -1222,6 +1223,7 @@ namespace NeptuneEvo.Chars
             catch (Exception e)
             {
                 Log.Write($"SetTop Exception: {e.ToString()}");
+                if (notifyNativeMismatch) NotifyNativeClothingMismatch(player);
             }
         }
 
@@ -1287,7 +1289,7 @@ namespace NeptuneEvo.Chars
                 Log.Write($"SetSpecialAccessories Exception: {e.ToString()}");
             }
         }
-        public static void SetAccessories(ExtPlayer player, int slot, int drawable, int texture)
+        public static void SetAccessories(ExtPlayer player, int slot, int drawable, int texture, bool notifyNativeMismatch = false)
         {
             try
             {
@@ -1327,12 +1329,16 @@ namespace NeptuneEvo.Chars
                     if (NativeMatches())
                         characterData.Accessory[slot] = new ComponentVariation(drawable, texture);
                     else
+                    {
                         Log.Write($"Accessory native application not confirmed: slot {slot}, drawable {drawable}, texture {texture}");
+                        if (notifyNativeMismatch) NotifyNativeClothingMismatch(player);
+                    }
                 }
             }
             catch (Exception e)
             {
                 Log.Write($"SetAccessories Exception: {e.ToString()}");
+                if (notifyNativeMismatch) NotifyNativeClothingMismatch(player);
             }
         }
         public static void SetSpecialClothes(ExtPlayer player, int slot, int drawable, int texture)
@@ -1433,7 +1439,13 @@ namespace NeptuneEvo.Chars
             //    characterData.ClothesBlock.Remove(slot);
         }
 
-        public static void UpdateClothes(ExtPlayer player,bool updateQuest=true)
+        internal static void NotifyNativeClothingMismatch(ExtPlayer player)
+        {
+            if(player?.Exists==true&&player.GetCharacterData()!=null)
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Экипировка сохранена, но внешний вид не подтверждён. Проверьте DLC и попробуйте снять и надеть вещь снова.",5000);
+        }
+
+        public static void UpdateClothes(ExtPlayer player,bool updateQuest=true,bool notifyNativeMismatch=false)
         {
             try
             {
@@ -1530,6 +1542,7 @@ namespace NeptuneEvo.Chars
                 }
                 
                 
+                if (notifyNativeMismatch && characterData.Clothes.Count != 0) NotifyNativeClothingMismatch(player);
                 // Quest progress cannot prevent the actual native equipment
                 // application. Do not report success while application is pending.
                 if (updateQuest && characterData.Clothes.Count == 0)
@@ -1541,6 +1554,7 @@ namespace NeptuneEvo.Chars
             catch (Exception e)
             {
                 Log.Write($"UpdateClothes Exception: {e.ToString()}");
+                if (notifyNativeMismatch) NotifyNativeClothingMismatch(player);
             }
         }
 

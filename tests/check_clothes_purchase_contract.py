@@ -10,10 +10,11 @@ assert 'ClothesPurchase.IssueMenu(player,biz,isDonate,realClothes,dataJson)' in 
 assert 'server.clothes.purchase' in core and 'CommitOfflineClear' in core and 'CommitScopedBatch' in core and 'm.Allowed.TryGetValue(category' in core
 assert 'CatalogPrice' in store and 'q.Category=="Masks"?q.BizType==11' in store
 assert 'InventoryBatchStore.Apply' in store and 'FactionResourceTransferStore.EqualScope' in store
-assert 'PublishClothingPurchase' in items and 'ClothesComponents.UpdateClothes(p,false)' in items and 'NAPI.Player.GetPlayerAccessoryDrawable' in items
+assert 'PublishClothingPurchase' in items and 'ClothingPurchaseCacheProof' in items
 publish=items[items.index('internal static bool PublishClothingPurchase'):items.index('internal static IReadOnlyList<ItemsData> CaptureVirtualBagScope')]
-assert publish.index('c.Clothes.TryGetValue(component,out var desiredComponent)')<publish.index('ClothesComponents.UpdateClothes(p,false)')
-assert 'c.UsedClothes.TryGetValue(component,out var used)' in publish and 'NAPI.Player.GetPlayerClothesTexture(p,component)' in publish
+assert 'row.Location!="inventory"' in publish and 'PublishBatchSlot' in publish
+assert 'AccessoriesUse(' not in publish and 'ClothesComponents.UpdateClothes(' not in publish and 'NAPI.Player.' not in publish
+assert 'FactionResourceTransferStore.Equal(row,ClothesPurchaseStore.Item(sale.Receipt))' in publish
 assert 'var earsData = ClothesComponentData[gender][ClothesComponent.Ears]' in (base/'Chars/ClothesComponents.cs').read_text()
 assert 'Core.ClothesPurchase.RestorePending' in main and 'ClothesPurchase.IsLoginPending' in (base/'Character/Load/Repository.cs').read_text()
-print('PASS: exact clothing shop/menu context, mask-only stock, cash/RB grant, scoped inventory/native proof')
+print('PASS: exact clothing shop/menu context, mask-only stock, cash/RB grant, exact owned inventory proof independent of native visual apply')

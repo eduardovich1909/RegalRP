@@ -114,6 +114,7 @@ python3 tests/check_vehicle_idle_contract.py
 node tests/regal-inventory-route.mjs
 node tests/regal-clothing-equip-slots.mjs
 python3 tests/check_clothes_native_projection.py
+python3 tests/check_clothing_inventory_purchase.py
 node tests/regal-entry-glass.mjs
 node tests/figma-onboarding-contract.mjs
 node tests/regal-auth-scene-client.mjs
