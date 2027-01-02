@@ -41,10 +41,11 @@ namespace NeptuneEvo.Character.Save
                         capturedSession.BalanceWritesOpen = false;
                 }
 
+                bool dailyOnlineSaved = NeptuneEvo.Character.DailyOnlineRewardRuntime.FlushClosed(capturedSession?.PassivePlaytime);
                 bool passiveSaved = NeptuneEvo.Character.PassiveProgressRuntime.FlushClosed(player, characterData, capturedSession);
                 bool survivalSaved = NeptuneEvo.Character.SurvivalRuntime.FlushClosed(player, characterData, capturedSession);
-                if (!passiveSaved || !survivalSaved)
-                    throw new InvalidOperationException("Final passive XP or survival checkpoint is still pending.");
+                if (!dailyOnlineSaved || !passiveSaved || !survivalSaved)
+                    throw new InvalidOperationException("Final daily online reward, passive XP or survival checkpoint is still pending.");
 
                 void FreezeProgressWrites()
                 {

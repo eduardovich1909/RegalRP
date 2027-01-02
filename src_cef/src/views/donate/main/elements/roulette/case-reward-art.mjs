@@ -49,5 +49,8 @@ export function caseRewardVisual(value,assets=globalThis.window?.regalAssets,bas
     const path=paths.find(has);
     const actualIcon=kind==='item'&&!path&&Number.isSafeInteger(id)&&id!==0&&typeof lookup==='function'?lookup(id)?.Icon:null;
     const icon=typeof actualIcon==='string'&&/^inv-item-[a-z0-9_-]{1,80}$/i.test(actualIcon)?actualIcon:null;
-    return {kind,src:path?base+path:null,icon,title,description,fallback:kind==='item'&&!path&&!icon};
+    // A real transport coupon is not a vehicle photograph. Stamp its exact
+    // configured model when only the authentic coupon prop is packaged.
+    const couponModel=id===220&&path==='inventoryItems/items/220.png'&&typeof data==='string'&&/^[a-z0-9_]{1,64}$/i.test(data)?data:null;
+    return {kind,src:path?base+path:null,icon,couponModel,title,description,fallback:kind==='item'&&!path&&!icon};
 }

@@ -6,7 +6,8 @@ import { projectQuestSnapshot } from './quest-projection.mjs';
 window.questStore = {};
 
 export const storeQuests = writable([]);
-export const selectQuest = writable(0);
+export const selectQuest = writable("");
+window.questStore.reset=()=>{storeQuests.set([]);selectQuest.set("");executeClient("client.quest.selectQuest.Clear");};
 
 window.questStore.init = (json) => {
     let value;
@@ -21,4 +22,4 @@ window.questStore.init = (json) => {
     storeQuests.set(snapshot);
 };
 
-window.questStore.selectQuest = (value) => selectQuest.set (value);
+window.questStore.selectQuest = (value) => selectQuest.set(typeof value==="string"?value:"");

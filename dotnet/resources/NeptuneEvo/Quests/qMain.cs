@@ -859,10 +859,12 @@ namespace NeptuneEvo.Quests
         {
             var characterData = player.GetCharacterData();
             var session = player.GetSessionData();
-            if (characterData?.IsSpawned != true || session?.IsConnect != true ||
+            if (characterData?.IsSpawned != true || session?.IsConnect != true || session.LoggedIn != true ||
                 !ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID), player)) return;
 
-            if (QuestSelection.FindActive(characterData.QuestsData, actorName) != null)
+            if (actorName == string.Empty)
+                characterData.SelectedQuest = string.Empty;
+            else if (QuestSelection.FindActive(characterData.QuestsData, actorName) != null)
                 characterData.SelectedQuest = actorName;
             else
                 characterData.SelectedQuest = QuestSelection.Normalize(characterData.QuestsData, characterData.SelectedQuest);

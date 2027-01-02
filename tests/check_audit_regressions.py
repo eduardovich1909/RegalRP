@@ -197,7 +197,7 @@ class Regression(unittest.TestCase):
   self.assertNotIn('client.sapper.end',ui)
   self.assertIn('client.sapper.pick',ui)
  def test_compensation_does_not_grant_before_commit(self):
-  main=read('dotnet/resources/NeptuneEvo/Main.cs').split('public static void Compensation(ExtPlayer player)',1)[1].split('private static void OnlineReward',1)[0]
+  main=read('dotnet/resources/NeptuneEvo/Main.cs').split('public static void Compensation(ExtPlayer player)',1)[1].split('private void ClearDataInNewDay()',1)[0]
   self.assertIn('Money.ClaimCompensation(player)',main)
   self.assertNotIn('.Set(bc => bc.Toggled, false)',main)
   self.assertNotIn('Wallet.Change(',main)

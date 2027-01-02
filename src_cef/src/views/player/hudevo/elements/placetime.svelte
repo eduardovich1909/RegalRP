@@ -95,9 +95,9 @@
         {/if}
     </div>
     {#if greenZone}
-        <div class="hudevo__greenzone" style="margin-bottom: -{SafeSone.y}px">
-            <div class="hudevoicon-shield"></div>
-            <div class="hudevo__greenzone_text"><b>Зеленая</b> зона</div>
+        <div class="regal-zone-pill" role="status" aria-label="Зелёная зона">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v6c0 4-3.2 7-8 9-4.8-2-8-5-8-9V6z"/><path d="m8.5 12 2.3 2.3 4.7-4.8"/></svg>
+            <span>Зелёная зона</span>
         </div>
     {/if}
 </div>
@@ -114,4 +114,6 @@
 .wallet-row img {width:clamp(13px,.9vw,18px);height:clamp(13px,.9vw,18px);display:block;}
 .wallet-row strong {font-weight:600;}
 .placetime__buttons {margin-top:5px;}
+.regal-zone-pill{display:inline-flex;align-items:center;align-self:flex-start;gap:6px;padding:4px 8px;max-width:100%;box-sizing:border-box;background:rgba(17,34,24,.75);border:1px solid rgba(115,180,139,.45);border-radius:6px;color:#b8dfc2;font:600 clamp(10px,.72vw,13px)/1.2 'Regal Inter',Inter,Arial,sans-serif;text-shadow:0 1px 2px #07140c;white-space:nowrap}
+.regal-zone-pill svg{width:16px;height:16px;flex:none;color:#94cc9f}
 </style>

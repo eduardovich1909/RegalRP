@@ -8,6 +8,7 @@ python3 tests/check_audit_regressions.py
 python3 tests/check_driving_exam_contract.py
 python3 tests/check_progression_contract.py
 python3 tests/check_passive_progress_contract.py
+python3 tests/check_daily_online_reward_contract.py
 python3 tests/check_house_sale_contract.py
 python3 tests/check_state_house_purchase_contract.py
 node tests/regal-state-house-client.mjs
@@ -106,6 +107,7 @@ python3 tests/check_hud_layout_contract.py
 python3 tests/check_hud_notice_contract.py
 python3 tests/check_regal_admin_ui_contract.py
 node tests/regal-admin-native.mjs
+python3 tests/check_online_reward_notice_contract.py
 node tests/regal-hud-chat-layout.mjs
 dotnet run --project tests/Regal.ChatLayout.Tests/Regal.ChatLayout.Tests.csproj
 python3 tests/check_vehicle_mileage_contract.py
@@ -135,6 +137,11 @@ node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs
 node tests/ems-heal-zone-reference.mjs
 node tests/client-regressions.mjs
 node tests/regal-store-offer.mjs
+node tests/regal-case-cover-art.mjs
+node tests/regal-case-reward-art.mjs
+node tests/regal-job-selector.mjs
+node tests/regal-active-reward-pin.mjs
+node tests/regal-online-reward-native.mjs
 node tests/regal-f2-store-native.mjs
 python3 tests/check_f2_store_contract.py
 node tests/regal-store-polish.mjs
@@ -197,6 +204,7 @@ node --test tests/regal-starter-intro.mjs
 python3 tests/check_quest_hud_contract.py
 dotnet run --project tests/Regal.QuestSelection.Tests/Regal.QuestSelection.Tests.csproj
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj
+dotnet run --project tests/Regal.DailyOnlineReward.Tests/Regal.DailyOnlineReward.Tests.csproj
 dotnet run --project tests/Regal.Survival.Tests/Regal.Survival.Tests.csproj
 dotnet run --project tests/Regal.SafeZones.Tests/Regal.SafeZones.Tests.csproj
 python3 tests/check_admin_panel_contract.py

@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {jobState,jobLevels} from '../src_cef/src/views/player/jobselector/state.mjs';
+const raw={1:0,2:2,3:2,4:1,5:0,6:4,7:3,8:2};
+const levels=jobLevels(JSON.stringify(raw));
+assert.deepEqual(levels,raw);
+for(const id of [1,5])assert.equal(jobState(levels,id,0,0).action,id);
+for(const id of [2,3,4,8,6,7])assert.equal(jobState(levels,id,0,0).action,null);
+assert.equal(jobState(levels,4,1,0).action,4);
+assert.equal(jobState(levels,1,0,1).action,-1);
+assert.equal(jobState(levels,2,0,2).action,null,'preserve existing level gate even for current work');
+assert.equal(jobState(levels,6,4,0).action,6);
+assert.equal(jobState(jobLevels({1:null}),1,99,0).action,null,'bad or missing quote must fail closed');
+assert.equal(jobState(jobLevels('{bad JSON'),1,99,0).minimum,null);
+assert.equal(jobState(jobLevels({1:2}),1,'bad',0).action,null);
+assert.equal(jobState(jobLevels({1:2}),999,99,0).action,null,'no invented profession');
+assert.equal(jobState(jobLevels({1:'2'}),1,2,0).action,1,'numeric wire values retain same eligibility');
+// The actual unchanged native player route, not a replacement dispatcher.
+const handlers={},calls=[],ui=[],g={menuCheck:()=>false,menuOpen:()=>{},menuClose:()=>{},binderFunctions:{},lastCheck:0};
+const scope=vm.createContext({gm:{events:{add:(name,fn)=>handlers[name]=fn},discord:()=>{}},global:g,mp:{gui:{cursor:{visible:false},emmit:code=>ui.push(code)},events:{callRemote:(...args)=>calls.push(args)}},translateText:x=>x});
+vm.runInContext(readFileSync(new URL('../src_client/player/jobselector.js',import.meta.url),'utf8'),scope);
+handlers.showJobMenu(JSON.stringify(raw));assert.ok(ui.at(-1).startsWith('window.router.setView("PlayerJobSelector"'));
+handlers.selectJob(1);assert.deepEqual(calls.at(-1),['jobjoin',1]);g.lastCheck=0;
+handlers.selectJob(-1);assert.deepEqual(calls.at(-1),['jobjoin',-1]);
+handlers.closeJobMenu();assert.equal(ui.at(-1),'window.router.setHud()');
+handlers.showJobMenu(JSON.stringify(raw));assert.ok(g.binderFunctions.jobselectorOpened);g.binderFunctions.jobselectorOpened();assert.equal(ui.at(-1),'window.router.setHud()');
+console.log('PASS job selector: real server minima and IDs, fail-closed quote, existing join/leave/close routes');

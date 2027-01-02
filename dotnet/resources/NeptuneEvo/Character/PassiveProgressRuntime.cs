@@ -22,6 +22,7 @@ namespace NeptuneEvo.Character
         public readonly PassivePlaytimeClock Clock = new PassivePlaytimeClock();
         public readonly PassiveActivityWindow Activity = new PassiveActivityWindow();
         public readonly PassiveMovementEvidence Movement = new PassiveMovementEvidence();
+        public readonly DailyOnlineState DailyReward = new DailyOnlineState();
         public bool WritableAtClose;
         public PassivePlaytimeState(ExtPlayer player, AccountData account, CharacterData character, SessionData session)
         { Player = player; Account = account; Character = character; Session = session; }
@@ -80,6 +81,7 @@ namespace NeptuneEvo.Character
             }
             Chars.UpdateData.PublishPassiveProgress(state, character.LVL, false);
             PublishActivity(state,false);
+            DailyOnlineRewardRuntime.Sample(state,Environment.TickCount64,false,false);
         }
 
         private static bool CanObserve(PassivePlaytimeState state,bool closing=false)=>Eligible(state)&&state.Character.IsAlive&&
@@ -118,6 +120,7 @@ namespace NeptuneEvo.Character
                     }
                     catch(Exception e){state.Movement.Reset();eligible=false;Log.Write($"Passive movement sample: {e.GetType().Name}");}
                 }
+                DailyOnlineRewardRuntime.Sample(state,now,eligible,evidence);
                 bool previous=state.Activity.IsActive;
                 state.Clock.AddActiveElapsed(state.Activity.Sample(now,eligible,evidence,ActivityTimeout()));
                 active=state.Activity.IsActive;
@@ -227,6 +230,7 @@ namespace NeptuneEvo.Character
             {
                 if (state.Clock.Closed) return;
                 state.WritableAtClose = Eligible(state);
+                DailyOnlineRewardRuntime.Close(state,CanObserve(state,closing:true));
                 state.Clock.AddActiveElapsed(state.Activity.Sample(now,CanObserve(state,closing:true),false,ActivityTimeout()));
                 state.Clock.Close(now,false); // no ordinary online-time accrual
             }

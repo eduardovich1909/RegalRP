@@ -1,236 +1,218 @@
-.joblist {
-    font-family: 'UniNeue';
-    color:#fff;
+/* Scoped REGAL graphite job selector. No full-screen opaque layer. */
+#regal-jobselector {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    pointer-events: none;
+    padding: clamp(14px, 2.8vw, 38px);
+    color: #f5f5f7;
+    font: 400 15px/1.35 'Regal Inter', Inter, Arial, sans-serif;
 }
-
-@media  (max-width: 1300px)  {
-    .joblist .adaptive {zoom: 80%}
-}
-
-@media (min-width: 1301px) and (max-width: 1400px) {
-    .joblist .adaptive {zoom: 80%}
-}
-
-@media (min-width: 1401px) and (max-width: 1650px) {
-    .joblist .adaptive {zoom: 100%}
-}
-
-@media (min-width: 1651px) and (max-width: 2560px) {
-    .joblist .adaptive {zoom: 100%}
-}
-
-.joblist .boxtop {
+#regal-jobselector *, #regal-jobselector *::before, #regal-jobselector *::after { box-sizing: border-box; }
+#regal-jobselector .regal-job-panel {
+    pointer-events: auto;
+    width: min(1120px, 90vw);
+    max-height: calc(100vh - 2 * clamp(14px, 2.8vw, 38px));
+    padding: 20px;
+    background: rgba(17,17,18,.97);
+    border: 1px solid #ffffff18;
+    border-radius: 14px;
+    box-shadow: 0 18px 60px #0005;
     display: flex;
-    align-items: center;
-    justify-content: center
+    flex-direction: column;
+    gap: 16px;
 }
-
-.joblist .box {
-    width: 494px;
-    height: 678px;
-    background: rgba(0, 0, 0, 0.75);
-    border-radius: 4px;
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
+#regal-jobselector .regal-job-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+#regal-jobselector .regal-job-header h1 {
+    color: #f5f5f7;
+    margin: 0;
+    font-size: clamp(24px,1.6vw,29px);
+    line-height: 1.17;
+    font-weight: 700;
 }
-
-.joblist .header {
-    width: 100%;
-    height: 54px;
-    display: flex;
-}
-
-.joblist .workbox {
-    width: 103%;
-    height: 600px;
-    display: flex;
-    flex-wrap: wrap;
-    flex-direction: row;
-}
-
-.joblist .boxes2column {
-    margin-left: 10px;
-}
-
-.joblist .arrow {
-    left: 0;
-    width: 22px;
-    height: 22px;
-    background: url('../images/arrow.svg');
-    margin-top: 16px;
-    margin-left: 10px;
+#regal-jobselector button {
+    font: inherit;
+    border: 0;
     cursor: pointer;
+    color: inherit;
 }
-
-.joblist .arrow:hover {
-    transform: scale(1.1);
-    -webkit-transition: all 1s ease;
-}
-
-.joblist .txtheader {
-    font-size: 18px;
-    line-height: 54px;
-}
-
-.joblist .workboxes {
-    position:relative;
-    width: 242px;
-    height: 135px;
-    margin-bottom: 10px;
-    background: rgba(0, 0, 0, 0.5);
-    margin-left: 3px;
-}
-
-.joblist .block {
-    opacity: 0.3;
-    position: absolute;
-}
-
-.joblist .blocktxt {
-    opacity: 0.3;
-}
-
-.joblist .electro {
-    background-image: url('../images/electro.svg');
-}
-
-.joblist .taxi {
-    background-image: url('../images/taxi.svg');
-}
-
-.joblist .kosilka {
-    background-image: url('../images/kosilka.svg');
-}
-
-.joblist .inkos {
-    background-image: url('../images/inca.svg');
-}
-
-.joblist .inkoslvl {
-    background: rgba(0, 0, 0, 0.5);
-    position: absolute;
-    width: 56px;
-    height: 22px;
-    margin-top: 57px;
-    opacity:0;
-
-}
-
-.joblist .workboxes:hover .inkoslvl{
-    opacity:1;
-    transition: 1s;
-}
-
-.joblist .textlvl {
-    font-size: 10px;
-    position: absolute;
-    width: 56px;
-    height: 22px;
-    margin-left: 16px;
-    margin-top: 4px;
-}
-
-.joblist .textlvl2 {
-    font-size: 10px;
-    position: absolute;
-    width: 56px;
-    height: 22px;
-    margin-left: 33px;
-    margin-top: 4px;
-}
-
-.joblist .inkoslvl:hover {
-    display:block;
-}
-
-.joblist .pochta {
-    background-image: url('../images/pochta.svg');
-}
-
-.joblist .bus {
-    background-image: url('../images/bus.svg');
-}
-
-.joblist .truck {
-    background-image: url('../images/truck.svg');
-}
-
-.joblist .mechanic {
-    background-image: url('../images/mechanic.svg');
-}
-
-.joblist .textboxwork {
-    font-size: 15px;
-    margin-left: 11px;
-}
-
-.joblist .workimg {
-    margin-left: 152px;
-    margin-top: -4px;
-    position: absolute;
-}
-
-.joblist .worktextopen {
-    font-size: 10px;
-    margin-left: 183px;
-    margin-top: -31px;
-}
-
-.joblist .worktoptxt{
-    height: 25px;
-    margin-top: 8px;
-    margin-left: 9px;
-}
-
-.joblist .buttongetsettled {
-    width: auto;
-    height: 30px;
-    background:  #588941;
-    margin-top: 72px;
-    justify-content: center;
-    align-items: center;
+#regal-jobselector button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#regal-jobselector .regal-job-close {
+    background: #29292c;
+    min-width: 70px;
+    border-radius: 8px;
+    padding: 7px 11px;
     display: flex;
-}
-
-.joblist .buttongetsettledred {
-    width: auto;
-    height: 30px;
-    background: #A54742;
-    margin-top: 72px;
-    justify-content: center;
     align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex: none;
+    color: #b9b9bf;
+}
+#regal-jobselector .regal-job-close kbd { font: 700 12px/1 'Regal Inter', Inter, sans-serif; }
+#regal-jobselector .regal-job-close span { color: #f5f5f7; font-size: 24px; line-height: .85; }
+#regal-jobselector .regal-job-close:hover { background: #37373a; color: #fff; }
+#regal-jobselector .regal-job-grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 10px;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #5b5b5e transparent;
+}
+#regal-jobselector .regal-job-card {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(160px,39%) minmax(0,1fr);
+    overflow: hidden;
+    background: #242426;
+    border-radius: 9px;
+    border: 1px solid #ffffff0c;
+    transition: border-color .15s ease;
+}
+#regal-jobselector .regal-job-card:hover { border-color: #ffffff24; }
+#regal-jobselector .regal-job-art {
+    position: relative;
+    min-height: 160px;
+    background: #1e2022; isolation: isolate;
+    overflow: hidden;
+}
+#regal-jobselector .regal-job-environment {
+    position: absolute; inset: 0;
+    display: block; width: 100%; height: 100%; object-fit: cover;
+    transform: scale(1.045);
+    filter: brightness(.84) saturate(.78) contrast(1.05) blur(1.2px);
+    z-index: 0;
+}
+#regal-jobselector .regal-job-art::before {
+    content: ''; position: absolute; inset: 0; z-index: 1;
+    background:
+        radial-gradient(ellipse at 48% 49%, rgba(var(--job-tint), .18) 0%, transparent 65%),
+        linear-gradient(180deg, #1112 5%, #1115 48%, #101113bd 100%);
+    pointer-events: none;
+}
+#regal-jobselector .regal-job-art::after {
+    content: ''; position: absolute; inset: 0; z-index: 3;
+    background: linear-gradient(90deg, #15151718 0%, transparent 72%, #24242680 100%);
+    pointer-events: none;
+}
+#regal-jobselector .regal-job-art .regal-job-subject {
+    z-index: 2; display: block; width: 100%; height: 100%; object-fit: contain;
+    filter: drop-shadow(0 5px 4px #0009);
+}
+#regal-jobselector .regal-job-art .vehicle { position: absolute; inset: 0; padding: 6px 7px; }
+#regal-jobselector .regal-job-card[data-job-id="5"] .vehicle { transform: scale(1.12); }
+#regal-jobselector .regal-job-art img.regal-job-subject:not(.vehicle) {
+    position: absolute; width: 100%; height: auto; left: 50%; top: 50%;
+    transform: translate(-50%,-50%) scale(1.98);
+    filter: brightness(1.28) contrast(1.04);
+}
+#regal-jobselector .regal-job-art img.regal-job-subject.electrician { clip-path: polygon(46.18% 19.09%, 46.82% 16.24%, 48.89% 14.81%, 50.96% 15.38%, 52.39% 17.95%, 52.87% 21.65%, 52.87% 28.49%, 51.75% 33.05%, 51.75% 35.61%, 54.62% 37.89%, 57.96% 40.46%, 60.67% 45.01%, 62.58% 54.42%, 64.01% 66.38%, 65.76% 79.20%, 65.61% 91.17%, 64.81% 100.00%, 37.42% 100.00%, 37.26% 92.88%, 36.31% 84.05%, 36.94% 73.22%, 37.74% 60.40%, 38.85% 47.86%, 40.45% 42.45%, 44.27% 39.60%, 46.34% 35.33%, 46.66% 33.33%, 45.54% 28.77%, 45.38% 22.79%); top: -20px; width: 180%; transform: translateX(-50%); }
+#regal-jobselector .regal-job-art img.regal-job-subject.postal { clip-path: polygon(45.06% 18.52%, 45.86% 15.67%, 48.09% 14.53%, 50.48% 14.81%, 52.07% 15.95%, 53.03% 18.52%, 53.03% 22.79%, 52.55% 29.91%, 51.75% 33.62%, 53.18% 35.04%, 55.73% 37.61%, 58.28% 39.03%, 59.71% 42.17%, 60.99% 47.86%, 63.38% 58.69%, 63.54% 68.09%, 64.17% 77.21%, 64.65% 83.19%, 63.69% 90.31%, 61.78% 96.01%, 59.08% 100.00%, 39.97% 100.00%, 39.01% 94.87%, 37.90% 92.88%, 37.10% 88.03%, 37.26% 80.06%, 38.22% 70.66%, 38.22% 63.82%, 39.33% 50.71%, 40.29% 43.30%, 41.72% 39.89%, 44.75% 37.89%, 46.50% 34.19%, 45.70% 30.77%, 45.06% 24.22%); top: -20px; width: 180%; transform: translateX(-50%); }
+#regal-jobselector .regal-job-art .mechanic { clip-path: polygon(31.37% 48.43%, 34.71% 46.44%, 38.69% 43.87%, 41.56% 39.60%, 44.75% 36.18%, 49.52% 34.76%, 54.94% 34.19%, 59.71% 34.47%, 62.10% 36.18%, 64.81% 40.74%, 66.24% 44.44%, 68.95% 45.30%, 71.02% 46.72%, 71.02% 58.12%, 70.06% 63.25%, 68.63% 66.95%, 67.04% 68.66%, 65.76% 68.38%, 64.97% 62.68%, 62.10% 65.53%, 60.03% 67.24%, 58.28% 73.50%, 56.37% 76.64%, 53.98% 77.78%, 51.59% 76.35%, 50.48% 72.36%, 33.44% 71.51%, 30.41% 69.52%, 29.14% 66.10%, 28.98% 60.40%, 29.30% 54.13%, 30.25% 50.43%);  }
+#regal-jobselector .regal-job-art img.regal-job-subject.truck { filter: brightness(1.55) contrast(1.03); clip-path: polygon(40.45% 43.59%, 41.24% 36.18%, 42.36% 34.76%, 44.90% 32.76%, 45.22% 27.35%, 49.04% 25.36%, 53.66% 25.36%, 56.21% 25.36%, 59.55% 25.64%, 61.94% 26.78%, 62.74% 48.72%, 63.54% 51.85%, 64.49% 53.85%, 67.83% 55.84%, 68.63% 60.40%, 68.79% 65.53%, 67.68% 68.38%, 65.61% 68.66%, 63.69% 68.95%, 62.26% 67.81%, 61.46% 70.66%, 59.55% 73.79%, 57.96% 75.50%, 55.73% 75.21%, 54.30% 72.36%, 35.35% 72.08%, 34.24% 70.94%, 33.28% 68.09%, 32.17% 66.38%, 32.01% 61.54%, 32.96% 54.42%, 34.71% 53.28%, 34.87% 44.16%);  }
+#regal-jobselector .regal-job-card[data-job-id="1"] .regal-job-environment { object-position: 51% 48%; }
+#regal-jobselector .regal-job-card[data-job-id="5"] .regal-job-environment { object-position: 48% 71%; }
+#regal-jobselector .regal-job-card[data-job-id="2"] .regal-job-environment { object-position: 51% 41%; }
+#regal-jobselector .regal-job-card[data-job-id="3"] .regal-job-environment { object-position: 54% 65%; }
+#regal-jobselector .regal-job-card[data-job-id="4"] .regal-job-environment { object-position: 52% 64%; }
+#regal-jobselector .regal-job-card[data-job-id="8"] .regal-job-environment { object-position: 57% 48%; }
+#regal-jobselector .regal-job-card[data-job-id="6"] .regal-job-environment { object-position: 54% 56%; }
+#regal-jobselector .regal-job-card[data-job-id="7"] .regal-job-environment { object-position: 50% 56%; }
+#regal-jobselector .regal-job-card.locked .regal-job-art img { opacity: 1; }
+#regal-jobselector .regal-job-current {
+    position: absolute;
+    z-index: 4;
+    bottom: 9px;
+    left: 9px;
+    border-radius: 5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 8px;
+    background: rgba(15,15,16,.90);
+    color: #fff;
+    font-size: clamp(10px,.76vw,12px);
+    font-weight: 700;
+    white-space: nowrap;
+}
+#regal-jobselector .regal-job-current > span, #regal-jobselector .regal-job-available i {
+    width: 6px; height: 6px; border-radius: 50%; background: #69d28b; flex: none;
+}
+#regal-jobselector .regal-job-body {
     display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 6px;
+    padding: 11px 12px;
 }
-
-.joblist .buttongetsettled:hover {
-    background: #75BD53;
+#regal-jobselector .regal-job-body h2 {
+    margin: 0;
+    color: #f5f5f7;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
 }
-
-.joblist .buttongetsettledred:hover {
-    background: #D44D47;
+#regal-jobselector .regal-job-duty {
+    color: #c6c6ca; font-size: 13px; line-height: 1.33;
+    min-height: 2.66em; margin: 0;
 }
-
-.joblist .buttongetsettledred:focus {
-    outline: none;
+#regal-jobselector .regal-job-pay {
+    display: flex; align-items: flex-start; gap: 6px;
+    padding: 5px 0; border-top: 1px solid #ffffff13;
+    font-size: 12px; line-height: 1.24; min-height: 26px;
 }
-
-.joblist .buttongetsettledred:active {
-    background: #D44D47;
+#regal-jobselector .regal-job-pay > svg { width: 16px; height: 16px; flex: none; color: #bfbfc4; }
+#regal-jobselector .regal-job-pay > strong { color: #f5f5f7; font-weight: 600; }
+#regal-jobselector .regal-job-footer {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto;
 }
-
-.joblist .buttongetsettled:focus {
-    outline: none;
+#regal-jobselector .regal-job-meta {
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    min-width: 0;
+    color: #cccdd0;
+    font-size: 11px;
+    line-height: 1.18;
 }
-
-.joblist .buttongetsettled:active {
-    background: #75BD53;
+#regal-jobselector .regal-job-meta > span:not(.regal-job-available) {
+    display: inline-flex; align-items: center; min-height: 23px; padding: 4px 6px;
+    border-radius: 4px; background: #343437; white-space: nowrap;
 }
-
-.joblist .buttontxtgetsettled {
-    font-size: 15px;
+#regal-jobselector .regal-job-available {
+    display: none;
 }
-
-.jobstatus {
-    margin-top: 17px;
+#regal-jobselector .regal-job-lock { width: 13px; height: 13px; flex: none; color: #96969a; }
+#regal-jobselector .regal-job-action {
+    min-width: 104px;
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: #f0f0f2;
+    color: #101012;
+    font-size: 12px;
+    line-height: 1.2;
+    font-weight: 700;
+}
+#regal-jobselector .regal-job-action:hover:not(:disabled) { background: #fff; }
+#regal-jobselector .regal-job-action.leave { background: #39393d; color: #ff6259; }
+#regal-jobselector .regal-job-action.leave:hover:not(:disabled) { background: #454548; }
+#regal-jobselector .regal-job-action:disabled {
+    background: #303033;
+    color: #a0a0a5;
+    cursor: default;
+}
+@media (max-width: 1050px) {
+    #regal-jobselector .regal-job-panel { width: min(620px, 94vw); }
+    #regal-jobselector .regal-job-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-height: 720px) and (min-width: 1051px) {
+    #regal-jobselector .regal-job-panel { max-height: 94vh; padding: 12px; gap: 10px; }
+    #regal-jobselector .regal-job-art { min-height: 146px; }
+    #regal-jobselector .regal-job-body { gap: 4px; padding: 8px 10px; }
 }

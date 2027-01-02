@@ -1,0 +1,41 @@
+using NeptuneEvo.Character;
+void Check(bool ok,string name){if(!ok)throw new Exception("FAIL: "+name);Console.WriteLine("PASS: "+name);}
+int min=60000;
+var t=new DateTimeOffset(2027,1,2,2,59,59,TimeSpan.Zero);
+Check(DailyOnlineRewardRules.Day(t)=="2027-01-01"&&DailyOnlineRewardRules.Day(t.AddSeconds(1))=="2027-01-02","06:00 MSK fixed UTC boundary");
+var before=DailyOnlineRewardRules.Accrue(119*min,0,min-1,0);
+Check(before.ActiveMilliseconds==120*min-1&&before.Credit==0,"119:59.999 pays nothing");
+var first=DailyOnlineRewardRules.Accrue(before.ActiveMilliseconds,before.Claimed,1,0);
+Check(first.Credit==150&&first.Claimed==1,"120 minutes pays only 150");
+var almost=DailyOnlineRewardRules.Accrue(179*min,1,min-1,150);
+Check(almost.Credit==0,"179:59.999 pays nothing more");
+var last=DailyOnlineRewardRules.Accrue(almost.ActiveMilliseconds,almost.Claimed,1,150);
+Check(last.Credit==250&&last.Claimed==3&&last.ActiveMilliseconds==180*min,"180 minutes pays only 250");
+Check(DailyOnlineRewardRules.Accrue(last.ActiveMilliseconds,last.Claimed,min,400).Credit==0,"already claimed cannot pay again");
+var blocked=DailyOnlineRewardRules.Accrue(120*min-1,0,1,int.MaxValue);
+Check(blocked.Credit==0&&blocked.Claimed==0&&blocked.ActiveMilliseconds==120*min,"balance capacity preserves qualifying progress");
+Check(DailyOnlineRewardRules.Accrue(blocked.ActiveMilliseconds,blocked.Claimed,0,0).Credit==150,"capacity retry claims only once");
+var clock=new DailyOnlineActivity();
+var segments=new List<(string,int)>();void Add(string day,int ms)=>segments.Add((day,ms));
+clock.Sample(1000,t.AddSeconds(-5),true,false,120000,Add);
+clock.Sample(2000,t.AddSeconds(-4),true,true,120000,Add);
+Check(segments.Count==0,"new activity never backdates idle time");
+clock.Sample(7000,t.AddSeconds(1),true,true,120000,Add);
+Check(segments.Sum(x=>x.Item2)==5000&&segments[0]==("2027-01-01",5000),"accrual ends exactly at boundary");
+clock.Sample(12000,t.AddSeconds(6),true,true,120000,Add);
+Check(segments[^1]==("2027-01-02",5000),"next day receives new activity only");
+clock.Sample(17000,t.AddSeconds(11),false,false,120000,Add);
+clock.Sample(22000,t.AddSeconds(16),true,false,120000,Add);
+Check(segments.Sum(x=>x.Item2)==10000,"AFK and raw resume alone add no activity");
+clock.Sample(27000,t.AddSeconds(21),true,true,120000,Add);
+clock.Sample(32000,t.AddSeconds(26),true,false,120000,Add);
+Check(segments.Sum(x=>x.Item2)==15000,"verified action resumes forward only");
+clock.Sample(92000,t.AddSeconds(86),true,false,120000,Add);
+Check(segments.Sum(x=>x.Item2)==15000,"scheduler outage cannot manufacture elapsed activity");
+
+var split=new List<(string,int)>();
+DailyOnlineRewardRules.Split(t.AddSeconds(-1),5000,(day,ms)=>split.Add((day,ms)));
+Check(split.SequenceEqual(new[]{("2027-01-01",2000),("2027-01-02",3000)}),"one sample straddling reset split correctly");
+
+Check(DailyOnlineRewardRules.LegacyActive(t,"2027-01-02")&&!DailyOnlineRewardRules.LegacyActive(t.AddSeconds(1),"2027-01-02"),"old daily system stops at exact cutover");
+Check(!DailyOnlineRewardRules.LegacyActive(t,null),"missing activation fails closed");

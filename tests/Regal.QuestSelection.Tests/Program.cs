@@ -20,6 +20,7 @@ Check(QuestSelection.FindActive(new[]{Q("npc_zdobich",7,false)},"npc_zdobich")==
 Check(QuestSelection.FindActive(new[]{Q("npc_zdobich",-1)},"npc_zdobich")==null,"finished");
 Check(QuestSelection.FindActive(new[]{Q("npc_zdobich",35)},"npc_zdobich")==null,"starter end");
 Check(QuestSelection.Normalize(rows,"npc_granny")=="npc_granny","valid prior pin");
+Check(QuestSelection.Normalize(rows,"")==string.Empty,"explicit unpin must survive refresh and reconnect");
 Check(QuestSelection.Normalize(rows,"npc_a'b")=="npc_zdobich","invalid prior pin repairs to active");
 Check(QuestSelection.Normalize(new[]{Q("npc_zdobich",7,false),other},"npc_zdobich")=="npc_granny","inactive prior pin repairs");
 Check(QuestSelection.Normalize(new[]{Q("npc_zdobich",7),Q("npc_zdobich",7),other},"npc_zdobich")=="npc_granny","duplicate actor not fallback");

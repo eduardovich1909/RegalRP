@@ -41,12 +41,12 @@ with sync_playwright() as p:
    page.locator('.regal-case-card').filter(has_text=case['name']).click()
    detail=page.locator('.regal-case-detail');detail.wait_for()
    assert detail.locator('h2').inner_text()==case['name']
-   assert detail.locator('.regal-case-cover .regal-case-symbol').count()==1 and detail.locator('.regal-case-cover img').count()==0
+   assert detail.locator('.regal-case-cover .regal-case-symbol').count()==1
    assert detail.locator('.regal-case-reward').count()==len(case['items'])
    assert detail.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),f'{width}: detail overflow'
-   assert detail.locator('.regal-case-reward').filter(has_text='VIP').locator('.regal-case-reward-symbol').count()>0
+   assert detail.locator('.regal-case-reward').filter(has_text='VIP').locator('.regal-reward-illustration').count()>0
    assert detail.locator('.regal-case-reward').filter(has_text='VIP').locator('.roulette-element__img').count()==0
-   assert detail.locator('.regal-case-reward-symbol').count()>0
+   assert detail.locator('.regal-reward-illustration').count()>0
    color=detail.locator('[data-rarity=blue] .regal-case-rarity-mark').first.evaluate('e=>getComputedStyle(e).backgroundColor');assert color=='rgb(75, 157, 199)',color
    if idx==0:
     assert detail.get_by_text('Бесплатный',exact=True).count()==1 and detail.locator('.regal-case-buy').count()==0
@@ -60,6 +60,7 @@ with sync_playwright() as p:
     assert detail.locator('[data-kind=license-heli]').count()==1
     assert detail.locator('[data-kind=license-plane]').count()==1
     assert detail.locator('[data-kind=license-medic]').count()==1
+    coupon=detail.locator('.regal-case-reward').filter(has_text='Buffalo2');assert coupon.locator('.regal-coupon-model').inner_text().lower()=='buffalo2';assert 'inventoryItems/items/220.png' in coupon.locator('.roulette-element__img').get_attribute('style')
     assert detail.locator('.regal-case-reward').filter(has_text='FlareGun').locator('.inv-item-Flare-Gun').count()==1
     assert detail.locator('.regal-case-reward').filter(has_text='FlareGun').get_by_text('Нет изображения').count()==0
     last=detail.locator('.regal-case-reward').last.bounding_box();shell=page.locator('.regal-character-shell').bounding_box();assert last['y']+last['height']<=shell['y']+shell['height'], 'paid contents clipped at tested viewport'

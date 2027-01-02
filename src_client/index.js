@@ -353,6 +353,7 @@ require('./player/gamertag.js');
 require('./player/gangzones.js');
 require('./player/helpmenu.js');
 require('./player/hud.js');
+require('./player/online_reward.js');
 require('./player/input.js');
 require('./player/jobselector.js');
 require('./player/lift.js');
