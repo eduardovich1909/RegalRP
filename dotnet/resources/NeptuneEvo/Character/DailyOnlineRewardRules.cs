@@ -18,6 +18,7 @@ namespace NeptuneEvo.Character
         // DateTime.Now or a machine-local timezone for this reward calendar.
         private static readonly TimeSpan BoundaryOffset=TimeSpan.FromHours(3);
         public static string Day(DateTimeOffset utc)=>utc.ToUniversalTime().Subtract(BoundaryOffset).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+        public static bool LegacyActive(DateTimeOffset utc,string activation)=>ValidDay(activation)&&string.CompareOrdinal(Day(utc),activation)<0;
         public static bool ValidDay(string day)=>DateTime.TryParseExact(day,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _);
         public static DateTimeOffset ResetUtc(string day)
         {

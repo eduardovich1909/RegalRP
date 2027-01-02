@@ -3064,6 +3064,23 @@ namespace NeptuneEvo
             }
             catch(Exception e){Log.Write($"Compensation Exception: {e.GetType().Name}",nLog.Type.Error);}
         }
+        // Only during the partial deployment day before the persisted new
+        // reward boundary. Once 06:00 Moscow arrives, legacy grants never run.
+        private static void LegacyOnlineRewardBeforeActivation(ExtPlayer player, byte hours, int redbuckses)
+        {
+            try
+            {
+                if(!Character.DailyOnlineRewardRuntime.LegacyActive(DateTimeOffset.UtcNow))return;
+                var characterData=player.GetCharacterData();
+                if(characterData==null||!UpdateData.RedBucks(player,redbuckses,msg:"Вознаграждение за дневной онлайн"))return;
+                characterData.Achievements[16]=true;
+                Players.Phone.Messages.Repository.AddSystemMessage(player,(int)DefaultNumber.RegalRP,
+                    LangFunc.GetText(LangType.Ru,DataName.BonusEverdayOnline,hours,redbuckses),DateTime.Now);
+                EventSys.SendCoolMsg(player,"Система","Награда за онлайн",
+                    LangFunc.GetText(LangType.Ru,DataName.BonusEverdayOnline,hours,redbuckses),"",10000);
+            }
+            catch(Exception e){Log.Write($"Legacy online reward: {e.GetType().Name}",nLog.Type.Error);}
+        }
         private void ClearDataInNewDay()
         {
             //Обновление скринилки
@@ -3241,6 +3258,9 @@ namespace NeptuneEvo
                     {
                         switch (foreachCharacterData.Time.TodayTime)
                         {
+                            case 120:
+                                LegacyOnlineRewardBeforeActivation(foreachPlayer,2,1);
+                                break;
                             case 180:
                                 Chars.Repository.AddNewItemWarehouse(foreachPlayer, ItemId.Case0, 1);
                                 Trigger.ClientEvent(foreachPlayer, "client.roullete.updateCase", 1);
@@ -3249,6 +3269,9 @@ namespace NeptuneEvo
                                     foreachCharacterData.Achievements[17] = true;
                                     Notify.SendToKey(foreachPlayer, NotifyType.Alert, NotifyPosition.BottomCenter, $"В донат-меню в разделе Рулетка Вам стал доступен Бесплатный Ежедневный кейс. Бесплатно открыть его можно 1 раз в день, отыграв 3 часа.", 30000, 21);
                                 }
+                                break;
+                            case 240:
+                                LegacyOnlineRewardBeforeActivation(foreachPlayer,4,2);
                                 break;
                             case 300:
                                 Chars.Repository.AddNewItemWarehouse(foreachPlayer, ItemId.Case1, 1);
@@ -3260,6 +3283,7 @@ namespace NeptuneEvo
                                 }
                                 break;
                             case 480:
+                                LegacyOnlineRewardBeforeActivation(foreachPlayer,8,4);
                                 Chars.Repository.AddNewItemWarehouse(foreachPlayer, ItemId.Case2, 1);
                                 if (!foreachCharacterData.Achievements[24])
                                 {

@@ -41,6 +41,7 @@ namespace NeptuneEvo.Database
     }
     internal static class DailyOnlineRewardStore
     {
+        public static string FirstRewardDay(ServerBD db)=>db.GetTable<DailyOnlineRewardConfig>().Single(c=>c.Id==1).FirstRewardDay;
         public static DailyOnlineRewardSnapshot Commit(ServerBD db,string login,int uuid,int expectedBalance,string day,string token,int elapsed)
         {
             if(uuid<=0||expectedBalance<0||!DailyOnlineRewardRules.ValidDay(day)||elapsed<0||elapsed>DailyOnlineRewardRules.MaxBatchMilliseconds||
@@ -55,7 +56,7 @@ namespace NeptuneEvo.Database
             if(!CompensationStore.Owns(account,uuid))return null;
             var chars=db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete);
             if(chars.Set(c=>c.Uuid,c=>c.Uuid).Update()!=1)return null;
-            var activation=db.GetTable<DailyOnlineRewardConfig>().Single(c=>c.Id==1).FirstRewardDay;
+            var activation=FirstRewardDay(db);
             if(!DailyOnlineRewardRules.ValidDay(activation))throw new InvalidOperationException("Invalid reward activation.");
             if(string.CompareOrdinal(day,activation)<0)
             {

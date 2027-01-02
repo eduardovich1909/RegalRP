@@ -1,6 +1,7 @@
 -- Additive/idempotent. Apply while stopped. Preserve all balances, old playtime,
 -- monthly and VIP entitlements. Activation starts at the next 06:00 Moscow
 -- (03:00 UTC) boundary; no retroactive backfill or duplicate cutover-day claim.
+-- The legacy system continues only before this immutable activation date.
 CREATE TABLE IF NOT EXISTS `daily_online_reward_config` (
   `id` tinyint NOT NULL PRIMARY KEY CHECK (`id`=1),
   `first_reward_day` char(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL

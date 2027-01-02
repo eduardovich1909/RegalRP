@@ -35,10 +35,33 @@ namespace NeptuneEvo.Character
         private static readonly ConcurrentQueue<PassivePlaytimeState> Queue=new ConcurrentQueue<PassivePlaytimeState>();
         private static readonly AutoResetEvent Wake=new AutoResetEvent(false);
         private static int started;
+        private static string legacyCutoverDay;
+        private static int legacyRetired;
         public static void StartWorker()
         {
-            if(Interlocked.Exchange(ref started,1)==0)
-                new Thread(Worker){Name="DailyOnlineReward",IsBackground=true}.Start();
+            if(Interlocked.Exchange(ref started,1)!=0)return;
+            // The stopped-server migration initializes this once. Do not use
+            // machine midnight or guess an activation date if the DB is absent.
+            try
+            {
+                using var db=new global::Database.ServerBD("MainDB");
+                var day=DailyOnlineRewardStore.FirstRewardDay(db);
+                if(!DailyOnlineRewardRules.ValidDay(day))throw new InvalidOperationException("Invalid daily reward activation.");
+                legacyCutoverDay=day;
+            }
+            catch(Exception e){Log.Write($"Daily online activation unavailable: {e.GetType().Name}",nLog.Type.Error);}
+            new Thread(Worker){Name="DailyOnlineReward",IsBackground=true}.Start();
+        }
+        public static bool LegacyActive(DateTimeOffset utc)
+        {
+            if(Volatile.Read(ref legacyRetired)!=0)return false;
+            var day=Volatile.Read(ref legacyCutoverDay);
+            if(day==null)return false;
+            if(DailyOnlineRewardRules.LegacyActive(utc,day))return true;
+            // Once the boundary was seen in this process, a wall-clock
+            // correction cannot resurrect legacy rewards.
+            Interlocked.Exchange(ref legacyRetired,1);
+            return false;
         }
         private static string Today()=>DailyOnlineRewardRules.Day(DateTimeOffset.UtcNow);
         private static bool Exact(PassivePlaytimeState state)=>PassiveProgressRuntime.ExactActor(state);
@@ -197,7 +220,17 @@ namespace NeptuneEvo.Character
                     if(batch==null)return true;
                     d.InFlight=true;
                 }
-                if(!Commit(state,batch,true))return false;
+                if(!Commit(state,batch,true))
+                {
+                    // Bounded retry of the original receipt, never recreate a token.
+                    for(int retry=0;retry<2;retry++)
+                    {
+                        Thread.Sleep(100);
+                        lock(d.Gate)d.InFlight=true;
+                        if(Commit(state,batch,true))break;
+                    }
+                    lock(d.Gate)if(d.Reserved!=null)return false;
+                }
             }
             return false;
         }

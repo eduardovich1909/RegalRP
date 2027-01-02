@@ -36,3 +36,6 @@ Check(segments.Sum(x=>x.Item2)==15000,"scheduler outage cannot manufacture elaps
 var split=new List<(string,int)>();
 DailyOnlineRewardRules.Split(t.AddSeconds(-1),5000,(day,ms)=>split.Add((day,ms)));
 Check(split.SequenceEqual(new[]{("2027-01-01",2000),("2027-01-02",3000)}),"one sample straddling reset split correctly");
+
+Check(DailyOnlineRewardRules.LegacyActive(t,"2027-01-02")&&!DailyOnlineRewardRules.LegacyActive(t.AddSeconds(1),"2027-01-02"),"old daily system stops at exact cutover");
+Check(!DailyOnlineRewardRules.LegacyActive(t,null),"missing activation fails closed");
