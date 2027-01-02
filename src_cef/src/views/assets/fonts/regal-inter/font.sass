@@ -11,3 +11,14 @@
     font-style: normal
     font-weight: 700
     font-display: swap
+
+// Proxima Nova is preferred only when a genuinely installed or appropriately
+// licensed private deployment font is available. The repository ships Inter.
+:root
+    --regal-ui-font: 'Proxima Nova', 'Proxima Nova Rg', 'Regal Inter', Inter, Arial, sans-serif
+
+html, body
+    font-family: var(--regal-ui-font)
+
+button, input, select, textarea
+    font-family: inherit
