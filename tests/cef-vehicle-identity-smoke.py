@@ -25,6 +25,7 @@ with sync_playwright() as p:
     assert root.locator('.model-heading .regal-rl').count()==1
     assert root.locator('.model-heading .regal-vehicle-name').inner_text()=='Toyota Camry'
     assert root.locator('.catalog-list').evaluate('e=>getComputedStyle(e).scrollbarWidth')=='none'
+    request=0
     for width,height in [(1920,1080),(1280,720)]:
         page.set_viewport_size({'width':width,'height':height})
         for i in [0,4]:
@@ -32,11 +33,11 @@ with sync_playwright() as p:
             label=card.locator('.regal-vehicle-title');badge=card.locator('.regal-rl')
             lb=label.bounding_box();bb=badge.bounding_box();assert bb['x']>=lb['x'] and bb['x']+bb['width']<=lb['x']+lb['width']+1
         cards.nth(4).click()
-        page.evaluate("window.authShop.ready(4,true)")
+        request+=1;page.evaluate("r=>window.authShop.ready(4,true,r)",request)
         assert root.locator('.model-heading .regal-vehicle-name').inner_text()==expected[4]
         assert root.locator('.model-heading .regal-rl').count()==1
-        cards.nth(0).click();page.evaluate("window.authShop.ready(0,true)")
-    assert ['auto','model',4] in page.evaluate("window.__regalCalls")
+        cards.nth(0).click();request+=1;page.evaluate("r=>window.authShop.ready(0,true,r)",request)
+    assert ['auto','model',4,1] in page.evaluate("window.__regalCalls")
     if os.environ.get('REGAL_RL_SNAPSHOT'):page.screenshot(path=os.environ['REGAL_RL_SNAPSHOT'])
     assert not errors,errors
     print('PASS actual built showroom CEF: 5 mapped, 4 non-RL, exact original model index, 1920/1280 width badge, no visible scrollbar')

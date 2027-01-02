@@ -36,9 +36,16 @@ with sync_playwright() as p:
     assert 'T20' in root.locator('.vehicle').first.inner_text()
     assert 'Coquette D10' in root.locator('.vehicle.active').inner_text()
     root.locator('.vehicle').first.click()
-    assert calls('auto')==[['auto','model',1]]
+    assert root.locator('.vehicle').last.is_enabled(),'next catalogue click must be accepted while a preview is loading'
+    root.locator('.vehicle').last.click()
+    root.locator('.vehicle').first.click()
+    assert calls('auto')==[['auto','model',1,1],['auto','model',2,2],['auto','model',1,3]]
     assert root.get_by_role('button',name='Купить',exact=True).is_disabled()
-    page.evaluate("window.authShop.ready(1,true)")
+    page.evaluate("window.authShop.ready(1,true,1); window.authShop.ready(2,true,2)")
+    assert 'T20' in root.locator('.vehicle.active').inner_text()
+    assert root.get_by_role('button',name='Купить',exact=True).is_disabled()
+    page.evaluate("window.authShop.ready(1,true,3)")
+    assert root.get_by_role('button',name='Купить',exact=True).is_enabled()
     assert root.get_by_role('button',name='Купить для семьи',exact=False).count()==0
     root.get_by_role('button',name='Красный',exact=True).click()
     assert calls('auto')[-1]==['auto','color',2]
@@ -53,15 +60,15 @@ with sync_playwright() as p:
     root.get_by_role('button',name='Купить для семьи',exact=False).click()
     assert calls('buyAuto')==[['buyAuto',2]]
     close_view();open_view(True)
-    assert 'RB' in root.locator('.purchase > strong').inner_text()
+    assert 'RC' in root.locator('.purchase > strong').inner_text() and 'RB' not in root.locator('.purchase > strong').inner_text()
     root.get_by_role('button',name='FT · $300',exact=True).click()
     assert calls('testDrive')==[['testDrive',2]]
     close_view();open_view()
-    root.locator('.vehicle').last.click();page.evaluate("window.authShop.ready(2,true)")
+    root.locator('.vehicle').last.click();page.evaluate("window.authShop.ready(2,true,1)")
     assert root.get_by_role('button',name='Купить',exact=True).count()==0
     assert root.locator('.vehicle.active img').count()==0
     assert root.locator('.specs strong').first.inner_text()=='—'
     page.keyboard.press('Escape');assert calls('closeAuto')==[['closeAuto']]
     close_view();assert not errors,errors
-    print('PASS actual showroom CEF: real asset, sorting, model wait, color, eligible exact personal/family, RB, test drive, empty data, close, 1920 and 1280 layout')
+    print('PASS actual showroom CEF: real asset, sorting, model wait, color, eligible exact personal/family, RC, test drive, empty data, close, 1920 and 1280 layout')
     browser.close()
