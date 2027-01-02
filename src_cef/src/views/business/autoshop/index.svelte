@@ -9,7 +9,7 @@
     const colors=["#000","#e1e1e1","#e60000","#ff7300","#f0f000","#00e600","#00cdff","#0000e6","#be3ca5"];
     const colorNames=["Чёрный","Белый","Красный","Оранжевый","Жёлтый","Зелёный","Голубой","Синий","Фиолетовый"];
     const sort=value=>{sortKey=value;};
-    let rows=[], selectedIndex=null, colorId=0, sortKey='', title='Автосалон', donate=false, ready=false, sent=false;
+    let rows=[], selectedIndex=null, colorId=0, sortKey='', title='Автосалон', donate=false, ready=false, sent=false, initialized=false, selectionPending=false, selectionRequest=0;
     let failedPhotos={}, failedLogos={};
     $: list=orderShowroomRows(rows,sortKey);
     $: selected=rows.find(row=>row.index===selectedIndex)||null;
@@ -23,20 +23,26 @@
                 rows=showroomRows(typeof value==='string'?JSON.parse(value):value);
                 selectedIndex=rows[0]?.index??null;
                 title=typeof name==='string'&&name.trim()?name:'Автосалон';
-                donate=isDonate===true;sortKey='';colorId=0;ready=false;sent=false;failedPhotos={};failedLogos={};
-            } catch {rows=[];selectedIndex=null;ready=false;sent=false;}
+                donate=isDonate===true;sortKey='';colorId=0;ready=false;sent=false;initialized=false;selectionPending=false;selectionRequest=0;failedPhotos={};failedLogos={};
+            } catch {rows=[];selectedIndex=null;ready=false;sent=false;initialized=false;selectionPending=false;selectionRequest=0;}
         },
-        ready(index,enabled) {
-            if(sent)return;
-            if(rows.some(row=>row.index===index))selectedIndex=index;
+        ready(index,enabled,request=0) {
+            if(sent||request!==selectionRequest||!rows.some(row=>row.index===index))return;
+            selectedIndex=index;
+            selectionPending=false;
             ready=enabled===true;
+            if(ready)initialized=true;
         }
     };
     window.authShop=bridge;
     onDestroy(()=>{if(window.authShop===bridge)delete window.authShop;});
     const choose=(row)=>{
-        if(sent||!ready||selectedIndex===row.index)return;
-        selectedIndex=row.index;ready=false;executeClient('auto','model',row.index);
+        if(sent||!initialized||((ready||selectionPending)&&selectedIndex===row.index))return;
+        // Navigation stays interactive while streaming. Only the matching native
+        // response may re-enable purchase, paint or test drive.
+        if(selectionRequest>=2147483647)return;
+        selectedIndex=row.index;ready=false;selectionPending=true;
+        executeClient('auto','model',row.index,++selectionRequest);
     };
     const chooseColor=(index)=>{
         if(sent||!ready||index===colorId)return;
@@ -68,7 +74,7 @@
         </div>
         <div class="catalog-list">
             {#each list as row (row.index)}
-                <button type="button" class="vehicle" class:active={selectedIndex===row.index} aria-pressed={selectedIndex===row.index} disabled={sent||!ready} onclick={()=>choose(row)} data-keyboard-control>
+                <button type="button" class="vehicle" class:active={selectedIndex===row.index} aria-pressed={selectedIndex===row.index} disabled={sent||!initialized} onclick={()=>choose(row)} data-keyboard-control>
                     <div class="thumb">
                         {#if row.art.photo&&!failedPhotos[row.index]}
                             <img src={row.art.photo} alt="" onerror={()=>failedPhotos={...failedPhotos,[row.index]:true}}/>

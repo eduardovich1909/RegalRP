@@ -29,7 +29,7 @@ namespace NeptuneEvo.Core
         }
         private static bool CurrentActor(FamilyInviteActor actor)
         {
-            if(actor==null||actor.Entity is not ExtPlayer p||!actor.Matches(Capture(p))||Admin.IsServerStoping)return false;
+            if(actor==null||!(actor.Entity is ExtPlayer p)||!actor.Matches(Capture(p))||Admin.IsServerStoping)return false;
             var s=p.GetSessionData();var c=p.GetCharacterData();var a=p.GetAccountData();
             return s.IsConnect&&s.LoggedIn&&s.BalanceWritesOpen&&c.IsSpawned&&c.IsAlive&&!s.DeathData.InDeath&&!s.DeathData.IsDying&&
                 !s.CuffedData.Cuffed&&!s.CreatorData.Inside&&c.DemorganTime<=0&&p.Health>0&&s.Name==p.Name&&a.Chars.Contains(actor.Uuid)&&

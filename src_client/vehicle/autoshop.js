@@ -9,8 +9,10 @@ let showroomActionSent = false;
 let showroomModelReady = false;
 let showroomSelection = 0;
 let showroomCurrentIndex = 0;
+let showroomUiRequest = 0;
+let showroomPreviewValid = false;
 const quoteFor = (quotes, model) => quotes && Object.prototype.hasOwnProperty.call(quotes, model) && Number.isSafeInteger(quotes[model]) && quotes[model] > 0 ? quotes[model] : null;
-const reportShowroomReady = () => mp.gui.emmit(`window.authShop && window.authShop.ready(${showroomCurrentIndex}, ${showroomModelReady});`);
+const reportShowroomReady = () => mp.gui.emmit(`window.authShop && window.authShop.ready(${showroomCurrentIndex}, ${showroomModelReady}, ${showroomUiRequest});`);
 
 let colors = {};
 colors[translateText("Черный")] = [0, 0, 0];
@@ -84,21 +86,26 @@ const getSpawn = (hashModel) => {
 	return isAir;
 }
 
-gm.events.add('auto', async (act, index) => {
+gm.events.add('auto', async (act, index, uiRequest) => {
 	try
 	{
-		if (auto.entity == null || !mp.vehicles.exists(auto.entity)) return;
+		if (act!=="model"&&(auto.entity == null || !mp.vehicles.exists(auto.entity))) return;
 		switch (act) {
             case "model": {
-                if (showroomActionSent || !Number.isInteger(index) || !autoModels?.[index]) return;
+                if (showroomActionSent || !Number.isInteger(index) || !autoModels?.[index] || !Number.isSafeInteger(uiRequest) || uiRequest<=showroomUiRequest || uiRequest>2147483647) return;
+                showroomUiRequest=uiRequest;
                 const request = ++showroomSelection;
                 const entity = auto.entity;
                 const model = autoModels[index].modelName;
                 showroomModelReady = false;
+                if(!entity||!mp.vehicles.exists(entity)){showroomPreviewValid=false;reportShowroomReady();return;}
+                // Returning to the original car cancels a pending load immediately.
+                if(showroomPreviewValid&&showroomCurrentIndex===index&&auto.model===model){showroomModelReady=true;reportShowroomReady();return;}
                 try {
                     const loaded = await global.loadModel(model);
                     if (request !== showroomSelection || showroomActionSent || auto.entity !== entity || !mp.vehicles.exists(entity)) return;
                     if (loaded) {
+                        showroomPreviewValid=false;
                         entity.model = mp.game.joaat(model);
                         auto.model = model;
                         showroomCurrentIndex = index;
@@ -110,10 +117,11 @@ gm.events.add('auto', async (act, index) => {
                         entity.setForwardSpeed(0);
                         const rgb=colors[auto.color];
                         if(rgb){entity.setCustomPrimaryColour(...rgb);entity.setCustomSecondaryColour(...rgb);}
+                        showroomPreviewValid=true;
                     }
                 } finally {
                     if (request === showroomSelection && !showroomActionSent && auto.entity === entity) {
-                        showroomModelReady = true;
+                        showroomModelReady = showroomPreviewValid && mp.vehicles.exists(entity);
                         reportShowroomReady();
                     }
                 }
@@ -229,7 +237,7 @@ gm.events.add('setIntoVehicle', async (vehicle, seat, callRemote = false) => {
 const destroyAutoShop = () => {
 	try
 	{
-		showroomSelection++;showroomModelReady=false;
+		showroomSelection++;showroomModelReady=false;showroomPreviewValid=false;
         global.menuClose();
 		mp.gui.emmit(`window.router.setHud();`);
 		global.cameraManager.stopCamera ();
@@ -248,7 +256,7 @@ let spectateInfo = false;
 
 gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMetodName, isDonate = false, token = null, personalToken = null, title = "Автосалон", familyQuotes = "{}", personalQuotes = "{}") => {
     if (global.menuCheck()) return;
-    showroomSelection++;showroomModelReady=false;showroomCurrentIndex=0;
+    showroomSelection++;showroomModelReady=false;showroomPreviewValid=false;showroomCurrentIndex=0;showroomUiRequest=0;
     personalPurchaseToken = typeof personalToken === "string" && /^[a-f0-9]{32}$/i.test(personalToken) ? personalToken : null;
     showroomActionSent = false;
     familyPurchaseToken = typeof token === "string" && /^[a-f0-9]{32}$/i.test(token) ? token : null;
@@ -310,7 +318,7 @@ gm.events.add('openAuto', async (models, prices, gosPrices, bagageSlots, _buyMet
 		auto.model = autoModels[0].modelName;
 		global.createCamera ("autoshop", auto.entity);
 		global.menuOpen();
-        showroomModelReady=true;reportShowroomReady();
+        showroomPreviewValid=true;showroomModelReady=true;reportShowroomReady();
 	}
 	catch (e) 
 	{
