@@ -3799,6 +3799,27 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             Players.Phone.Sim.Repository.Add(number);
             RefreshActiveSim(player,character,session,number);
         }
+        internal static bool NumberChangeActor(ExtPlayer player,NeptuneEvo.Accounts.Models.AccountData account,CharacterData character,SessionData session,int oldNumber)
+        {
+            var phone=player?.getPhoneData();
+            return player!=null&&player.Exists&&account!=null&&character!=null&&session!=null&&
+                ReferenceEquals(player.GetAccountData(),account)&&ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetSessionData(),session)&&
+                ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player)&&character.IsSpawned&&session.IsConnect&&session.BalanceWritesOpen&&
+                account.Chars.Contains(character.UUID)&&!account.PurchaseStateUncertain&&!character.SimStateUncertain&&character.Sim==oldNumber&&
+                PurchaseStore.ValidSimNumber(oldNumber)&&Main.SimCards.TryGetValue(oldNumber,out int owner)&&owner==character.UUID&&
+                !Admin.IsServerStoping&&session.CreatorData?.Inside!=true&&session.ItemsTrade==null&&phone?.Settings!=null&&phone.Call==null&&
+                phone.Settings.SimUpdateAntiFlood<=DateTime.Now&&!InventoryAccess.IsBlocked("char_"+character.UUID)&&
+                !InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID));
+        }
+        internal static void PublishChangedSim(ExtPlayer player,NeptuneEvo.Accounts.Models.AccountData account,CharacterData character,SessionData session,int oldNumber,int number)
+        {
+            if(!NumberChangeActor(player,account,character,session,oldNumber)||
+                !((ICollection<KeyValuePair<int,int>>)Main.SimCards).Remove(new KeyValuePair<int,int>(oldNumber,character.UUID))||
+                !Main.SimCards.TryAdd(number,character.UUID))throw new InvalidOperationException("Committed SIM change scope conflict.");
+            character.Sim=number;
+            Players.Phone.Sim.Repository.Add(oldNumber);Players.Phone.Sim.Repository.Add(number);
+            RefreshActiveSim(player,character,session,number);
+        }
         private static void RefreshActiveSim(ExtPlayer player,CharacterData character,SessionData session,int number)
         {
             var phone=player.getPhoneData();

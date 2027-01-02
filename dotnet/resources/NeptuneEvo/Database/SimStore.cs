@@ -114,7 +114,7 @@ namespace NeptuneEvo.Database
                 i.SlotId==source.SlotId&&i.ItemId==SimItem&&i.ItemCount==1&&i.ItemData==source.ItemData);
             if(rows.Set(i=>i.ItemCount,i=>i.ItemCount).Update()!=1||
                 db.ItemsData.Count(i=>i.DataId==source.DataId&&i.Location==source.Location&&i.SlotId==source.SlotId)!=1||
-                PurchaseStore.CountSimItems(db,number)!=1||db.Characters.Any(c=>c.Sim==number)||PurchaseStore.HasPendingSim(db,number)||
+                PurchaseStore.IsRetiredSim(db,number)||PurchaseStore.CountSimItems(db,number)!=1||db.Characters.Any(c=>c.Sim==number)||PurchaseStore.HasPendingSim(db,number)||
                 !UniqueInstalled(db,uuid,expected))return result;
             if(expected==-1)
             {

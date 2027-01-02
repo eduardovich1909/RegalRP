@@ -1,4 +1,4 @@
-using GTANetworkAPI;
+﻿using GTANetworkAPI;
 using NeptuneEvo.Handles;
 using NeptuneEvo.Accounts;
 
@@ -584,6 +584,76 @@ namespace NeptuneEvo.Chars
             
         };
         
+        [RemoteEvent("server.donate.simChange.quote")]
+        public void QuoteSimChange(ExtPlayer player,int number,int request,int actor)
+        {
+            var session=player.GetSessionData();var character=player.GetCharacterData();var account=player.GetAccountData();
+            if(session==null||character==null||actor!=character.UUID||request<=0)return;
+            int price=0,oldNumber=character.Sim;
+            bool Current()=>Chars.Repository.NumberChangeActor(player,account,character,session,oldNumber);
+            void Reply(string status,string token="")
+            {
+                if(ReferenceEquals(player.GetSessionData(),session)&&ReferenceEquals(player.GetCharacterData(),character)&&session.IsConnect)
+                    Trigger.ClientEvent(player,"client.donate.simChange.quote",request,actor,number,price,token,status);
+            }
+            lock(session.SimNumberChangeGate)
+            {
+                if(request<=session.SimNumberChangeLastRequest)return;
+                session.SimNumberChangeLastRequest=request;
+                session.SimNumberChangeQuote=null;
+                long now=Environment.TickCount64;
+                if(now<session.SimNumberChangeNextQuote){Reply("error");return;}
+                session.SimNumberChangeNextQuote=now+500;
+            }
+            if(!FunctionsAccess.IsWorking("donatebuySim")||!Database.SimNumberChangeStore.TryPrice(number,out price)){Reply("error");return;}
+            if(!Current()){Reply("unavailable");return;}
+            try
+            {
+                using var db=new global::Database.ServerBD("MainDB");
+                bool available=Database.SimNumberChangeStore.Available(db,actor,oldNumber,number);
+                lock(session.SimNumberChangeGate)
+                {
+                    if(session.SimNumberChangeLastRequest!=request||!Current())return;
+                    if(!available){Reply("unavailable");return;}
+                    var quote=new SimNumberChangeQuote(actor,oldNumber,number,price,request,account,character,session);
+                    session.SimNumberChangeQuote=quote;
+                    Reply("available",quote.Token);
+                }
+            }
+            catch(Exception e){Log.Write($"SIM change quote failed: {e.GetType().Name}",nLog.Type.Error);Reply("error");}
+        }
+
+        [RemoteEvent("server.donate.simChange.cancel")]
+        public void CancelSimChange(ExtPlayer player,string token,int actor)
+        {
+            var session=player.GetSessionData();var character=player.GetCharacterData();
+            if(session==null||character==null||actor!=character.UUID)return;
+            lock(session.SimNumberChangeGate)
+                if(session.SimNumberChangeQuote?.Actor==actor&&session.SimNumberChangeQuote.Token==token)
+                    session.SimNumberChangeQuote=null;
+        }
+
+        [RemoteEvent("server.donate.simChange.confirm")]
+        public void ConfirmSimChange(ExtPlayer player,string token,int request,int actor)
+        {
+            var session=player.GetSessionData();var character=player.GetCharacterData();var account=player.GetAccountData();
+            if(session==null||character==null||actor!=character.UUID||request<=0)return;
+            SimNumberChangeQuote quote;
+            lock(session.SimNumberChangeGate)
+            {
+                quote=session.SimNumberChangeQuote;
+                if(quote==null||quote.Actor!=actor||quote.Request!=request||quote.Token!=token)return;
+                session.SimNumberChangeQuote=null;
+            }
+            bool? applied=false;
+            if(quote.Expires>=DateTime.UtcNow&&ReferenceEquals(quote.Account,account)&&ReferenceEquals(quote.Character,character)&&
+                ReferenceEquals(quote.Session,session)&&FunctionsAccess.IsWorking("donatebuySim"))
+                applied=Database.Models.Money.CommitSimNumberChange(player,actor,quote.OldNumber,quote.Number,quote.Price);
+            if(ReferenceEquals(player.GetSessionData(),session)&&ReferenceEquals(player.GetCharacterData(),character)&&session.IsConnect)
+                Trigger.ClientEvent(player,"client.donate.simChange.result",request,actor,quote.Number,
+                    applied==true?"applied":applied==false?"rejected":"uncertain");
+        }
+
         [RemoteEvent("server.donate.buySim")]
         public void BuyVehNumber(ExtPlayer player, int sim)
         {

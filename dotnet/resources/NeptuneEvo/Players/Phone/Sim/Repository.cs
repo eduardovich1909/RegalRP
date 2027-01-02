@@ -38,7 +38,7 @@ namespace NeptuneEvo.Players.Phone.Sim
             if(!PurchaseStore.ValidSimNumber(sim))return;
             using var db=new ServerBD("MainDB");
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
-            if(!PurchaseStore.AcquireSimMutex(db,sim)||db.Characters.Any(c=>c.Sim==sim)||
+            if(!PurchaseStore.AcquireSimMutex(db,sim)||PurchaseStore.IsRetiredSim(db,sim)||db.Characters.Any(c=>c.Sim==sim)||
                 PurchaseStore.CountSimItems(db,sim)!=0||PurchaseStore.HasPendingSim(db,sim))return;
             Remove(sim);tx.Commit();
         }

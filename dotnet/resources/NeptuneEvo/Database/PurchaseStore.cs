@@ -59,6 +59,8 @@ namespace NeptuneEvo.Database
         // their numerical aliases as occupied rather than silently duplicating.
         internal static int CountSimItems(ServerBD db,int sim)=>db.Execute<int>(
             "SELECT COUNT(*) FROM items_data WHERE item_id=271 AND TRIM(LEADING '0' FROM TRIM(LEADING '+' FROM TRIM(item_data)))=@v",new DataParameter("v",sim.ToString()));
+        internal static bool IsRetiredSim(ServerBD db,int sim)=>db.Execute<int>(
+            "SELECT COUNT(*) FROM retired_sim_numbers WHERE number=@number",new DataParameter("number",sim))!=0;
         internal static bool HasPendingSim(ServerBD db,int sim)=>db.GetTable<CaseRewardRow>().Any(r=>!r.Claimed&&r.Sim==sim);
         // Preserve existing legacy plate spellings, but serialize case-insensitive
         // identifiers through one canonical mutex. New minted plates use ValidPlate.
@@ -88,7 +90,7 @@ namespace NeptuneEvo.Database
             if(itemId==simId)
             {
                 if(!int.TryParse(data,out int sim)||data!=sim.ToString()||!AcquireSimMutex(db,sim))return false;
-                return !db.Characters.Any(c=>c.Sim==sim)&&CountSimItems(db,sim)==0&&!HasPendingSim(db,sim);
+                return !IsRetiredSim(db,sim)&&!db.Characters.Any(c=>c.Sim==sim)&&CountSimItems(db,sim)==0&&!HasPendingSim(db,sim);
             }
             return ValidPlate(data)&&AcquirePlateMutex(db,data)&&CountPlateVehicles(db,data)==0&&!PlateUsedByFleet(db,data)&&CountPlateItems(db,data)==0;
         }
