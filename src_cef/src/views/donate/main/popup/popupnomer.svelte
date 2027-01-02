@@ -20,8 +20,8 @@
     }
 </script>
 <PurchaseDialog title="Номер для транспорта" illustration={NumberPhoto} on:mouseenter on:mouseleave>
-    <p>От 2 до 8 букв латинского алфавита и цифр. Полученный номер будет доставлен на склад посылок.</p>
-    <input aria-label="Номер для транспорта" maxlength="8" placeholder="REGAL" bind:value={number} disabled={sent} on:input={()=>{confirmed='';}}/>
+    <p>От 1 до 8 букв латинского алфавита и цифр, без нуля в начале. Полученный номер будет доставлен на склад посылок.</p>
+    <input aria-label="Номер для транспорта" maxlength="8" placeholder="REGAL" bind:value={number} disabled={sent} oninput={()=>{confirmed='';}}/>
     {#if quote}<p>{quote[2]}</p>{/if}
     <button class="regal-purchase-confirm" type="button" onclick={onBuy} disabled={!quote||sent}>{sent?'Запрос отправлен':quote?`${confirmed?'Подтвердить':'Купить за'} ${format('money',quote[0])} ${quote[1]}`:'Введите номер'}</button>
     {#if confirmed&&!sent}<button class="regal-purchase-cancel" type="button" onclick={()=>confirmed=''}>Отмена</button>{/if}

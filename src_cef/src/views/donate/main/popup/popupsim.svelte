@@ -22,7 +22,7 @@
     {#if active}<p>У вас уже есть активная SIM. Смена номера недоступна до обновления сервера.</p>
     {:else}
         <p>Введите номер от 1 до 9 цифр без ведущего нуля.</p>
-        <input aria-label="Номер для телефона" maxlength="9" inputmode="numeric" placeholder="420" bind:value={number} disabled={sent} on:input={()=>{confirmed='';}}/>
+        <input aria-label="Номер для телефона" maxlength="9" inputmode="numeric" placeholder="420" bind:value={number} disabled={sent} oninput={()=>{confirmed='';}}/>
         {#if quote}<p>{quote[2]}</p>{/if}
         <button class="regal-purchase-confirm" type="button" onclick={onBuy} disabled={!quote||sent}>{sent?'Запрос отправлен':quote?`${confirmed?'Подтвердить':'Купить за'} ${format('money',quote[0])} RB`:'Введите номер'}</button>
         {#if confirmed&&!sent}<button class="regal-purchase-cancel" type="button" onclick={()=>confirmed=''}>Отмена</button>{/if}
