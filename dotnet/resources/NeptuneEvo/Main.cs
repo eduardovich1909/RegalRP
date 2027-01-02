@@ -929,6 +929,7 @@ namespace NeptuneEvo
                 Timers.Start("ClearCollect", 1000 * (60 * 30), () => GarbageCollector(), true);
                 Timers.Start("playedMins", 1000 * 60, () => playedMinutesTrigger(), true);
                 Character.PassiveProgressRuntime.StartWorker();
+                Character.DailyOnlineRewardRuntime.StartWorker();
                 Timers.Start("passiveXp", Character.PassiveActivityWindow.SampleMilliseconds, Character.PassiveProgressRuntime.Tick, true);
                 Character.SurvivalRuntime.StartWorker();
                 Timers.Start("survivalNeeds", Character.PassiveProgressRules.CheckpointMilliseconds, Character.SurvivalRuntime.Tick, true);
@@ -1268,6 +1269,7 @@ namespace NeptuneEvo
 
                 var afkData = sessionData.AfkData;
                 afkData.IsAfk = status;
+                if(status)Character.DailyOnlineRewardRuntime.Pause(sessionData.PassivePlaytime);
                 player.SetSharedData("AFK_STATUS", status);
                 
                 if (status)
@@ -3062,29 +3064,6 @@ namespace NeptuneEvo
             }
             catch(Exception e){Log.Write($"Compensation Exception: {e.GetType().Name}",nLog.Type.Error);}
         }
-        private static void OnlineReward(ExtPlayer player, byte hours, int redbuckses)
-        {
-            try
-            {
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                UpdateData.RedBucks(player, redbuckses, msg: "Вознаграждение за дневной онлайн");
-                Players.Phone.Messages.Repository.AddSystemMessage(player, (int)DefaultNumber.RegalRP, LangFunc.GetText(LangType.Ru, DataName.BonusEverdayOnline, hours, redbuckses), DateTime.Now);
-                //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.BonusEverdayOnline, hours, redbuckses), 5000);
-                EventSys.SendCoolMsg(player,"Система", "Награда за онлайн", $"{LangFunc.GetText(LangType.Ru, DataName.BonusEverdayOnline, hours, redbuckses)}", "", 10000);
-                if (!characterData.Achievements[16])
-                {
-                    characterData.Achievements[16] = true;
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"OnlineReward Exception: {e.ToString()}");
-            }
-        }
-
         private void ClearDataInNewDay()
         {
             //Обновление скринилки
@@ -3262,9 +3241,6 @@ namespace NeptuneEvo
                     {
                         switch (foreachCharacterData.Time.TodayTime)
                         {
-                            case 120:
-                                OnlineReward(foreachPlayer, 2, 1);
-                                break;
                             case 180:
                                 Chars.Repository.AddNewItemWarehouse(foreachPlayer, ItemId.Case0, 1);
                                 Trigger.ClientEvent(foreachPlayer, "client.roullete.updateCase", 1);
@@ -3273,9 +3249,6 @@ namespace NeptuneEvo
                                     foreachCharacterData.Achievements[17] = true;
                                     Notify.SendToKey(foreachPlayer, NotifyType.Alert, NotifyPosition.BottomCenter, $"В донат-меню в разделе Рулетка Вам стал доступен Бесплатный Ежедневный кейс. Бесплатно открыть его можно 1 раз в день, отыграв 3 часа.", 30000, 21);
                                 }
-                                break;
-                            case 240:
-                                OnlineReward(foreachPlayer, 4, 2);
                                 break;
                             case 300:
                                 Chars.Repository.AddNewItemWarehouse(foreachPlayer, ItemId.Case1, 1);
@@ -3287,7 +3260,6 @@ namespace NeptuneEvo
                                 }
                                 break;
                             case 480:
-                                OnlineReward(foreachPlayer, 8, 4);
                                 Chars.Repository.AddNewItemWarehouse(foreachPlayer, ItemId.Case2, 1);
                                 if (!foreachCharacterData.Achievements[24])
                                 {

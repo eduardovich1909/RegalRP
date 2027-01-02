@@ -5,6 +5,7 @@ python3 tests/check_audit_regressions.py
 python3 tests/check_driving_exam_contract.py
 python3 tests/check_progression_contract.py
 python3 tests/check_passive_progress_contract.py
+python3 tests/check_daily_online_reward_contract.py
 python3 tests/check_house_sale_contract.py
 python3 tests/check_state_house_purchase_contract.py
 node tests/regal-state-house-client.mjs
@@ -187,6 +188,7 @@ node --test tests/regal-starter-intro.mjs
 python3 tests/check_quest_hud_contract.py
 dotnet run --project tests/Regal.QuestSelection.Tests/Regal.QuestSelection.Tests.csproj
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj
+dotnet run --project tests/Regal.DailyOnlineReward.Tests/Regal.DailyOnlineReward.Tests.csproj
 dotnet run --project tests/Regal.Survival.Tests/Regal.Survival.Tests.csproj
 dotnet run --project tests/Regal.SafeZones.Tests/Regal.SafeZones.Tests.csproj
 dotnet build dotnet/resources/NeptuneEvo/NeptuneEvo.csproj

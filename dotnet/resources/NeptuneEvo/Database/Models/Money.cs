@@ -859,6 +859,60 @@ namespace NeptuneEvo.Database.Models
             }
         }
 
+        // Reward ledger, receipt and RB balance commit atomically using the
+        // same account -> character -> writer gate order as every purchase.
+        internal static DailyOnlineRewardSnapshot CommitDailyOnlineReward(PassivePlaytimeState state, DailyOnlineBatch batch, bool final)
+        {
+            var account=state.Account;var character=state.Character;var session=state.Session;var daily=state.DailyReward;
+            bool Current()=>PassiveProgressRuntime.ExactActor(state)&&
+                (final ? !session.IsConnect&&daily.Closed&&daily.WritableAtClose
+                       : session.IsConnect&&(session.BalanceWritesOpen||daily.Uncertain)&&!Core.Admin.IsServerStoping);
+            lock(account)
+            lock(character)
+            {
+                if(!Current()||!account.Chars.Contains(character.UUID))return null;
+                if(!WriteGate.Wait(final?5000:2000))return null;
+                bool started=false;
+                try
+                {
+                    if(!Current())return null;
+                    var login=account.Login.ToLowerInvariant();
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushPurchaseRb(db,login,account.RedBucks))return null;
+                    DailyOnlineRewardSnapshot result=null;
+                    for(int attempt=0;attempt<2;attempt++)
+                    {
+                        try
+                        {
+                            started=true;
+                            result=DailyOnlineRewardStore.Commit(db,login,character.UUID,account.RedBucks,batch.Day,batch.Token,batch.Milliseconds);
+                            break;
+                        }
+                        catch when(attempt==0) { /* retry only the identical durable receipt token */ }
+                    }
+                    if(result==null)return null;
+                    account.RedBucks=result.Balance;
+                    if(result.Credit>0)
+                    {
+                        character.Achievements[16]=true;
+                        try{Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"Награда за активный онлайн (+{result.Credit} RedBucks)");}
+                        catch(Exception e){Log.Write($"Daily online reward log failed: {e.GetType().Name}");}
+                    }
+                    // If an earlier unknown operation froze the session, leave
+                    // it frozen until reconnect, but preserve any earned time
+                    // and allow final settlement of the same captured state.
+                    return result;
+                }
+                catch(Exception e)
+                {
+                    if(started){daily.Uncertain=true;session.BalanceWritesOpen=false;}
+                    Log.Write($"Daily online reward persistence failed: {e.GetType().Name}",nLog.Type.Error);
+                    return null;
+                }
+                finally{WriteGate.Release();}
+            }
+        }
+
         // A confirmed wallet purchase or payout must never race a queued old snapshot.
         // Preserve the established account -> character -> writer order used by
         // case/package XP grants. Passive time is never derived from wall clock or PayDay.
