@@ -65,7 +65,7 @@ namespace NeptuneEvo.Core
             var t=Target(r);
             return t!=null&&t!=player&&Current(t,r.AuthorUuid.Value)&&
                 ReportAccessRules.Target(r.AuthorUuid.HasValue,true,player.GetCharacterData().AdminLVL,t.GetCharacterData().AdminLVL)&&
-                !(t.GetCharacterData().ConfigData.AdminOption.HideMe&&t.GetCharacterData().AdminLVL>player.GetCharacterData().AdminLVL);
+                !(t.GetCharacterData().AdminLVL>player.GetCharacterData().AdminLVL&&t.GetCharacterData().ConfigData?.AdminOption?.HideMe==true);
         }
         public static void Init()
         {
@@ -152,7 +152,7 @@ namespace NeptuneEvo.Core
             if(owner==null)return "";
             var c=owner.GetCharacterData();
             if(c==null)return "";
-            if(c.AdminLVL>observer.GetCharacterData().AdminLVL&&c.ConfigData.AdminOption.HideMe)return "Администратор";
+            if(c.AdminLVL>observer.GetCharacterData().AdminLVL&&c.ConfigData?.AdminOption?.HideMe==true)return "Администратор";
             return owner.Name;
         }
         [RemoteEvent("server.regal.reports.action")]
@@ -218,8 +218,8 @@ namespace NeptuneEvo.Core
             var target=Target(r);
             if(target!=null&&Current(target,r.AuthorUuid.Value))
             {
-                Trigger.SendChatMessage(target,$"~o~Ваш вопрос: {r.Question}");
-                Trigger.SendChatMessage(target,$"{ChatColors.Report}Администратор {player.Name} ({player.Value}): {response}");
+                // HUD chat is a raw HTML sink; never send arbitrary report text there.
+                Notify.Send(target,NotifyType.Info,NotifyPosition.BottomCenter,"Администрация ответила на ваше обращение: F2 → Репорты.",5000);
                 Trigger.ClientEvent(target,"StartDangerButtonSound_client","sounds/icq.mp3");
             }
             Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Ответ сохранён.",3000);

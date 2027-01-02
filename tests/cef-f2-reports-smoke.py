@@ -10,7 +10,7 @@ with sync_playwright() as p:
         errs=[];page.on('pageerror',lambda e:errs.append(str(e)))
         page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(url) or route.request.url.startswith('data:') else route.abort())
         page.add_init_script("""window.name='regal-preview';window.__calls=[];window.__staff=false;
-        window.__report=(staff)=>({state:'ready',actor:77,staff,own:[],queue:staff?[{id:12,author:'Real Player',question:"Помогите с машиной",opened:'2027-01-02T13:00:00',claimed:false,mine:false,owner:'',teleport:false,spectate:false}]:[]});
+        window.__report=(staff)=>({state:'ready',actor:77,staff,own:[],queue:staff?[{id:12,author:'Real Player',question:"Помогите <img src=x onerror=window.pwned=1>",opened:'2027-01-02T13:00:00',claimed:false,mine:false,owner:'',teleport:false,spectate:false}]:[]});
         window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>{window.__calls.push(args);if(args[0]==='client.regal.reports.load')setTimeout(()=>window.listernEvent('regal.reports.result',JSON.stringify(window.__report(window.__staff))),0);},invoke:()=>{}};""")
         page.goto(url,wait_until='domcontentloaded',timeout=60000);page.wait_for_function("typeof window.router==='object'&&typeof window.gameMenuView==='function'")
         page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(77);window.charStore.charName('Preview Player');window.router.updateStatic('PlayerGameMenu')")
@@ -22,7 +22,7 @@ with sync_playwright() as p:
         assert page.evaluate("window.__calls.some(c=>c[0]==='client.regal.reports.create'&&c[1]==='Пожалуйста, помогите')")
         page.evaluate("window.__staff=true;window.listernEvent('regal.reports.result',JSON.stringify(window.__report(true)))")
         root.get_by_role('button',name='Очередь репортов').click();root.get_by_role('button',name='Взять',exact=True).count()
-        root.get_by_text('Real Player',exact=False).first.click();root.get_by_role('button',name='Взять',exact=True).click()
+        root.get_by_text('Real Player',exact=False).first.click();assert root.get_by_text('<img src=x onerror=window.pwned=1>',exact=False).count()>=1;assert root.locator('img[src=x]').count()==0 and not page.evaluate('Boolean(window.pwned)');root.get_by_role('button',name='Взять',exact=True).click()
         assert page.evaluate("window.__calls.some(c=>c[0]==='client.regal.reports.action'&&c[1]===12&&c[2]==='claim')")
         page.evaluate("""let v=window.__report(true);Object.assign(v.queue[0],{claimed:true,mine:true,owner:'Preview Player',teleport:true,spectate:false});window.listernEvent('regal.reports.result',JSON.stringify(v))""")
         root.get_by_role('textbox',name='Ответ игроку').fill('Проверяю ситуацию')

@@ -7,6 +7,7 @@ assert 'ClaimedUuid' in s and 'ClaimedSession' in s
 assert '.Where(v => v.ID == repID && v.Status == 0)' in s
 assert 'case "kill"' not in s and 'case "metp"' not in s
 assert 'AuthorUuid' in s
+assert 'Trigger.SendChatMessage' not in s and 'EventSys.SendCoolMsg' not in s, 'report text must never reach raw HUD HTML/JS sinks'
 native=(root/'src_client/player/report.js').read_text()
 assert 'JSON.stringify' in native and 'client.regal.reports.load' in native
 assert "setView('PlayerReports')" not in native
