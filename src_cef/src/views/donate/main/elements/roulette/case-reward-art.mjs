@@ -57,3 +57,27 @@ export function caseRewardVisual(value,assets=globalThis.window?.regalAssets,bas
     const couponModel=id===220&&path==='inventoryItems/items/220.png'&&typeof data==='string'&&/^[a-z0-9_]{1,64}$/i.test(data)?data:null;
     return {kind,src:path?base+path:null,icon,couponModel,title,description,fallback:kind==='item'&&!path&&!icon};
 }
+
+// Themed presentation is local to case rewards. Vehicle photos with exact model
+// identity always win; absent exact models are illustrated as actual coupons.
+const semanticThemes=Object.freeze({
+    'Игровая валюта':'cash','RedBucks':'rb','EXP':'exp',
+    'VIP Gold':'vip-gold','VIP Platinum':'vip-platinum',
+    'Лицензия на вертолёт':'license-heli','Лицензия на самолёт':'license-plane',
+    'Лицензия парамедика':'license-medic','Сим-карта':'sim'
+});
+const itemThemes=Object.freeze({
+    'Кальян':[249,'hookah'],'Нож':[180,'knife'],'Бита':[183,'bat'],
+    'Клюшка':[185,'golf'],'FlareGun':[110,'flare']
+});
+export function thematicRewardKey(art,value,lookupName=()=>null){
+    if(!art||!value)return null;
+    if(art.couponModel&&value.itemId===220)return 'coupon';
+    if(art.kind==='item'&&Object.prototype.hasOwnProperty.call(itemThemes,art.title)){
+        const [id,key]=itemThemes[art.title];
+        const actual=Number.isSafeInteger(value.itemId)&&value.itemId!==0?value.itemId:lookupName(art.title);
+        return actual===id?key:null;
+    }
+    if(art.kind!=='item'&&Object.prototype.hasOwnProperty.call(semanticThemes,art.title))return semanticThemes[art.title];
+    return null;
+}

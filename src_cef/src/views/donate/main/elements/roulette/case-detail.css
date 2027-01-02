@@ -72,3 +72,7 @@
 .regal-case-detail .regal-case-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;padding:3px 7px 3px 0;background:none;border:0;color:#c5c5c9;font:600 12px/1.2 'Regal Inter',Inter,Arial,sans-serif;cursor:pointer}
 .regal-case-detail .regal-case-back span{font-size:22px;line-height:12px}
 .regal-case-detail .regal-case-back:hover{color:white}
+
+/* High-resolution game reward sprites are scaled within fixed-height tiles. */
+.regal-case-detail .regal-reward-render{width:96%;height:100%;object-fit:contain;display:block;pointer-events:none;user-select:none}
+.regal-case-detail .regal-case-coupon .regal-reward-render{height:100%;transform:translateY(-4px)}

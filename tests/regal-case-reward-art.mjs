@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {caseRewardVisual,exactCatalogueItem} from '../src_cef/src/views/donate/main/elements/roulette/case-reward-art.mjs';
+import {caseRewardVisual,exactCatalogueItem,thematicRewardKey} from '../src_cef/src/views/donate/main/elements/roulette/case-reward-art.mjs';
 const assets=new Set(['inventoryItems/items/-1.png','inventoryItems/items/-9.png','inventoryItems/items/1.png','inventoryItems/items/220.png','inventoryItems/vehicle/bmx.png','inventoryItems/clothes/male/tops/12_2.png','inventoryItems/items/-11.png']);
 const catalogue={'1':{Name:'Аптечка'},'-9':{Name:'Бронежилет'},'110':{Name:'Flare Gun',Icon:'inv-item-Flare-Gun'}};
 const lookup=id=>catalogue[id],byName=name=>exactCatalogueItem(catalogue,name);
@@ -26,3 +26,32 @@ assert.equal(pick({title:'Незнакомый',itemId:999,image:'../1'}).src,nu
 assert.equal(exactCatalogueItem({'1':{Name:'Same'},'2':{Name:'Same'}},'Same'),null);
 assert.equal(exactCatalogueItem(catalogue,'аптечка'),null);
 console.log('PASS exact local inventory catalogue, signed IDs, semantic collision guards, vehicle/variant and unknown fallback');
+
+const themed=(value,lookupName=()=>null)=>thematicRewardKey(pick(value),value,lookupName);
+assert.equal(themed({title:'VIP Gold'}),'vip-gold');
+assert.equal(themed({title:'VIP Platinum'}),'vip-platinum');
+assert.equal(themed({title:'VIP Bronze'}),null,'uncreated tier keeps established visual');
+assert.equal(themed({title:'Кальян',itemId:249}),'hookah');
+assert.equal(themed({title:'Нож',itemId:180}),'knife');
+assert.equal(themed({title:'Бита',itemId:null},()=>183),'bat');
+assert.equal(themed({title:'Клюшка',itemId:185}),'golf');
+assert.equal(themed({title:'FlareGun',itemId:110}),'flare');
+assert.equal(themed({title:'FlareGun',itemId:249}),null,'mismatched ID never themed');
+assert.equal(themed({title:'Bmx',itemId:220,data:'Bmx'}),null,'exact existing vehicle image wins');
+assert.equal(themed({title:'Buffalo2',itemId:220,data:'Buffalo2'}),'coupon','only genuine transport coupon');
+const {readFileSync,readdirSync}=await import('node:fs');
+const {createHash}=await import('node:crypto');
+const artRoot='src_cef/src/views/donate/main/elements/roulette/reward-art';
+const pngNames=readdirSync(artRoot);
+assert.equal(pngNames.length,15);
+const pngHashes=new Set();let artBytes=0;
+for(const name of pngNames){
+ const bytes=readFileSync(artRoot+'/'+name);
+ assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+ assert.equal(bytes.readUInt32BE(16),288);
+ assert.equal(bytes.readUInt32BE(20),224);
+ assert.equal(bytes[25],6);
+ pngHashes.add(createHash('sha256').update(bytes).digest('hex'));artBytes+=bytes.length;
+}
+assert.equal(pngHashes.size,15);assert.ok(artBytes<2*1024*1024);
+console.log('PASS 15 unique transparent theme sprites, exact semantic/id mapping and bounded case-only assets');
