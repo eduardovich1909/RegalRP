@@ -7,7 +7,7 @@ assert 'AdminLVL < 10' in code and 'IsSpawned' in code and 'IsAlive' in code and
 assert 'ReferenceEquals(Main.GetPlayerByUUID' in code
 assert 'VehicleSeat.Driver' in code and 'player.Dimension != player.Vehicle.Dimension' in code
 assert code.index('AdminLVL < 10')<code.index('Trigger.ClientEvent')
-assert 'accel' in code and 'brake' in code and 'stop' in code
+assert 'accel' in code and 'brake' in code and 'stop' in code and 'snapshot' in code
 assert 'RemoteEvent' not in code and 'SetHandling' not in code and 'Update' not in code
 idx=(root/'src_client/index.js').read_text()
 assert "require('./vehicle/handlingProbeRuntime.js');" in idx

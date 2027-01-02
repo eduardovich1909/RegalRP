@@ -30,9 +30,9 @@ namespace NeptuneEvo.Core
                 Trigger.ClientEvent(player, "client.regal.handling.probe", "stop");
                 return;
             }
-            if (mode != "accel" && mode != "brake")
+            if (mode != "accel" && mode != "brake" && mode != "snapshot")
             {
-                Trigger.SendChatMessage(player, "Использование: /handlingtest accel | brake | stop");
+                Trigger.SendChatMessage(player, "Использование: /handlingtest accel | brake | snapshot | stop");
                 return;
             }
             if (player.Health <= 0 || !player.IsInVehicle || player.Vehicle == null ||
@@ -43,7 +43,7 @@ namespace NeptuneEvo.Core
                 Trigger.SendChatMessage(player, "Для замера нужно быть за рулём исправного автомобиля.");
                 return;
             }
-            Trigger.ClientEvent(player, "client.regal.handling.probe", mode == "accel" ? "acceleration" : "braking");
+            Trigger.ClientEvent(player, "client.regal.handling.probe", mode == "snapshot" ? "snapshot" : (mode == "accel" ? "acceleration" : "braking"));
         }
     }
 }

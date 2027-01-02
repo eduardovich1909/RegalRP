@@ -1,6 +1,7 @@
 'use strict';
 const {createHandlingProbe}=require('./handlingProbe.ts');
 const {analyzeHandlingRun}=require('./handlingMeasurement.ts');
+const {captureHandlingBaseline}=require('./handlingBaseline.ts');
 let active=null,timer=null;
 const chat=text=>{const message='[Handling] '+text;mp.gui.chat.push(message);if(mp.console&&typeof mp.console.logInfo==='function')mp.console.logInfo(message);};
 const now=()=>mp.game.gameplay.getGameTimer();
@@ -30,8 +31,21 @@ function tick(){
 // Local event invocation cannot modify physics or send a server-side operation.
 mp.events.add('client.regal.handling.probe',mode=>{
     if(mode==='stop'){cancel();return;}
-    if(mode!=='acceleration'&&mode!=='braking')return;
+    if(mode!=='acceleration'&&mode!=='braking'&&mode!=='snapshot')return;
     const v=player().vehicle;if(!ownDriver(v)){chat('Нужно быть за рулём.');return;}
+    if(mode==='snapshot'){
+        try{
+            const speed=v.getSpeed();
+            if(!Number.isFinite(speed)||speed<0||speed>.5){chat('Остановись перед считыванием параметров.');return;}
+            if(!mp.console||typeof mp.console.logInfo!=='function'){chat('Консоль недоступна.');return;}
+            const snapshot=captureHandlingBaseline(v);
+            if(!snapshot||!ownDriver(v)){chat('Нативные параметры недоступны.');return;}
+            mp.console.logInfo('[Handling baseline] '+JSON.stringify(snapshot));
+            const available=Object.values(snapshot.fields).filter(p=>p.current!==null||p.default!==null).length;
+            chat('Модель '+snapshot.modelHash+': '+available+' полей в консоли. Это исходные нативные данные, не измерения.');
+        }catch{chat('Не удалось считать параметры.');}
+        return;
+    }
     cancel();
     try{active={vehicle:v,handle:v.handle,remoteId:v.remoteId,model:v.model,probe:createHandlingProbe(mode,v.handle,now(),analyzeHandlingRun)};timer=setInterval(tick,50);chat(mode==='acceleration'?'Остановись на ровной дороге, затем удерживай газ. Отпусти газ для результата.':'На ровной дороге достигни 100–102 км/ч и полностью нажми тормоз.');}
     catch{clear();chat('Не удалось начать замер.');}

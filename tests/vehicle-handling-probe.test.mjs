@@ -34,16 +34,28 @@ test('rolling start never becomes a valid acceleration measurement; cancel repor
 test('native capture is bounded, local-only, exact driver and timer cleanup',async()=>{
  const {readFileSync}=await import('node:fs');const vm=await import('node:vm');
  const api=await import('../src_client/vehicle/handlingProbe.ts');const measure=await import('../src_client/vehicle/handlingMeasurement.ts');
+ const baseline=await import('../src_client/vehicle/handlingBaseline.ts');
  const source=readFileSync(new URL('../src_client/vehicle/handlingProbeRuntime.js',import.meta.url),'utf8');
  let time=0,speed=0,throttle=0,brake=0,cb=null,cleared=0,driver=11;
- const vehicle={type:'vehicle',model:123,remoteId:2,handle:17,getPedInSeat:()=>driver,getSpeed:()=>speed,isOnAllWheels:()=>true,hasCollidedWithAnything:()=>false};
- const player={vehicle,handle:11},events=new Map(),messages=[];
- vm.runInNewContext(source,{require:p=>p.includes('Measurement')?measure:api,mp:{players:{local:player},vehicles:{exists:v=>v===vehicle},game:{gameplay:{getGameTimer:()=>time},controls:{getControlNormal:(_,k)=>k===71?throttle:brake}},events:{add:(name,fn)=>events.set(name,fn)},gui:{chat:{push:s=>messages.push(s)}}},setInterval:f=>{cb=f;return 99;},clearInterval:id=>{assert.equal(id,99);cb=null;cleared++;}});
+ const vehicle={type:'vehicle',model:123,remoteId:2,handle:17,getPedInSeat:()=>driver,getSpeed:()=>speed,isOnAllWheels:()=>true,hasCollidedWithAnything:()=>false,getClass:()=>6,getHandling:()=>1,getDefaultHandling:()=>2};
+ const player={vehicle,handle:11},events=new Map(),messages=[],logs=[];
+ vm.runInNewContext(source,{require:p=>p.includes('Measurement')?measure:p.includes('Baseline')?baseline:api,mp:{players:{local:player},vehicles:{exists:v=>v===vehicle},game:{gameplay:{getGameTimer:()=>time},controls:{getControlNormal:(_,k)=>k===71?throttle:brake}},events:{add:(name,fn)=>events.set(name,fn)},gui:{chat:{push:s=>messages.push(s)}},console:{logInfo:s=>logs.push(s)}},setInterval:f=>{cb=f;return 99;},clearInterval:id=>{assert.equal(id,99);cb=null;cleared++;}});
  const start=events.get('client.regal.handling.probe');assert.ok(start);
- start('invalid');assert.equal(cb,null);driver=5;start('acceleration');assert.equal(cb,null);driver=11;
+ start('invalid');assert.equal(cb,null);driver=5;start('acceleration');assert.equal(cb,null);start('snapshot');assert.equal(logs.filter(l=>l.startsWith('[Handling baseline]')).length,0);driver=11;
+ start('snapshot');assert.equal(cb,null);let raw=logs.find(l=>l.startsWith('[Handling baseline] '));assert.ok(raw);assert.equal(JSON.parse(raw.slice('[Handling baseline] '.length)).modelHash,123);speed=5;start('snapshot');assert.equal(logs.filter(l=>l.startsWith('[Handling baseline]')).length,1);speed=0;
  start('acceleration');assert.ok(cb);time=100;cb();throttle=1;time=200;cb();
  for(let i=1;i<=55;i++){time=200+i*100;speed=i/50*K100;cb();}
  time=5800;throttle=0;cb();assert.equal(cb,null);assert.ok(messages.some(x=>x.includes('5.00')));assert.ok(cleared>=1);
  time=6000;speed=0;start('acceleration');assert.ok(cb);events.get('playerLeaveVehicle')();assert.equal(cb,null);
  assert.doesNotMatch(source,/callRemote|setHandling\(|setMaxSpeed\(|setControlNormal\(/);
+});
+
+test('native readback snapshot records raw default/current fields, rejects unsupported or changed identity',async()=>{
+ const {captureHandlingBaseline}=await import('../src_client/vehicle/handlingBaseline.ts');
+ const car={model:-1,handle:17,remoteId:2,getClass:()=>6,getHandling:key=>key==='fMass'?1500:key==='fInitialDriveForce'?.3:NaN,getDefaultHandling:key=>key==='fMass'?1450:key==='fInitialDriveForce'?.2:undefined};
+ const r=captureHandlingBaseline(car);assert.ok(r);assert.equal(r.modelHash,4294967295);assert.equal(r.vehicleClass,6);assert.equal(r.fields.fMass.current,1500);assert.equal(r.fields.fMass.default,1450);
+ assert.equal(r.fields.fInitialDriveForce.current,.3);assert.equal(r.fields.fBrakeForce.current,null);assert.equal(r.fields.fBrakeForce.default,null);
+ assert.equal(r.units,'native-raw');assert.equal(r.fields.fMass.current,1500);
+ assert.equal(captureHandlingBaseline({...car,handle:0}),null);
+ let v={...car,getHandling:()=>{v.handle=99;return 5}};assert.equal(captureHandlingBaseline(v),null);
 });
