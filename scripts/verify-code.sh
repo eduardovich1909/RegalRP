@@ -122,6 +122,9 @@ python3 tests/check_atm_business_tax_contract.py
 python3 tests/check_atm_transfer_contract.py
 python3 tests/check_vehicle_idle_contract.py
 node tests/regal-inventory-route.mjs
+node tests/regal-clothing-equip-slots.mjs
+python3 tests/check_clothes_native_projection.py
+python3 tests/check_clothing_inventory_purchase.py
 node tests/regal-entry-glass.mjs
 node tests/figma-onboarding-contract.mjs
 node tests/regal-auth-scene-client.mjs
@@ -162,6 +165,8 @@ node --test tests/regal-property-catalog.mjs tests/regal-phone-bank.mjs tests/re
 node tests/regal-home-management.mjs
 python3 tests/check_phone_bank_transfer_contract.py
 dotnet run --project tests/Regal.Gallery.Tests/Regal.Gallery.Tests.csproj
+node --test tests/regal-club-menu.mjs
+dotnet run --project tests/Regal.ClubMenu.Tests/Regal.ClubMenu.Tests.csproj
 node --test tests/regal-weather-forecast.mjs
 dotnet run --project tests/Regal.WeatherForecast.Tests/Regal.WeatherForecast.Tests.csproj
 node tests/regal-daily-reward-calendar.mjs

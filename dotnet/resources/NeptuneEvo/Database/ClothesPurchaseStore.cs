@@ -87,13 +87,13 @@ namespace NeptuneEvo.Database
         public static ItemsData Plan(ClothesPurchaseQuote q,IReadOnlyList<ItemsData> rows)
         {
             if(!ClothesPurchaseRules.Valid(q)||!FactionResourceTransferStore.ValidScopeFor(q.Actor,rows)||q.ItemId==-5&&rows.Any(x=>x.ItemId==q.ItemId&&x.Location!="trade"))return null;
-            // Old isFreeSlots always checks base inventory capacity even when the
-            // accessory is empty; preserve that behavior and don't displace worn items.
+            // Buying clothing grants an owned item, not an appearance change.
+            // Allocate a real free personal slot even if the equipment slot is
+            // empty. Explicit equip is a separate authoritative inventory move.
             var used=rows.Where(x=>x.Location=="inventory").Select(x=>(int)x.SlotId.Value).ToHashSet();
             int free=Enumerable.Range(0,FactionResourceTransferStore.InventorySize).Where(x=>!used.Contains(x)).DefaultIfEmpty(-1).First();
             if(free<0)return null;
-            bool equip=!rows.Any(x=>x.Location=="accessories"&&x.SlotId==q.AccessorySlot);
-            return new ItemsData{DataId="char_"+q.Actor,Location=equip?"accessories":"inventory",SlotId=(short)(equip?q.AccessorySlot:free),ItemId=(short)q.ItemId,ItemCount=1,ItemData=q.Data};
+            return new ItemsData{DataId="char_"+q.Actor,Location="inventory",SlotId=(short)free,ItemId=(short)q.ItemId,ItemCount=1,ItemData=q.Data};
         }
         public static bool HasPending(ServerBD db,int actor,string login,int biz)=>db==null||db.GetTable<ClothesPurchaseReceipt>().Any(x=>!x.Published&&(x.Actor==actor||login!=null&&x.Login==login||biz>=0&&x.BizId==biz));
         private static string ProductAfter(ClothesPurchaseQuote q,string raw)

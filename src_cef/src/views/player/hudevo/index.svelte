@@ -4,6 +4,7 @@
 
     export let visible;
     import { isPlayer, isPhone } from 'store/hud'
+    import { charUUID } from 'store/chars';
     import './main.sass';
     import '@/views/assets/fonts/regal-inter/font.sass';
     import './fonts/style.css';
@@ -47,6 +48,7 @@
 
 
     let SelectPopup = "";
+    let topStackHeight = 0;
 
     let screenX = 0;
     let screenY = 0;
@@ -57,6 +59,27 @@
         y: 0
     }
     let lastStatus = 0;
+    let mapVisible = false;
+    let greenZoneActor = 0;
+    window.hudStore.greenZone = (value) => {
+        greenZoneActor = value === true && Number.isSafeInteger($charUUID) && $charUUID > 0 ? $charUUID : 0;
+    };
+    $: if (greenZoneActor && greenZoneActor !== $charUUID) greenZoneActor = 0;
+
+    // Match the native getMinimapAnchor normal height (screen height / 5.674)
+    // and its expanded width ratio (4 / 2.53). Preserve existing CEF bounds
+    // where they are taller, so the badge never falls inside the radar.
+    const mapHeight = (status) => {
+        if (status === 3 || !(screenY > 0) || !(aspectRatio > 0)) return 0;
+        const normal = Math.max(screenY * 100 / 5.674, screenY * 10.6875 * aspectRatio);
+        return status === 2 ? Math.max(normal * 4 / 2.53, screenY * 23.96 * aspectRatio) : normal;
+    };
+    const applyMapBounds = (map, width, status) => {
+        const height = mapHeight(status);
+        map.style.width = width + 'px';
+        map.style.height = height + 'px';
+        mapVisible = width > 0 && height > 0;
+    };
 
     window.hud = {
         updateSafeZone: (screenWidht, screenHeight, safeZoneSize, ratio) => {
@@ -89,19 +112,18 @@
         updateMapSize: (status) => {
             lastStatus = status;
             const map = document.querySelector('.hudevo__map');
-            if (status == 2) {
-                map.style.width = (screenX * 12.545 * aspectRatio) + "px";
-                map.style.height = (screenY * 23.96 * aspectRatio) + "px";
-            } else if (status == 3) {                
-                map.style.width = map.style.height = 0 + "px";
-            } else {                
-                map.style.width = (screenX * 7.91 * aspectRatio) + "px";
-                map.style.height = (screenY * 10.6875 * aspectRatio) + "px";
-            }
+            if (!map) return;
+            applyMapBounds(map, status === 3 ? 0 : screenX * (status === 2 ? 12.545 : 7.91) * aspectRatio, status);
         },
         updateMapWidth: (width) => {
             const map = document.querySelector('.hudevo__map');
-            map.style.width = width + "px";
+            if (!map || !Number.isFinite(width) || width < 0) return;
+            // Native sends 0 when hidden, resolution.x/(4*ratio) normally,
+            // and resolution.x/(2.53*ratio) when expanded.
+            const normalWidth = aspectRatio > 0 ? screenX * 100 / (4 * aspectRatio) : 0;
+            const expandedWidth = aspectRatio > 0 ? screenX * 100 / (2.53 * aspectRatio) : 0;
+            lastStatus = width === 0 ? 3 : normalWidth > 0 && Math.abs(width-expandedWidth) < Math.abs(width-normalWidth) ? 2 : 0;
+            applyMapBounds(map, width, lastStatus);
         }
     }
 
@@ -172,7 +194,14 @@
             {/if}
         </div>
         <div class="hudevo__left_bottom">
-            <div class="hudevo__map"></div>
+            <div class="hudevo__map">
+                {#if visible && isHudVisible && mapVisible && greenZoneActor > 0 && greenZoneActor === $charUUID}
+                <div class="regal-zone-pill" role="status" aria-label="Зелёная зона">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v6c0 4-3.2 7-8 9-4.8-2-8-5-8-9V6z"/><path d="m8.5 12 2.3 2.3 4.7-4.8"/></svg>
+                    <span>Зелёная зона</span>
+                </div>
+                {/if}
+            </div>
             <PlaceTime {SafeSone} />
         </div>
     </div>
@@ -194,9 +223,11 @@
         </div>
     </div>
     <div class="hudevo__right">
-        <div class="box-flex flex-start justify-start"><Gift {SafeSone}/><PlayerInfo {SafeSone}/></div>
-        <Quest />
-        <div class="regal-key-hints"><ButtonsInfo /></div>
+        <div class="regal-hud-top-stack" bind:clientHeight={topStackHeight}>
+            <div class="box-flex flex-start justify-start"><Gift {SafeSone}/><PlayerInfo {SafeSone}/></div>
+            <Quest />
+        </div>
+        <div class="regal-key-hints" style:top={'max(36%, '+(topStackHeight+12)+'px)'}><ButtonsInfo /></div>
         <!-- <Lobby /> -->
         <AdminInfo />
         <BizWar />
@@ -221,3 +252,9 @@
 <div id="hudevo" class:hudevo__hide={!(visible && isHudVisible) || !isWalkietalkie}>
     <Walkietalkie />
 </div>
+<style>
+.regal-hud-top-stack {display:flex;flex-direction:column;align-items:flex-end;max-width:100%;}
+.hudevo__map {position:relative;flex-shrink:0;}
+.regal-zone-pill{position:absolute;bottom:calc(100% + 6px);left:0;pointer-events:none;display:inline-flex;align-items:center;align-self:flex-start;gap:6px;padding:4px 8px;width:max-content;max-width:100%;box-sizing:border-box;background:rgba(17,34,24,.75);border:1px solid rgba(115,180,139,.45);border-radius:6px;color:#b8dfc2;font:600 clamp(10px,.72vw,13px)/1.2 'Regal Inter',Inter,Arial,sans-serif;text-shadow:0 1px 2px #07140c;white-space:nowrap}
+.regal-zone-pill svg{width:16px;height:16px;flex:none;color:#94cc9f}
+</style>

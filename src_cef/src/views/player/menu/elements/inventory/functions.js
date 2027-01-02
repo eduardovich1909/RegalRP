@@ -151,6 +151,7 @@ export const clothesId = [
     "Watches",
     "Torsos",
     "Shoes",
+    "Suit",
 ];
 
 export const itemIdCaseToId = {
