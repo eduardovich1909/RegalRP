@@ -695,8 +695,105 @@ namespace NeptuneEvo.Database.Models
             return result;
         }
 
+        public static PurchaseResult BuyFirstSim(ExtPlayer player,int price,int number)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            if(price<=0||!PurchaseStore.ValidSimNumber(number)||!Chars.Repository.FirstSimActor(player,account,character,session))return null;
+            string owner="char_"+character.UUID;
+            PurchaseResult result=null;
+            lock(Chars.Repository.InventoryDragGate)
+            lock(account)
+            lock(character)
+            lock(Chars.WarehouseCache.Gate(owner))
+            lock(Chars.WarehouseCache.Gate(character.UUID))
+            {
+                if(!Chars.Repository.FirstSimActor(player,account,character,session)||character.Money<0||character.Money>int.MaxValue)return null;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushWalletSnapshot(db,character.UUID,character.Money)||!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return null;
+                    var scopes=SimStore.OwnedItemScopes(db,character.UUID);
+                    var rows=db.ItemsData.Where(x=>scopes.Contains(x.DataId.ToLower())).ToArray();
+                    if(!Items.CommitClear(rows,scopes,()=>
+                    {
+                        if(!Chars.Repository.FirstSimActor(player,account,character,session))return false;
+                        started=true;
+                        result=PurchaseStore.BuyItem(db,account.Login,character.UUID,(int)character.Money,account.RedBucks,account.Unique,
+                            null,0,price,false,(int)Chars.Models.ItemId.SimCard,1,1,number.ToString(),Array.Empty<int>(),ActivateFirstSim:true);
+                        return result.Applied;
+                    },n=>n!=null&&scopes.Contains(n.ToLowerInvariant())))return result;
+                    if(result.ActivatedSim!=number||result.Items.Count!=0)throw new InvalidOperationException("Committed premium SIM scope changed.");
+                    account.RedBucks=result.Rb;
+                    Chars.Repository.PublishFirstSim(player,account,character,session,number);
+                }
+                catch(Exception e)
+                {
+                    if(started){session.BalanceWritesOpen=false;account.PurchaseStateUncertain=true;Chars.Repository.FreezeFirstSim(character,number);}
+                    Log.Write($"Premium SIM purchase needs reconciliation: {e.GetType().Name}",nLog.Type.Error);return null;
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                if(ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetSessionData(),session))
+                    Trigger.ClientEvent(player,"client.accountStore.Redbucks",result.Rb);
+                Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"FirstSim:{number} (-{result.Price} RB)");
+            }
+            catch(Exception e){Log.Write($"Premium SIM notification failed: {e.GetType().Name}");}
+            return result;
+        }
+
+        public static bool? CommitSimNumberChange(ExtPlayer player,int actor,int oldNumber,int number,int price)
+        {
+            var account=player.GetAccountData();var character=player.GetCharacterData();var session=player.GetSessionData();
+            bool Current()=>character!=null&&character.UUID==actor&&Chars.Repository.NumberChangeActor(player,account,character,session,oldNumber);
+            if(!Current()||!SimNumberChangeStore.TryPrice(number,out int expected)||price!=expected)return false;
+            string owner="char_"+actor;
+            lock(Chars.Repository.InventoryDragGate)
+            lock(account)
+            lock(character)
+            lock(Chars.WarehouseCache.Gate(owner))
+            lock(Chars.WarehouseCache.Gate(actor))
+            {
+                if(!Current()||account.RedBucks<price)return false;
+                WriteGate.Wait();bool started=false;
+                try
+                {
+                    using var db=new ServerBD("MainDB");
+                    if(!FlushPurchaseRb(db,account.Login.ToLowerInvariant(),account.RedBucks))return false;
+                    var scopes=SimStore.OwnedItemScopes(db,actor);
+                    var rows=db.ItemsData.Where(x=>scopes.Contains(x.DataId.ToLower())).ToArray();
+                    int oldRb=account.RedBucks;
+                    if(!Items.CommitClear(rows,scopes,()=>
+                    {
+                        if(!Current()||account.RedBucks!=oldRb)return false;
+                        started=true;
+                        return SimNumberChangeStore.Change(db,account.Login,actor,oldNumber,number,oldRb,price,DateTime.UtcNow);
+                    },n=>n!=null&&scopes.Contains(n.ToLowerInvariant())))return false;
+                    account.RedBucks=oldRb-price;
+                    Chars.Repository.PublishChangedSim(player,account,character,session,oldNumber,number);
+                }
+                catch(Exception e)
+                {
+                    if(started){session.BalanceWritesOpen=false;account.PurchaseStateUncertain=true;
+                        Chars.Repository.FreezeFirstSim(character,oldNumber);Chars.Repository.FreezeFirstSim(character,number);}
+                    Log.Write($"SIM number change needs reconciliation: {e.GetType().Name}",nLog.Type.Error);return started?(bool?)null:false;
+                }
+                finally{WriteGate.Release();}
+            }
+            try
+            {
+                if(ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetSessionData(),session))
+                    Trigger.ClientEvent(player,"client.accountStore.Redbucks",account.RedBucks);
+                Core.GameLog.AccountLog(account.Login,account.HWID,account.IP,account.SocialClub,$"SimNumberChange:{oldNumber}->{number} (-{price} RB)");
+            }
+            catch(Exception e){Log.Write($"SIM change notification failed: {e.GetType().Name}");}
+            return true;
+        }
+
         public static PurchaseResult BuyInventoryItem(ExtPlayer player,int price,bool cashPayment,Chars.Models.ItemId id,int count,string data="",string category=null,int index=0)
-            =>CommitOrdinaryPurchase(player,price,cashPayment,id,count,data,category,index,false);
+            =>id==Chars.Models.ItemId.SimCard?null:CommitOrdinaryPurchase(player,price,cashPayment,id,count,data,category,index,false);
         public static PurchaseResult BuyWarnRemoval(ExtPlayer player,int price)
             =>CommitOrdinaryPurchase(player,price,false,Chars.Models.ItemId.Debug,0,"",null,0,true);
 

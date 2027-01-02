@@ -2556,6 +2556,10 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                 if(UpdateData.CanIChange(player,quote.Price,true)!=255)return;
                 if(prod.Name=="Сим-карта")
                 {
+                    if(characterData.Sim!=-1)
+                    {
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"У вас уже есть SIM-карта. Вторую купить нельзя.",3000);return;
+                    }
                     var applied=Chars.Repository.PurchaseShopSim(player,biz,index,quote.Owner,quote.Price,out var sale);
                     if(applied==null)
                     {
@@ -2563,9 +2567,9 @@ public static async void createBusinessCommand(ExtPlayer player, int govPrice, i
                     }
                     if(applied==false)
                     {
-                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"SIM-карта не куплена. Проверьте цену, остаток, баланс и место в инвентаре.",3000);return;
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"SIM-карта не куплена. Проверьте баланс, остаток и наличие другой SIM-карты.",3000);return;
                     }
-                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы купили сим-карту с номером {sale.Item.ItemData}. Для следующей SIM-карты снова откройте магазин.",3000);
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"SIM-карта с номером {sale.ActivatedSim} активирована в телефоне.",3000);
                     return;
                 }
                 if (prod.Name == "Лотерейный билет")

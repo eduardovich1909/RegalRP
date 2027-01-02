@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
+python3 tests/check_sim_auto_install_contract.py
+python3 tests/check_sim_paid_change_contract.py
+node tests/regal-sim-change-native.mjs
 python3 tests/check_audit_regressions.py
 python3 tests/check_driving_exam_contract.py
 python3 tests/check_progression_contract.py

@@ -132,7 +132,7 @@ namespace NeptuneEvo.Database
                 }
                 else if(p.Kind=="sim")
                 {
-                    if(!PurchaseStore.AcquireSimMutex(db,p.Amount)||db.Characters.Any(c=>c.Sim==p.Amount)||PurchaseStore.CountSimItems(db,p.Amount)!=0||
+                    if(!PurchaseStore.AcquireSimMutex(db,p.Amount)||PurchaseStore.IsRetiredSim(db,p.Amount)||db.Characters.Any(c=>c.Sim==p.Amount)||PurchaseStore.CountSimItems(db,p.Amount)!=0||
                         db.GetTable<CaseRewardRow>().Count(r=>!r.Claimed&&r.Sim==p.Amount)!=1||
                         !Add(271,1,p.Amount.ToString()))return result;
                 }

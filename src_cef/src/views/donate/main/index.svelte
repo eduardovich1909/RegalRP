@@ -134,7 +134,9 @@
     {#if Popups[SelectPopup]}
     <div id="newdonate__popup" class={Popups[SelectPopup]?"active":""} onclick={() => SetPopup (-1)} in:fade={{duration: 250}} out:fade={{duration: 200}}>
         {#if embedded}<button class="regal-store-popup-close" type="button" aria-label="Закрыть окно магазина" onclick={()=>SetPopup()}>ESC ×</button>{/if}
-        <svelte:component this={Popups[SelectPopup]} {SetPopup} popupData={SelectPopupData} on:mouseenter={e => AreaPopup = true} on:mouseleave={e => AreaPopup = false} />
+        {#if SelectPopup==="PopupSim"}
+        <PopupSim {embedded} on:mouseenter={e=>AreaPopup=true} on:mouseleave={e=>AreaPopup=false}/>
+        {:else}<svelte:component this={Popups[SelectPopup]} {SetPopup} popupData={SelectPopupData} on:mouseenter={e => AreaPopup = true} on:mouseleave={e => AreaPopup = false} />{/if}
     </div>
     {/if}
 

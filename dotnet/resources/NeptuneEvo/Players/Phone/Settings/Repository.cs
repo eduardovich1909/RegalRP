@@ -18,9 +18,7 @@ namespace NeptuneEvo.Players.Phone.Settings
         public static void OnRemoveSim(ExtPlayer player)
         {
             if(player?.GetCharacterData()==null)return;
-            if(Chars.Repository.ChangeSim(player))
-                Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"Сим-карта извлечена.",3000);
-            else Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Сим-карта не извлечена. Проверьте наличие карты и свободного места.",3000);
+            Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"SIM-карта закреплена за персонажем. Извлечение и бесплатная смена номера недоступны.",3000);
         }
 
         public static bool IsAir(SettingsData settings)

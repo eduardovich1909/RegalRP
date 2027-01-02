@@ -1747,6 +1747,73 @@ try {
             var government=Buy(expectedOwner:"Государство",cash:balance,bankBalance:0,bankId:0,slot:2,number:sim+3);
             Check(government!=null&&ShopCash(uid)==balance-200&&Profit()==400&&government.Bank==0&&government.Stock==0,"government shop debits buyer and stock without redirecting revenue");
             Check(Buy(expectedOwner:"Государство",cash:balance-200,bankBalance:0,bankId:0,slot:3,number:sim+4)==null,"stale stock snapshot cannot replay government sale");
+            db.ItemsData.Where(i=>(i.DataId==name||i.DataId==otherName)&&i.ItemId==271).Delete();
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Products,products).Update();
+            db.Characters.Where(c=>c.Uuid==uid).Set(c=>c.Money,1000).Update();
+            var nextSim=sim+40;
+            SimShopResult Activate(Func<ServerBD,int,int,int,int,bool> capture=null)=>
+                SimShopStore.Buy(db,login,uid,1000,shopId,"Государство",shopBank,products,0,200,1,0,0,-1,nextSim,now,capture,true);
+            int Installed(int id)=>db.Characters.Single(c=>c.Uuid==id).Sim.GetValueOrDefault(-1);
+            var inactive=new ItemsData{DataId=WarehouseStore.LocationName(uid),Location="warehouse",SlotId=0,ItemId=271,ItemCount=1,ItemData=(sim+41).ToString()};
+            inactive.AutoId=db.InsertWithInt32Identity(inactive);
+            Check(Activate()==null&&Installed(uid)==-1&&ShopCash(uid)==1000&&Stock()==products,"existing inactive parcel SIM blocks a new purchase");
+            db.ItemsData.Where(x=>x.AutoId==inactive.AutoId).Delete();
+            var simLegacyBag=new ItemsData{DataId=name,Location="accessories",SlotId=8,ItemId=-5,ItemCount=1,ItemData="40_0_true"};
+            simLegacyBag.AutoId=db.InsertWithInt32Identity(simLegacyBag);
+            var bagSim=new ItemsData{DataId="backpack_"+simLegacyBag.AutoId,Location="backpack",SlotId=0,ItemId=271,ItemCount=1,ItemData=(sim+44).ToString()};
+            bagSim.AutoId=db.InsertWithInt32Identity(bagSim);
+            Check(Activate()==null&&Installed(uid)==-1&&ShopCash(uid)==1000&&Stock()==products,"legacy SIM in owned backpack blocks a new purchase");
+            db.ItemsData.Where(x=>x.AutoId==simLegacyBag.AutoId||x.AutoId==bagSim.AutoId).Delete();
+            bool activationFailed=false;try{Activate((d,a,b,c,e)=>false);}catch(Exception){activationFailed=true;}
+            Check(activationFailed&&Installed(uid)==-1&&ShopCash(uid)==1000&&Stock()==products&&ShopItems()==0,"failed settlement rolls activation back with wallet and stock");
+            var firstActivation=Activate();
+            Check(firstActivation!=null&&firstActivation.ActivatedSim==nextSim&&firstActivation.Item==null&&Installed(uid)==nextSim&&ShopCash(uid)==800&&ShopItems()==0,"ordinary first purchase directly activates with no physical SIM");
+            db.Businesses.Where(b=>b.Id==shopId).Set(b=>b.Products,products).Update();
+            db.Characters.Where(c=>c.Uuid==uid).Set(c=>c.Money,1000).Update();
+            Check(Activate()==null&&Installed(uid)==nextSim&&ShopCash(uid)==1000&&Stock()==products,"active SIM prevents second purchase without charge");
+            const int premiumPrice=5000;
+            db.Accounts.Where(a=>a.Login==otherLogin).Set(a=>a.Redbucks,premiumPrice*2).Update();
+            int premiumCash=ShopCash(other);
+            var premium=PurchaseStore.BuyItem(db,otherLogin,other,premiumCash,premiumPrice*2,null,null,0,premiumPrice,false,271,1,1,(sim+42).ToString(),Array.Empty<int>(),true);
+            Check(premium.Applied&&premium.ActivatedSim==sim+42&&premium.Items.Count==0&&Installed(other)==sim+42&&premium.Rb==premiumPrice,"premium first purchase activates directly and charges existing price once");
+            var secondPremium=PurchaseStore.BuyItem(db,otherLogin,other,premiumCash,premiumPrice,null,null,0,premiumPrice,false,271,1,1,(sim+43).ToString(),Array.Empty<int>(),true);
+            Check(!secondPremium.Applied&&Installed(other)==sim+42&&db.Accounts.Single(a=>a.Login==otherLogin).Redbucks==premiumPrice,"premium second purchase cannot debit or replace active SIM");
+            // Paid replacement uses one existing SIM and permanently retires
+            // the prior number; old message rows are never deleted.
+            int[] tiers={10000,7500,5000,3000,2000,1000,500};
+            for(int length=1;length<=7;length++)
+            {
+                int sample=int.Parse(new string('8',length));
+                Check(SimNumberChangeStore.TryPrice(sample,out int tier)&&tier==tiers[length-1],"approved server number length tier");
+            }
+            Check(!SimNumberChangeStore.TryPrice(10000000,out _)&&!SimNumberChangeStore.TryPrice(0,out _),"paid change accepts only one to seven digits");
+            int desired=-1;
+            for(int attempt=0;attempt<100;attempt++)
+            {
+                int candidate=Random.Shared.Next(1_000_000,9_999_999);
+                if(SimNumberChangeStore.Available(db,uid,nextSim,candidate)){desired=candidate;break;}
+            }
+            Check(desired>0,"disposable available desired phone number");
+            db.Accounts.Where(a=>a.Login==login).Set(a=>a.Redbucks,1000).Update();
+            Check(!SimNumberChangeStore.Change(db,otherLogin,uid,nextSim,desired,1000,500,now)&&
+                !SimNumberChangeStore.Change(db,login,uid,nextSim,desired,1000,499,now)&&Installed(uid)==nextSim,"foreign account and forged price reject without debit");
+            string simChangeFault=tag+"_sim_change_fault";
+            db.Execute($"CREATE TRIGGER {simChangeFault} BEFORE UPDATE ON accounts FOR EACH ROW BEGIN IF OLD.redbucks != NEW.redbucks AND NEW.login='{login}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced SIM debit'; END IF; END");
+            try
+            {
+                bool simDebitFailed=false;try{SimNumberChangeStore.Change(db,login,uid,nextSim,desired,1000,500,now);}catch(Exception){simDebitFailed=true;}
+                Check(simDebitFailed&&Installed(uid)==nextSim&&!PurchaseStore.IsRetiredSim(db,nextSim)&&db.Accounts.Single(a=>a.Login==login).Redbucks==1000,"late RB failure rolls retirement and SIM assignment back");
+            }
+            finally{db.Execute($"DROP TRIGGER IF EXISTS {simChangeFault}");}
+            Check(SimNumberChangeStore.Change(db,login,uid,nextSim,desired,1000,500,now)&&Installed(uid)==desired&&
+                PurchaseStore.IsRetiredSim(db,nextSim)&&db.Accounts.Single(a=>a.Login==login).Redbucks==500&&ShopItems()==0,"paid change updates one SIM, exact RB debit and durable retirement");
+            Check(!SimNumberChangeStore.Change(db,login,uid,nextSim,desired,500,500,now),"stale old number cannot replay confirmation");
+            using(var retiredLock=db.BeginTransaction())
+            {
+                Check(!PurchaseStore.LockIdentifier(db,271,nextSim.ToString()),"retired number cannot be bought, awarded or imported again");
+                retiredLock.Commit();
+            }
+            db.Execute("DELETE FROM retired_sim_numbers WHERE number=@n AND former_uuid=@u",new DataParameter("n",nextSim),new DataParameter("u",uid));
             // Exercise the ticket shop on an isolated round within the disposable database.
             uint oldRound=db.Lottery.Single().Number;
             uint shopRound=(uint)Random.Shared.Next(200000000,850000000);

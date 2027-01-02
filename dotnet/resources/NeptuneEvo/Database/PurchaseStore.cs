@@ -11,7 +11,7 @@ namespace NeptuneEvo.Database
     public sealed class PurchaseResult
     {
         public bool Applied;
-        public int Cash,Rb,Price,VipRank,Slot=-1,Warns=-1;
+        public int Cash,Rb,Price,VipRank,Slot=-1,Warns=-1,ActivatedSim=-1;
         public string Unique;
         public DateTime VipDate;
         public List<ItemsData> Items=new List<ItemsData>();
@@ -59,6 +59,8 @@ namespace NeptuneEvo.Database
         // their numerical aliases as occupied rather than silently duplicating.
         internal static int CountSimItems(ServerBD db,int sim)=>db.Execute<int>(
             "SELECT COUNT(*) FROM items_data WHERE item_id=271 AND TRIM(LEADING '0' FROM TRIM(LEADING '+' FROM TRIM(item_data)))=@v",new DataParameter("v",sim.ToString()));
+        internal static bool IsRetiredSim(ServerBD db,int sim)=>db.Execute<int>(
+            "SELECT COUNT(*) FROM retired_sim_numbers WHERE number=@number",new DataParameter("number",sim))!=0;
         internal static bool HasPendingSim(ServerBD db,int sim)=>db.GetTable<CaseRewardRow>().Any(r=>!r.Claimed&&r.Sim==sim);
         // Preserve existing legacy plate spellings, but serialize case-insensitive
         // identifiers through one canonical mutex. New minted plates use ValidPlate.
@@ -88,18 +90,39 @@ namespace NeptuneEvo.Database
             if(itemId==simId)
             {
                 if(!int.TryParse(data,out int sim)||data!=sim.ToString()||!AcquireSimMutex(db,sim))return false;
-                return !db.Characters.Any(c=>c.Sim==sim)&&CountSimItems(db,sim)==0&&!HasPendingSim(db,sim);
+                return !IsRetiredSim(db,sim)&&!db.Characters.Any(c=>c.Sim==sim)&&CountSimItems(db,sim)==0&&!HasPendingSim(db,sim);
             }
             return ValidPlate(data)&&AcquirePlateMutex(db,data)&&CountPlateVehicles(db,data)==0&&!PlateUsedByFleet(db,data)&&CountPlateItems(db,data)==0;
         }
 
+        // Kept with the purchase transaction to support all independently
+        // compiled purchase consumers. These are the exact owned SIM scopes.
+        internal static string[] OwnedSimScopes(ServerBD db,int uuid)
+        {
+            string owner="char_"+uuid,warehouse=WarehouseStore.LocationName(uuid);
+            var roots=new[]{owner,warehouse};
+            var bags=db.ItemsData.Where(i=>roots.Contains(i.DataId.ToLower())&&i.ItemId==-5).Select(i=>i.AutoId).ToArray();
+            return roots.Concat(bags.Where(id=>id>0).Select(id=>"backpack_"+id)).Distinct().ToArray();
+        }
+        internal static bool HasLegacySim(ServerBD db,int uuid)
+        {
+            var scopes=OwnedSimScopes(db,uuid);
+            return db.ItemsData.Any(i=>i.ItemId==271&&scopes.Contains(i.DataId.ToLower()))||
+                db.GetTable<CaseRewardRow>().Any(r=>r.Uuid==uuid&&!r.Claimed&&r.Sim.HasValue);
+        }
+        internal static bool ActivateFirst(ServerBD db,int uuid,int number)
+        {
+            if(uuid<=0||!ValidSimNumber(number)||HasLegacySim(db,uuid)||!LockIdentifier(db,271,number.ToString()))return false;
+            return db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete&&c.Sim==-1).Set(c=>c.Sim,number).Update()==1;
+        }
+
         public static PurchaseResult BuyItem(ServerBD db,string login,int uuid,int cash,int rb,string expectedUnique,string category,int index,
-            int basePrice,bool cashPayment,int itemId,int count,int stack,string data,IEnumerable<int> reserved)
+            int basePrice,bool cashPayment,int itemId,int count,int stack,string data,IEnumerable<int> reserved,bool ActivateFirstSim=false)
         {
             var result=new PurchaseResult{Cash=cash,Rb=rb};
             if(uuid<=0||cash<0||rb<0||itemId==0||itemId<short.MinValue||itemId>short.MaxValue||count<=0||count>32767||stack<=0||
                 (data?.Length??0)>46||((itemId==271||itemId==272)&&count!=1)||
-                (cashPayment&&!string.IsNullOrEmpty(category)))return result;
+                (cashPayment&&!string.IsNullOrEmpty(category))||(ActivateFirstSim&&(itemId!=271||count!=1||category!=null)))return result;
             var exact=ExactAccount(db,login);if(exact==null)return result;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
             var accounts=db.Accounts.Where(a=>a.Login==exact);
@@ -113,8 +136,13 @@ namespace NeptuneEvo.Database
             else{if(rb<price)return result;nextRb-=price;}
             var chars=db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete);
             if(chars.Set(c=>c.Money,c=>c.Money).Update()!=1||chars.Single().Money!=cash||
-                !LockIdentifier(db,itemId,data))return result;
-            int left=count;
+                (!ActivateFirstSim&&!LockIdentifier(db,itemId,data)))return result;
+            if(ActivateFirstSim)
+            {
+                if(!int.TryParse(data,out int sim)||data!=sim.ToString()||!ActivateFirst(db,uuid,sim))return result;
+                result.ActivatedSim=sim;
+            }
+            int left=ActivateFirstSim?0:count;
             while(left>0)
             {
                 if(result.Items.Count>=512)return result;

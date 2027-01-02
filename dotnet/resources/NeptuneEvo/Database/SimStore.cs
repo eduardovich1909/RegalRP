@@ -34,6 +34,9 @@ namespace NeptuneEvo.Database
             db.Characters.Any(c=>c.Uuid==uuid&&!c.IsDelete&&c.Sim==number)&&
             PurchaseStore.CountSimItems(db,number)==0&&!PurchaseStore.HasPendingSim(db,number);
 
+        internal static string[] OwnedItemScopes(ServerBD db,int uuid)=>PurchaseStore.OwnedSimScopes(db,uuid);
+        internal static bool HasLegacyCard(ServerBD db,int uuid)=>PurchaseStore.HasLegacySim(db,uuid);
+
         // The legacy merger must hold the same mutex until the new
         // character row is inserted, not just choose a free-looking number.
         public static int CreateImported(ServerBD db,Characters row,Func<int> nextCandidate)
@@ -91,7 +94,7 @@ namespace NeptuneEvo.Database
                 i.SlotId==source.SlotId&&i.ItemId==SimItem&&i.ItemCount==1&&i.ItemData==source.ItemData);
             if(rows.Set(i=>i.ItemCount,i=>i.ItemCount).Update()!=1||
                 db.ItemsData.Count(i=>i.DataId==source.DataId&&i.Location==source.Location&&i.SlotId==source.SlotId)!=1||
-                PurchaseStore.CountSimItems(db,number)!=1||db.Characters.Any(c=>c.Sim==number)||PurchaseStore.HasPendingSim(db,number)||
+                PurchaseStore.IsRetiredSim(db,number)||PurchaseStore.CountSimItems(db,number)!=1||db.Characters.Any(c=>c.Sim==number)||PurchaseStore.HasPendingSim(db,number)||
                 !UniqueInstalled(db,uuid,expected))return result;
             if(expected==-1)
             {

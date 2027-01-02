@@ -87,4 +87,5 @@
   <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/SeasonId.cs" Link="SeasonId.cs" />
 </ItemGroup>
 <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/FinanceLedgerStore.cs" Link="FinanceLedgerStore.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../dotnet/resources/NeptuneEvo/Database/SimNumberChangeStore.cs" Link="SimNumberChangeStore.cs" /></ItemGroup>
 </Project>
