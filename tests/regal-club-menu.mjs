@@ -41,3 +41,9 @@ test('all twelve real item IDs match their server venue and packaged PNG art; fo
   catalog.products[0].itemId=100;assert.equal(normalize(catalog),null);
  }assert.equal(artPath(100),null);
 });
+test('all 12 visible alcohol types follow actual CEF and server item descriptions, no unsupported specificity',async()=>{
+ const {typeFor}=await import('../src_cef/src/api/club-menu.mjs');const cef=read('src_cef/src/json/itemsInfo.js'),server=read('dotnet/resources/NeptuneEvo/Chars/Repository.cs');
+ const list=[[20,'RusDrink1','Алкогольный напиток','Алкогольный напиток'],[21,'RusDrink2','Алкогольный напиток','Алкогольный напиток'],[22,'RusDrink3','Водка','водка'],[23,'YakDrink1','Пиво','Пиво'],[24,'YakDrink2','Ликёр','ликер'],[25,'YakDrink3','Виски','виски'],[26,'LcnDrink1','Игристое вино','Игристое вино'],[27,'LcnDrink2','Ликёр','ликер'],[28,'LcnDrink3','Горький ликёр','Горький ликер'],[29,'ArmDrink1','Коньяк','коньяк'],[30,'ArmDrink2','Коньяк','коньяк'],[31,'ArmDrink3','Винный напиток','винный напиток']];
+ for(const [id,key,type,description] of list){assert.equal(typeFor(id),type);assert.ok(cef.split('\n').some(l=>l.includes(`[ItemId.${key}]`)&&l.includes(description)&&l.includes('Спиртное')),key);assert.ok(server.split('\n').some(l=>l.includes(`ItemId.${key}, new ItemsInfo`)&&l.includes(description)&&l.includes('Спиртное')),key);}
+ assert.equal(typeFor(999),'Алкогольный напиток');
+});

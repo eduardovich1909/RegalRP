@@ -2,7 +2,7 @@
     import {onMount,onDestroy} from 'svelte';
     import {executeClient} from 'api/rage';
     import {addListernEvent} from 'api/functions';
-    import {allowed,artPath} from 'api/club-menu.mjs';
+    import {allowed,artPath,typeFor} from 'api/club-menu.mjs';
     import CompactMenu from 'components/regalCompactMenu/index.svelte';
     import './club-menu.css';
     export let session;
@@ -60,10 +60,10 @@
     });
     onDestroy(()=>{clearTimeout(submitTimer);if(!closing)executeClient('client.club.close',session,false);});
 </script>
-<CompactMenu id="regal-club-menu" title={catalog.venue} label="Бар" wide={true} onClose={close} onCloseFocus={()=>focus('close')} closeSelected={focusKey==='close'}>
+<CompactMenu id="regal-club-menu" title={catalog.venue} label="Алкоголь" wide={true} onClose={close} onCloseFocus={()=>focus('close')} closeSelected={focusKey==='close'}>
     <div class="club-drink-grid" aria-label="Напитки">
         {#each catalog.products as item,i (item.itemId)}
-            <button type="button" class="club-drink-card" data-tone={tones[item.itemId]||'clear'} class:selected={index===i} class:focused={index===i&&focusKey==='drink'} aria-pressed={index===i} aria-label={`${item.name}, ${money(item.price)}`} onclick={()=>choose(i)} onfocus={()=>choose(i)}>
+            <button type="button" class="club-drink-card" data-tone={tones[item.itemId]||'clear'} class:selected={index===i} class:focused={index===i&&focusKey==='drink'} aria-pressed={index===i} aria-label={`${item.name}, ${typeFor(item.itemId)}, ${money(item.price)}`} onclick={()=>choose(i)} onfocus={()=>choose(i)}>
                 <div class="club-art">
                     {#if imageFor(item.itemId)&&!missingArt.includes(item.itemId)}
                         <img src={imageFor(item.itemId)} alt={item.name} draggable="false" onerror={()=>markMissing(item.itemId)}/>
@@ -72,7 +72,7 @@
                     {/if}
                     {#if index===i}<span class="club-selected-mark" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3.5 8 3 3 6-6"/></svg></span>{/if}
                 </div>
-                <div class="club-product"><strong>{item.name}</strong><span>{money(item.price)}</span></div>
+                <div class="club-product"><strong>{item.name}</strong><small class="club-product-type">{typeFor(item.itemId)}</small><span>{money(item.price)}</span></div>
             </button>
         {/each}
     </div>

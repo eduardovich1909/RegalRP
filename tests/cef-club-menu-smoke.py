@@ -23,11 +23,13 @@ with sync_playwright() as p:
         assert menu.evaluate("e=>getComputedStyle(e).fontFamily.includes('Regal Inter')")
         assert menu.evaluate("e=>getComputedStyle(e).backgroundColor")=='rgba(9, 10, 12, 0.94)'
         assert menu.locator('.regal-compact-header h2').inner_text()=='Tequi-la-la'
+        assert menu.locator('.regal-compact-header span').inner_text()=='Алкоголь'
         cards=menu.locator('.club-drink-card');assert cards.count()==3
         assert [cards.nth(i).get_attribute('data-tone') for i in range(3)]==['amber','emerald','copper']
         atmospheres=cards.locator('.club-art').evaluate_all("els=>els.map(e=>getComputedStyle(e).backgroundImage)")
         assert len(set(atmospheres))==3 and all('radial-gradient' in value for value in atmospheres),atmospheres
         assert cards.locator('.club-product strong').all_inner_texts()==['Asahi','Midori','Yamazaki']
+        assert cards.locator('.club-product-type').all_inner_texts()==['Пиво','Ликёр','Виски']
         assert cards.locator('.club-product span').all_inner_texts()==['$ 75','$ 115','$ 150']
         assert menu.locator('.club-drink-card.selected .club-product strong').inner_text()=='Asahi'
         assert menu.locator('.club-buy').inner_text()=='Купить'
@@ -80,11 +82,12 @@ with sync_playwright() as p:
         assert not page.evaluate("window.__calls.some(x=>x[0]==='client.club.close'&&x[1]===3)"), 'native price path owns close before input'
         # The other three club venues use their exact server item IDs too, not
         # a reused Tequi-la-la bottle or category placeholder. All assets decode.
-        for token,club,venue,names,ids in [(4,10,'Bahama Mamas West',['Martini Asti','Sambuca','Campari'],[26,27,28]),(5,11,'Vanilla Unicorn',['На корке лимона','На бруснике','Русский стандарт'],[20,21,22]),(6,13,'Diamond Penthouse',['Дживан','Арарат','Noyan Tapan'],[29,30,31])]:
+        for token,club,venue,names,ids,types in [(4,10,'Bahama Mamas West',['Martini Asti','Sambuca','Campari'],[26,27,28],['Игристое вино','Ликёр','Горький ликёр']),(5,11,'Vanilla Unicorn',['На корке лимона','На бруснике','Русский стандарт'],[20,21,22],['Алкогольный напиток','Алкогольный напиток','Водка']),(6,13,'Diamond Penthouse',['Дживан','Арарат','Noyan Tapan'],[29,30,31],['Коньяк','Коньяк','Винный напиток'])]:
             catalog={'club':club,'venue':venue,'owner':False,'canSetPrice':False,'materials':None,'products':[{'itemId':itemId,'name':name,'price':cost,'stock':None} for itemId,name,cost in zip(ids,names,[75,115,150])]}
             page.evaluate('(args)=>window.regalClubMenu.setOpen(true,args[0],args[1])',[token,catalog]);menu.wait_for()
             page.wait_for_function("Array.from(document.querySelectorAll('#regal-club-menu .club-drink-card img')).length===3&&Array.from(document.querySelectorAll('#regal-club-menu .club-drink-card img')).every(i=>i.complete&&i.naturalWidth===512)")
             assert menu.locator('.club-product strong').all_inner_texts()==names
+            assert menu.locator('.club-product-type').all_inner_texts()==types
             assert [menu.locator('.club-drink-card img').nth(i).get_attribute('src') for i in range(3)]==[f'cloud/inventoryItems/items/{id}.png' for id in ids]
             if snapshot and width==1920:menu.screenshot(path=f'{snapshot}/club-venue-{club}-{width}.png')
             page.evaluate('(token)=>window.regalClubMenu.setOpen(false,token)',token);menu.wait_for(state='detached')
