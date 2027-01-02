@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createHandlingController, joaat, nativeValue, validateProfile } from '../src_client/vehicle/handlingProfiles.ts';
+
+const sample = {model:'bmwm5',state:'active', fields:{fMass:1865,fInitialDriveForce:.34,fInitialDriveMaxFlatVel:250,fTractionCurveMax:2.45,fTractionCurveMin:2.2}};
+function car(model=joaat('bmwm5'), handle=17) {
+  const values = {fMass:1855,fInitialDriveForce:.24,fInitialDriveMaxFlatVel:65,fTractionCurveMax:2.95,fTractionCurveMin:2.85};
+  const calls = [];
+  return {model,handle,remoteId:41,values,calls,getClass:()=>6,
+    getHandling(key){return values[key];},
+    setHandling(key,value){calls.push([key,value]);values[key]=value;},
+    setMaxSpeed(){throw new Error('must not change speed cap');},
+    setMod(){throw new Error('must not touch mods');},
+    setEnginePowerMultiplier(){throw new Error('must not touch power multiplier');}
+  };
+}
+
+test('model hash is case insensitive, unsigned and matches a known GTA model',()=>{
+  assert.equal(joaat('ADDER'),joaat('adder'));
+  assert.equal(joaat('adder'),3078201489);
+  const c=createHandlingController([sample]);
+  const v=car(joaat('bmwm5')|0);
+  assert.equal(c.apply(v).status,'applied');
+});
+test('native unit conversions follow RAGE documentation',()=>{
+  assert.equal(nativeValue('fInitialDriveMaxFlatVel',250),250/3.6);
+  assert.equal(nativeValue('fBrakeBiasFront',.6),1.2);
+  assert.ok(Math.abs(nativeValue('fSteeringLock',35)-35*Math.PI/180)<1e-8);
+  assert.equal(nativeValue('fSuspensionCompDamp',2),.2);
+  assert.equal(nativeValue('fMass',1865),1865);
+});
+test('unknown model, invalid handle, excluded classes and unsupported native getter remain untouched',()=>{
+  const c=createHandlingController([sample]);
+  const other=car(joaat('camry')), noHandle=car(joaat('bmwm5'),0);
+  const excluded=car();excluded.getClass=()=>15;
+  const unsupported=car();delete unsupported.getHandling;
+  assert.equal(c.apply(other).status,'unknown');
+  assert.equal(c.apply(noHandle).status,'not-ready');
+  assert.equal(c.apply(excluded).status,'excluded');
+  assert.equal(c.apply(unsupported).status,'unsupported');
+  for(const v of [other,noHandle,excluded,unsupported])assert.equal(v.calls.length,0);
+});
+test('invalid fields, duplicate hashes, invalid ranges, or inconsistent traction pair are refused',()=>{
+  for (const fields of [{fMass:Infinity},{fMass:-10},{fBrakeForce:10},{fDriveBiasFront:1.5},{fInitialDriveMaxFlatVel:0},{fTractionCurveMin:3,fTractionCurveMax:2},{fTractionCurveMin:2.1},{fMass:1900,notAField:5}]){
+    assert.throws(()=>validateProfile({model:'car',fields}));
+  }
+  assert.throws(()=>createHandlingController([sample,{...sample,model:'BMWM5'}]));
+});
+test('each exact entity applies once, stream-out or changed native handle invalidates only its state',()=>{
+  const c=createHandlingController([sample]), v=car(), other=car();
+  assert.equal(c.apply(v).status,'applied');
+  assert.equal(v.values.fInitialDriveForce,.34);
+  assert.equal(v.values.fMass,1865);
+  const n=v.calls.length;
+  assert.equal(c.apply(v).status,'unchanged');
+  assert.equal(v.calls.length,n);
+  assert.equal(c.apply(other).status,'applied');
+  c.forget(v);v.values.fMass=1855;
+  assert.equal(c.apply(v).status,'applied');
+  v.handle=19;v.values.fMass=1855;
+  assert.equal(c.apply(v).status,'applied');
+  assert.equal(c.apply(other).status,'unchanged');
+});
+test('native readback mismatch rolls back all previous writes and fails closed for this stream',()=>{
+  const c=createHandlingController([sample]), v=car(), before={...v.values};
+  const set=v.setHandling;
+  v.setHandling=function(key,value){if(key==='fInitialDriveForce'&&value===.34){this.calls.push([key,value]);return;}set.call(this,key,value);};
+  assert.equal(c.apply(v).status,'rejected');
+  assert.deepEqual(v.values,before);
+  const n=v.calls.length;
+  assert.equal(c.apply(v).status,'rejected');
+  assert.equal(v.calls.length,n);
+});
+test('unknown readback prevents writes; transient unavailable handle can retry without side effects',()=>{
+  const c=createHandlingController([sample]), v=car(joaat('bmwm5'),0);
+  assert.equal(c.apply(v).status,'not-ready');
+  assert.equal(v.calls.length,0);
+  v.handle=20;delete v.values.fInitialDriveForce;
+  assert.equal(c.apply(v).status,'unsupported');
+  assert.equal(v.calls.length,0);
+});
+test('when reducing traction, writes preserve a valid min/max pair throughout',()=>{
+  const c=createHandlingController([sample]), v=car(), set=v.setHandling;
+  v.setHandling=function(key,value){set.call(this,key,value);assert.ok(this.values.fTractionCurveMin<=this.values.fTractionCurveMax);};
+  assert.equal(c.apply(v).status,'applied');
+});
+test('candidate profiles do not activate until explicitly promoted',()=>{
+  const c=createHandlingController([{...sample,state:'candidate'}]), v=car();
+  assert.equal(c.apply(v).status,'unknown');
+  assert.equal(v.calls.length,0);
+});
+
+test('profile without explicit activation remains disabled',()=>{
+  const {state,...candidate}=sample;
+  const c=createHandlingController([candidate]), v=car();
+  assert.equal(c.apply(v).status,'unknown');assert.equal(v.calls.length,0);
+});
+
+test('stream hooks retry a not-ready entity, cancel old timers on stream-out and ignore passenger entry',async()=>{
+  const {createHandlingHooks}=await import('../src_client/vehicle/handlingProfiles.ts');
+  const c=createHandlingController([sample]), queued=[], diagnostics=[];
+  const hooks=createHandlingHooks(c,{exists:v=>v.present!==false,schedule:f=>queued.push(f),report:r=>diagnostics.push(r)});
+  const v=car(joaat('bmwm5'),0);
+  hooks.streamIn(v); assert.equal(queued.length,1);
+  hooks.streamOut(v);v.handle=15;queued.shift()();assert.equal(v.calls.length,0);
+  hooks.enter(v,0);assert.equal(v.calls.length,0);
+  hooks.enter(v,-1);assert.equal(v.values.fMass,1865);
+  const writes=v.calls.length;hooks.streamIn(v);assert.equal(v.calls.length,writes);
+  hooks.streamOut(v);v.handle=0;hooks.streamIn(v);v.present=false;queued.shift()();assert.equal(v.calls.length,writes);
+  assert.equal(diagnostics.length,0);
+});
+
+test('pilot candidates are distinct, traceable to manufacturer data and never silently enabled',async()=>{
+  const { handlingCandidates }=await import('../src_client/vehicle/handlingCandidates.ts');
+  const byModel=Object.fromEntries(handlingCandidates.map(p=>[p.model,p]));
+  assert.equal(handlingCandidates.length,12);
+  for(const p of handlingCandidates){validateProfile(p);assert.equal(p.state,'candidate');assert.ok(p.reference.trim.length>5);assert.ok(p.reference.sources.every(s=>s.startsWith('https://')));assert.ok(p.reference.sources.length>0);}
+  assert.ok(byModel.bmwm5.fields.fInitialDriveForce>byModel.camry.fields.fInitialDriveForce);
+  assert.ok(byModel.camry.fields.fInitialDriveForce>byModel.apriora.fields.fInitialDriveForce);
+  assert.equal(byModel.ferrari488.fields.fDriveBiasFront,0);
+  assert.equal(byModel.camry.fields.fDriveBiasFront,1);
+  assert.equal(byModel.apriora.reference.maxKmh,183);
+  assert.equal(byModel.bmwm5.reference.maxKmh,250);
+  assert.equal(byModel.bmwm5.reference.optionalMaxKmh,305);
+  const controller=createHandlingController(handlingCandidates);
+  for(const p of handlingCandidates)assert.equal(controller.apply(car(joaat(p.model))).status,'unknown');
+});
+
+test('native entry wiring has no side effects for candidate-only fleet; active profile wires lifecycle only',async()=>{
+  const {readFileSync}=await import('node:fs');const vm=await import('node:vm');
+  const api=await import('../src_client/vehicle/handlingProfiles.ts');
+  const code=readFileSync(new URL('../src_client/vehicle/handlingRuntime.js',import.meta.url),'utf8');
+  function boot(profiles){
+    const events=new Map(),warnings=[];
+    vm.runInNewContext(code,{require:p=>p.includes('Candidates')?{handlingCandidates:profiles}:api,
+      mp:{vehicles:{exists:v=>v&&v.type==='vehicle'},events:{add:(name,fn)=>events.set(name,fn)},console:{logWarning:s=>warnings.push(s)}},setTimeout:f=>f()});
+    return {events,warnings};
+  }
+  assert.equal(boot([{...sample,state:'candidate'}]).events.size,0);
+  const {events,warnings}=boot([sample]);
+  assert.deepEqual([...events.keys()],['entityStreamIn','entityStreamOut','playerEnterVehicle']);
+  const v=car();v.type='vehicle';events.get('entityStreamIn')({type:'ped'});events.get('playerEnterVehicle')(v,0);assert.equal(v.calls.length,0);
+  events.get('entityStreamIn')(v);assert.equal(v.values.fMass,1865);
+  events.get('entityStreamOut')(v);v.values.fMass=1855;events.get('playerEnterVehicle')(v,-1);assert.equal(v.values.fMass,1865);
+  assert.deepEqual(warnings,[]);
+});
