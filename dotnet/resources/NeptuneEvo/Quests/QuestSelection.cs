@@ -34,6 +34,8 @@ namespace NeptuneEvo.Quests
 
         public static string Normalize(IReadOnlyList<QuestData> rows, string selected)
         {
+            // Empty is an intentional, persisted unpin, not an invalid actor.
+            if (selected == string.Empty) return string.Empty;
             if (FindActive(rows, selected) != null) return selected;
             if (rows != null)
                 foreach (var row in rows)

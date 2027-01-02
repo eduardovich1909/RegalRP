@@ -1,5 +1,10 @@
 <script>
     import { fly } from 'svelte/transition';
+    import { onMount } from 'svelte';
+    import { onlineReward } from 'store/online-reward';
+    import { charUUID } from 'store/chars';
+    import { executeClient } from 'api/rage';
+    import OnlineRewardCard from './online-reward-card.svelte';
     import { storeQuests, selectQuest } from 'store/quest';
     import keys from 'store/keys';
     import keysName from 'json/keys.js';
@@ -10,19 +15,22 @@
     // or competing native marker rebuild is owned by this component.
     $: quest = typeof $selectQuest === 'string'
         ? $storeQuests.find(q => q.ActorName === $selectQuest) || null
-        : $storeQuests[0] || null;
+        : null;
+    $: rewardState=$onlineReward?.pinned&&$onlineReward.state.enabled&&$onlineReward.state.uuid===$charUUID?$onlineReward.state:null;
+    onMount(()=>executeClient('client.regal.onlineReward.read'));
     $: key=activeKey($keys[63],keysName);
     $: progress=quest && Array.isArray(quest.Tasks) && quest.Tasks.length>0 && Number.isInteger(quest.Stage) && quest.Stage>=0 && quest.Stage<quest.Tasks.length ? {current:quest.Stage+1,total:quest.Tasks.length}:null;
 </script>
 
-{#if quest && quest.Objective && $isHelp}
+{#if $isHelp && (rewardState || (quest && quest.Objective))}
     <div class="hudevo__quests" in:fly={{ y: 50, duration: 500 }} out:fly={{ y: 50, duration: 250 }}>
-        <div class="hudevo__quest regal-quest">
+        {#if rewardState}<OnlineRewardCard state={rewardState}/>{/if}
+        {#if quest && quest.Objective}<div class="hudevo__quest regal-quest">
             <div class="regal-quest-title">{quest.Title}</div>
             <div class="regal-quest-objective">{quest.Objective.replace(/^\d+\.\s*/, '')}</div>
             {#if progress}<div class="regal-hud-quest-progress" data-quest-stage><span class="regal-quest-segments">{#each Array(progress.total) as _,i}<i class:current={i===progress.current-1} class:done={i<progress.current-1}></i>{/each}</span><span>{progress.current}/{progress.total}</span></div>{/if}
             {#if key}<div class="regal-quest-hint"><span>{key}</span> Задания</div>{/if}
-        </div>
+        </div>{/if}
     </div>
 {/if}
 <style>
