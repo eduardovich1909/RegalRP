@@ -69,8 +69,8 @@
         <section class="regal-case-contents" aria-label="Содержимое кейса">
             <h3>Содержимое кейса <span>{caseData.items.length}</span></h3>
             <div class="newdonate__roulette-items regal-case-grid">
-                {#each caseData.items as value}
-                    <RewardCard {value}/>
+                {#each caseData.items as value,index}
+                    <RewardCard {value} artId={caseData.index+'-'+index}/>
                 {/each}
             </div>
             {#if !caseData.items.length}<p>Список наград недоступен.</p>{/if}
