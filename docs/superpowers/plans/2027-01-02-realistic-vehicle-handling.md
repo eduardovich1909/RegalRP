@@ -34,3 +34,6 @@ Seven more disabled road references: Supra, RX-7, 206 GTi, TT, GS F, LX 570 and 
 
 ## Fourth group
 Nine more disabled models: BRZ, WRX, Evolution X, XC90, E38, Corvette C7/C8, F-150 Raptor, and Grand Cherokee SRT. Distinguish the BRZ rear drive, WRX/Evolution AWD, selectable Raptor drivetrain and luxury/performance SUVs. Preserve unknown curb masses and speeds, and Raptor native drive bias until its modes can be tested. The open DLC audit now matches 12 enabled and 29 disabled models, 62 unprofiled, with two candidate identities still unconfirmed. Locked release is unchanged.
+
+## Fifth group
+Eight more disabled references: MINI Cooper S, Challenger Hellcat, Charger Hellcat, Viper, Cullinan, W223, Continental GT Speed, DB11 AMR. The Challenger and Charger top speeds are rounded from 199 and 204 mph respectively. The DB11 AMR is a separate 630 bhp reference, not the earlier 600 bhp V12. Retain unidentified variant mass, speed and gear fields. Open DLC coverage: 12 active / 37 candidates / 54 unprofiled, plus two still-unconfirmed candidate identities. Locked release stays unchanged.

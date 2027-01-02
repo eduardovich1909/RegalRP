@@ -208,3 +208,23 @@ test('fourth group uses distinct road and truck references without activating th
   assert.equal(byModel.jeepsrt8.reference.massKg,2438);
   assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
 });
+
+test('fifth group keeps muscle cars, luxury cars and compact cars distinct and preserves unknown data',async()=>{
+  const {handlingCandidates}=await import('../src_client/vehicle/handlingCandidates.ts');
+  const byModel=Object.fromEntries(handlingCandidates.map(p=>[p.model,p]));
+  const c=createHandlingController(handlingCandidates);
+  for(const name of ['minic','16challenger','dodgecharger','dodgeviper','rrcullinan','w223','bentleyc','db11']){
+    const p=byModel[name];assert.ok(p,'missing '+name);assert.equal(p.state,'candidate');validateProfile(p);
+    assert.ok(p.reference.sources.length);
+    assert.equal(c.apply(car(joaat(name))).status,'unknown');
+    if(p.reference.massKg===undefined)assert.equal(p.fields.fMass,undefined);
+    if(p.reference.maxKmh===undefined)assert.equal(p.fields.fInitialDriveMaxFlatVel,undefined);
+  }
+  assert.equal(byModel.minic.fields.fDriveBiasFront,1);
+  assert.equal(byModel['16challenger'].reference.maxKmh,320);
+  assert.equal(byModel.dodgecharger.reference.maxKmh,328);
+  assert.equal(byModel.rrcullinan.reference.massKg,2660);
+  assert.equal(byModel.bentleyc.reference.maxKmh,335);
+  assert.equal(byModel.db11.reference.zeroTo100Seconds,3.7);
+  assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
+});
