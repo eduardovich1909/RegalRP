@@ -2,28 +2,23 @@
     import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { translateText } from 'lang'
     import { fade } from 'svelte/transition'
-    import { executeClientAsyncToGroup, executeClientToGroup } from 'api/rage';
+    import { charUUID } from 'store/chars';
+    import { usePhoneWallpaper } from '../../wallpaper-session.js';
+    import { onDestroy } from 'svelte';
 
     export let onSelectedView;
 
-    const wallpapers = Array.from({length:7}, (_, i) => document.cloud + `img/iphone/wallpapers/${i+1}.svg`);
-
-    let selectWallpaper = wallpapers[0]
-    let defaultWallpaper = wallpapers[0]
-
-    executeClientAsyncToGroup("settings.wallpaper").then((result) => {
-        selectWallpaper = wallpapers.includes(result) ? result : wallpapers[0];
-        defaultWallpaper = selectWallpaper;
-    });
+    const {options: wallpapers, background, commit} = usePhoneWallpaper();
+    let draft = null, draftActor = null;
+    $: selectWallpaper = draft !== null && draftActor === $charUUID ? draft : $background;
 
     const onSelectWallpaper = (url) => {
-        selectWallpaper = url
-    }
+        draft = url;
+        draftActor = $charUUID;
+    };
 
-    import { onDestroy } from 'svelte'
     onDestroy(() => {
-        if (defaultWallpaper !== selectWallpaper)
-            executeClientToGroup("settings.wallpaper", selectWallpaper)
+        if (draft !== null) commit(draft, draftActor);
     });
 
 </script>

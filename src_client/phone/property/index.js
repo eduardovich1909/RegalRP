@@ -1,15 +1,16 @@
+const registerPropertyRead=(name,fn)=>{rpc.register(name,fn);if(typeof global!=="undefined"){global.regalPropertyReads??=Object.create(null);global.regalPropertyReads[name.slice("rpc.phone.".length)]=fn;}};
 require('./business');
 require('./house');
 const clientName='client.phone.', rpcName='rpc.phone.', serverName='server.phone.';
 let rows=[], scope=null, state='loading', counter=0, pending=null, timer=null, receivedAt=0, lastRequest=-Infinity;
 const actor=()=>Number.isSafeInteger(global.regalUiActor)&&global.regalUiActor>0?global.regalUiActor:null;
-const eligible=()=>global.loggedin===true&&global.isPhoneOpen===true&&actor()!==null;
+const eligible=()=>global.loggedin===true&&(global.isPhoneOpen===true||global.isTabletOpen===true)&&actor()!==null;
 const fresh=()=>eligible()&&state==='ready'&&scope===actor()&&Date.now()-receivedAt<15000;
 const publish=()=>mp.gui.emmit("window.listernEvent('phoneMainPropertyLoad');");
 function clearPending(){if(timer!==null)clearTimeout(timer);timer=null;pending=null;}
 function reset(next){rows=[];scope=null;state=next;receivedAt=0;}
 function invalidate(){clearPending();reset('loading');}
-function resetScope(){invalidate();if(global.isPhoneOpen===true){state='error';publish();}}
+function resetScope(){invalidate();if(global.isPhoneOpen===true||global.isTabletOpen===true){state='error';publish();}}
 function fail(request){if(pending?.request!==request)return;clearPending();reset('error');publish();}
 function parseRows(raw){
     const source=JSON.parse(raw);if(!Array.isArray(source))throw Error('Invalid property catalogue');
@@ -58,5 +59,5 @@ gm.events.add(clientName+'propertyError',fail);
 // the list. There is no cached authority for a house/business action.
 gm.events.add(clientName+'cancelProperty',detail=>{if(detail===true)invalidate();});
 const snapshot=()=>eligible()&&(scope===null||scope===actor())?{state,scope,rows}:{state:'error',scope:null,rows:[]};
-rpc.register(rpcName+'getProperty',()=>JSON.stringify(snapshot().rows));
-rpc.register(rpcName+'propertyCatalog',()=>JSON.stringify(snapshot()));
+registerPropertyRead(rpcName+'getProperty',()=>JSON.stringify(snapshot().rows));
+registerPropertyRead(rpcName+'propertyCatalog',()=>JSON.stringify(snapshot()));

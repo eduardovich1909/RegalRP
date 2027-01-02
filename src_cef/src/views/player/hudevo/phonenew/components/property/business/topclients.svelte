@@ -4,7 +4,8 @@
 
     export let onSelectedViewBusiness;
 
-    import { executeClientToGroup } from "api/rage";
+    import {propertyBridge} from "api/property-rage";
+    const {executeClientToGroup}=propertyBridge();
     executeClientToGroup ("business.loadStats");
 
     import LoaderSmall from './../../loadersmall.svelte'

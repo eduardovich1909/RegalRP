@@ -17,7 +17,9 @@ export const addListernEvent = (eventName, func) => {
     window.functionList [eventName] = func;
 
     onDestroy(() => {
-        delete window.functionList [eventName];
+        // An outgoing transitioned view may be destroyed after its successor
+        // registers the same native event. Do not remove the successor.
+        if(window.functionList[eventName]===func)delete window.functionList[eventName];
     });
 }
 

@@ -11,8 +11,9 @@
     import Header from './header.svelte';
     import AppIcon from './appicon.svelte';
     import { onMount, onDestroy } from 'svelte';
-    const wallpapers=Array.from({length:7},(_,i)=>document.cloud+`img/iphone/wallpapers/${i+1}.svg`);
-    let background=wallpapers[0], unread=null, missed=null, weather=null, destroyed=false;
+    import { usePhoneWallpaper } from '../wallpaper-session.js';
+    const {background} = usePhoneWallpaper();
+    let unread=null, missed=null, weather=null, destroyed=false;
     function parse(value){
         try{return typeof value==='string'?JSON.parse(value):value;}catch{return null;}
     }
@@ -27,7 +28,6 @@
     }
     addListernEvent('phoneWeatherLock',refreshWeather);
     onMount(()=>{
-        executeClientAsyncToGroup('settings.wallpaper').then(value=>{if(!destroyed&&wallpapers.includes(value))background=value;}).catch(()=>{});
         executeClientAsyncToGroup('getMessages').then(value=>{const rows=parse(value);if(!destroyed&&Array.isArray(rows))unread=rows.filter(row=>row&&!row.IsMe&&row.Status===false).length;}).catch(()=>{});
         executeClientAsyncToGroup('getRecents').then(value=>{const rows=parse(value);if(!destroyed&&Array.isArray(rows))missed=rows.filter(row=>row&&row.isCall===false&&row.duration===0).length;}).catch(()=>{});
         refreshWeather();
@@ -35,7 +35,7 @@
     onDestroy(()=>{destroyed=true;});
     $: weatherLabel=weather?weatherName[getWeatherIdToName(weather.weatherId,weather.hour)]||'Погода':'';
 </script>
-<div class="newphone__background regal-phone-lock" style:background-image={`url(${JSON.stringify(background)})`}>
+<div class="newphone__background regal-phone-lock" style:background-image={`url(${JSON.stringify($background)})`}>
     <Header light={true}/>
     <button class="regal-lock-clock" aria-label="Разблокировать телефон" type="button" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={unlock}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="10" width="12" height="9" rx="2"/><path d="M8.5 10V7a3.5 3.5 0 1 1 7 0v3"/></svg>

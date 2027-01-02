@@ -1,7 +1,8 @@
 <script>
     import { translateText } from 'lang'
     import { format } from 'api/formatter'
-    import {executeClientAsyncToGroup, executeClientToGroup} from "api/rage";
+    import {propertyBridge} from "api/property-rage";
+    const {executeClientAsyncToGroup, executeClientToGroup}=propertyBridge();
     import {addListernEvent, hasJsonStructure} from "api/functions";
     import { getPng } from './../data'
 

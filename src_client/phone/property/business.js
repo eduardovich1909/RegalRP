@@ -1,22 +1,29 @@
+const registerPropertyRead=(name,fn)=>{rpc.register(name,fn);if(typeof global!=="undefined"){global.regalPropertyReads??=Object.create(null);global.regalPropertyReads[name.slice("rpc.phone.".length)]=fn;}};
 const
     clientName = "client.phone.business.",
     rpcName = "rpc.phone.business.",
     serverName = "server.phone.business.";
 
-let expectedBiz=null;
+let expectedBiz=null,bizRequest=0,expectedRequest=0,expectedActor=null;
+const tabletBiz=()=>typeof global!=="undefined"&&global.isTabletOpen===true;
+const exactBizActor=()=>expectedActor===null||global.regalUiActor===expectedActor;
+const validBizDetail=()=>expectedBiz!==null&&stats.id===expectedBiz&&exactBizActor();
+function sendBusiness(name,...args){if(!validBizDetail())return;if(expectedRequest>0)mp.events.callRemote('server.tablet.business.'+name,expectedBiz,expectedRequest,...args);else mp.events.callRemote(serverName+name,...args);}
+const scoped=(bizId,scope,request)=>request===expectedRequest&&(expectedRequest===0||bizId===expectedBiz&&scope===expectedActor&&validBizDetail());
 gm.events.add(clientName + "load", (bizId) => {
     if(!Number.isSafeInteger(bizId)||bizId<0)return;
+    expectedRequest=tabletBiz()?++bizRequest:0;expectedActor=tabletBiz()?global.regalUiActor:null;
     expectedBiz=bizId;stats={};stocks=[];orders=[];clearJsonStats();
-    mp.events.callRemote(serverName + "load", bizId);
+    if(expectedRequest>0)mp.events.callRemote("server.tablet.business.load",bizId,expectedRequest);else mp.events.callRemote(serverName+"load",bizId);
 });
-gm.events.add(clientName+'close',()=>{expectedBiz=null;stats={};stocks=[];orders=[];clearJsonStats();});
+gm.events.add(clientName+'close',()=>{if(expectedRequest>0&&expectedBiz!==null)mp.events.callRemote('server.tablet.business.close',expectedBiz,expectedRequest);expectedBiz=null;expectedRequest=0;expectedActor=null;stats={};stocks=[];orders=[];clearJsonStats();});
 
 let stats = {}
 let stocks = []
 let orders = []
 
-gm.events.add(clientName + "init", (statsJson, stocksJson, ordersJson, bizId, scope) => {
-    if(expectedBiz===null||bizId!==expectedBiz||!Number.isSafeInteger(scope)||scope<=0)return;
+gm.events.add(clientName + "init", (statsJson, stocksJson, ordersJson,bizId,scope,request=0) => {
+    if(expectedBiz===null||bizId!==expectedBiz||!Number.isSafeInteger(scope)||scope<=0||request!==expectedRequest||!exactBizActor()||(expectedActor!==null&&scope!==expectedActor))return;
     statsJson = JSON.parse(statsJson);
 
     stats = {
@@ -80,27 +87,28 @@ gm.events.add(clientName + "init", (statsJson, stocksJson, ordersJson, bizId, sc
     mp.gui.emmit(`window.listernEvent ('phoneBusinessUpdate');`);
 });
 
-rpc.register(rpcName + "getProducts", () => {
+registerPropertyRead(rpcName + "getProducts", () => {
     return JSON.stringify(stocks);
 });
 
-rpc.register(rpcName + "getProduct", (productName) => {
+registerPropertyRead(rpcName + "getProduct", (productName) => {
     return JSON.stringify(stocks.find(s => s.name === productName));
 });
 
-rpc.register(rpcName + "getStats", () => {
+registerPropertyRead(rpcName + "getStats", () => {
     return JSON.stringify(stats);
 });
 
-rpc.register(rpcName + "getType", () => {
+registerPropertyRead(rpcName + "getType", () => {
     return stats.type;
 });
 
 gm.events.add(clientName + "extraCharge", (name, value) => {
-    mp.events.callRemote(serverName + "extraCharge", name, value);
+    sendBusiness("extraCharge", name, value);
 });
 
-gm.events.add(clientName + "cExtraCharge", (name, value) => {
+gm.events.add(clientName + "cExtraCharge", (name, value,bizId,scope,request=0) => {
+    if(!scoped(bizId,scope,request))return;
     const stockIndex = stocks.findIndex(s => s.name === name);
 
     if (stocks [stockIndex]) {
@@ -110,24 +118,25 @@ gm.events.add(clientName + "cExtraCharge", (name, value) => {
 });
 
 gm.events.add(clientName + "maxProducts", () => {
-    mp.events.callRemote(serverName + "maxProducts");
+    sendBusiness("maxProducts");
 });
 
 //Order
 
-rpc.register(rpcName + "getOrders", () => {
+registerPropertyRead(rpcName + "getOrders", () => {
     return JSON.stringify(orders);
 });
 
-rpc.register(rpcName + "getOrder", (orderName) => {
+registerPropertyRead(rpcName + "getOrder", (orderName) => {
     return JSON.stringify(orders.find(s => s.name === orderName));
 });
 
 gm.events.add(clientName + "addOrder", (name, value) => {
-    mp.events.callRemote(serverName + "addOrder", name, value);
+    sendBusiness("addOrder", name, value);
 });
 
-gm.events.add(clientName + "cAddOrder", (uid, name, count) => {
+gm.events.add(clientName + "cAddOrder", (uid, name, count,bizId,scope,request=0) => {
+    if(!scoped(bizId,scope,request))return;
     const stockIndex = stocks.findIndex(s => s.name === name);
     const stock = stocks [stockIndex];
     if (stock) {
@@ -156,10 +165,11 @@ gm.events.add(clientName + "cAddOrder", (uid, name, count) => {
 gm.events.add(clientName + "cancelOrder", (uid) => {
     const orderIndex = orders.findIndex(s => s.uid === uid);
     if (orders [orderIndex])
-        mp.events.callRemote(serverName + "cancelOrder", uid);
+        sendBusiness("cancelOrder", uid);
 });
 
-gm.events.add(clientName + "successCancel", (uid) => {
+gm.events.add(clientName + "successCancel", (uid,bizId,scope,request=0) => {
+    if(!scoped(bizId,scope,request))return;
     const orderIndex = orders.findIndex(s => s.uid === uid);
 
     if (orders [orderIndex]) {
@@ -195,12 +205,13 @@ const clearJsonStats = () => {
 gm.events.add(clientName + "loadStats", () => {
 
     if (!jsonStats || jsonStats.length <= 1)
-        mp.events.callRemote(serverName + "loadStats");
+        sendBusiness("loadStats");
     else
         initStats ();
 });
 
-gm.events.add(clientName + "initStats", (_jsonStats, _jsonProducts, _jsonUsers) => {
+gm.events.add(clientName + "initStats", (_jsonStats, _jsonProducts, _jsonUsers,bizId,scope,request=0) => {
+    if(!scoped(bizId,scope,request))return;
     jsonStats = _jsonStats;
 
     _jsonProducts = JSON.parse(_jsonProducts);
@@ -248,6 +259,6 @@ const initStats = () => {
 }
 
 gm.events.add(clientName + "sell", () => {
-    mp.events.call('client.phone.close');
-    mp.events.callRemote(serverName + "sell");
+    sendBusiness("sell");
+    if(tabletBiz())global.closeTablet();else mp.events.call('client.phone.close');
 });

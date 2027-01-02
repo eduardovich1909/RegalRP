@@ -14,7 +14,7 @@ namespace NeptuneEvo.Businesses.History
         public void LoadStats(ExtPlayer player)
         {            
             var sessionData = player.GetSessionData();
-            if (sessionData == null) 
+            if (sessionData == null || sessionData.SelectData.TabletPropertyRequest>0)
                 return;
             
             var bizId = sessionData.SelectData.SelectedBiz;

@@ -1,6 +1,7 @@
 <script>
     import { translateText } from 'lang'
-    import { executeClientToGroup } from "api/rage";
+    import {propertyBridge} from "api/property-rage";
+    const {executeClientToGroup, tablet}=propertyBridge();
     executeClientToGroup ("business.loadStats");
     export let onSelectedViewBusiness;
 
@@ -11,9 +12,8 @@
 
         jsonStats = JSON.parse(jsonStats);
 
-        jsonStats.forEach((item) => {
-            options.series[0].data.unshift(Number (item[1]));
-        });
+        options.series[0].data = jsonStats.map(item=>Number(item[1])).reverse();
+        options.labels = jsonStats.map(item=>String(item[0])).reverse();
 
         isLoad = true;
     }
@@ -52,6 +52,8 @@
     import { chart } from "svelte-apexcharts";
     let options = {
         labels: [],
+        theme: {mode: tablet ? "dark" : "light"},
+        colors: ["#78a5ef"],
         series: [
             {
                 name: translateText('player2', 'Сумма'),
@@ -64,7 +66,8 @@
             // pass. Its inline presentation style can resolve the same token.
             fontFamily: "var(--regal-ui-font)",
             type: "area",
-            height: 250,
+            height: tablet ? 330 : 250,
+            background: "transparent",
             zoom: {
                 enabled: false,
             },

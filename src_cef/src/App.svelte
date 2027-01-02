@@ -55,6 +55,13 @@
 		if(value===true && session>navigationSession){navigationCatalog=snapshot;navigationSession=session;navigationVisible=true;}
 		else if(value===false&&session===navigationSession){navigationVisible=false;navigationCatalog=null;}
 	} };
+    import PlayerTablet from '@/views/player/tablet/index.svelte';
+    let tabletVisible=false,tabletSession=0,tabletActor=null;
+    window.regalTablet={setOpen(value,session,actor){
+        if(!Number.isSafeInteger(session)||session<=0)return;
+        if(value===true&&session>tabletSession&&Number.isSafeInteger(actor)&&actor>0){tabletSession=session;tabletActor=actor;tabletVisible=true;}
+        else if(value===false&&session===tabletSession){tabletVisible=false;tabletActor=null;}
+    }};
 	import PlayerClubMenu from '@/views/player/clubMenu/index.svelte';
 	import {normalize as normalizeClubCatalog} from 'api/club-menu.mjs';
 	let clubVisible=false,clubSession=0,clubCatalog=null;
@@ -451,6 +458,9 @@
 	{#if navigationVisible && $router.PlayerHud && !$router.PlayerGameMenu && !$router.PlayerInventory && !$router.popup}
 		{#key navigationSession}<PlayerNavigation session={navigationSession} initialCatalog={navigationCatalog}/>{/key}
 	{/if}
+    {#if tabletVisible && $router.PlayerHud && !$router.PlayerGameMenu && !$router.PlayerInventory && !$router.view}
+        {#key tabletSession}<PlayerTablet session={tabletSession} actor={tabletActor}/>{/key}
+    {/if}
 	{#if clubVisible && clubCatalog && $router.PlayerHud && !$router.PlayerGameMenu && !$router.PlayerInventory && !$router.popup}
 		{#key clubSession}<PlayerClubMenu session={clubSession} catalog={clubCatalog}/>{/key}
 	{/if}

@@ -1,6 +1,7 @@
 <script>
     import { currentPage } from '../../stores';
-    import { executeClient, executeClientToGroup } from 'api/rage';
+    import {propertyBridge} from "api/property-rage";
+    const {executeClient, executeClientToGroup}=propertyBridge();
     import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
     import PropertyIcon from './icon.svelte';
     export let propertyList=[];

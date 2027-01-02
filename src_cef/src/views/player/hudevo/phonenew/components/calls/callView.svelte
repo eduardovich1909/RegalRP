@@ -55,12 +55,10 @@
     addListernEvent ("phone.call.onMessage", onSystemMessage)
     import { fade } from 'svelte/transition'
 
-    let background = ""
-    executeClientAsyncToGroup("settings.wallpaper").then((result) => {
-        background = result;
-    });
+    import { usePhoneWallpaper } from '../../wallpaper-session.js';
+    const {background} = usePhoneWallpaper();
 </script>
-<div class="newphone__background over-hiden" in:fade style="background-image: url({background})">
+<div class="newphone__background over-hiden" in:fade style:background-image={`url(${JSON.stringify($background)})`}>
     <div class="newphone__callview">
         <Header />
         <div class="newphone__callview_content">

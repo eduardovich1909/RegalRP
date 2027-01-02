@@ -45,7 +45,8 @@ with sync_playwright() as p:
         if snapshot:root.screenshot(path=f'{snapshot}/lock-{width}.png')
         lock.get_by_role('button',name='Разблокировать телефон',exact=True).click()
         home=root.locator('.regal-phone-home');home.wait_for()
-        assert home.locator('.regal-app-grid button').count()>=14
+        assert home.locator('.regal-app-grid button').count()>=13
+        assert home.get_by_role('button',name='Имущество',exact=True).count()==0
         assert home.locator('.regal-phone-dock button').count()==4
         assert home.locator('.regal-phone-dock').get_by_role('button',name='Камера',exact=True).count()==1
         assert home.locator('.regal-app-grid').get_by_role('button',name='Контакты',exact=True).count()==1

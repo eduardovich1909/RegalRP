@@ -1,6 +1,7 @@
 <script>
     import { translateText } from 'lang'
-    import { executeClientToGroup, executeClientAsyncToGroup} from "api/rage";
+    import {propertyBridge} from "api/property-rage";
+    const {executeClientToGroup, executeClientAsyncToGroup, onInputFocus, onInputBlur}=propertyBridge();
     import {addListernEvent, hasJsonStructure} from "api/functions";
     import { getPrefix } from './../data'
 
@@ -33,6 +34,7 @@
             return;
 
         const value = Number (count);
+        if(!String(count??"").trim()||!Number.isSafeInteger(value)||!Number.isFinite(product.maxCount))return;
 
         if (countMinOrder (bizType) > value) {
             window.notificationAdd(4, 9, `${translateText('player2', 'Заказать можно от')} ${countMinOrder (bizType)} ${translateText('player2', 'до')} ${product.maxCount - product.count}`, 3000);
@@ -53,7 +55,7 @@
         onSelectedViewProduct ("Item");
     }
     import { fade } from 'svelte/transition'
-    import { onInputFocus, onInputBlur } from "@/views/player/hudevo/phonenew/data";
+
 
     import { onDestroy } from 'svelte'
     onDestroy(() => {

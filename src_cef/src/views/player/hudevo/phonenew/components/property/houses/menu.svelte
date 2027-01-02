@@ -1,7 +1,8 @@
 <script>
     import HouseIcon from './house-icon.svelte';
     import { buttonKeyDown,buttonKeyUp } from 'api/keyboard-access.mjs';
-    import { executeClientToGroup,executeClient } from 'api/rage';
+    import {propertyBridge} from "api/property-rage";
+    const {executeClientToGroup, executeClient}=propertyBridge();
     import { format } from 'api/formatter';
     export let snapshot;
     export let onSelectedViewHouse;
@@ -27,7 +28,7 @@
     {#if menuAccess.includes('upgrades')}<button type="button" data-keyboard-control class="rh-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectedViewHouse('Upgrade')}><HouseIcon kind="tools"/><span>Улучшения дома</span><span class="rh-chevron" aria-hidden="true">›</span></button>{/if}
     {#if menuAccess.includes('furniture')}<button type="button" data-keyboard-control class="rh-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectedViewHouse('Furniture')}><HouseIcon kind="box"/><span>Мебель</span><span class="rh-chevron" aria-hidden="true">›</span></button>{/if}
     {#if menuAccess.includes('inPark')}<button type="button" data-keyboard-control class="rh-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onOpenPark}><HouseIcon kind="parking"/><span>Выбор парковки</span><span class="rh-chevron" aria-hidden="true">›</span></button>{/if}
-    <button type="button" data-keyboard-control class="rh-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>executeClient('gps.pointDefault','house')}><HouseIcon kind="pin"/><span>Показать на карте</span><span class="rh-chevron" aria-hidden="true">›</span></button>
+    <button type="button" data-keyboard-control class="rh-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>executeClient('gps.pointDefault','house',selectedId)}><HouseIcon kind="pin"/><span>Показать на карте</span><span class="rh-chevron" aria-hidden="true">›</span></button>
 </div>
 {#if menuAccess.includes('removeall')||menuAccess.includes('leavehouse')||menuAccess.includes('sell')&&Number.isFinite(houseData.sellPrice)}
 <div class="rh-group rh-danger-group">

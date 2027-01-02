@@ -7,7 +7,8 @@
     export let selectedId;
 
 
-    import { executeClient, executeClientAsyncToGroup, executeClientToGroup } from "api/rage";
+    import {propertyBridge} from "api/property-rage";
+    const {executeClient, executeClientAsyncToGroup, executeClientToGroup}=propertyBridge();
     import { addListernEvent, hasJsonStructure } from "api/functions";
 
     let stats = {};
@@ -55,6 +56,6 @@
     <button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectedViewBusiness('Stats')}><PropertyIcon kind="chart"/><span>Статистика за месяц</span><span class="rp-chevron">›</span></button>
     {#if isProductList}<button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectedViewBusiness('TopOrders')}><PropertyIcon kind="chart"/><span>Рейтинг покупок</span><span class="rp-chevron">›</span></button>{/if}
     <button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>onSelectedViewBusiness('TopClients')}><PropertyIcon kind="people"/><span>Рейтинг покупателей</span><span class="rp-chevron">›</span></button>
-    <button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>executeClient('gps.pointDefault','biz')}><PropertyIcon kind="pin"/><span>Показать на карте</span><span class="rp-chevron">›</span></button>
+    <button type="button" data-keyboard-control class="rp-action rp-action-row" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={()=>executeClient('gps.pointDefault','biz',selectedId)}><PropertyIcon kind="pin"/><span>Показать на карте</span><span class="rp-chevron">›</span></button>
     {#if Number.isFinite(stats.sellPrice)}<button type="button" data-keyboard-control class="rp-action rp-danger" onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onSell}>Продать за {money(stats.sellPrice)}</button>{/if}
 </div>

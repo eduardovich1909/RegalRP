@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using GTANetworkAPI;
 using NeptuneEvo.Accounts;
 using NeptuneEvo.Character;
@@ -12,7 +13,21 @@ namespace NeptuneEvo.Players.Phone.Property.House
 {
     public class Repository
     {
-        public static void GetHouseData(ExtPlayer player,int houseId)
+        // The lock may have been acquired before the native response arrives.
+        // A close must release that exact request, not the next detail or an unrelated parking UI.
+        public static void CloseTablet(ExtPlayer player,int houseId,int request)
+        {
+            var session=player.GetSessionData();
+            if(session==null||request<=0||session.SelectData.TabletHouseId!=houseId||session.SelectData.TabletHouseRequest!=request)return;
+            if(session.SelectData.TabletHouseOwnsLock)
+            {
+                var house=HouseManager.Houses.FirstOrDefault(h=>h.ID==houseId);
+                if(house!=null&&house.OpenInterface==session.Name)house.OpenInterface=String.Empty;
+            }
+            session.SelectData.TabletHouseId=-1;session.SelectData.TabletHouseRequest=0;session.SelectData.TabletHouseOwnsLock=false;
+        }
+
+        public static void GetHouseData(ExtPlayer player,int houseId,int request=0)
         {                
             var sessionData = player.GetSessionData();
             if (sessionData == null)
@@ -48,6 +63,12 @@ namespace NeptuneEvo.Players.Phone.Property.House
             if(house==null||house.ID!=houseId||!sessionData.IsConnect||!characterData.IsSpawned||
                 !ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID),player))return;
             
+            if(request<=0&&sessionData.SelectData.TabletHouseRequest>0)return;
+            if(request>0)
+            {
+                if(sessionData.SelectData.TabletHouseRequest>0)CloseTablet(player,sessionData.SelectData.TabletHouseId,sessionData.SelectData.TabletHouseRequest);
+                sessionData.SelectData.TabletHouseId=houseId;sessionData.SelectData.TabletHouseRequest=request;sessionData.SelectData.TabletHouseOwnsLock=false;
+            }
             var garage = house?.GetGarageData();
             var inPark = false;
             var isOwner = false;
@@ -82,6 +103,7 @@ namespace NeptuneEvo.Players.Phone.Property.House
                         {
                             menuAccess.Add("inPark");
                             house.OpenInterface = sessionData.Name;
+                            if(request>0)sessionData.SelectData.TabletHouseOwnsLock=true;
                         }
                         else
                         {
@@ -170,7 +192,7 @@ namespace NeptuneEvo.Players.Phone.Property.House
                 JsonConvert.SerializeObject(houseData), 
                 JsonConvert.SerializeObject(housePos),
                 JsonConvert.SerializeObject(garagesData),
-                JsonConvert.SerializeObject(houseFurnitures),NeptuneEvo.Core.HouseUpgrade.Offers(player),NeptuneEvo.Core.GarageUpgrade.Issue(player,isOwner&&menuAccess.Contains("inPark")),NeptuneEvo.Core.FurnitureTrade.PhoneOffers(player),NeptuneEvo.Core.HouseResident.Issue(player));
+                JsonConvert.SerializeObject(houseFurnitures),NeptuneEvo.Core.HouseUpgrade.Offers(player),NeptuneEvo.Core.GarageUpgrade.Issue(player,isOwner&&menuAccess.Contains("inPark")),NeptuneEvo.Core.FurnitureTrade.PhoneOffers(player),NeptuneEvo.Core.HouseResident.Issue(player),request);
         }
     }
 }

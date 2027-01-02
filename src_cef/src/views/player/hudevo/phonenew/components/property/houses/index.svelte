@@ -1,7 +1,8 @@
 <script>
     export let selectedId;
     export let onSelectedView;
-    import { executeClientToGroup, executeClient, executeClientAsyncToGroup } from 'api/rage';
+    import {propertyBridge} from "api/property-rage";
+    const {executeClientToGroup, executeClient, executeClientAsyncToGroup}=propertyBridge();
     import { addListernEvent } from 'api/functions';
     import { charUUID } from 'store/chars';
     import { onMount,onDestroy } from 'svelte';

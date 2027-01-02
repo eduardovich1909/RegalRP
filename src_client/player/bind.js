@@ -611,6 +611,10 @@ global.userBinder = [ //Тут нужно переписать все досту
         group: binderGroup.user,
         menu: menuType.all
     },
+    {//64: New tablet, the retired store remains disabled at 21.
+        title: translateText("Планшет"),keyCode:global.Keys.VK_F9,keyCodeDefault:global.Keys.VK_F9,
+        function:"openTablet",type:binderType.all,group:binderGroup.user,menu:menuType.all
+    },
 ];
 
 gm.events.add('escape', () => {
@@ -623,6 +627,8 @@ global.binderFunctions.openReportInput = () => {
 //Закрытие интерфейса при ESC
 global.binderFunctions.c_globalEscape = (isDeath = false) => {
     if (global.binderFunctions.RegalAdminClose?.()) return;
+    if(global.isTabletOpen&&!isDeath&&(global.tabletLocalModal||global.tabletDialogOpen))return;
+    if(global.isTabletOpen&&(isDeath||!global.isPopup)&&global.closeTablet?.())return;
     if (!isDeath && global.binderFunctions.StoreF2Escape?.()) return;
     if (global.circleOpen) global.CloseCircle (true);
     if (global.reportactive) global.binderFunctions.c_reports ();
@@ -933,7 +939,7 @@ gm.events.add('loadBindConfig', (params) => {
         params = JSON.parse(params);
         let key;
         for(key in params) {
-            if (!params[key] || !global.userBinder [Number (key)]) continue;
+            if (Number(key)===64||!params[key]||!global.userBinder [Number (key)]) continue;
             const index = Number(key);
             const savedKey = Number(params[key]);
             // Migrate old F2 object interaction to its new, separately bound key.
@@ -941,7 +947,10 @@ gm.events.add('loadBindConfig', (params) => {
             const migratedKey = index === 32 && savedKey === global.Keys.VK_F2
                 ? global.Keys.VK_K : savedKey;
             binder.update (migratedKey, index);
-        }	
+        }
+        let tabletKey=Object.hasOwn(params,"64")?Number(params[64]):global.Keys.VK_F9;
+        if(!Number.isInteger(tabletKey)||(tabletKey!==0&&!binderAvailable.includes(tabletKey))||(tabletKey!==0&&global.userBinder.some((item,index)=>index!==64&&!item.disabled&&item.keyCode===tabletKey)))tabletKey=0;
+        binder.update(tabletKey,64);
 	}
 	catch (e) 
 	{

@@ -1,6 +1,7 @@
 <script>
     import { translateText } from 'lang'
-    import { executeClientToGroup, executeClientAsyncToGroup} from "api/rage";
+    import {propertyBridge} from "api/property-rage";
+    const {executeClientToGroup, executeClientAsyncToGroup, onInputFocus, onInputBlur}=propertyBridge();
     import {addListernEvent, hasJsonStructure} from "api/functions";
     import { getPrefix } from './../data'
 
@@ -31,6 +32,7 @@
             return;
 
         const value = Number (price);
+        if(!String(price??"").trim()||!Number.isSafeInteger(value)||!Number.isFinite(product.maxCount))return;
 
         if (product.minPrice > value || value > product.maxPrice ) {
             window.notificationAdd(4, 9, `${translateText('player2', 'Наценка не может быть меньше')} ${product.minPrice}${getPrefix (selectedProductName, bizType)} и больше чем ${product.maxPrice}${getPrefix (selectedProductName, bizType)}`, 3000);
@@ -44,7 +46,7 @@
         onSelectedViewProduct ("Item");
     }
     import { fade } from 'svelte/transition'
-    import { onInputFocus, onInputBlur } from "@/views/player/hudevo/phonenew/data";
+
 
     import { onDestroy } from 'svelte'
     onDestroy(() => {

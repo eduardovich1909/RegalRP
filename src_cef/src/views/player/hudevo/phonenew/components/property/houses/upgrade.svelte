@@ -1,6 +1,7 @@
 <script>
     import { format } from 'api/formatter';
-    import { executeClientToGroup } from 'api/rage';
+    import {propertyBridge} from "api/property-rage";
+    const {executeClientToGroup}=propertyBridge();
     import { buttonKeyDown,buttonKeyUp } from 'api/keyboard-access.mjs';
     import heal from '../../../assets/images/heal.png';
     import signal from '../../../assets/images/signal.png';

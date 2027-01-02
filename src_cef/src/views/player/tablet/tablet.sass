@@ -1,0 +1,245 @@
+.regal-tablet
+  position: absolute
+  inset: 6vh 8vw
+  z-index: 15
+  display: flex
+  flex-direction: column
+  overflow: hidden
+  background: #0b0c0e
+  color: #f4f1ed
+  border: 1px solid #303136
+  border-radius: 16px
+  font-family: var(--regal-ui-font), Arial, sans-serif
+  font-size: clamp(14px, 1.2vw, 21px)
+  box-shadow: 0 12px 70px #000b
+  *, *::before, *::after
+    box-sizing: border-box
+  button
+    font: inherit
+    color: inherit
+    cursor: pointer
+    border: 1px solid #303136
+    background: #1c1d21
+    border-radius: 8px
+    &:focus-visible
+      outline: 2px solid #f4f1ed
+      outline-offset: 2px
+  .rt-header, .rt-footer
+    display: flex
+    justify-content: space-between
+    align-items: center
+    padding: 1.7vh 2vw
+    border-bottom: 1px solid #303136
+  .rt-brand
+    display: flex
+    align-items: baseline
+    gap: 16px
+    small
+      color: #a7a9b0
+      letter-spacing: .16em
+    strong
+      font-size: 1.4em
+  .rt-close
+    width: 42px
+    height: 42px
+    font-size: 28px
+  .rt-shell
+    display: grid
+    grid-template-columns: minmax(175px, 19%) minmax(0,1fr)
+    flex: 1
+    min-height: 0
+  .rt-nav
+    display: flex
+    flex-direction: column
+    gap: 10px
+    padding: 1.5vh 1vw
+    border-right: 1px solid #303136
+    button
+      display: flex
+      align-items: center
+      gap: 10px
+      text-align: left
+      padding: 14px 12px
+      background: transparent
+      border-color: transparent
+      &.active
+        background: #303136
+      svg
+        width: 25px
+        height: 25px
+  .rt-main
+    overflow-y: auto
+    scrollbar-width: none
+    &::-webkit-scrollbar
+      display: none
+    padding: 3vh 3vw
+    min-width: 0
+    h1
+      margin: 0 0 3vh
+      font-size: 2em
+  .rt-eyebrow
+    margin: 0 0 8px
+    color: #a7a9b0
+    text-transform: uppercase
+    font-size: .68em
+    letter-spacing: .12em
+  .rt-apps, .rt-items
+    display: grid
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr))
+    gap: 1vw
+  .rt-app
+    display: flex
+    flex-direction: column
+    gap: .8em
+    text-align: left
+    min-height: 190px
+    padding: 1.1em
+    small
+      color: #a7a9b0
+  .rt-app-icon
+    width: 54px
+    height: 54px
+    display: grid
+    place-items: center
+    background: #303136
+    border-radius: 10px
+    svg
+      width: 32px
+      height: 32px
+  .rt-open
+    margin-top: auto
+    color: #a7a9b0
+  .rt-item
+    display: flex
+    align-items: center
+    padding: 1em
+    gap: 1em
+    text-align: left
+    svg
+      width: 40px
+      height: 40px
+    span:nth-child(2)
+      display: flex
+      flex-direction: column
+      gap: 6px
+      flex: 1
+    small
+      color: #a7a9b0
+  .rt-empty
+    padding: 20px
+    border: 1px solid #303136
+    background: #1c1d21
+    border-radius: 8px
+    display: flex
+    flex-direction: column
+    align-items: flex-start
+    gap: 12px
+  .rt-secondary
+    padding: 9px 18px
+  .rt-footer
+    border-top: 1px solid #303136
+    border-bottom: 0
+    color: #a7a9b0
+    font-size: .75em
+  #regal-property.rt-property
+    height: auto
+    background: transparent
+    display: block
+    --rh-unit: clamp(1.15px, .12vw, 1.65px)
+    .regal-property-content
+      width: min(100%, 810px)
+      max-width: none
+      padding: 0 0 2vh
+      margin: 0
+      overflow: visible
+      h2
+        font-size: clamp(23px, 1.8vw, 32px)
+    .rp-detail-list
+      gap: 10px
+    .rp-action, .rp-action-row, .newphone__project_button, .rp-detail-title strong
+      font-size: clamp(15px, 1.08vw, 20px)
+    .rp-action, .rp-action-row
+      min-height: 49px
+      padding: 14px 18px
+    .rp-business-hero
+      padding: 20px
+      small, .rp-profit
+        font-size: clamp(14px, .95vw, 18px)
+      strong
+        font-size: clamp(30px, 2.1vw, 40px)
+    .rp-detail-title
+      margin-bottom: 20px
+    .rh-resident-scrim
+      z-index: 30
+    .newphone__rent_list
+      width: 100%
+      display: flex
+      flex-direction: column
+      align-items: stretch
+      gap: 12px
+      overflow: visible
+      font-size: clamp(14px,1vw,19px)
+      .newphone__rent_none
+        display: flex
+        align-items: center
+        justify-content: space-between
+        gap: 16px
+        padding: 16px 20px
+        min-height: 100px
+        border-radius: 10px
+        background: #1c1c1e
+        border: 1px solid #303136
+        .box-column
+          min-width: 0
+          display: flex
+          flex-direction: column
+          gap: 6px
+          overflow-wrap: anywhere
+        .gray
+          color: #b6b7bc
+        .violet
+          color: #f5f5f7
+          font-weight: 600
+        .green
+          color: #63ce8c
+        &.hover
+          cursor: pointer
+          &:hover
+            background: #29292d
+      .newphone__rent_noneimage
+        width: 92px
+        height: 82px
+        flex: 0 0 92px
+        background-size: contain
+        background-position: center
+        background-repeat: no-repeat
+      .newphone__project_title
+        color: #f5f5f7
+        font-weight: 700
+        font-size: clamp(18px, 1.3vw, 23px)
+      .newphone__project_button
+        cursor: pointer
+        display: flex
+        align-items: center
+        justify-content: center
+        min-height: 46px
+        border: 1px solid #303136
+        &:hover
+          background: #29292d
+      .box-center
+        text-align: center
+        padding: 10px
+        cursor: pointer
+      .newphone__ads_input
+        width: 100%
+        min-height: 46px
+        background: #1c1d21
+        color: #f4f1ed
+        border: 1px solid #303136
+        border-radius: 6px
+        padding: 10px
+        font: inherit
+        &:focus
+          outline: 2px solid #d5d6d9
+    .apexcharts-canvas
+      max-width: 100%

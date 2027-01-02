@@ -2,7 +2,8 @@
     import Header from '../header.svelte';
     import HomeButton from '../homebutton.svelte';
     import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
-    import { executeClientToGroup, executeClientAsyncToGroup, executeClient } from 'api/rage';
+    import {propertyBridge} from "api/property-rage";
+    const {executeClientToGroup, executeClientAsyncToGroup, executeClient}=propertyBridge();
     import { addListernEvent } from 'api/functions';
     import { charUUID } from 'store/chars';
     import { onMount, onDestroy } from 'svelte';

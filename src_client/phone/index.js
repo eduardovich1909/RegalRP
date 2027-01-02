@@ -116,7 +116,7 @@ gm.events.add(clientName + "inputFocus", (toggled) => {
 
 let phoneOpenAntiFlood = 0;
 
-gm.events.add(clientName + "open", () => {
+gm.events.add(clientName + "open", (initialPage = "mainmenu") => {
     if (!global.loggedin || global.chatActive || global.editing || global.cuffed || global.isDeath == true || global.isDemorgan == true || global.attachedtotrunk || inFocus || phoneOpenAntiFlood > Date.now() || global.phoneCameraOpen) return;
 
     if (!global.isPhoneOpen) {
@@ -125,9 +125,8 @@ gm.events.add(clientName + "open", () => {
         global.menuOpen(true);
         global.isPhoneOpen = true;
         mp.events.call(clientName + "gallery.open");
-        mp.events.call(clientName + "property.open");
         mp.events.call(clientName + "cars.open");
-        mp.gui.emmit(`window.hudStore.isHudNewPhone (true, "mainmenu")`);
+        mp.gui.emmit(`window.hudStore.isHudNewPhone (true, ${JSON.stringify(initialPage === "taxi" ? "taxi" : "mainmenu")})`);
         if (global.localplayer.cSen !== "cphone_call") {
             mp.game.mobile.createMobilePhone(0);
             mp.game.mobile.setMobilePhoneScale(0);

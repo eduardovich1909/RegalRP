@@ -379,6 +379,22 @@ namespace NeptuneEvo.Players.Phone.Gps
             }
             catch{Trigger.ClientEvent(player,"client.phone.gps.error",request);}
         }
+        public static void OnTabletPropertyWaypoint(ExtPlayer player,string kind,int id)
+        {
+            if(player==null||!player.Exists||player.GetSessionData()?.IsConnect!=true||id<0)return;
+            var character=player.GetCharacterData();
+            if(character?.IsSpawned!=true||!ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player))return;
+            Vector3 position=null;
+            if(kind=="house")
+            {
+                var house=HouseManager.GetHouse(player);
+                if(house!=null&&house.ID==id)position=house.Position;
+            }
+            else if(kind=="biz"&&character.BizIDs.Contains(id)&&BusinessManager.BizList.TryGetValue(id,out var biz)&&biz!=null&&!biz.IsDeleted&&biz.Owner==player.Name)
+                position=biz.EnterPoint;
+            if(position!=null&&Finite(position.X)&&Finite(position.Y))Trigger.ClientEvent(player,"createWaypoint",position.X,position.Y);
+            else Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Точка назначения недоступна",2500);
+        }
         public static void OnPointDefault(ExtPlayer player, string name) 
         {
             if(player==null||!player.Exists||player.GetSessionData()?.IsConnect!=true)return;

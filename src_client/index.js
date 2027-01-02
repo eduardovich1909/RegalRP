@@ -449,6 +449,7 @@ require('./events/matwar.js');
 
 require('./polygons/index.js');
 require('./phone/index.js');
+require('./player/tablet.js');
 require('./battlepass/battlepass.js');
 
 require('./table/index');

@@ -5,7 +5,8 @@
     export let onSelectedViewHouse;
 
     import {addListernEvent, hasJsonStructure} from "api/functions";
-    import {executeClient, executeClientAsyncToGroup, executeClientToGroup} from "api/rage";
+    import {propertyBridge} from "api/property-rage";
+    const {executeClient, executeClientAsyncToGroup, executeClientToGroup, tablet, taxi}=propertyBridge();
 
     let houseFurnitures = []
     const updateData = () => {
@@ -64,7 +65,7 @@
                 <div class="newphone__rent_noneimage"></div>
             </div>
             <div class="newphone__project_button property" on:click={setPoint}>{translateText('player2', 'Как добраться')}?</div>
-            <div class="newphone__project_button property" on:click={()=> currentPage.set("taxi")}>{translateText('player2', 'Вызвать такси')}</div>
+            <div class="newphone__project_button property" on:click={()=> tablet ? taxi() : currentPage.set("taxi")}>{translateText('player2', 'Вызвать такси')}</div>
         {/if}
         <div class="violet box-center m-top10" on:click={() => onSelectedViewHouse ("Menu")}>{translateText('player2', 'Назад')}</div>
     </div>

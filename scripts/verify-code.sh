@@ -175,8 +175,10 @@ node --test tests/regal-f3-prefetch.mjs
 node tests/regal-character-statistics.mjs
 node tests/regal-character-summary.mjs
 node --test tests/regal-phone-recents.mjs tests/regal-phone-display.mjs
+node tests/regal-phone-wallpaper-session.mjs
 python3 tests/check_gallery_scope_contract.py
-node --test tests/regal-property-catalog.mjs tests/regal-phone-bank.mjs tests/regal-phone-gallery.mjs tests/regal-gallery-capture.mjs
+python3 tests/check_tablet_property_contract.py
+node --test tests/regal-tablet-property.mjs tests/regal-property-catalog.mjs tests/regal-phone-bank.mjs tests/regal-phone-gallery.mjs tests/regal-gallery-capture.mjs
 node tests/regal-home-management.mjs
 python3 tests/check_phone_bank_transfer_contract.py
 dotnet run --project tests/Regal.Gallery.Tests/Regal.Gallery.Tests.csproj

@@ -8,8 +8,11 @@
     import {currentPage, selectedImage, selectedImageFunc, selectNumber, phoneDisplayPrefs, acceptPhoneDisplayPrefs} from './stores'
 
     export let initialPage = "mainmenu";
+    import { providePhoneWallpaper } from "./wallpaper-session.js";
+    providePhoneWallpaper();
     setGroup (".phone.");
-    currentPage.set("lockscreen");
+    if (initialPage === "taxi") currentPage.set("taxi");
+    else currentPage.set("lockscreen");
 
     const isPhoneCall = () => {
         executeClientAsyncToGroup("isCall").then((result) => {
@@ -39,7 +42,6 @@
     import trucker from './components/trucker/index.svelte'
 
 
-    import property from './components/property/index.svelte'
 
 
     import taxi from './components/taxi/index.svelte'
@@ -79,7 +81,6 @@
         cars,
         news,
         mech,
-        property,
         radio,
         forbes,
         darknet,

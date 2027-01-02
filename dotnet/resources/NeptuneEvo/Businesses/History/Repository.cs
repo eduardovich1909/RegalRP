@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Database;
 using LinqToDB;
 using NeptuneEvo.Handles;
+using NeptuneEvo.Character;
+using NeptuneEvo.Players;
 using Newtonsoft.Json;
 using Redage.SDK;
 
@@ -37,7 +39,7 @@ namespace NeptuneEvo.Businesses.History
 
         private static int MaxHistoryTime = 30;
 
-        public static async void GetHistory(ExtPlayer player, int bizId)
+        public static async void GetHistory(ExtPlayer player, int bizId,int actor=0,int request=0)
         {
             
             try
@@ -107,7 +109,9 @@ namespace NeptuneEvo.Businesses.History
                     }
                 }
                             
-                Trigger.ClientEvent(player, "client.phone.business.initStats", JsonConvert.SerializeObject(historyChart), JsonConvert.SerializeObject(historyProductsList), JsonConvert.SerializeObject(historyUsersList));
+                var session=player.GetSessionData();var character=player.GetCharacterData();
+                if(session==null||character==null||!session.IsConnect||!character.IsSpawned||!ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player)||!character.BizIDs.Contains(bizId)||session.SelectData.SelectedBiz!=bizId||session.SelectData.TabletPropertyRequest!=request||(request>0&&character.UUID!=actor)||!Core.BusinessManager.BizList.TryGetValue(bizId,out var biz)||biz.IsDeleted||biz.Owner!=player.Name)return;
+                Trigger.ClientEvent(player, "client.phone.business.initStats", JsonConvert.SerializeObject(historyChart), JsonConvert.SerializeObject(historyProductsList), JsonConvert.SerializeObject(historyUsersList),bizId,actor,request);
             }
             catch (Exception e)
             {

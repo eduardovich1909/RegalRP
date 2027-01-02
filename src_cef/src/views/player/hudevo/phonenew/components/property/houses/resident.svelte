@@ -2,7 +2,8 @@
     import HouseIcon from './house-icon.svelte';
     import { onDestroy,tick } from 'svelte';
     import { TimeFormat } from 'api/moment';
-    import { executeClientToGroup } from 'api/rage';
+    import {propertyBridge} from "api/property-rage";
+    const {executeClientToGroup, modal}=propertyBridge();
     import { buttonKeyDown,buttonKeyUp } from 'api/keyboard-access.mjs';
     export let snapshot;
     export let onSelectedViewHouse;
@@ -40,8 +41,9 @@
         else executeClientToGroup('house.rAccess',selectedName,action);
         timeout=setTimeout(()=>{pending=false;expired=true;confirm=false;error='Ответ сервера не получен. Обновите данные дома.';},8000);
     }
+    $: modal(confirm);
     function keyup(e){if(confirm&&e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel();}}
-    onDestroy(()=>clearTimeout(timeout));
+    onDestroy(()=>{modal(false);clearTimeout(timeout);});
 </script>
 <svelte:window onkeyup={keyup}/>
 <section class="rh-resident-surface" inert={confirm}>

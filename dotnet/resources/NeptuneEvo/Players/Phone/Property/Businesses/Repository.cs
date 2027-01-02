@@ -17,7 +17,7 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
 {
     public class Repository
     {
-        public static void GetData(ExtPlayer player, int bizId)
+        public static void GetData(ExtPlayer player, int bizId,int request=-1)
         {
             var sessionData = player.GetSessionData();
             var characterData = player.GetCharacterData();
@@ -28,6 +28,8 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouHaveNoBusiness), 3000);
                 return;
             }
+            if(request>=0){sessionData.SelectData.TabletPropertyRequest=request;sessionData.SelectData.TabletBulkOrderToken=Guid.Empty;}
+            else if(sessionData.SelectData.SelectedBiz!=bizId)sessionData.SelectData.TabletPropertyRequest=0;
             sessionData.SelectData.SelectedBiz=bizId;
 
             var whCount = 0;
@@ -111,9 +113,9 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
             
             //Console.WriteLine(JsonConvert.SerializeObject(stats));
             //Console.WriteLine(JsonConvert.SerializeObject(stocks));
-            //Console.WriteLine(JsonConvert.SerializeObject(orders),bizId,characterData.UUID);
+            //Console.WriteLine(JsonConvert.SerializeObject(orders),bizId,characterData.UUID,sessionData.SelectData.TabletPropertyRequest);
             
-            Trigger.ClientEvent(player, "client.phone.business.init", JsonConvert.SerializeObject(stats), JsonConvert.SerializeObject(stocks), JsonConvert.SerializeObject(orders),bizId,characterData.UUID);
+            Trigger.ClientEvent(player, "client.phone.business.init", JsonConvert.SerializeObject(stats), JsonConvert.SerializeObject(stocks), JsonConvert.SerializeObject(orders),bizId,characterData.UUID,sessionData.SelectData.TabletPropertyRequest);
         }
         
         private static int GetPriceMin(string productName, int bizType, int price)
@@ -217,7 +219,8 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
                 biz.Orders.Add(order);
                 BusinessManager.Orders.TryAdd(order.UID, biz.ID);
 
-                Trigger.ClientEvent(player, "client.phone.business.cAddOrder", order.UID, order.Name, order.Amount);
+                if(sessionData.SelectData.TabletPropertyRequest>0)GetData(player,bizId);
+                else Trigger.ClientEvent(player, "client.phone.business.cAddOrder", order.UID, order.Name, order.Amount,bizId,characterData.UUID,sessionData.SelectData.TabletPropertyRequest);
 
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.OrderedAmount, product.Name, value, order.UID), 3000);
                 Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.ZakazNumber, order.UID));
@@ -295,14 +298,41 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
                 return;
             }
             
-            Trigger.ClientEvent(player, "openDialog", "BIZ_CONFIRM_BUY_ORDERS", $"Вы желаете заказать товаров в количестве <font style='color: red'>{whCount}</font> на сумму <font style='color: green'>{whCost}$</font>.<br/><br/>{message}");
+            var select=sessionData.SelectData;
+            string callback="BIZ_CONFIRM_BUY_ORDERS";
+            if(select.TabletPropertyRequest>0)
+            {
+                select.TabletBulkOrderToken=Guid.NewGuid();select.TabletBulkOrderActor=characterData.UUID;
+                select.TabletBulkOrderBiz=bizId;select.TabletBulkOrderRequest=select.TabletPropertyRequest;
+                select.TabletBulkOrderUntil=DateTime.UtcNow.AddSeconds(60);select.TabletBulkOrderSnapshot=BulkSnapshot(biz);
+                callback="BizBulk:"+select.TabletBulkOrderToken.ToString("N");
+            }
+            Trigger.ClientEvent(player, "openDialog", callback, $"Вы желаете заказать товаров в количестве <font style='color: red'>{whCount}</font> на сумму <font style='color: green'>{whCost}$</font>.<br/><br/>{message}");
         }
-        public static void MaxProductsConfirm(ExtPlayer player)
+        private static string BulkSnapshot(Business biz)=>JsonConvert.SerializeObject(biz.Products.Select(p=>new
+        {
+            p.Name,p.Ordered,p.Lefts,Data=BusinessManager.BusProductsData.TryGetValue(p.Name,out var data)?new[]{data.Price,data.OtherPrice,data.MaxCount}:null
+        }).ToArray());
+        internal static void ConfirmTabletBulk(ExtPlayer player,Guid token,bool yes)
+        {
+            var s=player.GetSessionData();var c=player.GetCharacterData();if(s==null||c==null||!s.IsConnect||!c.IsSpawned||!ReferenceEquals(Main.GetPlayerByUUID(c.UUID),player))return;
+            var d=s.SelectData;
+            if(d.TabletBulkOrderToken!=token||token==Guid.Empty)return;
+            d.TabletBulkOrderToken=Guid.Empty;
+            if(!yes||DateTime.UtcNow>d.TabletBulkOrderUntil||d.TabletPropertyRequest<=0||d.TabletBulkOrderRequest!=d.TabletPropertyRequest||d.TabletBulkOrderActor!=c.UUID||d.TabletBulkOrderBiz!=d.SelectedBiz||!c.BizIDs.Contains(d.SelectedBiz)||!BusinessManager.BizList.TryGetValue(d.SelectedBiz,out var biz))return;
+            lock(biz)
+            {
+                if(biz.Owner!=player.Name||biz.IsAuction||biz.IsDeleted||d.TabletBulkOrderSnapshot!=BulkSnapshot(biz))return;
+                MaxProductsConfirm(player,true);
+            }
+        }
+        public static void MaxProductsConfirm(ExtPlayer player,bool tabletConfirmed=false)
         {
             var sessionData = player.GetSessionData();
             if (sessionData == null)
                 return;
 
+            if(sessionData.SelectData.TabletPropertyRequest>0&&!tabletConfirmed)return;
             var bizId = sessionData.SelectData.SelectedBiz;
 
             var characterData = player.GetCharacterData();
@@ -348,6 +378,7 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
                         if (!Bank.Change(characterData.Bank, -cost))
                         {
                             Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoBankMoney), 3000);
+                            if(sessionData.SelectData.TabletPropertyRequest>0)GetData(player,bizId);
                             return;
                         }
                         biz.Zatratq += cost;
@@ -420,7 +451,8 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
                 if (BusinessManager.Orders.ContainsKey(order.UID))
                     BusinessManager.Orders.TryRemove(order.UID, out _);
 
-                Trigger.ClientEvent(player, "client.phone.business.successCancel", order.UID);
+                if(sessionData.SelectData.TabletPropertyRequest>0)GetData(player,bizId);
+                else Trigger.ClientEvent(player, "client.phone.business.successCancel", order.UID,bizId,characterData.UUID,sessionData.SelectData.TabletPropertyRequest);
 
                 var price = productsData.OtherPrice > 0 ? productsData.OtherPrice : productsData.Price;
                 price = order.Amount * price;
@@ -488,7 +520,8 @@ namespace NeptuneEvo.Players.Phone.Property.Businesses
                 if (product.Name == "Бензин")
                     biz.UpdateLabel();
 
-                Trigger.ClientEvent(player, "client.phone.business.cExtraCharge", product.Name, value);
+                if(sessionData.SelectData.TabletPropertyRequest>0)GetData(player,bizId);
+                else Trigger.ClientEvent(player, "client.phone.business.cExtraCharge", product.Name, value,bizId,characterData.UUID,sessionData.SelectData.TabletPropertyRequest);
             }
         }
 

@@ -4,6 +4,7 @@ let houseSale = null;
 
 let isInterface = false;
 global.openDialog = () => {
+    if(global.isTabletOpen)global.tabletDialogOpen=true;
     mp.gui.emmit(`window.router.setPopUp("PopupConfirm", ${JSON.stringify({title:translateText("Подтверждение"),text,houseSale})});`);
     mp.gui.cursor.visible = true;
     isInterface = false;    
@@ -16,6 +17,7 @@ global.openDialog = () => {
 }
 
 global.closeDialog = () => {
+    global.tabletDialogOpen=false;
     mp.gui.emmit('window.router.setPopUp()');
 
     if (isInterface)

@@ -2221,6 +2221,11 @@ namespace NeptuneEvo
                     Core.VehicleSale.Confirm(player,saleToken,yes&&!IHaveDemorgan(player,true));
                     return;
                 }
+                if(callback!=null&&callback.StartsWith("BizBulk:",StringComparison.Ordinal))
+                {
+                    if(Guid.TryParseExact(callback.Substring(8),"N",out var bulkToken))Players.Phone.Property.Businesses.Repository.ConfirmTabletBulk(player,bulkToken,yes&&!IHaveDemorgan(player,true));
+                    return;
+                }
                 if(callback!=null&&callback.StartsWith("BizGov:",StringComparison.Ordinal))
                 {
                     if(callback.Length!=39||!Guid.TryParseExact(callback.Substring(7),"N",out var businessToken))return;

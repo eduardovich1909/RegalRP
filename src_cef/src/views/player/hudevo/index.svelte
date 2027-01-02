@@ -155,7 +155,7 @@
     let isHudNewPhone = false;
     let phoneInitialPage = "mainmenu";
     window.hudStore.isHudNewPhone = (value, page) => {
-        phoneInitialPage = page === "maps" ? "maps" : "mainmenu";
+        phoneInitialPage = page === "taxi" ? "taxi" : "mainmenu";
         isHudNewPhone = value;
     };
 

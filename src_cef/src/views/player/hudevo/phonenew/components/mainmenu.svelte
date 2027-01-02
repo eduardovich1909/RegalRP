@@ -19,7 +19,6 @@
         {name:'Фото',label:'Галерея',key:'gallery',link:'gallery'},
         {name:'Погода',key:'weather',link:'weather'},
         {name:'Банк',key:'bank',link:'bank'},
-        {name:'Имущество',key:'property',link:'property'},
         {name:'Механик',key:'mech',link:'mech'},
         {name:'Forbes',key:'forbes',link:'forbes'},
         {name:'Аукцион',key:'auction',link:'auction'},
@@ -53,12 +52,11 @@
         }
         currentPage.set(pageName);
     };
-    const wallpapers=Array.from({length:7},(_,i)=>document.cloud+`img/iphone/wallpapers/${i+1}.svg`);
-    let background=wallpapers[0];
-    executeClientAsyncToGroup('settings.wallpaper').then(value=>{if(wallpapers.includes(value))background=value;}).catch(()=>{});
+    import { usePhoneWallpaper } from '../wallpaper-session.js';
+    const {background} = usePhoneWallpaper();
 </script>
 
-<div class="newphone__background regal-phone-home" in:fade={{duration:160}} style:background-image={`url(${JSON.stringify(background)})`}>
+<div class="newphone__background regal-phone-home" in:fade={{duration:160}} style:background-image={`url(${JSON.stringify($background)})`}>
     <Header light={true}/>
     <WeatherWidget />
     <div class="regal-app-grid" aria-label="Приложения телефона">
