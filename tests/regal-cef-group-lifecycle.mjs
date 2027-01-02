@@ -47,7 +47,12 @@ test('synchronous save on destroy retains original route until cleanup',()=>{
  assert.deepEqual(b.events.at(-1),['client.org.main.updateRanksId','{}']);b.flush();
  b.executeClientToGroup('updateRanksId','{}');assert.equal(b.events.length,1);
 });
-test('nested same-group does not discard a live parent reply',async()=>{
+test('a same-name successor mounted before outgoing teardown invalidates the old read',async()=>{
+ const b=bridge();b.setGroup('.org.main.');const old=b.executeClientAsyncToGroup('getRanks');
+ b.setGroup('.org.main.');b.requests[0].resolve('old');assert.equal(await old,null);
+ b.destroy(0);b.flush();const fresh=b.executeClientAsyncToGroup('getRanks');b.requests[1].resolve('new');assert.equal(await fresh,'new');
+});
+test('parent reply is still accepted after its nested group has closed',async()=>{
  const b=bridge();b.setGroup('.battlepass.');const parent=b.executeClientAsyncToGroup('getAwardsCount');
- b.setGroup('.battlepass.');b.requests[0].resolve(132);assert.equal(await parent,132);
+ b.setGroup('.battlepass.');b.destroy(1);b.flush();b.requests[0].resolve(132);assert.equal(await parent,132);
 });

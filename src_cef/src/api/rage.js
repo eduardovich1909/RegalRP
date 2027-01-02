@@ -29,7 +29,7 @@ export let executeClientToGroup = (eventName, ...args) => {
 
 export let executeClientAsyncToGroup = async (eventName, ...args) => {
     const group = currentGroup();
-    const isCurrent = () => group.alive && currentGroup()?.name === group.name;
+    const isCurrent = () => group.alive && currentGroup() === group;
     if (!group?.alive || window.mp === undefined) return null;
     try {
         const result = await rpc.callClient("rpc" + group.name + eventName, ...args);
