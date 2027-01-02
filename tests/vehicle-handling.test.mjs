@@ -251,3 +251,24 @@ test('sixth group uses road homologated speeds, not track records or dry weights
   assert.equal(byModel.lp700r.reference.zeroTo100Seconds,3);
   assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
 });
+
+test('seventh group includes original Japanese and electric specifications without activating them',async()=>{
+  const {handlingCandidates}=await import('../src_client/vehicle/handlingCandidates.ts');
+  const byModel=Object.fromEntries(handlingCandidates.map(p=>[p.model,p]));
+  const c=createHandlingController(handlingCandidates);
+  for(const name of ['silvias15','markii','m3gtr','teslas','mbe420','fmustang95','zagatosb']){
+    const p=byModel[name];assert.ok(p,'missing '+name);assert.equal(p.state,'candidate');validateProfile(p);
+    assert.ok(p.reference.sources.length);
+    assert.equal(c.apply(car(joaat(name))).status,'unknown');
+    if(p.reference.massKg===undefined)assert.equal(p.fields.fMass,undefined);
+    if(p.reference.maxKmh===undefined)assert.equal(p.fields.fInitialDriveMaxFlatVel,undefined);
+  }
+  assert.equal(byModel.silvias15.fields.fMass,1240);
+  assert.equal(byModel.markii.fields.fMass,1470);
+  assert.equal(byModel.m3gtr.reference.massKg,1350);
+  assert.equal(byModel.teslas.reference.massKg,2251);
+  assert.equal(byModel.teslas.reference.maxKmh,249);
+  assert.equal(byModel.teslas.fields.nInitialDriveGears,undefined);
+  assert.equal(byModel.mbe420.fields.fMass,1700);
+  assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
+});

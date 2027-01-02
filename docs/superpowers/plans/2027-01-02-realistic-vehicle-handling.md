@@ -40,3 +40,6 @@ Eight more disabled references: MINI Cooper S, Challenger Hellcat, Charger Hellc
 
 ## Sixth group
 Seven additional disabled road references: both Chiron 300+ aliases, generic Bugatti (Veyron hypothesis), McLaren P1, Ferrari Monza, Diablo SV, Aventador LP700-4 Roadster. Use customer car 440 km/h, never the 490.484 km/h record prototype. The two Bugatti 300+ aliases share one provisional reference rather than invent differences without confirming their mesh. Keep track-only FXX K Evo separate until its aero and native behavior can be checked. Coverage: 12 active / 44 candidates matching open / 47 remaining, two candidate identities still unconfirmed. Locked release unchanged.
+
+## Seventh group
+Seven more disabled references: Nissan Silvia S15 spec-R (1240 kg), Toyota Mark II JZX100 Tourer V (1470 kg), BMW M3 GTR road version (approximate empty 1350 kg, native mass retained), Tesla P85D (2251 kg and 155 mph rounded to 249 km/h, retain native gearing), E420 W124 US brochure, 1995 Mustang GT, and Vanquish Zagato Shooting Brake. Modern Tesla Plaid track-package speed is not substituted for the older P85D. Open DLC coverage: 12 active / 51 candidates / 40 unprofiled, plus two still-unconfirmed candidates. Locked release unchanged.
