@@ -84,7 +84,7 @@
                 <span class="regal-sapper-emblem" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="6"/><path d="m15 8 3-3m-1-2 1 2 3 1M11 4v3M4 6l2 2M2 13h3m13 0h3M5 19l2-2m4 2v3m6-4 2 2"/></svg>
                 </span>
-                <div><p class="regal-sapper-kicker">МИНИ-ИГРЫ</p><h1>Сапёр</h1></div>
+                <div>{#if !onBack}<p class="regal-sapper-kicker">МИНИ-ИГРЫ</p>{/if}<h1>Сапёр</h1></div>
             </div>
             <button class="exit" type="button" on:click={onExit}>Выйти <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
         </header>
