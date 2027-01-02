@@ -75,7 +75,10 @@ const OpenGameMenu = (mode = "inventory", page = "Stats", force = false) => {
         menuMode = mode;
         global.gamemenu = true;
         mp.gui.emmit(`window.router.updateStatic(${JSON.stringify(mode === "inventory" ? "PlayerInventory" : "PlayerGameMenu")});`);
-        if (mode === "character") mp.gui.emmit(`window.gameMenuView(${JSON.stringify(page)});`);
+        if (mode === "character") {
+            mp.events.call("client.regal.rewards.prewarm");
+            mp.gui.emmit(`window.gameMenuView(${JSON.stringify(page)});`);
+        }
         if (starting) global.menuOpen(true);
         mp.events.call("sounds.playInterface", "inventory/open_inv", 0.005);
         gm.discord(translateText(mode === "inventory" ? "Исследует инвентарь" : "Изучает меню персонажа"));

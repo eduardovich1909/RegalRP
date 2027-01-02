@@ -21,14 +21,28 @@ assert.equal(formatMinutes(307),'05:07:00');
 assert.equal(formatMinutes(4200),'70:00:00');
 assert.deepEqual(weeklyProgress(revealed[3]),{required:4200,done:700,percent:100/6});
 assert.equal(weeklyProgress({status:4,required:4200,time:null}),null);
-let handlers={};let emitted=[];
+const handlers={},emitted=[],remote=[];
+let now=1000;
+const global={loggedin:true,regalUiActor:77,binderFunctions:{CharacterMenuActive:()=>true},renderName:{'1s':'tick'},antiFlood:()=>true};
 vm.runInNewContext(fs.readFileSync(new URL('../src_client/inventory/rewardslist.js',import.meta.url),'utf8'),{
-    gm:{events:{add:(name,fn)=>handlers[name]=fn}},mp:{gui:{emmit:s=>emitted.push(s)}}, global:{}
+    gm:{events:{add:(name,fn)=>handlers[name]=fn}},mp:{gui:{emmit:s=>emitted.push(s)},events:{callRemote:(...args)=>remote.push(args)}},global,Date:{now:()=>now}
 });
-handlers['client.rewardslist.day.init'](JSON.stringify([[0,"Award's",0,250,'0','known.png',1,null,'2026-12-28',360],[1,'secret',3,99,'0','secret.png',0,null,'2026-12-29',360]]));
-assert.equal(emitted.length,1);
-let result;
-vm.runInNewContext(emitted[0],{window:{listernEvent:(name,json)=>{assert.equal(name,'rewardList.day.init');result=JSON.parse(json);}}});
-assert.equal(result[0].desc,"Award's");
-assert.equal(result[1].itemId,null);assert.equal(result[1].desc,null);assert.equal(result[1].image,null);
-console.log('PASS daily reward calendar: valid dates/status, reveal only received, actual weekly time, safe native bridge');
+const rows=JSON.stringify([[0,"Award's",0,250,'0','known.png',1,null,'2026-12-28',360],[1,'secret',3,99,'0','secret.png',2,null,'2026-12-29',360]]);
+const snapshot=(actor=77,request=remote.at(-1)?.[2],ttl=90000)=>handlers['client.rewardslist.day.init'](rows,actor,request,53,'2026-12-29',ttl);
+const emitLast=()=>{let result;vm.runInNewContext(emitted.at(-1),{window:{listernEvent:(name,json)=>{assert.equal(name,'rewardList.day.init');result=JSON.parse(json);}}});return result;};
+handlers['client.regal.ui.prewarm']?.(77);
+assert.deepEqual(remote,[['server.rl.day.load',77,1]],'authenticated spawn starts prewarm');
+snapshot(88,1);assert.equal(emitted.length,0,'wrong actor ignored');snapshot();assert.equal(emitted.length,0,'closed calendar caches without emitting');
+handlers['client.rewardslist.day.load']();assert.equal(remote.length,1,'warm calendar opens without network request');
+let result=emitLast();assert.equal(result.actor,77);assert.equal(result.rows[0].desc,"Award's");assert.equal(result.rows[1].itemId,null);assert.equal(result.rows[1].desc,null);assert.equal(result.rows[1].image,null);
+now+=31000;handlers['tick']();assert.deepEqual(remote.at(-1),['server.rl.day.load',77,2],'refresh a visible calendar without blanking it');
+handlers['client.rewardslist.day.take'](1);assert.deepEqual(remote.at(-1),['server.rl.day.take',1,77,53,'2026-12-29',3],'claim does not wait behind a background refresh');
+handlers['client.rewardslist.day.take'](1);assert.equal(remote.length,3,'duplicate claim blocked until authoritative reply');
+snapshot(77,2);assert.equal(remote.length,3,'stale read cannot release pending claim');snapshot(77,3,1000);
+now+=1001;handlers['tick']();assert.equal(emitLast().state,'unavailable','expired day lease cannot render claimable rows');
+const beforeClaim=remote.length;handlers['client.rewardslist.day.take'](1);assert.equal(remote.length,beforeClaim,'expired scope cannot claim');
+handlers['client.character.selection.accepted'](88);global.regalUiActor=88;const beforeLate=emitted.length;snapshot(77,2);assert.equal(emitted.length,beforeLate,'prior actor response ignored');
+handlers['client.regal.ui.prewarm'](88);assert.equal(remote.at(-1)[1],88);assert.notEqual(remote.at(-1)[2],1);
+handlers['client.rewardslist.day.load']();assert.equal(emitLast().state,'unavailable');
+handlers['client.rewardslist.day.close']();handlers['client.rewardslist.day.take'](1);assert.equal(remote.at(-1)[0],'server.rl.day.load','closed calendar cannot claim');
+console.log('PASS daily reward calendar: scoped prewarm, immediate display, concealment, stale actor/day rejection, duplicate claim guard, authoritative refresh');

@@ -13,7 +13,7 @@ with sync_playwright() as p:
     page.add_init_script("window.name='regal-preview';window.__regalCalls=[];window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...x)=>window.__regalCalls.push(x),invoke:()=>{}};")
     page.goto(url,wait_until='domcontentloaded',timeout=60000)
     page.wait_for_function("typeof window.router==='object'&&typeof window.questStore==='object'&&typeof window.gameMenuView==='function'")
-    page.evaluate("""window.FadeScreen(false,0);window.router.setHud();window.charStore.charName('Kirill Derevtsov');window.charStore.charLVL(0);window.router.updateStatic('PlayerGameMenu');""")
+    page.evaluate("""window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(77);window.charStore.charName('Kirill Derevtsov');window.charStore.charLVL(0);window.router.updateStatic('PlayerGameMenu');""")
     fixture=Path('src_cef/src/views/games/other/images/bg.png')
     if fixture.exists():page.evaluate("bg=>{document.documentElement.style.backgroundImage='url(data:image/png;base64,'+bg+')';document.documentElement.style.backgroundSize='cover';}",base64.b64encode(fixture.read_bytes()).decode())
     shell=page.locator('.regal-character-shell');shell.wait_for(timeout=10000)
@@ -42,7 +42,7 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Награды',exact=True).click()
     items=[250,251,251,250,251,251,250,0]
     rows=[dict(day=i,desc='1 шт.' if i<7 else '1000 RedBucks',type=0 if i<7 else 3,itemId=item,data='0',image=f'cloud/inventoryItems/items/{item}.png' if i<7 else 'cloud/img/roulette/items_5.png',status=1 if i==0 else 3 if i==1 else 4 if i in (2,7) else 0,time=307 if i==2 else 3500,date=['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03',None][i],required=360 if i<7 else 4200) for i,item in enumerate(items)]
-    page.evaluate("rows=>window.listernEvent('rewardList.day.init',JSON.stringify(rows))",rows)
+    page.evaluate("rows=>window.listernEvent('rewardList.day.init',JSON.stringify({actor:77,state:'ready',rows}))",rows)
     page.locator('.regal-reward-grid .reward__element').first.wait_for()
     assert page.locator('.regal-reward-grid .reward__element').count()==7
     assert page.get_by_text('28 декабря — 3 января',exact=True).count()==1
@@ -54,9 +54,19 @@ with sync_playwright() as p:
     assert page.get_by_role('progressbar',name='Игровое время за неделю').get_attribute('aria-valuenow')=='700'
     fits();snap('02-rewards')
     rows[2]['status']=2
-    page.evaluate("rows=>window.listernEvent('rewardList.day.init',JSON.stringify(rows))",rows)
+    page.evaluate("rows=>window.listernEvent('rewardList.day.init',JSON.stringify({actor:77,state:'ready',rows}))",rows)
     page.get_by_role('button',name='Забрать награду').click()
     assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.rewardslist.day.take'&&x[1]===2)")
+    page.evaluate('window.charStore.charUUID(88)')
+    page.get_by_text('Награды пока недоступны',exact=True).wait_for()
+    assert page.locator('.regal-reward-grid').count()==0
+    page.evaluate("rows=>window.listernEvent('rewardList.day.init',JSON.stringify({actor:77,state:'ready',rows}))",rows)
+    assert page.locator('.regal-reward-grid').count()==0
+    page.get_by_role('button',name='Повторить',exact=True).click()
+    assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.rewardslist.day.load').length>=2")
+    page.evaluate('window.charStore.charUUID(77)')
+    assert page.locator('.regal-reward-grid').count()==0
+    page.evaluate("rows=>window.listernEvent('rewardList.day.init',JSON.stringify({actor:77,state:'ready',rows}))",rows)
     page.get_by_role('button',name='Настройки',exact=True).click()
     page.locator('.regal-settings-layout').wait_for()
     assert page.locator('.sound__element').count()==4
@@ -75,7 +85,7 @@ with sync_playwright() as p:
     assert page.locator('.regal-quest-step.done .regal-quest-step-index svg path').count()==1
     fits()
     page.get_by_role('button',name='Награды',exact=True).click()
-    page.evaluate("rows=>window.listernEvent('rewardList.day.init',JSON.stringify(rows))",rows);fits()
+    page.evaluate("rows=>window.listernEvent('rewardList.day.init',JSON.stringify({actor:77,state:'ready',rows}))",rows);fits()
     assert not errors,errors
     print('PASS actual F2 quest, reward and settings pages; exact bridge actions, live snapshot, 1920 and 1187 widths')
     browser.close()

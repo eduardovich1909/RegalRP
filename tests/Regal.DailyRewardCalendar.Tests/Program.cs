@@ -26,4 +26,12 @@ for(int status=0;status<=4;status++){
     Check(json.Contains("SECRET-IMG")== (status==1),"art hidden");
     Check((row[3]!=null)==(status==1),"item ID hidden");
 }
+var nearMidnight = new DateTime(2026, 12, 31, 23, 59, 59, 250);
+Check(DailyRewardCalendarRules.SnapshotLifetimeMs(nearMidnight)==750,"lease bounded by local server midnight");
+Check(DailyRewardCalendarRules.SnapshotLifetimeMs(new DateTime(2027,1,1))==90000,"lease bounded even far from midnight");
+Check(DailyRewardCalendarRules.ScopeMatches(77,53,nearMidnight,77,53,"2026-12-31"),"matching actor and calendar day");
+Check(!DailyRewardCalendarRules.ScopeMatches(77,53,nearMidnight,88,53,"2026-12-31"),"other actor rejected");
+Check(!DailyRewardCalendarRules.ScopeMatches(77,53,nearMidnight,77,52,"2026-12-31"),"other week rejected");
+Check(!DailyRewardCalendarRules.ScopeMatches(77,53,nearMidnight.AddSeconds(1),77,53,"2026-12-31"),"midnight invalidates even if week matches");
+Check(!DailyRewardCalendarRules.ScopeMatches(77,1,new DateTime(2027,1,1),77,1,"2026-01-01"),"same week number in another year rejected");
 Console.WriteLine("PASS server calendar claim bounds, actual daily/weekly times, year transition, and wire redaction.");

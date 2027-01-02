@@ -1,5 +1,6 @@
 <script>
-    import { onMount } from 'svelte';
+    import { onMount, onDestroy } from 'svelte';
+    import { charUUID } from 'store/chars';
     import Days from './elements/days.svelte';
     import CalendarArt from './elements/calendar-art.svelte';
     import CalendarIcon from './elements/calendar-icon.svelte';
@@ -9,31 +10,34 @@
     import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
     export let onSetLoad;
 
-    let rewardList = [];
-    let loading=true;
+    let receivedRows = [], snapshotActor=0;
+    // Clear on each identity transition (including slots→same character),
+    // rather than merely hiding a previous actor's calendar.
+    const unsubscribeActor=charUUID.subscribe(()=>{receivedRows=[];snapshotActor=0;});
+    onDestroy(unsubscribeActor);
+    $: rewardList=snapshotActor===$charUUID && $charUUID>0 ? receivedRows : [];
     $: days=rewardList.filter(item=>item.day!==WEEKLY_SLOT);
     $: week=rewardList.find(item=>item.day===WEEKLY_SLOT);
     $: progress=weeklyProgress(week);
     const updateLoad = json => {
         try {
-            rewardList=normalizeCalendar(JSON.parse(json));
-        } catch { rewardList=[]; }
-        loading=false;
+            const snapshot=JSON.parse(json);
+            if(snapshot.actor!==$charUUID || !$charUUID)return;
+            snapshotActor=snapshot.actor;
+            receivedRows=snapshot.state==='ready'?normalizeCalendar(snapshot.rows):[];
+        } catch { receivedRows=[];snapshotActor=0; }
         onSetLoad(false);
     };
     addListernEvent('rewardList.day.init', updateLoad);
-    onMount(()=>{
-        onSetLoad(true);
-        executeClient('client.rewardslist.day.load');
-    });
+    onMount(()=>executeClient('client.rewardslist.day.load'));
+    onDestroy(()=>executeClient('client.rewardslist.day.close'));
     const onTake = item => {
         if(item?.status===2)executeClient('client.rewardslist.day.take',item.day);
     };
 </script>
 
 <div class="rewards">
-    {#if loading}<p class="regal-calendar-empty">Загрузка наград…</p>
-    {:else if rewardList.length===0}<p class="regal-calendar-empty">Награды пока недоступны</p>
+    {#if rewardList.length===0}<p class="regal-calendar-empty">Награды пока недоступны</p><button type="button" class="regal-calendar-claim" on:click={()=>executeClient('client.rewardslist.day.load')}>Повторить</button>
     {:else}
         <header class="regal-calendar-head">
             <strong>{formatCalendarRange(days)}</strong>

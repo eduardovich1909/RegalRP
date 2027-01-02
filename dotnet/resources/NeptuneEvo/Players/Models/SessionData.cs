@@ -34,6 +34,7 @@ namespace NeptuneEvo.Players.Models
         public SellItemData SellItemData { get; set; } = new SellItemData();
         public string oldPlayerStats { get; set; } = null;
         public DateTime LastProfileStatsRequestUtc { get; set; } = DateTime.MinValue;
+        public DateTime LastDailyRewardReadUtc { get; set; } = DateTime.MinValue;
         public bool LookingStats { get; set; } = false;
         public VoiceData VoiceData { get; set; } = new VoiceData();
         public TimingsData TimingsData { get; set; } = new TimingsData();

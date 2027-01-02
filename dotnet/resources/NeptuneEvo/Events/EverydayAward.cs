@@ -130,6 +130,7 @@ namespace NeptuneEvo.Events
                     {
                         List<Everydayawards> Everydayawards = db.Everydayaward
                                                         .Where(ed => ed.Active == true)
+                                                        .OrderBy(ed => ed.Day).ThenBy(ed => ed.AutoId)
                                                         .ToList();
                         
                         if (Everydayawards.Count == 0) 
@@ -305,62 +306,94 @@ namespace NeptuneEvo.Events
             return true;
         }
 
-        [RemoteEvent("server.rl.day.load")]
-        public static void OnRewardsList(ExtPlayer player)
-        {
-            if (!FunctionsAccess.IsWorking("everydayaward2"))
-            {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FunctionOffByAdmins), 3000);
-                return;
-            }
+        private static bool CalendarActorMatches(ExtPlayer player, int actor, int request)
+            => request > 0 && actor > 0 && player?.Exists == true && player.GetSessionData()?.IsConnect == true &&
+               player.GetCharacterData()?.IsSpawned == true && player.GetCharacterData().UUID == actor;
 
+        private static void CalendarError(ExtPlayer player, int actor, int request)
+        {
+            if (CalendarActorMatches(player, actor, request))
+                Trigger.ClientEvent(player, "client.rewardslist.day.error", actor, request);
+        }
+
+        [RemoteEvent("server.rl.day.load")]
+        public static void OnRewardsList(ExtPlayer player, int actor, int request)
+        {
+            if (!CalendarActorMatches(player, actor, request)) return;
+            var session = player.GetSessionData();
+            var now = DateTime.UtcNow;
+            if (now - session.LastDailyRewardReadUtc < TimeSpan.FromSeconds(2)) return;
+            session.LastDailyRewardReadUtc = now;
+            PublishCalendar(player, actor, request);
+        }
+
+        private static void PublishCalendar(ExtPlayer player, int actor, int request)
+        {
             try
             {
-                if (!UpdateCalendarContext(player)) return;
+                // A background preload must not emit a notification when the feature is disabled.
+                if (!CalendarActorMatches(player, actor, request) || !FunctionsAccess.IsWorking("everydayaward2") || !UpdateCalendarContext(player))
+                { CalendarError(player, actor, request); return; }
                 var accountData = player.GetAccountData();
                 var characterData = player.GetCharacterData();
-                int slotId = WeekToInt[InitDayOfWeek];
+                var today = DateTime.Now;
+                if (InitDayOfWeek != today.DayOfWeek) { CalendarError(player, actor, request); return; }
+                int currentWeek = Main.WeekInfo;
+                int slotId = WeekToInt[today.DayOfWeek];
                 var playerAwards = new List<List<object>>();
                 for (int week = 0; week <= WeekBonusSlotId; week++)
                 {
                     if (week >= EverydayAwardsData.Count) break;
                     var everyDayAward = EverydayAwardsData[week];
+                    if (everyDayAward.Day != week + 1 || EverydayAwardsData.Count(x => x.Day == week + 1) != 1)
+                    { CalendarError(player, actor, request); return; }
                     int status = DailyRewardCalendarRules.Status(week, slotId,
                         Convert.ToBoolean(accountData.ReceivedAward[week]), characterData.Time.TodayTime,
                         characterData.Time.WeekTime, GameTime, WeekGameTime);
                     int remaining = DailyRewardCalendarRules.Remaining(week, characterData.Time.TodayTime,
                         characterData.Time.WeekTime, GameTime, WeekGameTime);
                     playerAwards.Add(DailyRewardCalendarRules.Project(week, status, remaining,
-                        DailyRewardCalendarRules.DateForSlot(DateTime.Now, slotId, week),
+                        DailyRewardCalendarRules.DateForSlot(today, slotId, week),
                         week == WeekBonusSlotId ? WeekGameTime : GameTime,
                         everyDayAward.Desc, everyDayAward.Type, everyDayAward.ItemId,
                         everyDayAward.Data, everyDayAward.Img));
                 }
-                Trigger.ClientEvent(player, "client.rewardslist.day.init", JsonConvert.SerializeObject(playerAwards));
+                var finished = DateTime.Now;
+                if (!DailyRewardCalendarRules.ScopeMatches(characterData.UUID, Main.WeekInfo, finished, actor, currentWeek, DailyRewardCalendarRules.DateKey(today)))
+                { CalendarError(player, actor, request); return; }
+                Trigger.ClientEvent(player, "client.rewardslist.day.init", JsonConvert.SerializeObject(playerAwards), actor, request,
+                    currentWeek, DailyRewardCalendarRules.DateKey(today), DailyRewardCalendarRules.SnapshotLifetimeMs(finished));
             }
             catch (Exception e)
             {
                 Log.Write($"OnRewardsList Exception: {e}");
+                CalendarError(player, actor, request);
             }
         }
 
         [RemoteEvent("server.rl.day.take")]
-        public static void OnTakeDay(ExtPlayer player, int slotId)
+        public static void OnTakeDay(ExtPlayer player, int slotId, int actor, int week, string date, int request)
         {
+            if (!CalendarActorMatches(player, actor, request)) return;
             if (!FunctionsAccess.IsWorking("everydayaward2"))
             {
-                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.FunctionOffByAdmins), 3000);
+                CalendarError(player, actor, request);
                 return;
             }
 
             try
             {
                 if (!DailyRewardCalendarRules.IsCalendarSlot(slotId) || !UpdateCalendarContext(player) ||
-                    slotId >= EverydayAwardsData.Count) return;
+                    slotId >= EverydayAwardsData.Count || EverydayAwardsData[slotId].Day != slotId + 1 ||
+                    EverydayAwardsData.Count(x => x.Day == slotId + 1) != 1) { CalendarError(player, actor, request); return; }
                 var accountData = player.GetAccountData();
                 var characterData = player.GetCharacterData();
+                var now = DateTime.Now;
+                // A click from yesterday, a different character, or a previous week must never claim a new reward.
+                if (InitDayOfWeek != now.DayOfWeek || !DailyRewardCalendarRules.ScopeMatches(characterData.UUID, Main.WeekInfo, now, actor, week, date))
+                { PublishCalendar(player, actor, request); return; }
                 // Only the current day or the separately eligible weekly slot may be claimed.
-                int status = DailyRewardCalendarRules.Status(slotId, WeekToInt[InitDayOfWeek],
+                int status = DailyRewardCalendarRules.Status(slotId, WeekToInt[now.DayOfWeek],
                     Convert.ToBoolean(accountData.ReceivedAward[slotId]), characterData.Time.TodayTime,
                     characterData.Time.WeekTime, GameTime, WeekGameTime);
                 if (status != 2)
@@ -369,17 +402,18 @@ namespace NeptuneEvo.Events
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyEveryDayGet), 3000);
                     else if (status == 4 && slotId != WeekBonusSlotId)
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Everyday6h), 3000);
-                    OnRewardsList(player);
+                    PublishCalendar(player, actor, request);
                     return;
                 }
                 accountData.ReceivedAward[slotId] = 1;
                 GiveBonus(player, slotId);
                 Accounts.Save.Repository.SaveReceived(player);
-                OnRewardsList(player);
+                PublishCalendar(player, actor, request);
             }
             catch (Exception e)
             {
                 Log.Write($"OnTakeDay Exception: {e}");
+                CalendarError(player, actor, request);
             }
         }
 

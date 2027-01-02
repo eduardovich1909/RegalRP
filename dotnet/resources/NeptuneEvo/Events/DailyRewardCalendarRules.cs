@@ -8,6 +8,12 @@ namespace NeptuneEvo.Events
     public static class DailyRewardCalendarRules
     {
         public const int WeeklySlot = 7;
+        public const int MaximumSnapshotLifetimeMs = 90000;
+
+        public static string DateKey(DateTime now) => now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        public static int SnapshotLifetimeMs(DateTime now) => (int)Math.Max(0, Math.Min(MaximumSnapshotLifetimeMs, (now.Date.AddDays(1) - now).TotalMilliseconds));
+        public static bool ScopeMatches(int currentActor, int currentWeek, DateTime now, int actor, int week, string date)
+            => currentActor > 0 && currentActor == actor && currentWeek == week && String.Equals(DateKey(now), date, StringComparison.Ordinal);
 
         public static bool IsCalendarSlot(int slot) => slot >= 0 && slot <= WeeklySlot;
 
