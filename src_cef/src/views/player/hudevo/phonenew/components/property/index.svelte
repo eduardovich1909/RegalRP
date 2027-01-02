@@ -13,10 +13,10 @@
     let catalog={state:'loading',scope:null,rows:[]}, selectedView='PropertyList',selectedId=null;
     let generation=0, destroyed=false, timeout;
     function failure(){catalog={state:'error',scope:null,rows:[]};selectedView='PropertyList';selectedId=null;}
-    function load(){
+    function load(force=false){
         catalog={state:'loading',scope:null,rows:[]};selectedView='PropertyList';selectedId=null;generation++;
         clearTimeout(timeout);timeout=setTimeout(()=>{if(!destroyed&&catalog.state==='loading')failure();},10000);
-        executeClientToGroup('loadProperty');
+        executeClientToGroup('loadProperty',force===true);
     }
     async function read(){
         const seq=++generation;
@@ -31,20 +31,19 @@
         }catch{if(!destroyed&&seq===generation){clearTimeout(timeout);failure();}}
     }
     function select(row){if(catalog.state!=='ready'||catalog.scope!==$charUUID||!catalog.rows.some(x=>x.type===row.type&&x.id===row.id))return;selectedId=row.id;selectedView=row.type===0?'Houses':'Business';}
-    function onSelectedView(){load();}
+    function onSelectedView(){load(true);}
     $: if(catalog.state==='ready'&&catalog.scope!==$charUUID)failure();
     addListernEvent('phoneMainPropertyLoad',read);
-    onMount(load);
-    onDestroy(()=>{destroyed=true;generation++;clearTimeout(timeout);executeClient('client.phone.cancelProperty');});
+    onMount(()=>load());
+    onDestroy(()=>{destroyed=true;generation++;clearTimeout(timeout);executeClient('client.phone.cancelProperty',selectedView!=='PropertyList');});
 </script>
 <div class="newphone__rent regal-property" id="regal-property">
     <Header light={true}/>
     <div class="regal-property-content">
         {#if selectedView==='PropertyList'}
             <h2>Имущество</h2>
-            {#if catalog.state==='loading'}<div class="rp-empty" role="status">Загрузка имущества…</div>
-            {:else if catalog.state==='error'}<div class="rp-empty" role="status"><strong>Не удалось загрузить имущество</strong><button type="button" data-keyboard-control class="rp-action" onclick={load} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>Повторить</button></div>
-            {:else}<PropertyList propertyList={catalog.rows} onSelect={select}/>{/if}
+            {#if catalog.state==='error'}<div class="rp-empty" role="status"><strong>Не удалось загрузить имущество</strong><button type="button" data-keyboard-control class="rp-action" onclick={()=>load(true)} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>Повторить</button></div>
+            {:else if catalog.state==='ready'}<PropertyList propertyList={catalog.rows} onSelect={select}/>{/if}
         {:else}
             {#if selectedView==='Business'}<header class="rp-detail-title"><button type="button" data-keyboard-control aria-label="Назад к имуществу" onclick={onSelectedView} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>‹</button><strong>Бизнес № {selectedId}</strong></header>{/if}
             {#key selectedId}

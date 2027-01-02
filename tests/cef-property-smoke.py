@@ -31,6 +31,8 @@ with sync_playwright() as p:
   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(123);window.hudStore.isHudNewPhone(true)")
   phone=page.locator('#newphone');phone.get_by_role('button',name='Разблокировать телефон',exact=True).click();phone.get_by_role('button',name='Имущество',exact=True).click()
   root=phone.locator('#regal-property');cards=root.locator('.rp-item');cards.first.wait_for();assert cards.count()==3
+  assert root.get_by_text('Загрузка имущества…',exact=True).count()==0
+  assert page.evaluate("window.__regalCalls.some(c=>c[0]==='client.phone.loadProperty'&&c[1]===false)")
   assert cards.first.get_by_text('Подселённый',exact=True).count()==1
   assert root.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(0, 0, 0)'
   assert cards.first.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(28, 28, 30)'
@@ -43,11 +45,12 @@ with sync_playwright() as p:
   if snapshot:phone.locator('.newphone__image').screenshot(path=f'{snapshot}/house-{width}.png')
   # Actual owner views: authoritative data and capabilities, no optimistic mutation.
   root.get_by_role('button',name='Назад к имуществу',exact=True).click();cards.first.wait_for()
+  assert page.evaluate("window.__regalCalls.some(c=>c[0]==='client.phone.loadProperty'&&c[1]===true)")
   page.evaluate("""window.__houseSnapshot={houseData:{id:128,scope:123,isOwner:true,price:240000,sellPrice:96000},menuAccess:['roommates','upgrades','removeall','sell'],residentsData:{Alex_Morgan:{Date:'2026-12-30T18:25:00Z',isFurniture:false,isPark:true},Daniel_Reed:{Date:'2026-12-31T21:15:00Z',isFurniture:true,isPark:false}},residentActions:{Alex_Morgan:['isFurniture','isPark','dell'],Daniel_Reed:['isFurniture','isPark','dell']},upgradeActions:[1,2],revision:2,residentResult:null};window.__catalog.rows[0].isOwner=true;""")
   # Reload to pick up server owner catalogue; retain only actual capabilities.
   page.evaluate("window.listernEvent('phoneMainPropertyLoad')")
   cards.first.get_by_text('Личный',exact=True).wait_for();cards.first.click();root.get_by_text('Дом №128',exact=True).wait_for()
-  assert root.get_by_role('button',name='Жильцы',exact=False).count()==1
+  root.get_by_role('button',name='Жильцы',exact=False).wait_for();assert root.get_by_role('button',name='Жильцы',exact=False).count()==1
   assert root.get_by_role('button',name='Открыть / закрыть',exact=False).count()==0
   if snapshot:phone.locator('.newphone__image').screenshot(path=f'{snapshot}/house-owner-{width}.png')
   root.get_by_role('button',name='Жильцы',exact=False).click()

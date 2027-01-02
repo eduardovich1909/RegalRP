@@ -19,13 +19,15 @@ namespace NeptuneEvo.Players.Phone.Property
                 var session=player.GetSessionData();
                 var account=player.GetAccountData();
                 var character=player.GetCharacterData();
-                if(session==null||account==null||character==null||!session.IsConnect||!character.IsSpawned||
+                if(session==null||account==null||character==null||!session.IsConnect||!session.LoggedIn||!character.IsSpawned||
                    !ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player))
+                {Trigger.ClientEvent(player,"client.phone.propertyError",request);return;}
+                if(!session.PropertyReadRequests.TryStart(Environment.TickCount64,out _))
                 {Trigger.ClientEvent(player,"client.phone.propertyError",request);return;}
                 lock(Character.Change.Repository.Gate)
                 {
                     if(!player.Exists||!ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetAccountData(),account)||
-                       !ReferenceEquals(player.GetCharacterData(),character)||!session.IsConnect||!character.IsSpawned||
+                       !ReferenceEquals(player.GetCharacterData(),character)||!session.IsConnect||!session.LoggedIn||!character.IsSpawned||
                        session.Name!=player.Name||!ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player))
                     {if(player.Exists)Trigger.ClientEvent(player,"client.phone.propertyError",request);return;}
                     var rows=new List<List<object>>();
