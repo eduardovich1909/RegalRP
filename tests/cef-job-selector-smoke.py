@@ -33,13 +33,18 @@ with sync_playwright() as p:
   assert root.evaluate("e=>getComputedStyle(e).backgroundColor")=='rgba(0, 0, 0, 0)'
   assert root.evaluate("e=>getComputedStyle(e).pointerEvents")=='none'
   page.wait_for_function("Array.from(document.querySelectorAll('#regal-jobselector .regal-job-art img')).every(i=>i.complete&&i.naturalWidth>0)")
-  urls=cards.locator('img').evaluate_all("imgs=>imgs.map(i=>i.getAttribute('src'))")
+  urls=cards.locator('img.regal-job-subject').evaluate_all("imgs=>imgs.map(i=>i.getAttribute('src'))")
   assert len(set(urls))==8 and all('/jobselector/assets/images/' in url or '/inventoryItems/vehicle/' in url for url in urls)
+  scenes=cards.locator('img.regal-job-environment').evaluate_all("imgs=>imgs.map(i=>i.getAttribute('src'))")
+  assert len(set(scenes))==8 and all('/help/images/' in url for url in scenes)
+  assert cards.locator('.regal-job-art').evaluate_all("arts=>new Set(arts.map(a=>a.style.getPropertyValue('--job-tint'))).size===8")
+  assert cards.locator('img.regal-job-subject').evaluate_all("imgs=>imgs.every(i=>Number(getComputedStyle(i).zIndex)>Number(getComputedStyle(i.previousElementSibling).zIndex))")
+
   assert cards.locator('.regal-job-duty').count()==8
   assert cards.locator('.regal-job-pay strong').count()==8
   assert root.get_by_text('Права B',exact=True).count()==3
   assert root.get_by_text('Права C',exact=True).count()==3
-  assert cards.locator('img:not(.vehicle)').evaluate_all("imgs=>imgs.every(i=>getComputedStyle(i).clipPath.startsWith('polygon('))")
+  assert cards.locator('img.regal-job-subject:not(.vehicle)').evaluate_all("imgs=>imgs.every(i=>getComputedStyle(i).clipPath.startsWith('polygon('))")
   assert cards.locator('img.electrician,img.postal').evaluate_all("imgs=>imgs.every(i=>{const r=i.getBoundingClientRect(),art=i.parentElement.getBoundingClientRect();return r.top+.142*r.height>art.top+4})"),'character head must not be clipped'
 
   for id in [1,5,2,3,4,8,6,7]:

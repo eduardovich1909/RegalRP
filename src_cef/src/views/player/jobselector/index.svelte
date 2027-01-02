@@ -12,6 +12,16 @@
     import postal from './assets/images/pochta.svg';
     import mechanic from './assets/images/mechanic.svg';
     import truck from './assets/images/truck.svg';
+    // These eight backgrounds are original GTA work-location photos already
+    // packaged for the in-game job help pages, not generated illustrations.
+    import electricalRoom from '../help/images/electric2.jpg';
+    import park from '../help/images/gazon2.jpg';
+    import postOffice from '../help/images/post.jpg';
+    import taxiDepot from '../help/images/taxi3.jpg';
+    import busTerminal from '../help/images/bus2.jpg';
+    import workshop from '../help/images/mech.jpg';
+    import freightYard from '../help/images/daln.jpg';
+    import armoredDepot from '../help/images/inkas2.jpg';
 
     export let viewData;
     const vehicle = model => document.cloud + 'inventoryItems/vehicle/' + model + '.png';
@@ -19,14 +29,14 @@
     // Payment descriptions reflect the current server's calculation, not
     // hardcoded historical help-page amounts (Jobs/* and Taxi/Orders/Repository).
     const list = [
-        {name:translateText('player','Электрик'),jobid:1,image:electrician,art:'electrician',desc:'Обслуживать электрооборудование на точках.',pay:'За каждую точку'},
-        {name:translateText('player','Газонокосильщик'),jobid:5,image:vehicle('mower'),desc:'Косить газоны по заданному маршруту.',pay:'За каждую точку'},
-        {name:translateText('player','Почтальон'),jobid:2,image:postal,art:'postal',desc:'Развозить посылки по адресам.',pay:'За доставку, по расстоянию',license:'B'},
-        {name:translateText('player','Таксист'),jobid:3,image:vehicle('taxi'),desc:'Принимать заказы и возить пассажиров.',pay:'За пройденное расстояние',license:'B'},
-        {name:translateText('player','Водитель автобуса'),jobid:4,image:vehicle('bus'),desc:'Следовать маршруту и останавливаться на остановках.',pay:'За точку, по маршруту',license:'C'},
-        {name:translateText('player','Автомеханик'),jobid:8,image:mechanic,art:'mechanic',desc:'Ремонтировать и заправлять транспорт игроков.',pay:'За подтверждённую услугу',license:'B'},
-        {name:translateText('player','Дальнобойщик'),jobid:6,image:truck,art:'truck',desc:'Доставлять партии товаров предприятиям.',pay:'За заказ, по товару и объёму',license:'C'},
-        {name:translateText('player','Инкассатор'),jobid:7,image:vehicle('stockade'),desc:'Развозить денежные сумки по банкоматам.',pay:'За доставку, по расстоянию',license:'C'}
+        {name:translateText('player','Электрик'),jobid:1,image:electrician,art:'electrician',scene:electricalRoom,tint:'242,184,87',desc:'Обслуживать электрооборудование на точках.',pay:'За каждую точку'},
+        {name:translateText('player','Газонокосильщик'),jobid:5,image:vehicle('mower'),scene:park,tint:'92,171,81',desc:'Косить газоны по заданному маршруту.',pay:'За каждую точку'},
+        {name:translateText('player','Почтальон'),jobid:2,image:postal,art:'postal',scene:postOffice,tint:'232,159,70',desc:'Развозить посылки по адресам.',pay:'За доставку, по расстоянию',license:'B'},
+        {name:translateText('player','Таксист'),jobid:3,image:vehicle('taxi'),scene:taxiDepot,tint:'245,199,90',desc:'Принимать заказы и возить пассажиров.',pay:'За пройденное расстояние',license:'B'},
+        {name:translateText('player','Водитель автобуса'),jobid:4,image:vehicle('bus'),scene:busTerminal,tint:'208,105,84',desc:'Следовать маршруту и останавливаться на остановках.',pay:'За точку, по маршруту',license:'C'},
+        {name:translateText('player','Автомеханик'),jobid:8,image:mechanic,art:'mechanic',scene:workshop,tint:'220,132,70',desc:'Ремонтировать и заправлять транспорт игроков.',pay:'За подтверждённую услугу',license:'B'},
+        {name:translateText('player','Дальнобойщик'),jobid:6,image:truck,art:'truck',scene:freightYard,tint:'88,157,210',desc:'Доставлять партии товаров предприятиям.',pay:'За заказ, по товару и объёму',license:'C'},
+        {name:translateText('player','Инкассатор'),jobid:7,image:vehicle('stockade'),scene:armoredDepot,tint:'94,185,137',desc:'Развозить денежные сумки по банкоматам.',pay:'За доставку, по расстоянию',license:'C'}
     ];
     $: levels=jobLevels(viewData);
     $: cards=list.map(job=>({...job,...jobState(levels,job.jobid,$charLVL,$charWorkID)}));
@@ -47,8 +57,9 @@
         <div class="regal-job-grid">
             {#each cards as job (job.jobid)}
                 <article class="regal-job-card" class:locked={!job.eligible} data-job-id={job.jobid}>
-                    <div class="regal-job-art">
-                        <img src={job.image} alt="" class={job.art || 'vehicle'}/>
+                    <div class="regal-job-art" style={'--job-tint:'+job.tint}>
+                        <img src={job.scene} alt="" class="regal-job-environment"/>
+                        <img src={job.image} alt="" class={'regal-job-subject '+(job.art || 'vehicle')}/>
                         {#if job.current}<span class="regal-job-current"><span aria-hidden="true"></span>Текущая работа</span>{/if}
                     </div>
                     <div class="regal-job-body">

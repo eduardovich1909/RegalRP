@@ -78,26 +78,55 @@
 #regal-jobselector .regal-job-art {
     position: relative;
     min-height: 160px;
-    background: radial-gradient(ellipse at 50% 78%, #424246 0%, #303034 40%, #222225 100%);
+    background: #1e2022; isolation: isolate;
     overflow: hidden;
 }
-#regal-jobselector .regal-job-art img {
-    display: block; width: 100%; height: 100%; object-fit: contain;
-    filter: drop-shadow(0 8px 5px #0004);
+#regal-jobselector .regal-job-environment {
+    position: absolute; inset: 0;
+    display: block; width: 100%; height: 100%; object-fit: cover;
+    transform: scale(1.045);
+    filter: brightness(.84) saturate(.78) contrast(1.05) blur(1.2px);
+    z-index: 0;
 }
-#regal-jobselector .regal-job-art .vehicle { position: absolute; inset: 0; padding: 8px 9px; }
-#regal-jobselector .regal-job-art img:not(.vehicle) {
+#regal-jobselector .regal-job-art::before {
+    content: ''; position: absolute; inset: 0; z-index: 1;
+    background:
+        radial-gradient(ellipse at 48% 49%, rgba(var(--job-tint), .18) 0%, transparent 65%),
+        linear-gradient(180deg, #1112 5%, #1115 48%, #101113bd 100%);
+    pointer-events: none;
+}
+#regal-jobselector .regal-job-art::after {
+    content: ''; position: absolute; inset: 0; z-index: 3;
+    background: linear-gradient(90deg, #15151718 0%, transparent 72%, #24242680 100%);
+    pointer-events: none;
+}
+#regal-jobselector .regal-job-art .regal-job-subject {
+    z-index: 2; display: block; width: 100%; height: 100%; object-fit: contain;
+    filter: drop-shadow(0 5px 4px #0009);
+}
+#regal-jobselector .regal-job-art .vehicle { position: absolute; inset: 0; padding: 6px 7px; }
+#regal-jobselector .regal-job-card[data-job-id="5"] .vehicle { transform: scale(1.12); }
+#regal-jobselector .regal-job-art img.regal-job-subject:not(.vehicle) {
     position: absolute; width: 100%; height: auto; left: 50%; top: 50%;
     transform: translate(-50%,-50%) scale(1.98);
-    filter: brightness(1.22) contrast(1.04);
+    filter: brightness(1.28) contrast(1.04);
 }
-#regal-jobselector .regal-job-art img.electrician { clip-path: polygon(46.18% 19.09%, 46.82% 16.24%, 48.89% 14.81%, 50.96% 15.38%, 52.39% 17.95%, 52.87% 21.65%, 52.87% 28.49%, 51.75% 33.05%, 51.75% 35.61%, 54.62% 37.89%, 57.96% 40.46%, 60.67% 45.01%, 62.58% 54.42%, 64.01% 66.38%, 65.76% 79.20%, 65.61% 91.17%, 64.81% 100.00%, 37.42% 100.00%, 37.26% 92.88%, 36.31% 84.05%, 36.94% 73.22%, 37.74% 60.40%, 38.85% 47.86%, 40.45% 42.45%, 44.27% 39.60%, 46.34% 35.33%, 46.66% 33.33%, 45.54% 28.77%, 45.38% 22.79%); top: -15px; width: 155%; transform: translateX(-50%); }
-#regal-jobselector .regal-job-art img.postal { clip-path: polygon(45.06% 18.52%, 45.86% 15.67%, 48.09% 14.53%, 50.48% 14.81%, 52.07% 15.95%, 53.03% 18.52%, 53.03% 22.79%, 52.55% 29.91%, 51.75% 33.62%, 53.18% 35.04%, 55.73% 37.61%, 58.28% 39.03%, 59.71% 42.17%, 60.99% 47.86%, 63.38% 58.69%, 63.54% 68.09%, 64.17% 77.21%, 64.65% 83.19%, 63.69% 90.31%, 61.78% 96.01%, 59.08% 100.00%, 39.97% 100.00%, 39.01% 94.87%, 37.90% 92.88%, 37.10% 88.03%, 37.26% 80.06%, 38.22% 70.66%, 38.22% 63.82%, 39.33% 50.71%, 40.29% 43.30%, 41.72% 39.89%, 44.75% 37.89%, 46.50% 34.19%, 45.70% 30.77%, 45.06% 24.22%); top: -15px; width: 155%; transform: translateX(-50%); }
+#regal-jobselector .regal-job-art img.regal-job-subject.electrician { clip-path: polygon(46.18% 19.09%, 46.82% 16.24%, 48.89% 14.81%, 50.96% 15.38%, 52.39% 17.95%, 52.87% 21.65%, 52.87% 28.49%, 51.75% 33.05%, 51.75% 35.61%, 54.62% 37.89%, 57.96% 40.46%, 60.67% 45.01%, 62.58% 54.42%, 64.01% 66.38%, 65.76% 79.20%, 65.61% 91.17%, 64.81% 100.00%, 37.42% 100.00%, 37.26% 92.88%, 36.31% 84.05%, 36.94% 73.22%, 37.74% 60.40%, 38.85% 47.86%, 40.45% 42.45%, 44.27% 39.60%, 46.34% 35.33%, 46.66% 33.33%, 45.54% 28.77%, 45.38% 22.79%); top: -20px; width: 180%; transform: translateX(-50%); }
+#regal-jobselector .regal-job-art img.regal-job-subject.postal { clip-path: polygon(45.06% 18.52%, 45.86% 15.67%, 48.09% 14.53%, 50.48% 14.81%, 52.07% 15.95%, 53.03% 18.52%, 53.03% 22.79%, 52.55% 29.91%, 51.75% 33.62%, 53.18% 35.04%, 55.73% 37.61%, 58.28% 39.03%, 59.71% 42.17%, 60.99% 47.86%, 63.38% 58.69%, 63.54% 68.09%, 64.17% 77.21%, 64.65% 83.19%, 63.69% 90.31%, 61.78% 96.01%, 59.08% 100.00%, 39.97% 100.00%, 39.01% 94.87%, 37.90% 92.88%, 37.10% 88.03%, 37.26% 80.06%, 38.22% 70.66%, 38.22% 63.82%, 39.33% 50.71%, 40.29% 43.30%, 41.72% 39.89%, 44.75% 37.89%, 46.50% 34.19%, 45.70% 30.77%, 45.06% 24.22%); top: -20px; width: 180%; transform: translateX(-50%); }
 #regal-jobselector .regal-job-art .mechanic { clip-path: polygon(31.37% 48.43%, 34.71% 46.44%, 38.69% 43.87%, 41.56% 39.60%, 44.75% 36.18%, 49.52% 34.76%, 54.94% 34.19%, 59.71% 34.47%, 62.10% 36.18%, 64.81% 40.74%, 66.24% 44.44%, 68.95% 45.30%, 71.02% 46.72%, 71.02% 58.12%, 70.06% 63.25%, 68.63% 66.95%, 67.04% 68.66%, 65.76% 68.38%, 64.97% 62.68%, 62.10% 65.53%, 60.03% 67.24%, 58.28% 73.50%, 56.37% 76.64%, 53.98% 77.78%, 51.59% 76.35%, 50.48% 72.36%, 33.44% 71.51%, 30.41% 69.52%, 29.14% 66.10%, 28.98% 60.40%, 29.30% 54.13%, 30.25% 50.43%);  }
-#regal-jobselector .regal-job-art .truck { filter: brightness(1.46) contrast(1.04); clip-path: polygon(40.45% 43.59%, 41.24% 36.18%, 42.36% 34.76%, 44.90% 32.76%, 45.22% 27.35%, 49.04% 25.36%, 53.66% 25.36%, 56.21% 25.36%, 59.55% 25.64%, 61.94% 26.78%, 62.74% 48.72%, 63.54% 51.85%, 64.49% 53.85%, 67.83% 55.84%, 68.63% 60.40%, 68.79% 65.53%, 67.68% 68.38%, 65.61% 68.66%, 63.69% 68.95%, 62.26% 67.81%, 61.46% 70.66%, 59.55% 73.79%, 57.96% 75.50%, 55.73% 75.21%, 54.30% 72.36%, 35.35% 72.08%, 34.24% 70.94%, 33.28% 68.09%, 32.17% 66.38%, 32.01% 61.54%, 32.96% 54.42%, 34.71% 53.28%, 34.87% 44.16%);  }
+#regal-jobselector .regal-job-art img.regal-job-subject.truck { filter: brightness(1.55) contrast(1.03); clip-path: polygon(40.45% 43.59%, 41.24% 36.18%, 42.36% 34.76%, 44.90% 32.76%, 45.22% 27.35%, 49.04% 25.36%, 53.66% 25.36%, 56.21% 25.36%, 59.55% 25.64%, 61.94% 26.78%, 62.74% 48.72%, 63.54% 51.85%, 64.49% 53.85%, 67.83% 55.84%, 68.63% 60.40%, 68.79% 65.53%, 67.68% 68.38%, 65.61% 68.66%, 63.69% 68.95%, 62.26% 67.81%, 61.46% 70.66%, 59.55% 73.79%, 57.96% 75.50%, 55.73% 75.21%, 54.30% 72.36%, 35.35% 72.08%, 34.24% 70.94%, 33.28% 68.09%, 32.17% 66.38%, 32.01% 61.54%, 32.96% 54.42%, 34.71% 53.28%, 34.87% 44.16%);  }
+#regal-jobselector .regal-job-card[data-job-id="1"] .regal-job-environment { object-position: 51% 48%; }
+#regal-jobselector .regal-job-card[data-job-id="5"] .regal-job-environment { object-position: 48% 71%; }
+#regal-jobselector .regal-job-card[data-job-id="2"] .regal-job-environment { object-position: 51% 41%; }
+#regal-jobselector .regal-job-card[data-job-id="3"] .regal-job-environment { object-position: 54% 65%; }
+#regal-jobselector .regal-job-card[data-job-id="4"] .regal-job-environment { object-position: 52% 64%; }
+#regal-jobselector .regal-job-card[data-job-id="8"] .regal-job-environment { object-position: 57% 48%; }
+#regal-jobselector .regal-job-card[data-job-id="6"] .regal-job-environment { object-position: 54% 56%; }
+#regal-jobselector .regal-job-card[data-job-id="7"] .regal-job-environment { object-position: 50% 56%; }
 #regal-jobselector .regal-job-card.locked .regal-job-art img { opacity: 1; }
 #regal-jobselector .regal-job-current {
     position: absolute;
+    z-index: 4;
     bottom: 9px;
     left: 9px;
     border-radius: 5px;
