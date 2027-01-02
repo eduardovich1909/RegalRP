@@ -51,6 +51,8 @@ with sync_playwright() as p:
   page.evaluate("window.charStore.charUUID(77)");zone.wait_for(state='detached')
   page.evaluate("window.hudStore.greenZone(true)");zone.wait_for();assert_above_map()
   assert daily.locator('.regal-online-reward-title').evaluate("e=>getComputedStyle(e).backgroundImage") != quest.evaluate("e=>getComputedStyle(e).backgroundImage")
+  stack=page.locator('.hudevo__quests').bounding_box(); hints=page.locator('.regal-key-hints').bounding_box()
+  assert hints['y'] >= stack['y']+stack['height']+8, 'key hints overlap pinned quests'
   if shots:
    # Presentation fixture only: use existing project game/radar art, not live GTA.
    page.evaluate("""()=>{window.keysStore.updateName(62,114);window.keysStore.updateName(12,73);window.keysStore.updateName(9,69);window.keysStore.updateName(30,38);window.charStore.charMoney(2450);window.charStore.charBankMoney(38500);window.hudStore.worldWeather('CLEAR');}""")

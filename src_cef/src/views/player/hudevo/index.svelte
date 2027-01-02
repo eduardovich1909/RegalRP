@@ -48,6 +48,7 @@
 
 
     let SelectPopup = "";
+    let topStackHeight = 0;
 
     let screenX = 0;
     let screenY = 0;
@@ -222,9 +223,11 @@
         </div>
     </div>
     <div class="hudevo__right">
-        <div class="box-flex flex-start justify-start"><Gift {SafeSone}/><PlayerInfo {SafeSone}/></div>
-        <Quest />
-        <div class="regal-key-hints"><ButtonsInfo /></div>
+        <div class="regal-hud-top-stack" bind:clientHeight={topStackHeight}>
+            <div class="box-flex flex-start justify-start"><Gift {SafeSone}/><PlayerInfo {SafeSone}/></div>
+            <Quest />
+        </div>
+        <div class="regal-key-hints" style:top={'max(36%, '+(topStackHeight+12)+'px)'}><ButtonsInfo /></div>
         <!-- <Lobby /> -->
         <AdminInfo />
         <BizWar />
@@ -250,6 +253,7 @@
     <Walkietalkie />
 </div>
 <style>
+.regal-hud-top-stack {display:flex;flex-direction:column;align-items:flex-end;max-width:100%;}
 .hudevo__map {position:relative;flex-shrink:0;}
 .regal-zone-pill{position:absolute;bottom:calc(100% + 6px);left:0;pointer-events:none;display:inline-flex;align-items:center;align-self:flex-start;gap:6px;padding:4px 8px;width:max-content;max-width:100%;box-sizing:border-box;background:rgba(17,34,24,.75);border:1px solid rgba(115,180,139,.45);border-radius:6px;color:#b8dfc2;font:600 clamp(10px,.72vw,13px)/1.2 'Regal Inter',Inter,Arial,sans-serif;text-shadow:0 1px 2px #07140c;white-space:nowrap}
 .regal-zone-pill svg{width:16px;height:16px;flex:none;color:#94cc9f}
