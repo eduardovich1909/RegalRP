@@ -557,6 +557,16 @@ namespace NeptuneEvo.MoneySystem
             }
         }
 
+        private static bool InCashAtmScope(ExtPlayer player,NeptuneEvo.Accounts.Models.AccountData account,CharacterData character,SessionData session)
+        {
+            if(player==null||!player.Exists||account==null||character==null||session==null||!session.IsConnect||
+                !session.BalanceWritesOpen||character.PurchaseProgressUncertain||!character.IsSpawned||player.Dimension!=0||
+                !ReferenceEquals(player.GetSessionData(),session)||!ReferenceEquals(player.GetAccountData(),account)||
+                !ReferenceEquals(player.GetCharacterData(),character)||!ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player)||
+                !session.ATMData.CashEntry.Matches(character.UUID,character.Bank,account,character,session,out int index))return false;
+            return index>=0&&index<ATMs.Count&&player.Position.DistanceTo(ATMs[index])<=4;
+        }
+
         [Interaction(ColShapeEnums.Atm)]
         public static void OnAtm(ExtPlayer player, int _)
         {
@@ -576,9 +586,12 @@ namespace NeptuneEvo.MoneySystem
                     return;
                 }
                 var session=player.GetSessionData();
-                if(session==null)return;
+                var account=player.GetAccountData();
+                if(session==null||account==null||_<0||_>=ATMs.Count||player.Dimension!=0||
+                    player.Position.DistanceTo(ATMs[_])>4||
+                    !session.ATMData.CashEntry.Open(characterData.UUID,characterData.Bank,_,account,characterData,session))return;
                 session.ATMData.Type=-1;session.ATMData.ClearBusinessSelection();session.PendingAtmTransfer.Clear();
-                Trigger.ClientEvent(player, "setatm", characterData.Bank.ToString(), player.Name, Bank.GetBalance(characterData.Bank).ToString(), "");
+                Trigger.ClientEvent(player, "setatm", characterData.Bank.ToString(), player.Name, Bank.GetBalance(characterData.Bank).ToString(), "",characterData.UUID,characterData.Money.ToString());
                 Trigger.ClientEvent(player, "openatm");
                 //Trigger.PlayAnimation(player, "amb@prop_human_atm@female@enter", "enter", 2);
                 BattlePass.Repository.UpdateReward(player, 39);
@@ -648,9 +661,36 @@ namespace NeptuneEvo.MoneySystem
                     case 1:
                     {
                         bool deposit=type==0;
-                        var result=NeptuneEvo.Database.Models.Money.CommitAtmCash(player,deposit,amount);
-                        if(result==null){Bank.BankNotify(player,Bank.BankNotifyType.PayError,"");return;}
-                        if(deposit)Trigger.ClientEvent(player,"closeatm");
+                        string token=args.Length>1?Convert.ToString(args[1]):null;
+                        if(token==null||!Guid.TryParseExact(token,"N",out _))return;
+                        // Replay/stale packets are never allowed to overwrite a
+                        // pending or successful receipt for the current token.
+                        if(!sessionData.ATMData.CashEntry.Take(type,token,Environment.TickCount64))return;
+                        NeptuneEvo.Database.AtmCashResult result=null;
+                        bool unexpected=false;
+                        try
+                        {
+                            if(InCashAtmScope(player,accountData,characterData,sessionData))
+                                result=NeptuneEvo.Database.Models.Money.CommitAtmCash(player,deposit,amount);
+                        }
+                        catch(Exception e){unexpected=true;Bank.Log.Write($"ATM cash result uncertain: {e.GetType().Name}",nLog.Type.Error);}
+                        finally{sessionData.ATMData.Type=-1;sessionData.ATMData.CashEntry.Finish();}
+                        if(!ReferenceEquals(player.GetSessionData(),sessionData)||!ReferenceEquals(player.GetCharacterData(),characterData)||
+                            !ReferenceEquals(player.GetAccountData(),accountData)||!sessionData.IsConnect)return;
+                        if(result==null)
+                        {
+                            string status=unexpected||!sessionData.BalanceWritesOpen||characterData.PurchaseProgressUncertain?"uncertain":"rejected";
+                            Trigger.ClientEvent(player,"atmCashResult",token,status,0,-1,-1,characterData.UUID);
+                            Bank.BankNotify(player,Bank.BankNotifyType.PayError,"");
+                            return;
+                        }
+                        // Explicit committed receipt and direct projection for this
+                        // exact actor; no successful deposit silently closes the ATM.
+                        Trigger.ClientEvent(player,"client.charStore.Money",result.CashAfter);
+                        Trigger.ClientEvent(player,"client.charStore.BankMoney",result.BankAfter);
+                        Trigger.ClientEvent(player,"atmCashResult",token,"committed",result.Amount,result.CashAfter,result.BankAfter,characterData.UUID);
+                        Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,
+                            deposit?$"На счёт зачислено ${result.Amount}.":$"Вы сняли ${result.Amount}.",3500);
                         player.Eval($"mp.game.audio.playSoundFrontend(-1, \"Bus_Schedule_Pickup\", \"DLC_PRISON_BREAK_HEIST_SOUNDS\", true);");
                         if(characterData.AdminLVL<=7)
                         {
@@ -778,6 +818,7 @@ namespace NeptuneEvo.MoneySystem
                 int index = Convert.ToInt32(args[1]);
                 if (index == -1)
                 {
+                    sessionData.ATMData.CashEntry.Close();
                     sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();sessionData.PendingAtmTransfer.Clear();
                     Trigger.ClientEvent(player, "closeatm");
                     Trigger.StopAnimation(player);
@@ -786,17 +827,22 @@ namespace NeptuneEvo.MoneySystem
                 switch (type)
                 {
                     case 1:
+                        sessionData.ATMData.CashEntry.ClearEntry();
                         sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();sessionData.PendingAtmTransfer.Clear();
                         switch (index)
                         {
                             case 0:
-                                Trigger.ClientEvent(player, "atmOpen", "[2,' ','Сумма внесения наличных']");
-                                sessionData.ATMData.Type = index;
-                                break;
                             case 1:
-                                Trigger.ClientEvent(player, "atmOpen", "[2,' ','Сумма для снятия']");
-                                sessionData.ATMData.Type = index;
+                            {
+                                if(!InCashAtmScope(player,accountData,characterData,sessionData))
+                                {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Подойдите к банкомату и откройте его заново.",3000);return;}
+                                string token=sessionData.ATMData.CashEntry.Issue(index,Environment.TickCount64);
+                                if(token==null)return;
+                                sessionData.ATMData.Type=index;
+                                Trigger.ClientEvent(player,"atmOpen",JsonConvert.SerializeObject(new object[]{2," ",
+                                    index==0?"Сумма внесения наличных":"Сумма для снятия",token}));
                                 break;
+                            }
                             case 2:
                                 if (Houses.HouseManager.GetHouse(player, true) == null)
                                 {
@@ -842,9 +888,10 @@ namespace NeptuneEvo.MoneySystem
                         }
                         break;
                     case 2:
+                        sessionData.ATMData.CashEntry.ClearEntry();
                         sessionData.ATMData.Type=-1;sessionData.ATMData.ClearBusinessSelection();sessionData.PendingAtmTransfer.Clear();
                         Trigger.ClientEvent(player, "atmOpen", "[1,0,0]");
-                        Trigger.ClientEvent(player, "setatm", characterData.Bank, player.Name, Bank.GetBalance(characterData.Bank), "");
+                        Trigger.ClientEvent(player, "setatm", characterData.Bank, player.Name, Bank.GetBalance(characterData.Bank), "",characterData.UUID,characterData.Money.ToString());
                         break;
                     case 3:
                     {
