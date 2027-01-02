@@ -28,7 +28,12 @@ namespace NeptuneEvo.Core
 
         // Existing REGAL road coordinates from the city's bus route, selected into a shorter exam.
         // Spawn and traffic clearance must also be checked in a real gameplay test before release.
-        private static readonly Vector3 Spawn = new Vector3(402.01562, -998.7102, 29.867247);
+        private static readonly (Vector3 Position, float Heading)[] Spawns = {
+            (new Vector3(402.01562, -998.7102, 29.867247), 308f),
+            // Previous waypoint on the same bus route, facing its next waypoint.
+            // Existing route remains intact; no checkpoint is skipped.
+            (new Vector3(354.1879, -1060.4279, 29.867931), 322f)
+        };
         private static readonly Vector3[] Route = {
             new Vector3(454.75784, -958.1483, 28.884958),
             new Vector3(503.65225, -890.3943, 26.0824),
@@ -99,12 +104,6 @@ namespace NeptuneEvo.Core
                         if (price <= 0 || Chars.UpdateData.CanIChange(player, price, true) != 255) return;
                         if (index < ExamModels.Length)
                         {
-                            if (NAPI.Pools.GetAllVehicles().Any(v => v.Exists && v.Dimension == 0 &&
-                                Point(v.Position).Distance(Point(Spawn)) < 8))
-                            {
-                                Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter, "Учебная площадка занята. Подождите, пока транспорт отъедет.", 5000);
-                                return;
-                            }
                             BeginExam(player, account, character, session, school, index, price);
                             return;
                         }
@@ -129,12 +128,37 @@ namespace NeptuneEvo.Core
             catch (Exception e) { Log.Write($"startDrivingCourse Exception: {e}"); }
         }
 
+        // Both native vehicles and other players can occupy the launch point.
+        // Do not move or delete them, or weaken the clearance for a blocked site.
+        private static ExamPosition[] SpawnObstacles(ExtPlayer player) =>
+            NAPI.Pools.GetAllVehicles().Where(v => v.Exists && v.Dimension == 0).Select(v => Point(v.Position))
+            .Concat(NAPI.Pools.GetAllPlayers().Where(p => p.Exists && p.Dimension == 0 && p != player).Select(p => Point(p.Position))).ToArray();
+
+        private static bool SpawnClear(ExtPlayer player, Vector3 position) =>
+            DrivingExamRules.TrySelectSpawn(new[] { Point(position) }, SpawnObstacles(player), out _);
+
         // Called on the RAGE main thread, with school -> account -> character locks.
         private static void BeginExam(ExtPlayer player, AccountData account, CharacterData character, SessionData session, DSchoolData school, int index, int price)
         {
+            if (!DrivingExamRules.TrySelectSpawn(Spawns.Select(s => Point(s.Position)).ToArray(),
+                SpawnObstacles(player), out int selected))
+            {
+                Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter,
+                    "Все места для учебного транспорта заняты. Оплата не списана. Попробуйте немного позже.", 5000);
+                return;
+            }
+            var spawn = Spawns[selected];
+            // Recheck the chosen point immediately before creation, while still
+            // on the main thread. If it became blocked, fail without a debit.
+            if (!SpawnClear(player, spawn.Position))
+            {
+                Notify.Send(player, NotifyType.Warning, NotifyPosition.BottomCenter,
+                    "Место для учебного транспорта занято. Оплата не списана. Попробуйте снова.", 5000);
+                return;
+            }
             int owner = character.UUID;
             var number = "S" + Guid.NewGuid().ToString("N").Substring(0, 7).ToUpperInvariant();
-            var vehicle = VehicleStreaming.CreateVehicle((uint)ExamModels[index], Spawn, 308f, 30, 30, number,
+            var vehicle = VehicleStreaming.CreateVehicle((uint)ExamModels[index], spawn.Position, spawn.Heading, 30, 30, number,
                 engine: false, dimension: 0, petrol: 9999, workdriv: owner, acc: VehicleAccess.School);
             if (vehicle == null)
             {
@@ -144,7 +168,7 @@ namespace NeptuneEvo.Core
             try
             {
                 school.Vehicle = vehicle;
-                var exam = new DrivingExamRules(Route.Select(Point).ToArray(), Point(Spawn), Environment.TickCount64);
+                var exam = new DrivingExamRules(Route.Select(Point).ToArray(), Point(spawn.Position), Environment.TickCount64);
                 school.OwnerUuid = owner;
                 school.License = (byte)index;
                 school.Check = 0;

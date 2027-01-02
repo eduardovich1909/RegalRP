@@ -36,6 +36,18 @@ class DrivingExamContract(unittest.TestCase):
         self.assertIn('if (!school.PaymentConfirmed) return;', self.school)
         self.assertRegex(self.school, r'lock \(school\)[\s\S]*?if \(school.IsDriving \|\| Environment.TickCount64 < school.NextAttemptAt\)')
 
+    def test_blocked_primary_can_try_source_backed_alternate_before_payment(self):
+        bus = source('dotnet/resources/NeptuneEvo/Jobs/Bus.cs')
+        for coordinates in ('402.01562, -998.7102, 29.867247', '354.1879, -1060.4279, 29.867931'):
+            self.assertIn(coordinates, bus)
+            self.assertIn(coordinates, self.school)
+        begin = self.school[self.school.index('private static void BeginExam'):self.school.index('private static void ShowCheckpoint')]
+        self.assertIn('TrySelectSpawn', self.school)
+        self.assertLess(begin.index('SpawnClear'), begin.index('VehicleStreaming.CreateVehicle'))
+        self.assertLess(begin.index('VehicleStreaming.CreateVehicle'), begin.index('Money.CommitDrivingExam'))
+        self.assertIn('Point(spawn.Position)', begin)
+        self.assertIn('Оплата не списана', begin)
+
     def test_cancel_disconnect_and_stale_timer_clear(self):
         self.assertIn('[Command("cancelexam")]', self.school)
         self.assertIn('[ServerEvent(Event.PlayerExitVehicle)]', self.school)

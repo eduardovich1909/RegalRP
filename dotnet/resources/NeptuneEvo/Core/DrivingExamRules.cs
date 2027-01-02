@@ -24,6 +24,26 @@ namespace NeptuneEvo.Core
         private ExamPosition previous, segmentStart;
         private long previousAt, segmentAt;
         private bool started, terminal, clockReset;
+        // Conservative clearance for the largest school vehicle (truck).
+        // No client positions/choice; the caller snapshots native obstacles.
+        internal static bool TrySelectSpawn(ExamPosition[] candidates, ExamPosition[] obstacles, out int selected)
+        {
+            selected = -1;
+            if (candidates == null || obstacles == null) return false;
+            foreach (var obstacle in obstacles)
+                if (!obstacle.IsFinite) return false;
+            for (int index = 0; index < candidates.Length; index++)
+            {
+                var candidate = candidates[index];
+                if (!candidate.IsFinite) continue;
+                bool blocked = false;
+                foreach (var obstacle in obstacles)
+                    if (candidate.Distance(obstacle) <= 12) { blocked = true; break; }
+                if (!blocked) { selected = index; return true; }
+            }
+            return false;
+        }
+
         public int NextCheckpoint { get; private set; }
         public bool HasStarted => started;
 
