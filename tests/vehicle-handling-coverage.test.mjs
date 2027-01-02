@@ -39,3 +39,38 @@ test('baseline inventory preserves per-hash identity, separate display labels an
   assert.equal(next.dlc.models.find(r=>r.model==='polbuffaloc').reviewGroup,'service-or-special');
   assert.equal(next.dlc.models.find(r=>r.model==='mysterycar').reviewGroup,'identity-required');
 });
+
+test('tracked seed evidence separates exact faction and product records from model-name guesses',async()=>{
+  const {collectHandlingRoleEvidence}=await import('../scripts/report-vehicle-handling.mjs');
+  const roles=collectHandlingRoleEvidence({
+    mainSql:"INSERT INTO `fractionvehicles` (`id`, `fraction`, `number`, `model`, `position`, `rotation`, `rank`, `defaultrank`, `colorprim`, `colorsec`, `components`, `isDimension`) VALUES\n(1, 8, 'private-plate', 'Vapidse', '{private}', '', 0, 0, 0, 0, '', 0),\n(2, 8, 'other', 'vapidse', '', '', 0, 0, 0, 0, '', 0);\nINSERT INTO `other` (`name`) VALUES\n('mysterycar');",
+    configSql:"INSERT INTO `bus_products` (`name`, `price`, `otherPrice`, `percent`, `maxCount`, `type`, `itemId`, `toggled`) VALUES\n('FXXKEVO', 100, 0, 0, 1, -3, 0, 1),\n('vapidse', 100, 0, 0, 1, -3, 0, 1);\nINSERT INTO `bpawardspremium` (`id`, `type`, `itemId`, `count`, `data`, `gender`) VALUES\n(131, 0, 220, 1, 'ecto1', 0);",
+    rentcarSource:'new RentCarData(106, "vapidse", 10, new List<RentCarId>() { RentCarId.JobPostman }, JobsId.Postman),'
+  });
+  const a={results:[{pack:'examples',status:'open',models:['vapidse','fxxkevo','ecto1','polnotseeded','mysterycar'].map(model=>({model}))}]};
+  const r=computeHandlingCoverage(a,{[joaat('vapidse')]:{DisplayName:'UNKNOWN',VehicleClass:12}},[],roles);
+  const by=Object.fromEntries(r.dlc.models.map(x=>[x.model,x]));
+  assert.deepEqual(by.vapidse.roleEvidence,['faction-seed','product-name-seed','rental-source']);
+  assert.equal(by.vapidse.reviewGroup,'service-or-special');
+  assert.equal(by.vapidse.calibrationPriority,'preserve-service-native');
+  assert.deepEqual(by.fxxkevo.roleEvidence,['product-name-seed']);
+  assert.deepEqual(by.ecto1.roleEvidence,['premium-reward-data-seed']);
+  assert.deepEqual(by.polnotseeded.roleEvidence,[]);
+  assert.equal(by.polnotseeded.calibrationPriority,'verify-special-native');
+  assert.deepEqual(by.mysterycar.roleEvidence,[]);
+  assert.equal(by.mysterycar.calibrationPriority,'identify-model');
+  assert.deepEqual(r.stock.baseline.records[0].roleEvidence,by.vapidse.roleEvidence);
+  assert.equal(r.stock.baseline.records[0].calibrationPriority,'preserve-service-native');
+  assert.ok(!JSON.stringify(r).includes('private-plate'));
+  assert.ok(!JSON.stringify(r).includes('{private}'));
+  assert.ok(!JSON.stringify(r).includes('100, 0, 0'));
+});
+
+test('active profiles still require measurements even when their model appears in faction seeds',async()=>{
+  const {collectHandlingRoleEvidence}=await import('../scripts/report-vehicle-handling.mjs');
+  const evidence=collectHandlingRoleEvidence({rentcarSource:'new RentCarData(1, "bmwm5", 10, anything), new RentCarData(2, "camry", 10, anything)'});
+  const result=computeHandlingCoverage({results:[{pack:'bmw',status:'open',models:[{model:'bmwm5'},{model:'camry'}]}]}, {}, profiles,evidence);
+  assert.equal(result.dlc.models.find(x=>x.model==='bmwm5').calibrationPriority,'measure-active-profile');
+  assert.equal(result.dlc.models.find(x=>x.model==='camry').calibrationPriority,'confirm-trim-and-measure');
+  assert.ok(result.dlc.models.every(x=>x.requiresServiceRegression));
+});
