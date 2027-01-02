@@ -34,28 +34,8 @@ namespace NeptuneEvo.Database
             db.Characters.Any(c=>c.Uuid==uuid&&!c.IsDelete&&c.Sim==number)&&
             PurchaseStore.CountSimItems(db,number)==0&&!PurchaseStore.HasPendingSim(db,number);
 
-        // Include legacy cards physically owned in inventory, parcel storage,
-        // and bags identified by an exact durable item ID.
-        internal static string[] OwnedItemScopes(ServerBD db,int uuid)
-        {
-            string owner="char_"+uuid,warehouse=WarehouseStore.LocationName(uuid);
-            var roots=new[]{owner,warehouse};
-            var bags=db.ItemsData.Where(i=>roots.Contains(i.DataId.ToLower())&&i.ItemId==-5).Select(i=>i.AutoId).ToArray();
-            return roots.Concat(bags.Where(id=>id>0).Select(id=>"backpack_"+id)).Distinct().ToArray();
-        }
-        internal static bool HasLegacyCard(ServerBD db,int uuid)
-        {
-            var scopes=OwnedItemScopes(db,uuid);
-            return db.ItemsData.Any(i=>i.ItemId==SimItem&&scopes.Contains(i.DataId.ToLower()))||
-                db.GetTable<CaseRewardRow>().Any(r=>r.Uuid==uuid&&!r.Claimed&&r.Sim.HasValue);
-        }
-        // Caller owns account/character lock and purchase transaction.
-        internal static bool ActivateFirst(ServerBD db,int uuid,int number)
-        {
-            if(uuid<=0||!PurchaseStore.ValidSimNumber(number)||HasLegacyCard(db,uuid)||
-                !PurchaseStore.LockIdentifier(db,SimItem,number.ToString()))return false;
-            return db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete&&c.Sim==-1).Set(c=>c.Sim,number).Update()==1;
-        }
+        internal static string[] OwnedItemScopes(ServerBD db,int uuid)=>PurchaseStore.OwnedSimScopes(db,uuid);
+        internal static bool HasLegacyCard(ServerBD db,int uuid)=>PurchaseStore.HasLegacySim(db,uuid);
 
         // The legacy merger must hold the same mutex until the new
         // character row is inserted, not just choose a free-looking number.
