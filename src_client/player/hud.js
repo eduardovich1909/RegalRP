@@ -1180,7 +1180,7 @@ gm.events.add(global.renderName ["150ms"], () => {
 	Tick ();
 });
 
-const types = ['information', 'error', 'success', 'information', 'error'];
+const types = ['alert', 'error', 'success', 'information', 'warning'];
 
 gm.events.add('notify', (type, _, msg, time) => {
 	AddNotification (types [type], translateText("Уведомление"), msg, time);

@@ -99,6 +99,7 @@ python3 tests/check_regal_passport_contract.py
 python3 tests/check_regal_blip_cleanup_contract.py
 python3 tests/check_f2_transparency_contract.py
 python3 tests/check_hud_layout_contract.py
+python3 tests/check_hud_notice_contract.py
 node tests/regal-hud-chat-layout.mjs
 dotnet run --project tests/Regal.ChatLayout.Tests/Regal.ChatLayout.Tests.csproj
 python3 tests/check_vehicle_mileage_contract.py

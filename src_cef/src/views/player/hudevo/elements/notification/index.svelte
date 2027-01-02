@@ -1,60 +1,37 @@
 <script>
-    import { fly, fade } from 'svelte/transition';
+    import { fly } from 'svelte/transition';
     import './main.sass';
-    import { format } from 'api/formatter'
-    import { storeSettings } from 'store/settings'
-    import { executeClient } from 'api/rage'
+    import { storeSettings } from 'store/settings';
+    import { executeClient } from 'api/rage';
 
     let notifications = [];
-
-/*     let notifications = [{
-        type: "black",
-		title: "ЕTitle",
-		elements: "ХУй",
-		timeout: 12,
-		endtime: -1,
-		percent: 100,
-    }]; */
-
-    window.notification = (json) => {
-        if (json) {
-            json = JSON.parse(json);
-            for (let i = 0; i < json.length; i++) {
-                if (typeof json [i] === "object")
-                    json [i].text = format("parse", json [i].text);
-            }
-        }
-
-        notifications = json;
-    }
-
-    window.notificationAdd = (type, _, msg, time) => {
-        executeClient ("notify", type, _, msg, time);
-    }
-
-    const onDelete = (index) => {
-        executeClient ("notifyClear", index);
-    }
-
     export let night;
+    const paths = {
+        alert: 'M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4',
+        information: 'M12 11v6M12 7h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+        warning: 'M12 3 2 20h20L12 3ZM12 9v5M12 17h.01',
+        error: 'M8 8l8 8M16 8l-8 8M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+        success: 'm7 12 3 3 7-7M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0'
+    };
+    const kind = value => Object.hasOwn(paths,value) ? value : 'information';
 
+    window.notification = json => {
+        if (!json) { notifications=[]; return; }
+        notifications = JSON.parse(json);
+    };
+    window.notificationAdd = (type, _, msg, time) => executeClient("notify", type, _, msg, time);
+    const onDelete = index => executeClient("notifyClear", index);
+    const duration = n => n.percent === 0 ? Math.max(0,Number.isFinite(n.endtime)&&n.endtime>0?n.endtime-Date.now():n.timeout) : 0;
 </script>
 
-{#if notifications.length > 0}
-    <div class="newhud__notification list" class:night={night}>
-        <div class="newhud__notification_list">
-            {#each new Array($storeSettings.notifCount <= 1 ? 1 : $storeSettings.notifCount) as _, index}
-                {#if notifications[index]}
-                <div class="hudevo__notification {notifications[index].type}" in:fly={{ y: 50, duration: 350 }} out:fly={{ y: 50, duration: 350 }} on:click={() => onDelete(index)}>
-                    <!--<div class="hudevo__notification_title">Уведомление</div>-->
-                    <div class="hudevo__notification_count">
-                        <div class="activeline {notifications[index].type}" style={
-                            `width: ${notifications[index].percent}%;` + `transition-duration:${notifications[index].percent === 0 ? notifications[index].timeout : 0}ms;`}></div>
-                    </div>
-                    <div class="hudevo__notification_text">{@html notifications[index].elements}</div>
-                </div>
-                {/if}
-            {/each}
-        </div>
+{#if notifications.length}
+    <div class="regal-notifications" class:night={night}>
+        {#each notifications.slice(0,Math.max(1,$storeSettings.notifCount)) as notification, index}
+            <div class="regal-notification-card {kind(notification.type)}" in:fly={{y:12,duration:180}} out:fly={{y:12,duration:180}} on:click={() => onDelete(index)}>
+                <svg class="regal-notification-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[kind(notification.type)]}/></svg>
+                <div class="regal-notification-text">{@html notification.elements}</div>
+                <div class="regal-notification-timer"><span style="width:{notification.percent}%;transition-duration:{duration(notification)}ms"></span></div>
+            </div>
+        {/each}
     </div>
 {/if}
