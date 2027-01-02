@@ -126,6 +126,7 @@ gm.events.add(clientName + "open", () => {
         global.isPhoneOpen = true;
         mp.events.call(clientName + "gallery.open");
         mp.events.call(clientName + "property.open");
+        mp.events.call(clientName + "cars.open");
         mp.gui.emmit(`window.hudStore.isHudNewPhone (true, "mainmenu")`);
         if (global.localplayer.cSen !== "cphone_call") {
             mp.game.mobile.createMobilePhone(0);
@@ -147,6 +148,7 @@ gm.events.add(clientName + "close", () => {
     global.isPhoneOpen = false;
     mp.events.call(clientName + "gallery.close");
     mp.events.call(clientName + "property.close");
+    mp.events.call(clientName + "cars.close");
     mp.gui.emmit(`window.hudStore.isHudNewPhone (false)`);
     mp.events.callRemote(serverName + "close");
     global.menuClose();

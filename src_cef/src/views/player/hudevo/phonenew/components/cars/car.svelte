@@ -2,12 +2,14 @@
     import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { TimeFormat } from 'api/moment';
     import { format } from 'api/formatter';
-    import { executeClient, executeClientToGroup } from 'api/rage';
+    import { executeClientToGroup } from 'api/rage';
     import { getVehicleArt } from 'api/vehicle-art.mjs';
-    import { statusLabel, categoryLabels, isRealLifeVehicle } from './data';
+    import { statusLabel, categoryLabels, isRealLifeVehicle, carKey } from './data';
     export let selectedCar;
     export let inGarage=false;
     export let onBack;
+    export let refreshing=false;
+    export let revision=0;
     let photoFailed=false;
     $: canDeliver=selectedCar?.category==='personal'&&!selectedCar.isRent&&['road','stored','occupied'].includes(selectedCar.status)&&selectedCar.canDeliver!==false;
     $: art=getVehicleArt(selectedCar.model);
@@ -35,26 +37,15 @@
         }
         return true;
     }
-    function allowAction(){return !!window.loaderData?.delay('onVehicleAction',1);}
-    function personal(action){
-        if(!visible(action,selectedCar,inGarage)||!allowAction())return;
-        executeClient('client.vehicle.action',selectedCar.number,action.func);
-        if(action.func==='sell')executeClientToGroup('close');
-    }
-    function rent(func){if(!allowAction())return;executeClient('client.rentcar.func',func);executeClientToGroup('close');}
-    function deliver(){
-        if(!canDeliver||!allowAction())return;
-        executeClient('client.vehicle.action',selectedCar.number,'deliver');
-        executeClientToGroup('close');
-    }
-    function locate(){
-        if(!selectedCar.canLocate)return;
-        if(selectedCar.isRent){rent('gpstrack');return;}
+    function allowAction(){return !refreshing&&!!window.loaderData?.delay('onVehicleAction',1);}
+    function dispatch(action){
         if(!allowAction())return;
-        if(selectedCar.category==='family')executeClientToGroup('cars.familyGps',selectedCar.organizationId,selectedCar.number);
-        else executeClient('client.vehicle.action',selectedCar.number,'gps');
-        executeClientToGroup('close');
+        executeClientToGroup('cars.action',carKey(selectedCar),action,revision);
     }
+    function personal(action){if(visible(action,selectedCar,inGarage))dispatch(action.func);}
+    function rent(func){dispatch(func);}
+    function deliver(){if(canDeliver)dispatch('deliver');}
+    function locate(){if(selectedCar.canLocate)dispatch('gps');}
 </script>
 <div class="ap-details">
     <button type="button" class="ap-back" aria-label="Назад к списку" onclick={onBack}>‹ Все машины</button>
@@ -67,14 +58,14 @@
         <div class="ap-data-line"><span>Топливо</span><strong title="Тип топлива не определён для модели">—</strong></div>
         <div class="ap-data-line"><span>Статус</span><strong>{statusLabel(selectedCar)}</strong></div>
         {#if selectedCar.isRent && !selectedCar.isJob}<div class="ap-data-line"><span>Аренда до</span><strong>{TimeFormat(selectedCar.date,"H:mm DD.MM.YYYY")}</strong></div>{/if}
-        {#if canDeliver}<button type="button" class="ap-primary ap-deliver" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={deliver}>Доставить на парковку</button>{/if}
-        {#if selectedCar.canLocate}<button type="button" class:ap-primary={!canDeliver} class:ap-secondary={canDeliver} onclick={locate}>Построить маршрут</button>{/if}
+        {#if canDeliver}<button type="button" class="ap-primary ap-deliver" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} disabled={refreshing} onclick={deliver}>Доставить на парковку</button>{/if}
+        {#if selectedCar.canLocate}<button type="button" class:ap-primary={!canDeliver} class:ap-secondary={canDeliver} disabled={refreshing} onclick={locate}>Построить маршрут</button>{/if}
         {#if selectedCar.isRent}
-            {#if !selectedCar.isJob}<button type="button" class="ap-secondary" onclick={()=>rent('datetime')}>Продлить аренду за ${format('money',selectedCar.rentPrice)}</button>{/if}
-            <button type="button" class="ap-secondary" onclick={()=>rent('stoprent')}>Отказаться от аренды</button>
+            {#if !selectedCar.isJob}<button type="button" class="ap-secondary" disabled={refreshing} onclick={()=>rent('datetime')}>Продлить аренду за ${format('money',selectedCar.rentPrice)}</button>{/if}
+            <button type="button" class="ap-secondary" disabled={refreshing} onclick={()=>rent('stoprent')}>Отказаться от аренды</button>
         {:else}
             {#each actions.filter(action=>visible(action,selectedCar,inGarage)) as action (action.func)}
-                <button type="button" class="ap-secondary" onclick={()=>personal(action)}>{action.name}{#if action.func==='sell'}{format('money',selectedCar.sell)}{/if}</button>
+                <button type="button" class="ap-secondary" disabled={refreshing} onclick={()=>personal(action)}>{action.name}{#if action.func==='sell'}{format('money',selectedCar.sell)}{/if}</button>
             {/each}
         {/if}
         {#if selectedCar.status==='garage'||selectedCar.status==='assigned'}<p class="ap-explainer">Маршрут ведёт к назначенному гаражу. Забрать машину можно на месте.</p>{:else if selectedCar.status==='pending'}<p class="ap-explainer">Транспорт временно недоступен. Обновите список позднее.</p>{/if}

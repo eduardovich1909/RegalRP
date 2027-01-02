@@ -19,10 +19,11 @@ with sync_playwright() as p:
  {sqlId:3,model:'unknown_model',number:'Z900',category:'resident',header:'Подселённого',status:'pending',canLocate:false,isCreate:false,isCarGarage:false,place:3,sell:null},
  {organizationId:71,model:'bmwm5',number:'FAM007',category:'family',status:'road',canLocate:true,canDeliver:false},
  {sqlId:4,model:'vati_unknown',number:'KEY007',category:'key',status:'road',canLocate:true,canDeliver:false,isCreate:true,sell:null}];
- window.__autoPlusSnapshot={state:'ready',cars:rows,scope:123,capacity:{garageCapacity:6,garageOccupied:2},inGarage:false};
+ window.__autoPlusSnapshot={state:'ready',cars:rows,scope:123,capacity:{garageCapacity:6,garageOccupied:2},inGarage:false,revision:1,refreshing:false,expiresAt:Date.now()+60000};
+ window.regalAutoPlusSnapshot=window.__autoPlusSnapshot;
  window.mp={events:{add:()=>{},remove:()=>{}},trigger:(...args)=>{
  window.__regalCalls.push(args);
- if(args[0]==='client.phone.cars.load')setTimeout(()=>window.listernEvent('phoneCarsLoad'),5);
+ if(['client.phone.cars.load','client.phone.cars.detail','client.phone.cars.refresh'].includes(args[0]))setTimeout(()=>window.listernEvent('phoneCarsLoad'),5);
  if(args[0]!=='__rpc:process')return;
  const req=JSON.parse(args[1]);if(!req.req)return;
  const mock={ 'rpc.phone.isCall':false,'rpc.phone.cars.catalogData':JSON.stringify(window.__autoPlusSnapshot),
@@ -53,6 +54,7 @@ with sync_playwright() as p:
  open_phone()
  root=page.locator('#regal-auto-plus');root.wait_for(timeout=10000)
  cards=root.locator('.ap-card');cards.first.wait_for();assert cards.count()==6
+ assert root.get_by_text('Загрузка транспорта…',exact=True).count()==0
  tabs=root.locator('.ap-filters button')
  assert tabs.count()==6
  assert tabs.locator('svg[viewBox="0 0 24 24"]').count()==6, 'each category must have a semantic vector icon'
@@ -84,7 +86,7 @@ with sync_playwright() as p:
  assert family.get_by_text('Продать',exact=False).count()==0 and family.get_by_text('Сменить замки',exact=False).count()==0
  assert family.get_by_text('—',exact=True).count()==2
  page.evaluate("window.__regalCalls=[]");family.get_by_role('button',name='Построить маршрут',exact=True).click()
- assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.phone.cars.familyGps')")==[['client.phone.cars.familyGps',71,'FAM007']]
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.phone.cars.action')")==[['client.phone.cars.action','family:71:FAM007','gps',1]]
  assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.vehicle.action').length")==0
  family.get_by_role('button',name='Назад к списку',exact=True).click()
  root.get_by_role('button',name='Доступ по ключу',exact=True).click();assert cards.count()==1
@@ -93,7 +95,7 @@ with sync_playwright() as p:
  assert key_detail.get_by_role('button',name='Доставить на парковку',exact=True).count()==0
  assert key_detail.get_by_text('Продать',exact=False).count()==0 and key_detail.get_by_text('Сменить замки',exact=False).count()==0
  page.wait_for_timeout(1100);page.evaluate("window.__regalCalls=[]");key_detail.get_by_role('button',name='Построить маршрут',exact=True).click()
- assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.vehicle.action')")==[['client.vehicle.action','KEY007','gps']]
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.phone.cars.action')")==[['client.phone.cars.action','car:4','gps',1]]
  key_detail.get_by_role('button',name='Назад к списку',exact=True).click();root.get_by_role('button',name='Все',exact=True).click()
  page.wait_for_timeout(1100)
  root.get_by_role('button',name='В избранное: BA123',exact=True).click()
@@ -102,11 +104,11 @@ with sync_playwright() as p:
  root.get_by_role('button',name='Транспорт BA123',exact=True).click()
  detail=root.locator('.ap-details');detail.wait_for(); page.evaluate("window.__regalCalls=[]")
  detail.get_by_role('button',name='Построить маршрут',exact=True).click()
- assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.vehicle.action')")==[['client.vehicle.action','BA123','gps']]
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.phone.cars.action')")==[['client.phone.cars.action','car:1','gps',1]]
  page.wait_for_timeout(1100)
  detail.get_by_role('button',name='Доставить на парковку',exact=True).click()
- assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.vehicle.action')")==[['client.vehicle.action','BA123','gps'],['client.vehicle.action','BA123','deliver']]
- assert page.evaluate("window.__regalCalls.some(x=>x[0]==='client.phone.close')")
+ assert page.evaluate("window.__regalCalls.filter(x=>x[0]==='client.phone.cars.action')")==[['client.phone.cars.action','car:1','gps',1],['client.phone.cars.action','car:1','deliver',1]]
+ assert not page.evaluate("window.__regalCalls.some(x=>x[0]==='client.phone.close')") # native closes only after fresh accepted metadata
  # Phone close is requested through the mocked RAGE bridge; back navigation remains testable in this mock.
  detail.get_by_role('button',name='Назад к списку',exact=True).click();assert cards.count()==6
  print('PASS actual phone route, photos, true status, search, categories, favorite and guarded GPS bridge')

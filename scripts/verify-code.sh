@@ -87,6 +87,7 @@ python3 tests/check_vehicle_evac_contract.py
 python3 tests/check_auto_plus_contract.py
 dotnet run --project tests/Regal.AutoPlus.Tests/Regal.AutoPlus.Tests.csproj
 node tests/regal-auto-plus-client.mjs
+node tests/regal-auto-plus-prewarm.mjs
 python3 tests/check_public_parking_contract.py
 python3 tests/check_stored_parking_contract.py
 node tests/regal-public-parking-client.mjs

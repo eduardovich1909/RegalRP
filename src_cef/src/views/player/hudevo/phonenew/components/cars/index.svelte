@@ -8,10 +8,14 @@
     import { addListernEvent } from 'api/functions';
     import { charUUID } from 'store/chars';
     import { onMount, onDestroy, tick } from 'svelte';
+    import { get } from 'svelte/store';
     import '@/views/assets/fonts/regal-inter/font.sass';
     import './auto-plus.sass';
 
-    let catalog = {state:'loading',cars:[],scope:null,capacity:null,inGarage:false};
+    const warm = window.regalAutoPlusSnapshot;
+    let catalog = warm?.state==='ready' && warm.scope===get(charUUID) && warm.expiresAt>Date.now() && Array.isArray(warm.cars)
+        ? {...warm,cars:warm.cars.filter(car=>carKey(car)&&typeof car.model==='string'&&typeof car.number==='string')}
+        : {state:'loading',cars:[],scope:null,capacity:null,inGarage:false};
     let selectedKey = '';
     let favorites = [];
     let favoriteScope = null;
@@ -32,13 +36,13 @@
     // arrives during a character switch.
     $: if (catalog.state==='ready' && catalog.scope!==$charUUID) setFailure();
     function setFailure() { catalog={state:'error',cars:[],scope:null,capacity:null,inGarage:false}; selectedKey=''; }
-    function load() {
-        catalog = {state:'loading',cars:[],scope:null,capacity:null,inGarage:false};
-        selectedKey = '';
+    function load(force=false) {
+        if(force===true){catalog = {state:'loading',cars:[],scope:null,capacity:null,inGarage:false};selectedKey='';}
         generation++;
         clearTimeout(timeout);
         timeout=setTimeout(()=>{if(!destroyed&&catalog.state==='loading')setFailure();},10000);
-        executeClientToGroup('cars.load');
+        executeClientToGroup(force===true?'cars.refresh':'cars.load');
+        updateLoad();
     }
     async function updateLoad() {
         const request=++generation;
@@ -54,17 +58,19 @@
         } catch {if(!destroyed&&request===generation){clearTimeout(timeout);setFailure();}}
     }
     addListernEvent('phoneCarsLoad', updateLoad);
-    onMount(load);
-    onDestroy(()=>{destroyed=true;generation++;clearTimeout(timeout);});
+    onMount(()=>load());
+    onDestroy(()=>{destroyed=true;generation++;clearTimeout(timeout);executeClientToGroup('cars.back');});
 
     async function select(car, event) {
         previousFocus=event?.currentTarget;
         selectedKey=carKey(car);
+        executeClientToGroup('cars.detail',selectedKey);
         await tick();
         document.querySelector('#regal-auto-plus .ap-back')?.focus();
     }
     async function back() {
         selectedKey='';
+        executeClientToGroup('cars.back');
         await tick();
         if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
     }
@@ -83,13 +89,13 @@
             {#if catalog.state==='loading'}
                 <div class="ap-empty" role="status">Загрузка транспорта…</div>
             {:else if catalog.state==='error'}
-                <div class="ap-empty" role="status"><strong>Не удалось загрузить транспорт</strong><button class="ap-primary" type="button" onclick={load}>Повторить</button></div>
+                <div class="ap-empty" role="status"><strong>Не удалось загрузить транспорт</strong><button class="ap-primary" type="button" onclick={()=>load(true)}>Повторить</button></div>
             {:else}
                 <List cars={catalog.cars} capacity={catalog.capacity} {favorites} canFavorite={!!favoriteScope} onSelect={select} onFavorite={toggleFavorite}/>
             {/if}
         </div>
         {#if chosen}
-            <Car selectedCar={chosen} inGarage={catalog.inGarage} onBack={back}/>
+            <Car selectedCar={chosen} inGarage={catalog.inGarage} refreshing={catalog.refreshing===true} revision={catalog.revision} onBack={back}/>
         {/if}
     </div>
     <HomeButton />

@@ -25,15 +25,15 @@ namespace NeptuneEvo.Players.Phone.Cars
 {
     public class Repository
     {
-        public static void GetCarData(ExtPlayer player,int request)
+        public static void GetCarData(ExtPlayer player,int request,int actor)
         {
-            if (player == null || !player.Exists || request<=0) return;
+            if (player == null || !player.Exists || request<=0 || actor<=0) return;
             try
             {
                 var sessionData = player.GetSessionData();
                 var accountData = player.GetAccountData();
                 var characterData = player.GetCharacterData();
-                if (sessionData == null || accountData == null || characterData == null || !characterData.IsSpawned || !sessionData.IsConnect ||
+                if (sessionData == null || accountData == null || characterData == null || !characterData.IsSpawned || !sessionData.IsConnect || characterData.UUID!=actor ||
                     !ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID),player))
                 {
                     Trigger.ClientEvent(player, "client.phone.cars.error",request);
@@ -49,7 +49,7 @@ namespace NeptuneEvo.Players.Phone.Cars
                     // Character selection can change while waiting for the global gate.
                     if (!player.Exists || !ReferenceEquals(player.GetSessionData(), sessionData) ||
                         !ReferenceEquals(player.GetAccountData(), accountData) || !ReferenceEquals(player.GetCharacterData(), characterData) ||
-                        !sessionData.IsConnect || !characterData.IsSpawned || !ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID), player))
+                        !sessionData.IsConnect || !characterData.IsSpawned || characterData.UUID!=actor || !ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID), player))
                     {
                         if (player.Exists) Trigger.ClientEvent(player, "client.phone.cars.error", request);
                         return;
