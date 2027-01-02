@@ -1,5 +1,6 @@
 <script>
-    import {packArt,caseArt} from '../assets/store-art.js';
+    import {packArt} from '../assets/store-art.js';
+    import CaseSymbol from '../elements/roulette/case-symbol.svelte';
     import {translateText} from 'lang';
     import {accountUnique} from 'store/account';
     import {format} from 'api/formatter';
@@ -27,7 +28,7 @@
 {#if offer}
 <div class="main-menu__header-element">
     <div class="main-menu__star-block">
-        {#if offer.category==='cases'}<div class="star-img" style="background-image:url({caseArt(offer.item.image,offer.item.itemId)})"></div>
+        {#if offer.category==='cases'}<div class="star-img"><CaseSymbol image={offer.item.image}/></div>
         {:else}<div class="star-img" style="background-image:url({packArt(offer.id)})"></div>{/if}
     </div>
     <div class="main-menu__element-info">

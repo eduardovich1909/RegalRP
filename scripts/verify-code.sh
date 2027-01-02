@@ -130,6 +130,7 @@ node --test tests/regal-safe-zone-client.mjs tests/regal-station-fuel-client.mjs
 node tests/ems-heal-zone-reference.mjs
 node tests/client-regressions.mjs
 node tests/regal-store-offer.mjs
+node tests/regal-case-cover-art.mjs
 node tests/regal-f2-store-native.mjs
 python3 tests/check_f2_store_contract.py
 node tests/regal-store-polish.mjs
