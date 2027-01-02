@@ -1,0 +1,55 @@
+.regal-admin-overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.32);font:400 clamp(12px,.76vw,15px)/1.4 'Regal Inter',Inter,Arial,sans-serif;color:#f3f3f4}
+.regal-admin-panel{box-sizing:border-box;display:grid;grid-template-columns:clamp(155px,11.2vw,220px) minmax(0,1fr);width:min(77vw,1480px);height:min(70vh,755px);min-height:450px;background:#090a0b;border:1px solid #303135;border-radius:10px;overflow:hidden}
+.regal-admin-panel *{box-sizing:border-box}
+.admin-sidebar{padding:clamp(12px,1.25vw,24px) 12px;border-right:1px solid #292a2c;display:flex;flex-direction:column;min-width:0}
+.admin-sidebar h2{font-size:clamp(17px,1.15vw,22px);line-height:1.2;letter-spacing:-.03em;margin:0 12px 30px}
+.admin-sidebar nav{display:flex;flex-direction:column;gap:8px}
+.admin-sidebar nav button{display:flex;align-items:center;gap:12px;min-height:43px;padding:10px 12px;color:#a1a3aa;border:0;background:transparent;text-align:left;border-radius:8px;font:inherit;cursor:pointer}
+.admin-sidebar nav button svg{flex:none}
+.admin-sidebar nav button.active{background:#242527;color:#fff;font-weight:700}
+.admin-sidebar footer{border-top:1px solid #292a2c;margin-top:auto;padding:15px 10px;color:#a1a3aa;display:flex;flex-direction:column;gap:4px}
+.admin-sidebar footer strong{color:#f3f3f4;font-weight:400}
+.admin-main{padding:clamp(14px,1.35vw,26px);min-width:0;min-height:0;display:flex;flex-direction:column;gap:16px}
+.admin-main header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.admin-main header h1{margin:0;font-size:clamp(22px,1.5vw,30px);letter-spacing:-.04em}
+.admin-main header>div{display:flex;gap:8px;align-items:center}
+.admin-main header button{background:transparent;border:0;color:#aeb0b5;font:inherit;cursor:pointer}
+.admin-main kbd{padding:6px;background:#242527;border:1px solid #333537;border-radius:4px;font:inherit;color:white}
+.admin-columns{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);gap:14px;flex:1;min-height:0}
+.admin-box{background:#111214;border:1px solid #292a2c;border-radius:8px;padding:clamp(12px,1vw,20px);min-width:0;min-height:0;overflow:auto;scrollbar-width:thin}
+.admin-box h2{font-size:clamp(17px,1.14vw,22px);margin:0 0 8px;letter-spacing:-.025em}
+.admin-box h3{font-size:clamp(12px,.78vw,15px);margin:0 0 10px;color:#b9bbc1}
+.admin-search{display:flex;align-items:center;gap:10px;background:#1a1b1d;border:1px solid #333437;border-radius:6px;padding:0 12px;margin-bottom:12px}
+.admin-search input{flex:1;min-width:0;border:0;background:transparent;color:#f3f3f4;font:inherit;padding:12px 0;outline:0}
+.admin-search small{color:#a1a3aa;white-space:nowrap}
+.admin-row{display:grid;grid-template-columns:42px minmax(0,1fr) 70px;gap:7px;align-items:center;padding:11px 12px;text-align:left;width:100%;border:0;border-bottom:1px solid #252629;background:none;color:#eaeaec;font:inherit;min-height:45px}
+button.admin-row{cursor:pointer}
+.admin-table-head{color:#90929b;font-size:.88em;min-height:32px}
+.admin-row.selected,.admin-choice.selected{background:#dcdddf;color:#18191b;border-radius:5px}
+.admin-row span{min-width:0;overflow-wrap:anywhere}
+.admin-row small{display:block;opacity:.65}
+.admin-row i,.admin-online i{display:inline-block;width:6px;height:6px;background:#50ce83;border-radius:50%;margin-right:7px}
+.admin-online{font-size:.84em;color:#a2a4ad;margin-bottom:12px}
+.admin-metrics{display:flex;gap:8px;margin-bottom:13px}
+.admin-metrics>div{flex:1;min-width:0;background:#1d1e20;border:1px solid #2c2e30;border-radius:6px;padding:10px;color:#a8aab0;font-size:.87em}
+.admin-metrics strong{display:block;color:#f3f3f4;font-size:clamp(16px,1.1vw,23px);margin-top:5px;overflow-wrap:anywhere}
+.admin-group,.admin-form,.admin-secondary{border-top:1px solid #2e2f31;padding-top:12px;margin-top:12px}
+.admin-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.admin-actions button,.admin-choice,.admin-modal button{background:#232426;color:#eee;border:1px solid #333437;border-radius:6px;min-height:36px;padding:8px 9px;text-align:left;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.admin-actions button.danger{background:#261d20;color:#f18688;border-color:#4a2f32}
+.admin-choice{width:100%;display:flex;justify-content:space-between;align-items:center;min-height:47px;margin-bottom:8px;padding:12px}
+.admin-form label,.admin-box label{display:block;color:#a6a8af;font-size:.88em;margin:10px 0}
+.admin-box label input,.admin-box label select{display:block;width:100%;min-height:39px;background:#202123;border:1px solid #343638;border-radius:5px;padding:9px 10px;margin-top:5px;color:#f3f3f4;font:inherit}
+.admin-primary{width:100%;min-height:38px;background:#eee!important;color:#151517!important;border:0;border-radius:5px;padding:10px;text-align:center!important;font:700 1em 'Regal Inter',Inter,sans-serif;cursor:pointer}
+.regal-admin-panel button:disabled{opacity:.5;cursor:default}
+.regal-admin-panel button:focus-visible,.regal-admin-panel input:focus-visible,.regal-admin-panel select:focus-visible{outline:2px solid #d6293e;outline-offset:1px}
+.admin-empty{padding:12px;color:#92949d;font-size:.9em}
+.admin-status{padding:8px 12px;border:1px solid #353638;border-radius:5px;background:#1d1e20;color:#e3e4e5;overflow-wrap:anywhere}
+.admin-modal-shade{position:absolute;inset:0;background:rgba(0,0,0,.66);display:grid;place-items:center}
+.admin-modal{background:#141517;border:1px solid #363739;border-radius:9px;width:min(450px,82vw);padding:22px}
+.admin-modal h2{margin:0 0 15px;font-size:22px}
+.admin-modal p{color:#c2c4cb;overflow-wrap:anywhere}
+.admin-modal>div{display:flex;gap:8px;margin-top:20px}.admin-modal>div button{flex:1;text-align:center}
+@media(max-width:1400px){.regal-admin-panel{width:86vw;height:74vh;grid-template-columns:170px minmax(0,1fr)}.admin-columns{gap:8px}.admin-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.admin-secondary-action{width:100%;margin-top:8px;padding:10px;background:#232426;border:1px solid #333437;border-radius:6px;color:#eee;font:inherit;cursor:pointer}
