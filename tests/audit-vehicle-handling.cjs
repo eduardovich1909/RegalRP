@@ -1,0 +1,14 @@
+'use strict';
+const api=require('../scripts/audit-vehicle-handling.cjs');
+const assert=require('node:assert/strict'),z=require('node:zlib');
+const sample='<CHandlingDataMgr><HandlingData><Item><handlingName>test_car</handlingName><fMass value="1700"/><fBrakeForce value="10.05"/><fTractionCurveMax value="3.55"/><fTractionCurveMin value="4.1"/></Item></HandlingData></CHandlingDataMgr>';
+const v='<InitDatas><Item><modelName>TestCar</modelName><handlingId>test_car</handlingId></Item></InitDatas>';
+const meta=Buffer.from(sample),compressed=z.deflateRawSync(meta),names=Buffer.from('\0handling.meta\0');
+const f=Buffer.alloc(512+compressed.length);f.write('7FPR',0);f.writeUInt32LE(2,4);f.writeUInt32LE(names.length,8);f.write('OPEN',12);f.writeUInt16LE(1,32);f.writeUIntLE(compressed.length,34,3);f.writeUIntLE(1,37,3);f.writeUInt32LE(meta.length,40);names.copy(f,48);compressed.copy(f,512);
+const read=(a,b)=>f.subarray(a,a+b);
+assert.equal(api.readMetadata(read,f.length).metas['handling.meta'],sample);
+assert.deepEqual(api.modelRows(v),[{model:'testcar',handlingId:'test_car'}]);
+assert.deepEqual(api.handlingRows(sample)[0].warnings,['traction-min-exceeds-max','brake-force-outlier']);
+assert.throws(()=>api.readMetadata(read,512),/bounds/);
+const encrypted=Buffer.from(f);encrypted.writeUInt32LE(0x0fefffff,12);assert.equal(api.readMetadata((a,b)=>encrypted.subarray(a,a+b),encrypted.length).status,'unsupported-encryption');
+console.log('5 synthetic RPF audit tests passed');
