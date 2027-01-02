@@ -493,11 +493,11 @@ const storeActor=()=>catalogInt(global.regalUiActor,true)?global.regalUiActor:nu
 const storeActive=()=>global.loggedin&&global.binderFunctions.CharacterMenuActive?.()===true;
 const storeFresh=()=>storeCache!==null&&storeCache.actor===storeActor()&&Date.now()<storeCache.expires;
 const publishStore=(state,actor)=>{if(storeOpen&&storeActive())mp.gui.emmit(`window.listernEvent('donate.f2.result','${state}',${actor},${storeRevision});`);};
-function closeStore(){storeOpen=false;storePopup=false;}
+function closeStore(){storeOpen=false;storePopup=false;global.binderFunctions.SimChangeCancel?.();}
 function resetStore(){closeStore();storePending=null;storeCache=null;storeLastAttempt=-Infinity;}
 function storeError(request){
     if(storePending?.request!==request)return;
-    const actor=storePending.actor;storePending=null;storeCache=null;storePopup=false;
+    const actor=storePending.actor;storePending=null;storeCache=null;storePopup=false;global.binderFunctions.SimChangeCancel?.();
     if(actor===storeActor())publishStore('error',actor);
 }
 function requestStore(){
@@ -532,7 +532,7 @@ gm.events.add('client.donate.f2.init',(request,actor,...args)=>{
         if(Date.now()-started>=8000){storeError(request);return;}
         const signature=JSON.stringify(args);
         applyDonateCatalog(...args);
-        if(storeCache?.signature!==signature){storeRevision++;storePopup=false;}
+        if(storeCache?.signature!==signature){storeRevision++;storePopup=false;global.binderFunctions.SimChangeCancel?.();}
         storeCache={actor,args,signature,started,expires:started+60000};
         storePending=null;publishStore('ready',actor);
     }catch{storeError(request);}
@@ -543,13 +543,14 @@ gm.events.add(global.renderName['1s'],()=>{
     if(!global.loggedin||storeActor()===null){resetStore();return;}
     if(storeOpen&&!storeActive())closeStore();
     if(storePending&&Date.now()-storePending.started>=8000)storeError(storePending.request);
-    if(storeCache&&!storeFresh()){storeCache=null;storePopup=false;publishStore('error',storeActor());}
+    if(storeCache&&!storeFresh()){storeCache=null;storePopup=false;global.binderFunctions.SimChangeCancel?.();publishStore('error',storeActor());}
     requestStore();
 });
 gm.events.add('client.donate.f2.popup',open=>{storePopup=storeOpen&&storeActive()&&storeFresh()&&open===true;});
+global.binderFunctions.StoreF2PopupActive=()=>storeOpen&&storePopup&&storeActive()&&storeFresh();
 global.binderFunctions.StoreF2Escape=()=>{
     if(!storeActive()||!storePopup)return false;
-    storePopup=false;mp.gui.emmit("window.listernEvent('donate.f2.escape');");return true;
+    storePopup=false;global.binderFunctions.SimChangeCancel?.();mp.gui.emmit("window.listernEvent('donate.f2.escape');");return true;
 };
 
 rpc.register("rpc.donate.getPack", () => {

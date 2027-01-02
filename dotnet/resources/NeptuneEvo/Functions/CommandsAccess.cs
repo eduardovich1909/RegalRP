@@ -679,7 +679,7 @@ namespace NeptuneEvo.Functions
             //Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы успешно обновили ресурсы! 2", 10000);
         }
 
-        public static bool CanUseCmd(ExtPlayer player, string cmd, string args = "")
+        public static bool CanUseCmd(ExtPlayer player, string cmd, string args = "", bool notify = true)
         {
             Accounts.Models.AccountData accountData = player.GetAccountData();
             if (accountData == null) return false;
@@ -691,7 +691,7 @@ namespace NeptuneEvo.Functions
             if (VipAccess.ContainsKey(cmd) && accountData.VipLvl >= VipAccess[cmd]) return true;
             if (LoginAccess.Contains(cmd) && characterData.AdminLVL == (int)AdminLevel.Director) return true;
 
-            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Недостаточно прав", 3000);
+            if (notify) Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Недостаточно прав", 3000);
             return false;
         }
         [Command("tvv")]

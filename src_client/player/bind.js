@@ -325,10 +325,10 @@ global.userBinder = [ //Тут нужно переписать все досту
         menu: menuType.all//+
     },
     {//33
-        title: translateText("Меню репортов"),
+        title: translateText("Админ-панель"),
         keyCode: global.Keys.VK_F6,
         keyCodeDefault: global.Keys.VK_F6,
-        function: "o_reports",
+        function: "RegalAdminOpen",
         type: binderType.all,
         group: binderGroup.admin,
         menu: menuType.admin//+
@@ -618,10 +618,11 @@ gm.events.add('escape', () => {
 });
 
 global.binderFunctions.openReportInput = () => {
-    mp.events.call('openInput', translateText("Репорт"), translateText("Введите ваше сообщение"), 150, 'sendReportFromClientInput');
+    global.binderFunctions.CharacterMenuOpen?.('Reports');
 }
 //Закрытие интерфейса при ESC
 global.binderFunctions.c_globalEscape = (isDeath = false) => {
+    if (global.binderFunctions.RegalAdminClose?.()) return;
     if (!isDeath && global.binderFunctions.StoreF2Escape?.()) return;
     if (global.circleOpen) global.CloseCircle (true);
     if (global.reportactive) global.binderFunctions.c_reports ();

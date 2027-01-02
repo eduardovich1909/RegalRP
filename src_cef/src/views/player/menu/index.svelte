@@ -24,17 +24,19 @@
     import BattlePass from "./elements/battlepass/index.svelte";
     import Store from "@/views/donate/main/index.svelte";
     import MiniGames from "./elements/minigames.svelte";
+    import Reports from "./elements/reports/index.svelte";
     import Table from "./elements/fractions/index.svelte";
 
     export let visible = false;
     export let inventoryVisible = false;
 
-    const Views = {Stats, Settings, Quests, Events, RewardsList, BattlePass, Store, MiniGames, Fractions:Table, Organization:Table};
+    const Views = {Stats, Settings, Quests, Events, RewardsList, BattlePass, Store, MiniGames, Reports, Fractions:Table, Organization:Table};
     const pages = [
         {id:'Stats', label:'Персонаж', icon:'person', detail:'Профиль, имущество, навыки'},
         {id:'Quests', label:'Задания', icon:'quests', detail:'Прогресс заданий'},
         {id:'RewardsList', label:'Награды', icon:'rewards', detail:'Ежедневные награды'},
         {id:'BattlePass', label:'Боевой пропуск', icon:'battlepass', detail:'Сезонный прогресс'},
+        {id:'Reports', label:'Репорты', icon:'reports', detail:'Обращения к администрации'},
         {id:'Store', label:'Магазин', icon:'store', detail:'Товары и услуги'},
         {id:'MiniGames', label:'Мини-игры', icon:'gamepad', detail:'Игры'},
         {id:'Fractions', label:'Фракция', icon:'group', detail:'Состав и управление'},
@@ -46,7 +48,7 @@
     let selectView = 'Stats';
     let profileTab = 'Основное';
     let settingsTab = 'Main';
-    let storeTab = 'MainMenu', storeRevision = 0;
+    let storeTab = 'MainMenu', storeRevision = 0, storePopupOpen = false;
     const storeTabs = [{id:'MainMenu',label:'Обзор'},{id:'Shop',label:'Услуги'},{id:'Personal',label:'Наборы'},{id:'Cases',label:'Кейсы'},{id:'Premium',label:'Подписки и VIP'}];
     function selectStoreTab(id){storeTab=id;storeRevision++;}
     const settingsTabs = [{id:'Main',label:'Персонаж',aria:'Настройки персонажа'},{id:'Hud',label:'HUD',aria:'Настройки худа'},{id:'Chat',label:'Чат',aria:'Настройки чата'},{id:'Sound',label:'Игра и звук',aria:'Настройки игры и звуков'},{id:'Pricel',label:'Прицел',aria:'Настройки прицела'},{id:'Acc',label:'Аккаунт',aria:'Настройки аккаунта'}];
@@ -62,7 +64,7 @@
     // their direct entry point. They never reopen the inventory tab on F2.
     function showPage(page) {
         const requested = page === 'EverydayReward' ? 'RewardsList' : page;
-        if (Object.prototype.hasOwnProperty.call(Views, requested)) selectView = requested;
+        if (Object.prototype.hasOwnProperty.call(Views, requested)) {if(requested!=='Store')storePopupOpen=false;selectView=requested;}
     }
     window.gameMenuView = showPage;
 
@@ -73,6 +75,7 @@
             profileTab = 'Основное';
             settingsTab = 'Main';
             selectStoreTab('MainMenu');
+            storePopupOpen=false;
             onInputBlur();
         }
     }
@@ -134,12 +137,12 @@
                             <strong>{TimeFormat($serverDateTime, 'H:mm')}</strong>
                             <small>{TimeFormat($serverDateTime, 'DD.MM.YYYY')}</small>
                         </div>
-                        <button type="button" class="regal-character-close" title="Закрыть" aria-label="Закрыть меню персонажа"
+                        <button type="button" class="regal-character-close" title="Закрыть" aria-label="Закрыть меню персонажа" style:visibility={storePopupOpen?"hidden":"visible"} disabled={storePopupOpen} aria-hidden={storePopupOpen}
                             on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={() => executeClient('escape')}><kbd>ESC</kbd><span>×</span></button>
                     </div>
                 </header>
-                <div class="regal-character-content" class:regal-character-legacy={selectView !== 'Stats' && selectView !== 'BattlePass' && selectView !== 'Store' && selectView !== 'MiniGames'}>
-                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else if selectView === "Settings"}<Settings selectedCategory={settingsTab}/>{:else if selectView === "Store"}<Store embedded={true} section={storeTab} revision={storeRevision} onSection={id=>storeTab=id}/>{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
+                <div class="regal-character-content" class:regal-character-legacy={selectView !== 'Stats' && selectView !== 'BattlePass' && selectView !== 'Store' && selectView !== 'MiniGames' && selectView !== 'Reports'}>
+                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else if selectView === "Settings"}<Settings selectedCategory={settingsTab}/>{:else if selectView === "Store"}<Store embedded={true} section={storeTab} revision={storeRevision} onSection={id=>storeTab=id} onPopup={open=>storePopupOpen=open}/>{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
                 </div>
             </main>
         </section>

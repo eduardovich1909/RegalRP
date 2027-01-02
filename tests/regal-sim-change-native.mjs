@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const handlers={},remote=[],sent=[];
 let now=1000, menu=true;
-const global={loggedin:true,regalUiActor:77,binderFunctions:{CharacterMenuActive:()=>menu},renderName:{'1s':'tick'}};
+const global={loggedin:true,regalUiActor:77,binderFunctions:{CharacterMenuActive:()=>menu,StoreF2PopupActive:()=>menu},renderName:{'1s':'tick'}};
 const env={global,gm:{events:{add:(e,fn)=>(handlers[e]??=[]).push(fn)}},mp:{events:{callRemote:(...a)=>remote.push(a)},gui:{emmit:s=>sent.push(s)}},Date:{now:()=>now}};
 vm.runInNewContext(fs.readFileSync('src_client/player/sim-change.js','utf8'),env);
 const fire=(n,...a)=>{for(const fn of handlers[n]||[])fn(...a)};

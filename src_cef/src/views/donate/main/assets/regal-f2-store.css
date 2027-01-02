@@ -81,3 +81,9 @@
 .regal-purchase-dialog input{min-width:0;width:100%;padding:10px;background:#0c0c0e;border:1px solid #4a4a50;border-radius:5px;color:white;box-sizing:border-box;font:inherit}
 .regal-purchase-confirm,.regal-purchase-cancel{font:650 14px/1.2 'Regal Inter',Inter,sans-serif;border:0;background:#ededee;color:#161618;padding:12px;border-radius:6px;cursor:pointer}
 .regal-purchase-confirm:disabled{opacity:.48;cursor:default}.regal-purchase-cancel{background:#303036;color:#fff}
+/* Overlay has fixed viewport bounds. Direct reusable dialogs must center
+   themselves; the legacy special wrapper already provides its own centering. */
+.regal-f2-store #newdonate__popup>.regal-purchase-dialog,
+.regal-standalone-store #newdonate__popup>.regal-purchase-dialog{
+    position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;
+}

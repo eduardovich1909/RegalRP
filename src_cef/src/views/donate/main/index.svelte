@@ -14,6 +14,7 @@
     export let section="MainMenu";
     export let revision=0;
     export let onSection=()=>{};
+    export let onPopup=()=>{};
     let lastRevision=-1;
 	import { fade } from 'svelte/transition';
     import { accountRedbucks } from 'store/account'
@@ -84,7 +85,7 @@
         AreaPopup=false;
         if(Popups[popup])SelectPopupData = data;
         SelectPopup = popup;
-        if(embedded)executeClient("client.donate.f2.popup",Boolean(Popups[popup]));
+        if(embedded){const open=Boolean(Popups[popup]);onPopup(open);executeClient("client.donate.f2.popup",open);}
     }
 
     const HandleKeyDown = (event) => {
@@ -123,7 +124,7 @@
     addListernEvent('donate.f2.result',result);
     addListernEvent('donate.f2.escape',()=>{if(embedded)SetPopup();});
     onMount(()=>{mounted=true;load();});
-    onDestroy(()=>{destroyed=true;clearTimeout(timer);if(embedded)executeClient('client.donate.f2.cancel');});
+    onDestroy(()=>{destroyed=true;clearTimeout(timer);if(embedded){onPopup(false);executeClient('client.donate.f2.cancel');}});
 </script>
 
 <svelte:window onkeyup={HandleKeyDown} />

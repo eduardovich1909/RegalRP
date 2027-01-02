@@ -964,6 +964,7 @@ namespace Database
 		[Column,     NotNull    ] public DateTime  Opened     { get; set; } // datetime
 		[Column,        Nullable] public DateTime? Closed     { get; set; } // datetime
 		[Column,        Nullable] public sbyte?    Status     { get; set; } // tinyint(4)
+		[Column("AuthorUuid"), Nullable] public int? AuthorUuid { get; set; }
 	}
 
 	[Table("questschar")]

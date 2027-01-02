@@ -22,7 +22,7 @@ with sync_playwright() as p:
   wrong=dict(modal='wrong',actor=77,state='available',request=41,number=1234567,price=500)
   page.evaluate("q=>window.listernEvent('regal.simChange.state',JSON.stringify(q))",wrong);assert popup.get_by_role('button',name='Подтвердить за 500 RB').count()==0
   exact={**wrong,'modal':q[1]};page.evaluate("q=>window.listernEvent('regal.simChange.state',JSON.stringify(q))",exact)
-  button=popup.get_by_role('button',name='Подтвердить за 500 RB');button.wait_for();assert not page.evaluate("window.__calls.some(x=>x[0]==='client.regal.simChange.confirm')")
+  button=popup.get_by_role('button',name='Подтвердить за 500 RB');button.wait_for();box=popup.bounding_box();assert abs(box['x']+box['width']/2-width/2)<3 and abs(box['y']+box['height']/2-height/2)<3,box;assert not page.locator('.regal-character-close').is_visible(),'underlying ESC must be hidden';assert page.locator('.regal-store-popup-close').is_visible();assert not page.evaluate("window.__calls.some(x=>x[0]==='client.regal.simChange.confirm')")
   button.click();assert page.evaluate("window.__calls.filter(x=>x[0]==='client.regal.simChange.confirm').at(-1)")==['client.regal.simChange.confirm',q[1],77,41,1234567]
   page.evaluate("q=>window.listernEvent('regal.simChange.state',JSON.stringify(q))",{**exact,'state':'uncertain'})
   popup.get_by_text('Результат оплаты неизвестен',exact=False).wait_for();assert text.is_disabled()

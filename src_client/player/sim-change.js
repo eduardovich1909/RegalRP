@@ -2,7 +2,7 @@
 // number and price, not the confirmation credential.
 let modal=null,pending=null,quote=null,commit=null,uncertainActor=null,sequence=0;
 const actor=()=>Number.isSafeInteger(global.regalUiActor)&&global.regalUiActor>0?global.regalUiActor:null;
-const active=()=>global.loggedin&&global.binderFunctions.CharacterMenuActive?.()===true;
+const active=()=>global.loggedin&&global.binderFunctions.CharacterMenuActive?.()===true&&global.binderFunctions.StoreF2PopupActive?.()===true;
 const idOk=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const valid=(id,uuid)=>active()&&modal?.id===id&&modal?.actor===uuid&&actor()===uuid;
 const emit=(m,state,extra={})=>{
@@ -16,6 +16,7 @@ function cancel(){
     pending=null;quote=null;
 }
 function close(){cancel();modal=null;}
+global.binderFunctions.SimChangeCancel=close;
 function reset(){close();commit=null;uncertainActor=null;}
 gm.events.add('client.regal.simChange.modal',(id,uuid,opened)=>{
     if(!idOk(id)||!Number.isSafeInteger(uuid)||uuid!==actor())return;

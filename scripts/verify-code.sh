@@ -104,6 +104,8 @@ python3 tests/check_regal_blip_cleanup_contract.py
 python3 tests/check_f2_transparency_contract.py
 python3 tests/check_hud_layout_contract.py
 python3 tests/check_hud_notice_contract.py
+python3 tests/check_regal_admin_ui_contract.py
+node tests/regal-admin-native.mjs
 node tests/regal-hud-chat-layout.mjs
 dotnet run --project tests/Regal.ChatLayout.Tests/Regal.ChatLayout.Tests.csproj
 python3 tests/check_vehicle_mileage_contract.py
@@ -136,6 +138,11 @@ node tests/regal-store-offer.mjs
 node tests/regal-f2-store-native.mjs
 python3 tests/check_f2_store_contract.py
 node tests/regal-store-polish.mjs
+python3 tests/check_f2_reports_contract.py
+node tests/regal-f2-reports-native.mjs
+node tests/regal-admin-report-integration.mjs
+node tests/regal-f2-admin-sim-integration.mjs
+dotnet run --project tests/Regal.ReportRules.Tests/Regal.ReportRules.Tests.csproj
 node --test tests/regal-navigation.mjs tests/regal-progression.mjs tests/regal-passive-progress.mjs tests/regal-survival.mjs
 node --test tests/regal-f3-prefetch.mjs
 node tests/regal-character-statistics.mjs
@@ -192,6 +199,8 @@ dotnet run --project tests/Regal.QuestSelection.Tests/Regal.QuestSelection.Tests
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj
 dotnet run --project tests/Regal.Survival.Tests/Regal.Survival.Tests.csproj
 dotnet run --project tests/Regal.SafeZones.Tests/Regal.SafeZones.Tests.csproj
+python3 tests/check_admin_panel_contract.py
+dotnet run --project tests/Regal.AdminPanel.Tests/Regal.AdminPanel.Tests.csproj
 dotnet build dotnet/resources/NeptuneEvo/NeptuneEvo.csproj
 node scripts/build-client.cjs
 node tests/regal-typescript-migration.cjs
