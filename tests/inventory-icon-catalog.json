@@ -138,51 +138,51 @@
     },
     "20": {
       "key": "RusDrink1",
-      "sha256": "825a77749e490af8ce258f4ad4896920a3cd213174181329dc43a980517826fc"
+      "sha256": "e3aaaafe24901ddee4c10bad38933a52e6f8001c4f88c771e3a2c249a6161d39"
     },
     "21": {
       "key": "RusDrink2",
-      "sha256": "f9dc7eb3676593a4b8e51e4e4547358910f2a20a679aa13316c4a2dac4da5b82"
+      "sha256": "8b44af2002dad10b135e443c1447568655e883ae584bc46518d08582100fa190"
     },
     "22": {
       "key": "RusDrink3",
-      "sha256": "98baf1b79922f2ee4b7b9a39c27a4b29281a5e94044bbb6ff13dff07f71b09fd"
+      "sha256": "a0d9bdc0f1e89117fc69c74e44cb19fdc739cc9d3b6b32d4147d8dee43c03703"
     },
     "23": {
       "key": "YakDrink1",
-      "sha256": "362aa638b4ee10292d594afb44accde500c783f01d5efeb981f94e69d8488e80"
+      "sha256": "c66f146437d15eb8f3a3f23ca8cfc88056cfb80cad3cf1d226c897e776d3a3c1"
     },
     "24": {
       "key": "YakDrink2",
-      "sha256": "c7deec151998a2d2097d488418f4fa6de1fdead18cb514f107e1b1a0f308b1ba"
+      "sha256": "93313187436bc867272aff1cf4ebfc003ba4416f6078c1e12eeaf36384c79cbc"
     },
     "25": {
       "key": "YakDrink3",
-      "sha256": "caa0e1dcaefccc514be35e9c0856851b4d7fa750a35d4e994220b30b9c531c25"
+      "sha256": "c7e0bab82db903c742d105e43910a98b61ce9b24cb87a029f60f3b3265943e63"
     },
     "26": {
       "key": "LcnDrink1",
-      "sha256": "7fdc6e53c791e46dbccae7ead7723d62aefdd1f4e54e9034d1726f799e43a4dc"
+      "sha256": "ea7406c92a9b10377282f505a05672166f7c65322bf55608d01d1c35b6d29980"
     },
     "27": {
       "key": "LcnDrink2",
-      "sha256": "0fabfb8915459e359489f7e7ed49c5344501757d92210dcb08b43fdef2059579"
+      "sha256": "71987dde8175cafdb8e4a1e5ff9c8c1e8d9b75d5f53a2d7c445682743c01c1a7"
     },
     "28": {
       "key": "LcnDrink3",
-      "sha256": "a9b9567cf07a724c88a64f78a3fabe274d8a35686a8926f02b619f5135f06114"
+      "sha256": "47bfe73c68790da4d40d1021bdd09a89be762f45b83761d820e1584da4bca565"
     },
     "29": {
       "key": "ArmDrink1",
-      "sha256": "ee5bd57a61b3c5c9661c284405c63a31ed0a9c95d3a36e8e4665545b20e3fe4d"
+      "sha256": "88d022060f2071e9afb37242f759057333f4699100db8e73a174e7387ff59904"
     },
     "30": {
       "key": "ArmDrink2",
-      "sha256": "557bd6e027b866853b7488d2bdbb5e3e074d0004637bf24f10752607212dc5aa"
+      "sha256": "b090631faf9a3f199484cd4f3e860780c1ca27bd9fa8ca8d94613b035807bdb3"
     },
     "31": {
       "key": "ArmDrink3",
-      "sha256": "a351794aba28261070d48d8e3698c5b719712ddf9b515a7195528c2edf88c102"
+      "sha256": "91996a94ba9d5e06c1932a8c4fd57496c907482293388338a970bf46df6d57b1"
     },
     "40": {
       "key": "Present",
