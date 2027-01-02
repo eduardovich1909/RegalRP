@@ -166,3 +166,23 @@ test('expanded manufacturer reference candidates do not silently activate or ove
   assert.equal(byModel.sian.reference.zeroTo100IsMaximum,true);
   assert.equal(byModel.gemera.fields.fInitialDriveMaxFlatVel,undefined);
 });
+
+test('third group preserves unverified mass, speed and gear fields and remains disabled',async()=>{
+  const {handlingCandidates}=await import('../src_client/vehicle/handlingCandidates.ts');
+  const byModel=Object.fromEntries(handlingCandidates.map(p=>[p.model,p]));
+  const controller=createHandlingController(handlingCandidates);
+  for(const name of ['supra','mazdarx7','206gti','auditt','lexusgsf','lx570','m750li']){
+    const p=byModel[name];assert.ok(p,'missing '+name);assert.equal(p.state,'candidate');validateProfile(p);
+    assert.ok(p.reference.sources.length);
+    assert.equal(controller.apply(car(joaat(name))).status,'unknown');
+    if(p.reference.massKg===undefined)assert.equal(p.fields.fMass,undefined);
+    if(p.reference.maxKmh===undefined)assert.equal(p.fields.fInitialDriveMaxFlatVel,undefined);
+  }
+  assert.equal(byModel.supra.reference.massKg,1495);
+  assert.equal(byModel.auditt.reference.massKg,1420);
+  assert.equal(byModel.lx570.fields.fDriveBiasFront,.4);
+  assert.equal(byModel.lx570.fields.nInitialDriveGears,8);
+  assert.equal(byModel['206gti'].fields.fDriveBiasFront,1);
+  assert.equal(byModel.m750li.reference.massKg,1915);
+  assert.equal(handlingCandidates.filter(p=>p.state==='active').length,12);
+});
