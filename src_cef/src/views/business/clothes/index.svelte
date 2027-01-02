@@ -470,21 +470,21 @@
 
             executeClient ('client.clothes.setComponentVariation', 8, clothesEmpty[gender][8], 0, false);
             
-            if (torsos [selectDictionary.Torso])
+            if (Number.isInteger(torsos[selectDictionary.Torso]))
                 executeClient ('client.clothes.setComponentVariation', 3, torsos [selectDictionary.Torso], torsosTexture, false);
             else
-                executeClient ('client.clothes.setComponentVariation', 3, selectDictionary.Torso, torsosTexture, false);
+                executeClient ('client.clothes.setComponentVariation', 3, selectDictionary.Torso, 0, false);
         }
 
-        if (selectDictionary.IsHair != undefined) {
+        if (selectDictionary.IsHair === true) {
             executeClient ('client.clothes.setComponentVariation', 2, 0, 0, false);
         }
 
-        if (selectDictionary.IsHat != undefined) {
+        if (selectDictionary.IsHat === true) {
             executeClient ('client.clothes.clearProp', 0);
         }
 
-        if (selectDictionary.IsGlasses != undefined) {
+        if (selectDictionary.IsGlasses === true) {
             executeClient ('client.clothes.clearProp', 1);
             executeClient ('client.clothes.clearProp', 2);
         }
