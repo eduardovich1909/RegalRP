@@ -313,7 +313,22 @@ namespace NeptuneEvo.BattlePass
 
         [RemoteEvent("server.battlepass.f2.load")]
         public static void LoadF2(ExtPlayer player, int request, int actor)
+            => ReadF2(player, request, actor, true);
+
+        [RemoteEvent("server.battlepass.f2.prewarm")]
+        public static void PrewarmF2(ExtPlayer player, int request, int actor)
+            => ReadF2(player, request, actor, false);
+
+        private static void ReadF2(ExtPlayer player, int request, int actor, bool authorizeClaim)
         {
+            void Error()
+            {
+                if (player.Exists)
+                {
+                    if (authorizeClaim) Trigger.ClientEvent(player, "client.battlepass.f2.error", request);
+                    else Trigger.ClientEvent(player, "client.battlepass.f2.prewarm.error", request, actor);
+                }
+            }
             if (player == null || !player.Exists || request <= 0 || actor <= 0) return;
             try
             {
@@ -323,9 +338,9 @@ namespace NeptuneEvo.BattlePass
                 if (session == null || account == null || character == null || actor != character.UUID ||
                     !session.IsConnect || !session.LoggedIn || !character.IsSpawned ||
                     !ReferenceEquals(Main.GetPlayerByUUID(actor), player) ||
-                    !session.BattlePassF2Requests.TryStart(Environment.TickCount64, out _))
+                    !(authorizeClaim ? session.BattlePassF2Requests : session.BattlePassF2PrewarmRequests).TryStart(Environment.TickCount64, out _))
                 {
-                    Trigger.ClientEvent(player, "client.battlepass.f2.error", request);
+                    Error();
                     return;
                 }
                 lock (Character.Change.Repository.Gate)
@@ -335,26 +350,30 @@ namespace NeptuneEvo.BattlePass
                         !session.IsConnect || !session.LoggedIn || !character.IsSpawned || character.UUID != actor ||
                         !ReferenceEquals(Main.GetPlayerByUUID(actor), player))
                     {
-                        if (player.Exists) Trigger.ClientEvent(player, "client.battlepass.f2.error", request);
+                        Error();
                         return;
                     }
-                    session.BattlePassF2ClaimScope.Clear();
+                    if (authorizeClaim) session.BattlePassF2ClaimScope.Clear();
                     if (SeasonId == SeasonId.Close)
                     {
-                        Trigger.ClientEvent(player, "client.battlepass.f2.closed", request, actor);
+                        Trigger.ClientEvent(player, authorizeClaim ? "client.battlepass.f2.closed" : "client.battlepass.f2.prewarm.closed", request, actor);
                         return;
                     }
                     var data = F2Snapshot.Build(actor, SeasonId, character.Gender, player.BattlePassData,
                         player.MissionData, BattlePassAwards, BattlePassAwardsPremium, BattlePassTask,
                         MaxExp, MaxLvl, MaxTime, TimeExp, OneMissionExp, id => isActiveBox(player, id));
-                    Trigger.ClientEvent(player, "client.battlepass.f2.result", request, actor, JsonConvert.SerializeObject(data),
-                        session.BattlePassF2ClaimScope.Issue(actor, (int)SeasonId, Environment.TickCount64), "");
+                    var raw = JsonConvert.SerializeObject(data);
+                    if (authorizeClaim)
+                        Trigger.ClientEvent(player, "client.battlepass.f2.result", request, actor, raw,
+                            session.BattlePassF2ClaimScope.Issue(actor, (int)SeasonId, Environment.TickCount64), "");
+                    else
+                        Trigger.ClientEvent(player, "client.battlepass.f2.prewarm.result", request, actor, raw);
                 }
             }
             catch (Exception e)
             {
                 Log.Write($"LoadF2 Exception: {e}");
-                if (player.Exists) Trigger.ClientEvent(player, "client.battlepass.f2.error", request);
+                Error();
             }
         }
 

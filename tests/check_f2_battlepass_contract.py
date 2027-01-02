@@ -15,4 +15,11 @@ assert 'ClaimOne(player,index,premium,true)' in claim and 'BattlePassF2ClaimScop
 assert 'ReferenceEquals(Main.GetPlayerByUUID(actor),player)' in claim and 'season!=(int)SeasonId' in claim
 assert 'client.battlepass.f2.claim' in component and 'server.battlepass.f2.claim' in client
 assert 'server.battlepass.take' not in client and 'server.battlepass.buy' not in client
+
+assert 'PrewarmF2(ExtPlayer player, int request, int actor)' in server and '=> ReadF2(player, request, actor, false);' in server
+read=server.split('private static void ReadF2',1)[1].split('[RemoteEvent',1)[0]
+assert 'if (authorizeClaim) session.BattlePassF2ClaimScope.Clear();' in read
+assert 'if (authorizeClaim)\n                        Trigger.ClientEvent(player, "client.battlepass.f2.result"' in read
+assert 'Trigger.ClientEvent(player, "client.battlepass.f2.prewarm.result", request, actor, raw);' in read
+assert 'Загрузка боевого пропуска' not in component and 'value?.claimable===true' in component
 print('PASS F2 Battle Pass uses one menu and scoped durable claims only')

@@ -77,6 +77,7 @@ const OpenGameMenu = (mode = "inventory", page = "Stats", force = false) => {
         mp.gui.emmit(`window.router.updateStatic(${JSON.stringify(mode === "inventory" ? "PlayerInventory" : "PlayerGameMenu")});`);
         if (mode === "character") {
             mp.events.call("client.regal.rewards.prewarm");
+            mp.events.call("client.regal.battlepass.prewarm");
             mp.gui.emmit(`window.gameMenuView(${JSON.stringify(page)});`);
         }
         if (starting) global.menuOpen(true);
