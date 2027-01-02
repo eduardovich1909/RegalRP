@@ -19,7 +19,7 @@ namespace NeptuneEvo.Database
             if(sale==null)return null;
             if(activateFirst)
             {
-                if(!SimStore.ActivateFirst(db,uuid,number))return null;
+                if(!PurchaseStore.ActivateFirst(db,uuid,number))return null;
                 sale.Complete(now,capture);
                 tx.Commit();
                 return new SimShopResult{ActivatedSim=number,Cash=sale.Cash,Bank=sale.Bank,Stock=sale.Stock,Price=sale.Price,Products=sale.Products};

@@ -93,6 +93,27 @@ namespace NeptuneEvo.Database
             return ValidPlate(data)&&AcquirePlateMutex(db,data)&&CountPlateVehicles(db,data)==0&&!PlateUsedByFleet(db,data)&&CountPlateItems(db,data)==0;
         }
 
+        // Kept with the purchase transaction to support all independently
+        // compiled purchase consumers. These are the exact owned SIM scopes.
+        internal static string[] OwnedSimScopes(ServerBD db,int uuid)
+        {
+            string owner="char_"+uuid,warehouse=WarehouseStore.LocationName(uuid);
+            var roots=new[]{owner,warehouse};
+            var bags=db.ItemsData.Where(i=>roots.Contains(i.DataId.ToLower())&&i.ItemId==-5).Select(i=>i.AutoId).ToArray();
+            return roots.Concat(bags.Where(id=>id>0).Select(id=>"backpack_"+id)).Distinct().ToArray();
+        }
+        internal static bool HasLegacySim(ServerBD db,int uuid)
+        {
+            var scopes=OwnedSimScopes(db,uuid);
+            return db.ItemsData.Any(i=>i.ItemId==271&&scopes.Contains(i.DataId.ToLower()))||
+                db.GetTable<CaseRewardRow>().Any(r=>r.Uuid==uuid&&!r.Claimed&&r.Sim.HasValue);
+        }
+        internal static bool ActivateFirst(ServerBD db,int uuid,int number)
+        {
+            if(uuid<=0||!ValidSimNumber(number)||HasLegacySim(db,uuid)||!LockIdentifier(db,271,number.ToString()))return false;
+            return db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete&&c.Sim==-1).Set(c=>c.Sim,number).Update()==1;
+        }
+
         public static PurchaseResult BuyItem(ServerBD db,string login,int uuid,int cash,int rb,string expectedUnique,string category,int index,
             int basePrice,bool cashPayment,int itemId,int count,int stack,string data,IEnumerable<int> reserved,bool ActivateFirstSim=false)
         {
@@ -116,7 +137,7 @@ namespace NeptuneEvo.Database
                 (!ActivateFirstSim&&!LockIdentifier(db,itemId,data)))return result;
             if(ActivateFirstSim)
             {
-                if(!int.TryParse(data,out int sim)||data!=sim.ToString()||!SimStore.ActivateFirst(db,uuid,sim))return result;
+                if(!int.TryParse(data,out int sim)||data!=sim.ToString()||!ActivateFirst(db,uuid,sim))return result;
                 result.ActivatedSim=sim;
             }
             int left=ActivateFirstSim?0:count;
