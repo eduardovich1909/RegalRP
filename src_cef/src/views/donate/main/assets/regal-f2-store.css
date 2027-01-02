@@ -68,3 +68,16 @@
 .regal-f2-store #newdonate #newdonate__premium .newdonate__premium-element.bronze .star-img{filter:grayscale(1)}
 .regal-f2-store #newdonate__donatelist .donatelist-element__button{width:auto;min-width:0;max-width:100%;height:auto;min-height:31px}
 .regal-f2-store #newdonate__donatelist .donatelist-element__button .newdonate__button-text{white-space:nowrap}
+/* Single nested F2 sidebar owns section navigation. */
+.regal-f2-store .regal-store-top{justify-content:flex-end;border:0;margin-bottom:12px}
+.regal-f2-store img,.regal-standalone-store img{-webkit-user-drag:none;user-select:none}
+.regal-f2-store .regal-vip-icon{display:grid;place-items:center;filter:none!important}
+.regal-vip-emblem{width:86px;height:86px;max-width:100%;max-height:100%}
+.regal-purchase-dialog{display:flex;gap:24px;align-items:center;width:min(580px,86vw);padding:24px;max-height:80vh;overflow:auto;box-sizing:border-box;background:#1b1b1f;border:1px solid #444449;border-radius:10px;color:#f6f6f7;font:400 14px/1.4 'Regal Inter',Inter,sans-serif}
+.regal-purchase-art{width:112px;height:120px;object-fit:contain;flex:none}
+.regal-purchase-body{flex:1;min-width:0;display:grid;gap:10px}
+.regal-purchase-body h2{font-size:23px;line-height:1.2;margin:0}
+.regal-purchase-body p{margin:0;color:#bcbcc3}
+.regal-purchase-dialog input{min-width:0;width:100%;padding:10px;background:#0c0c0e;border:1px solid #4a4a50;border-radius:5px;color:white;box-sizing:border-box;font:inherit}
+.regal-purchase-confirm,.regal-purchase-cancel{font:650 14px/1.2 'Regal Inter',Inter,sans-serif;border:0;background:#ededee;color:#161618;padding:12px;border-radius:6px;cursor:pointer}
+.regal-purchase-confirm:disabled{opacity:.48;cursor:default}.regal-purchase-cancel{background:#303036;color:#fff}

@@ -1,84 +1,28 @@
-
 <script>
-    import { format } from "api/formatter";
-    import {accountRedbucks} from "store/account";
-    import { charWanted, charMoney, charBankMoney } from 'store/chars'
-    import {executeClient} from "api/rage";
-    import {validate} from "api/validation";
-
-    let number = "";
-
-    import { platePrice as getPrice } from "./premium-prices.mjs";
-
-    let confirm = false;
-    const onBuy = () => {
-        let check = validate("vehicleNumber", number);
-        if(!check.valid) {
-            window.notificationAdd(4, 9, check.text, 3000);
-            return;
-        }
-        const numberData = getPrice (number);
-
-        if (numberData[1] === "RB" && $accountRedbucks < numberData[0])
-            return window.notificationAdd(4, 9, `Недостаточно Redbucks!`, 3000);
-        if (numberData[1] === "$" && $charMoney < numberData[0])
-            return window.notificationAdd(4, 9, `Недостаточно денег!`, 3000);
-
-        if (!confirm)
-            confirm = true;
-        else {
-
-            if (!window.loaderData.delay ("donate.onBuy", 1.5))
-                return;
-
-            executeClient ("client.donate.buyVehNumber", number);
-        }
+    import {format} from 'api/formatter';
+    import {accountRedbucks} from 'store/account';
+    import {charMoney} from 'store/chars';
+    import {executeClient} from 'api/rage';
+    import {platePrice} from './premium-prices.mjs';
+    import {validPlateInput} from '../assets/store-presentation.mjs';
+    import PurchaseDialog from './purchase-dialog.svelte';
+    import NumberPhoto from '../assets/images/number.png';
+    let number='',confirmed='',sent=false;
+    $: valid=validPlateInput(number);
+    $: quote=valid?platePrice(number):null;
+    function onBuy(){
+        if(!valid||sent||!quote||quote[0]<=0)return;
+        if(quote[1]==='RB'?$accountRedbucks<quote[0]:$charMoney<quote[0]){window.notificationAdd(4,9,'Недостаточно средств!',3000);return;}
+        const exact=number.toUpperCase();
+        if(confirmed!==exact){confirmed=exact;return;}
+        if(!window.loaderData.delay('donate.onBuy',1.5))return;
+        sent=true;executeClient('client.donate.buyVehNumber',exact);
     }
 </script>
-
-
-
-<div class="newdonate__info ">
-    <div class="newdonate__info-block" on:mouseenter on:mouseleave>
-        <div class="newdonate__info-number">
-            <input type="text" class="newdonate__number_input" placeholder="REGAL" bind:value={number} maxLength={8}  on:input={() => confirm = false}>
-        </div>
-        <div class="newdonate__info-info">
-            <div class="box-flex">
-                <div class="newdonate__info-title">Номер для транспорта</div>
-            </div>
-            <div class="newdonate__info-paragraph">
-                Нажмите на картинку слева и введите желаемый номер. Номер не должен начинаться с 0. <br><br><b>{getPrice (number)[2]}</b> номер транспортного средства позволит притянуть завистливые взгляды окружающих к вашему авто! Цена формируется динамически в зависимости от количества символов и формата номера.
-            </div>
-        </div>
-        {#if !confirm}
-            <div class="newdonate__button number" on:click={onBuy}>
-                <div class="newdonate__button-main">
-                    <div class="newdonate__button-text">Купить за {format("money", getPrice (number)[0])}{getPrice (number)[1]}</div>
-                </div>
-            </div>
-        {:else}
-            <div class="box-flex">
-                <div class="newdonate__button number-1" on:click={onBuy}>
-                    <div class="newdonate__button-main">
-                        <div class="newdonate__button-text">Купить за {format("money", getPrice (number)[0])}{getPrice (number)[1]}?</div>
-                    </div>
-                </div>
-                <div class="newdonate__button number-2" on:click={() => confirm = false}>
-                    <div class="newdonate__button-main">
-                        <div class="newdonate__button-text">Отмена</div>
-                    </div>
-                </div>
-            </div>
-        {/if}
-    </div>
-    <div class="newdonate__escape">
-        <div class="box-flex">
-            <span class="donateicons-esc"></span>
-            <div class="newdonate__escape-title">ESC</div>
-        </div>
-        <div class="newdonate__escape-text">
-            Нажми, чтобы закрыть
-        </div>
-    </div>
-</div>
+<PurchaseDialog title="Номер для транспорта" illustration={NumberPhoto} on:mouseenter on:mouseleave>
+    <p>От 2 до 8 букв латинского алфавита и цифр. Полученный номер будет доставлен на склад посылок.</p>
+    <input aria-label="Номер для транспорта" maxlength="8" placeholder="REGAL" bind:value={number} disabled={sent} on:input={()=>{confirmed='';}}/>
+    {#if quote}<p>{quote[2]}</p>{/if}
+    <button class="regal-purchase-confirm" type="button" onclick={onBuy} disabled={!quote||sent}>{sent?'Запрос отправлен':quote?`${confirmed?'Подтвердить':'Купить за'} ${format('money',quote[0])} ${quote[1]}`:'Введите номер'}</button>
+    {#if confirmed&&!sent}<button class="regal-purchase-cancel" type="button" onclick={()=>confirmed=''}>Отмена</button>{/if}
+</PurchaseDialog>

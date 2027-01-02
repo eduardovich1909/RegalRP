@@ -26,6 +26,7 @@
     }
 
     const onChange = () => {
+        if(!Number.isSafeInteger(changeRbBtn)||changeRbBtn<=0)return;
         if ($accountRedbucks < changeRbBtn)
             return window.notificationAdd(4, 9, `Недостаточно Redbucks!`, 3000);
         SetPopup ()

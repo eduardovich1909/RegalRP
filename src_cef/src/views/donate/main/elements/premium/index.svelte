@@ -1,5 +1,5 @@
 <script>
-    import {premiumArt} from '../../assets/store-art.js';
+    import VipEmblem from './vip-emblem.svelte';
     import { translateText } from 'lang'
     import { format } from 'api/formatter'
     import {executeClient, executeClientAsync} from 'api/rage'
@@ -68,7 +68,7 @@
 <div id="newdonate__premium">
     {#each vipLists as item, index}
     <div class="newdonate__premium-element {item.class}">
-        <div class="star-img" style="background-image: url({premiumArt(item.img)})"></div>
+        <div class="star-img regal-vip-icon"><VipEmblem id={item.id}/></div>
         <div class="newdonate__premium-title">{item.name}</div>
         <div class="newdonate__premium-text">
             {#each item.list as text, index}

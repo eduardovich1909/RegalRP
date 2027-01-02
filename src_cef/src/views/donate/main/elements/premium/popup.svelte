@@ -1,5 +1,5 @@
 <script>
-    import {premiumArt} from '../../assets/store-art.js';
+    import VipEmblem from './vip-emblem.svelte';
     import { translateText } from 'lang'
     import { executeClient } from 'api/rage'
     export let popupData;
@@ -24,7 +24,7 @@
     <div class="newdonate__special-block" on:mouseenter on:mouseleave>
         <div class="newdonate__specialblock-left">
             <div class="newdonate__special-mainimg"></div>
-            <div class="newdonate__special-sunduk h-premium" style="background-image: url({premiumArt(popupData.img)})"></div>
+            <div class="newdonate__special-sunduk h-premium regal-vip-icon"><VipEmblem id={popupData.id}/></div>
         </div>
         <div class="newdonate__special-info">
             <div class="newdonate__special-title">{popupData.name}</div>

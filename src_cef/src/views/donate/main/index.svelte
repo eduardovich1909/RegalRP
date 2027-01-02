@@ -11,6 +11,10 @@
     import {caseArt} from './assets/store-art.js';
     import ImgPremium from './assets/images/menu/premium.png';
     export let embedded=false;
+    export let section="MainMenu";
+    export let revision=0;
+    export let onSection=()=>{};
+    let lastRevision=-1;
 	import { fade } from 'svelte/transition';
     import { accountRedbucks } from 'store/account'
     import { serverDateTime, serverDonatMultiplier } from 'store/server'
@@ -41,9 +45,10 @@
         if(!Object.prototype.hasOwnProperty.call(Views,view))return;
         if(embedded)SetPopup();
         SelectView = view;
+        if(embedded)onSection(view==='Roulette'?'Cases':view);
     }
     const tabs=[{id:"MainMenu",label:"Обзор"},{id:"Shop",label:"Услуги",image:ImgShop},{id:"Personal",label:"Наборы",image:ImgPackages},{id:"Cases",label:"Кейсы",image:caseArt('',250)},{id:"Premium",label:"Подписки и VIP",image:ImgPremium}];
-    $: tabId=SelectView==='Roulette'?'Cases':SelectView==='Sapper'?'Shop':SelectView;
+    $: if(embedded&&lastRevision!==revision){lastRevision=revision;SetView(section);}
 
     import PopupChange from './popup/popupchange.svelte';
     import PopupPremium from './elements/premium/popup.svelte';
@@ -76,6 +81,7 @@
             return;
         // Keep the selected data alive until the closing transition finishes.
         // A new popup always replaces it; onBuy snapshots args before close.
+        AreaPopup=false;
         if(Popups[popup])SelectPopupData = data;
         SelectPopup = popup;
         if(embedded)executeClient("client.donate.f2.popup",Boolean(Popups[popup]));
@@ -110,7 +116,7 @@
         if(catalogRevision!==revision||state!=='ready'){SetPopup();catalogRevision=revision;}
         isLoad=state==='ready';loadState=isLoad?'ready':'error';
     }
-    $: if(embedded&&mounted&&expectedActor!==$charUUID){SetPopup();SelectView='MainMenu';executeClient('client.donate.f2.cancel');load($charUUID);}
+    $: if(embedded&&mounted&&expectedActor!==$charUUID){SetPopup();SelectView='MainMenu';onSection('MainMenu');executeClient('client.donate.f2.cancel');load($charUUID);}
     import { addListernEvent } from 'api/functions';
     addListernEvent('donate.init',()=>{if(!embedded&&!destroyed){clearTimeout(timer);isLoad=true;loadState='ready';}});
     addListernEvent('donate.error',()=>{if(!embedded&&!destroyed){clearTimeout(timer);isLoad=false;loadState='error';}});
@@ -122,7 +128,7 @@
 
 <svelte:window onkeyup={HandleKeyDown} />
 
-<div class={embedded?"regal-f2-store":"regal-standalone-store"}>
+<div class={embedded?"regal-f2-store":"regal-standalone-store"} on:dragstart={e=>{if(e.target instanceof HTMLImageElement)e.preventDefault()}}>
 {#if isLoad && (!embedded || expectedActor===$charUUID)}
     {#key catalogRevision}
     {#if Popups[SelectPopup]}
@@ -134,7 +140,7 @@
 
     <div id="newdonate" class={Popups[SelectPopup]?"popupOpened":""}>
         {#if embedded}
-          <div class="regal-store-top"><nav aria-label="Разделы магазина">{#each tabs as tab}<button type="button" class={tabId===tab.id?"active":""} onclick={()=>SetView(tab.id)}>{tab.label}</button>{/each}</nav><button type="button" class="regal-store-balance" onclick={()=>SetPopup("PopupInfo")} aria-label="Баланс RedBucks">{format("money",$accountRedbucks)} RB</button></div>
+          <div class="regal-store-top"><button type="button" class="regal-store-balance" onclick={()=>SetPopup("PopupInfo")} aria-label="Баланс RedBucks">{format("money",$accountRedbucks)} RB</button></div>
         {:else}
         <div class="box-date">
             <div class="box-time">
@@ -185,7 +191,7 @@
         {#if embedded && SelectView==='MainMenu'}
             <div class="regal-store-overview"><div class="regal-store-tiles">{#each tabs.filter(t=>t.image) as tab}<button type="button" onclick={()=>SetView(tab.id)}><img src={tab.image} alt=""/><strong>{tab.label}</strong></button>{/each}</div><div class="regal-store-unique"><Unique {SetView} {SetPopup}/></div></div>
         {:else if SelectView==='Sapper'}<Sapper onBack={()=>SetView('Shop')}/>
-        {:else if SelectView==='Shop'}<Shop {SetPopup} OpenSapper={embedded?()=>SetView('Sapper'):null}/>
+        {:else if SelectView==='Shop'}<Shop {SetPopup}/>
         {:else}<svelte:component this={Views[SelectView]} {SetView} {SetPopup} isPopup={Popups[SelectPopup]} />{/if}
     </div>
     {/key}

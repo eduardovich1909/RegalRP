@@ -1,83 +1,33 @@
 <script>
-    import {caseArt} from '../../assets/store-art.js';
-    import { translateText } from 'lang'
-    import {executeClient, executeClientAsync} from 'api/rage'
-    import { selectCase } from './state.js'
-    import { format } from 'api/formatter'
-    import { accountUnique } from 'store/account'
-    import {offerPrice} from 'api/regal-store-offer.mjs';
-
+    import {executeClientAsync} from 'api/rage';
+    import {selectCase} from './state.js';
+    import {accountUnique} from 'store/account';
+    import {dedupeCases,caseLabel} from '../../assets/store-presentation.mjs';
+    import CaseSymbol from './case-symbol.svelte';
     export let SetView;
-
-
-
-    const onOpenCase = (index) => {
-        selectCase.set (index);
-        SetView("Roulette")
-    }
-
-    let selectIndex = 0;
-    let caseData = [];
-    const onSelectCases = (index) => {
-        selectIndex = index;
-        caseData = [];
-        (shopList[selectIndex]?.cases || []).forEach((index) => {
-            const cs = casesData.find(c => c.index === index);
-            if (cs)
-                caseData.push(cs);
-        })
-    }
-
-    let shopList = [];
-    let casesData = [];
-
-    executeClientAsync("donate.roulette.getList").then((result) => {
-        if (result && typeof result === "string") {
-            result = JSON.parse(result);
-
-            shopList = result.shopList;
-            casesData = result.caseData;
-            onSelectCases(0);
-            isLoad = true;
-        }
+    let cases=[],loaded=false;
+    executeClientAsync('donate.roulette.getList').then(result=>{
+        try{const data=typeof result==='string'?JSON.parse(result):null;cases=dedupeCases(data?.caseData);loaded=true;}catch{loaded=true;}
     });
-
-    let isLoad = false;
-
+    function open(item){selectCase.set(item.index);SetView('Roulette');}
 </script>
-
-{#if isLoad}
-<div id="newdonate__shop">
-    <div class="shop-elements">
-        {#each caseData as item}
-            <div class="shop-element" on:click={() => onOpenCase (item.index)}>
-                <div class="star-img" style="background-image: url({caseArt(item.image,item.index!==undefined?item.itemId:null)})"></div>
-                <div class="shop-element__info">
-                    <!--<div class="shop-element__condition">До 3 уровня</div>-->
-                    <div class="shop-element__title">{item.name}</div>
-                    <div class="shop-element__paragraph">{item.desc}</div>
-                    <div class="shop-element__button-box">
-                        <div class="newdonate__button_small shop-element__button">
-                            <div class="newdonate__button-text">{offerPrice(item.price,"cases",item.index,$accountUnique)===null?"Недоступно":`${translateText('donate', 'Купить за')} ${format("money", offerPrice(item.price,"cases",item.index,$accountUnique))} RB`}</div>
-                        </div>
-
-                    </div>
-                </div>
-            </div>
+{#if loaded}
+    <section class="regal-cases-grid" aria-label="Кейсы">
+        {#each cases as item (item.index)}
+            <button type="button" class="regal-case-card" onclick={()=>open(item)}>
+                <div class="regal-case-art"><CaseSymbol image={item.image}/></div>
+                <strong>{item.name}</strong><span class="regal-case-desc">{item.desc||''}</span>
+                <span class="regal-case-price">{caseLabel(item,$accountUnique)}</span>
+            </button>
         {/each}
-    </div>
-    <div class="shop-categorie">
-        {#each shopList as item, index}        
-        <div class="shop-categorie__element" class:active={selectIndex === index} on:click={() => onSelectCases (index)}>
-            <div class="shop-categorie__info">
-                <div class="shop-categorie__checkbox">
-                    <div class="shop-categorie__checkbox_active"></div>
-                </div>
-                <div class="shop-element__title">{item.title}</div>
-            </div>
-            <div class="star-img" style="background-image: url({caseArt(item.image,item.index!==undefined?item.itemId:null)})"></div>
-        </div>
-        {/each}
-    </div>
-</div>
+    </section>
 {/if}
+<style>
+.regal-cases-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.regal-case-card{display:flex;flex-direction:column;align-items:stretch;gap:7px;text-align:left;background:#19191c;border:1px solid #39393e;border-radius:8px;color:white;padding:12px;font:inherit;min-width:0;cursor:pointer}
+.regal-case-card:hover{border-color:#77777e;background:#242428}
+.regal-case-art{height:100px;background:radial-gradient(ellipse at center,#3a414c,#19191c 75%);display:grid;place-items:center;border-radius:5px;color:#d9e5f6}
+.regal-case-art :global(svg){height:76px;width:76px}
+.regal-case-card strong{font-size:15px}.regal-case-desc{min-height:36px;color:#aaa;font-size:12px;overflow-wrap:anywhere;flex:1}.regal-case-price{font-size:13px;font-weight:650;text-align:center;background:#e8e8ea;color:#171719;padding:8px;border-radius:5px}
+@media(max-width:1400px){.regal-cases-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>

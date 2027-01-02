@@ -1,44 +1,20 @@
 <script>
-    import { translateText } from 'lang'
-    import { format } from 'api/formatter'
-    import { executeClient } from 'api/rage'
-    import { accountRedbucks } from 'store/account'
+    import {format} from 'api/formatter';
+    import {executeClient} from 'api/rage';
+    import {accountRedbucks} from 'store/account';
+    import PurchaseDialog from '../../popup/purchase-dialog.svelte';
     export let popupData;
     export let SetPopup;
-
-    const onBuy = () => {
-        if ($accountRedbucks < popupData.price)
-            return window.notificationAdd(4, 9, `Недостаточно Redbucks!`, 3000);
-        const id=popupData?.id,name=popupData?.isName||"";
-        if(!Number.isSafeInteger(id)||id<0||typeof name!=="string")return;
-        SetPopup ();
-        executeClient ("client.donate.buy.char", id, name);
+    let sent=false;
+    $: price=Number.isSafeInteger(popupData?.price)&&popupData.price>0?popupData.price:null;
+    function onBuy(){
+        const id=popupData?.id,name=popupData?.isName||'';
+        if(sent||price===null||!Number.isSafeInteger(id)||id<0||id>2||typeof name!=='string'||(id===0&&!name))return;
+        if($accountRedbucks<price){window.notificationAdd(4,9,'Недостаточно Redbucks!',3000);return;}
+        sent=true;SetPopup();executeClient('client.donate.buy.char',id,name);
     }
 </script>
-<div class="newdonate__special">
-    <div class="newdonate__special-block" on:mouseenter on:mouseleave>
-        <div class="newdonate__specialblock-left">
-            <div class="newdonate__special-mainimg"></div>
-            <div class="newdonate__special-sunduk" style="background-image: url({popupData.img})"></div>
-        </div>
-        <div class="newdonate__special-info">
-            <div class="newdonate__special-title">{popupData.name}</div>
-            <div class="newdonate__special-gray">{translateText('donate', 'Что входит в набор')}?</div>
-            <div class="newdonate__special-nabor">            
-                <div class="newdonate__special-text">{popupData.text}</div>
-            </div>
-            <div class="newdonate__button_small" on:click={onBuy}>
-                <div class="newdonate__button-text">{translateText('donate', 'Купить за')} {format("money", popupData.price)} RB</div>
-            </div>
-        </div>
-    </div>
-    <div class="newdonate__escape">
-        <div class="box-flex">
-            <span class="donateicons-esc"></span>
-            <div class="newdonate__escape-title">ESC</div>
-        </div>
-        <div class="newdonate__escape-text">
-            {translateText('donate', 'Нажми, чтобы закрыть')}
-        </div>
-    </div>
-</div>
+<PurchaseDialog title={popupData?.name||'Услуга'} illustration={popupData?.img} on:mouseenter on:mouseleave>
+    <p>{popupData?.text||''}</p>
+    <button class="regal-purchase-confirm" type="button" disabled={price===null||sent} onclick={onBuy}>{price===null?'Недоступно':`Купить за ${format('money',price)} RB`}</button>
+</PurchaseDialog>
