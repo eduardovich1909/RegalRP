@@ -620,12 +620,16 @@ namespace NeptuneEvo.Chars
                 Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
                 return;
             }
-            var result=NeptuneEvo.Database.Models.Money.BuyInventoryItem(player,money,false,ItemId.SimCard,1,sim.ToString());
+            if(characterData.Sim!=-1)
+            {
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"У вас уже есть SIM-карта. Вторую купить нельзя.",3000);return;
+            }
+            var result=NeptuneEvo.Database.Models.Money.BuyFirstSim(player,money,sim);
             if(result?.Applied!=true)
             {
-                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Покупка SIM не выполнена. Проверьте баланс и наличие.",3000);return;
+                Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Покупка SIM не выполнена. Проверьте баланс, наличие номера и имеющиеся SIM-карты.",3000);return;
             }
-            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"SIM-карта доставлена на склад посылок.",3000);
+            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,"SIM-карта активирована в телефоне.",3000);
             //client.donate.close
             Trigger.ClientEvent(player, "client.donate.close");
         }

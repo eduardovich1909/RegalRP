@@ -3781,6 +3781,59 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             return status;
         }
 
+        internal static bool FirstSimActor(ExtPlayer player,NeptuneEvo.Accounts.Models.AccountData account,CharacterData character,SessionData session)
+        {
+            var phone=player?.getPhoneData();
+            return player!=null&&player.Exists&&account!=null&&character!=null&&session!=null&&
+                ReferenceEquals(player.GetAccountData(),account)&&ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetSessionData(),session)&&
+                ReferenceEquals(Main.GetPlayerByUUID(character.UUID),player)&&character.IsSpawned&&session.IsConnect&&session.BalanceWritesOpen&&
+                account.Chars.Contains(character.UUID)&&!account.PurchaseStateUncertain&&!character.SimStateUncertain&&character.Sim==-1&&
+                !Admin.IsServerStoping&&session.CreatorData?.Inside!=true&&session.ItemsTrade==null&&phone?.Settings!=null&&phone.Call==null&&
+                !InventoryAccess.IsBlocked("char_"+character.UUID)&&!InventoryAccess.IsBlocked(WarehouseStore.LocationName(character.UUID));
+        }
+        internal static void PublishFirstSim(ExtPlayer player,NeptuneEvo.Accounts.Models.AccountData account,CharacterData character,SessionData session,int number)
+        {
+            if(!FirstSimActor(player,account,character,session)||!PurchaseStore.ValidSimNumber(number)||!Main.SimCards.TryAdd(number,character.UUID))
+                throw new InvalidOperationException("Committed first SIM scope changed.");
+            character.Sim=number;
+            Players.Phone.Sim.Repository.Add(number);
+            RefreshActiveSim(player,character,session,number);
+        }
+        private static void RefreshActiveSim(ExtPlayer player,CharacterData character,SessionData session,int number)
+        {
+            var phone=player.getPhoneData();
+            phone.Settings.SimUpdateAntiFlood=DateTime.Now.AddMinutes(5);
+            phone.MessagesList=new List<PhoneMessageListData>();
+            try
+            {
+                Trigger.ClientEvent(player,"client.charStore.Sim",number);
+                Trigger.ClientEvent(player,"client.phone.initMessages",Players.Phone.Repository.MessagesJson(phone.MessagesList));
+                Trigger.SetTask(async ()=>
+                {
+                    try
+                    {
+                        using var db=new ServerBD("MainDB");
+                        var messages=await Players.Phone.Messages.Repository.Load(db,character.UUID,number);
+                        if(ReferenceEquals(player.GetCharacterData(),character)&&ReferenceEquals(player.GetSessionData(),session)&&
+                            ReferenceEquals(player.getPhoneData(),phone)&&session.IsConnect&&character.Sim==number&&!character.SimStateUncertain)
+                        {
+                            phone.MessagesList=messages;
+                            Trigger.ClientEvent(player,"client.phone.initMessages",Players.Phone.Repository.MessagesJson(messages));
+                        }
+                    }
+                    catch(Exception e){Log.Write($"SIM messages refresh: {e.GetType().Name}",nLog.Type.Error);}
+                });
+            }
+            catch(Exception e){Log.Write($"SIM UI refresh failed: {e.GetType().Name}",nLog.Type.Error);}
+        }
+        internal static void FreezeFirstSim(CharacterData character,int number)
+        {
+            character.SimStateUncertain=true;
+            InventoryAccess.Block("char_"+character.UUID);
+            InventoryAccess.Block(WarehouseStore.LocationName(character.UUID));
+            ((ICollection<KeyValuePair<int,int>>)Main.SimCards).Remove(new KeyValuePair<int,int>(number,character.UUID));
+        }
+
         // A SIM quote is consumed once. Ordinary quotes may be reused for
         // intended repeated purchases; every click still settles exactly one item.
         public static bool? PurchaseShopSim(ExtPlayer player,Business biz,int index,string owner,int price,out SimShopResult result)
@@ -3824,6 +3877,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             lock(account)
             lock(character)
             lock(WarehouseCache.Gate(name))
+            lock(WarehouseCache.Gate(character.UUID))
             lock(Bank.BalanceLock)
             {
                 if(!session.IsConnect||!session.BalanceWritesOpen||!account.Chars.Contains(character.UUID)||
@@ -3839,7 +3893,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 ItemId itemId;string data;int number=0;
                 if(sim)
                 {
-                    if(biz.Type!=0||productName!=SimShopStore.ProductName)return false;
+                    if(biz.Type!=0||productName!=SimShopStore.ProductName||!FirstSimActor(player,account,character,session))return false;
                     itemId=ItemId.SimCard;
                     number=Players.Phone.Sim.Repository.GenerateSimCard();
                     if(!PurchaseStore.ValidSimNumber(number))return false;
@@ -3853,7 +3907,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                         !ItemShopStore.OrdinaryItem((int)catalog.ItemId))return false;
                     itemId=catalog.ItemId;data=OrdinaryShopData(itemId);
                 }
-                if(!ItemsInfo.TryGetValue(itemId,out var definition)||definition.Stack<=0||isFreeSlots(player,itemId)!=0)return false;
+                if(!ItemsInfo.TryGetValue(itemId,out var definition)||definition.Stack<=0||!sim&&isFreeSlots(player,itemId)!=0)return false;
                 int cap=sim?1:definition.Stack,stock=product.Lefts;
                 // Same priority as ordinary AddNewItem: compatible existing
                 // stacks first, then the first empty slot. A unique SIM never stacks.
@@ -3867,41 +3921,63 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                         item.Data==data&&item.Price==0;
                     slots.Add((i,empty?cap:match?cap-item.Count:0,empty));
                 }
-                if(!InventoryBatchPlanner.TryAllocate(slots,1,true,out var plan)||plan.Count!=1)return false;
-                int slot=plan[0].slot;
-                var snapshot=InventoryRow(name,"inventory",slot,old[slot]);
+                int slot=-1;
+                if(!sim)
+                {
+                    if(!InventoryBatchPlanner.TryAllocate(slots,1,true,out var plan)||plan.Count!=1)return false;
+                    slot=plan[0].slot;
+                }
+                var snapshot=sim?null:InventoryRow(name,"inventory",slot,old[slot]);
                 if(biz.IsOwner()&&(!Main.PlayerBankAccs.TryGetValue(owner,out profitBankId)||profitBankId<=0))return false;
                 var committed=Database.Models.Money.CommitShopSale<InventoryShopResult>(player,(db,cash)=>
                 {
                     if(!biz.PrepareShopSnapshot(db,owner,price,profitBankId,out string expected,out int profitBalance))return null;
                     InventoryShopResult sale=null;
-                    return Database.Models.Items.CommitBatch(db,snapshot==null?Array.Empty<global::Database.ItemsData>():new[]{snapshot},()=>
+                    bool Commit()
                     {
+                        if(sim&&!FirstSimActor(player,account,character,session))return false;
                         sale=sim
                             ?(InventoryShopResult)SimShopStore.Buy(db,account.Login,character.UUID,cash,biz.ID,owner,biz.BankID,expected,index,price,stock,
-                                profitBankId,profitBalance,slot,number,DateTime.Now,FinanceLedgerStore.AppendShop)
+                                profitBankId,profitBalance,slot,number,DateTime.Now,FinanceLedgerStore.AppendShop,activateFirst:true)
                             :ItemShopStore.Buy(db,account.Login,character.UUID,cash,biz.ID,biz.Type,owner,biz.BankID,expected,index,productName,price,stock,
                                 profitBankId,profitBalance,(int)itemId,cap,data,slot,snapshot,DateTime.Now,FinanceLedgerStore.AppendShop);
                         return sale!=null;
-                    })?sale:null;
+                    }
+                    if(sim)
+                    {
+                        var scopes=SimStore.OwnedItemScopes(db,character.UUID);
+                        var scope=db.ItemsData.Where(x=>scopes.Contains(x.DataId.ToLower())).ToArray();
+                        return Database.Models.Items.CommitClear(scope,scopes,Commit,n=>n!=null&&scopes.Contains(n.ToLowerInvariant()))?sale:null;
+                    }
+                    return Database.Models.Items.CommitBatch(db,snapshot==null?Array.Empty<global::Database.ItemsData>():new[]{snapshot},Commit)?sale:null;
                 },out bool uncertain);
                 if(committed==null&&!uncertain)return false;
                 result=committed;
                 try
                 {
                     if(committed==null)throw new InvalidOperationException("Unknown inventory shop result.");
-                    var current=ReadCommittedCacheSlot(name,"inventory",slot);
-                    if(snapshot==null?current.ItemId!=ItemId.Debug:
+                    var current=sim?null:ReadCommittedCacheSlot(name,"inventory",slot);
+                    if(!sim&&(snapshot==null?current.ItemId!=ItemId.Debug:
                         current.SqlId!=snapshot.AutoId||current.ItemId!=(ItemId)snapshot.ItemId.Value||
-                        current.Count!=snapshot.ItemCount||current.Data!=snapshot.ItemData||current.Price!=0)
+                        current.Count!=snapshot.ItemCount||current.Data!=snapshot.ItemData||current.Price!=0))
                         throw new InvalidOperationException("Committed inventory sale cache conflict.");
                     biz.PublishShopSettlement(product,stock,price,owner,profitBankId,committed);
-                    PublishBatchSlot(player,new InventorySlotChange{Before=snapshot,After=committed.Item},0,true);
-                    if(committed.Created)OnAddItem(itemId,committed.Item.ItemData);
+                    if(sim)
+                    {
+                        if(!(committed is SimShopResult simSale)||simSale.ActivatedSim!=number||simSale.Item!=null)
+                            throw new InvalidOperationException("Committed SIM activation scope changed.");
+                        PublishFirstSim(player,account,character,session,number);
+                    }
+                    else
+                    {
+                        PublishBatchSlot(player,new InventorySlotChange{Before=snapshot,After=committed.Item},0,true);
+                        if(committed.Created)OnAddItem(itemId,committed.Item.ItemData);
+                    }
                 }
                 catch(Exception e)
                 {
                     session.BalanceWritesOpen=false;InventoryAccess.Block(name);
+                    if(sim)FreezeFirstSim(character,number);
                     if(profitBankId>0)Bank.FreezeRenameBanks(new[]{profitBankId});
                     Players.Phone.Auction.Repository.BlockAsset(Players.Phone.Auction.Models.AuctionType.Biz,biz.ID,biz);
                     Log.Write($"Inventory shop sale needs reconciliation: business {biz.ID}: {e.GetType().Name}",nLog.Type.Error);
@@ -4015,6 +4091,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
             if(account==null||character==null||session==null||phone?.Settings==null)return false;
             string name=$"char_{character.UUID}";
             bool install=location!=null;
+            if(!install)return false; // Do not allow paid change bypass by extraction.
             int oldNumber=-1;int nextNumber=-1;
             lock(InventoryDragGate)
             lock(account)
@@ -4024,6 +4101,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 if(!session.IsConnect||!session.BalanceWritesOpen||character.SimStateUncertain||!account.Chars.Contains(character.UUID)||
                     session.CreatorData?.Inside==true||session.ItemsTrade!=null||InventoryAccess.IsBlocked(name)||phone.Call!=null)return false;
                 oldNumber=character.Sim;
+                if(install&&oldNumber!=-1)return false; // Existing cards cannot be swapped for free. Legacy cards are preserved.
                 if(oldNumber!=-1&&Main.SimCards.TryGetValue(oldNumber,out int owner)&&owner!=character.UUID)return false;
                 if(install&&phone.Settings.SimUpdateAntiFlood>DateTime.Now)
                 {Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Сим карту можно менять раз в 5 минут",3000);return false;}

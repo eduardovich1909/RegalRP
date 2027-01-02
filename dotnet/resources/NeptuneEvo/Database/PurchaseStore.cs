@@ -11,7 +11,7 @@ namespace NeptuneEvo.Database
     public sealed class PurchaseResult
     {
         public bool Applied;
-        public int Cash,Rb,Price,VipRank,Slot=-1,Warns=-1;
+        public int Cash,Rb,Price,VipRank,Slot=-1,Warns=-1,ActivatedSim=-1;
         public string Unique;
         public DateTime VipDate;
         public List<ItemsData> Items=new List<ItemsData>();
@@ -94,12 +94,12 @@ namespace NeptuneEvo.Database
         }
 
         public static PurchaseResult BuyItem(ServerBD db,string login,int uuid,int cash,int rb,string expectedUnique,string category,int index,
-            int basePrice,bool cashPayment,int itemId,int count,int stack,string data,IEnumerable<int> reserved)
+            int basePrice,bool cashPayment,int itemId,int count,int stack,string data,IEnumerable<int> reserved,bool ActivateFirstSim=false)
         {
             var result=new PurchaseResult{Cash=cash,Rb=rb};
             if(uuid<=0||cash<0||rb<0||itemId==0||itemId<short.MinValue||itemId>short.MaxValue||count<=0||count>32767||stack<=0||
                 (data?.Length??0)>46||((itemId==271||itemId==272)&&count!=1)||
-                (cashPayment&&!string.IsNullOrEmpty(category)))return result;
+                (cashPayment&&!string.IsNullOrEmpty(category))||(ActivateFirstSim&&(itemId!=271||count!=1||category!=null)))return result;
             var exact=ExactAccount(db,login);if(exact==null)return result;
             using var tx=db.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
             var accounts=db.Accounts.Where(a=>a.Login==exact);
@@ -113,8 +113,13 @@ namespace NeptuneEvo.Database
             else{if(rb<price)return result;nextRb-=price;}
             var chars=db.Characters.Where(c=>c.Uuid==uuid&&!c.IsDelete);
             if(chars.Set(c=>c.Money,c=>c.Money).Update()!=1||chars.Single().Money!=cash||
-                !LockIdentifier(db,itemId,data))return result;
-            int left=count;
+                (!ActivateFirstSim&&!LockIdentifier(db,itemId,data)))return result;
+            if(ActivateFirstSim)
+            {
+                if(!int.TryParse(data,out int sim)||data!=sim.ToString()||!SimStore.ActivateFirst(db,uuid,sim))return result;
+                result.ActivatedSim=sim;
+            }
+            int left=ActivateFirstSim?0:count;
             while(left>0)
             {
                 if(result.Items.Count>=512)return result;

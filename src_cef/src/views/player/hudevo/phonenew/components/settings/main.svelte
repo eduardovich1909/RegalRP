@@ -42,13 +42,6 @@
         executeClientToGroup("settings.air")
     }
 
-    const onRemoveSim = () => {
-        if (!window.loaderData.delay ("phone.onRemoveSim", 5))
-            return;
-
-        executeClientToGroup("settings.removeSim")
-    }
-
     let forbesVisible = false;
     executeClientAsyncToGroup("settings.forbesVisible").then((result) => {
         forbesVisible = result;
@@ -145,12 +138,6 @@
             </div>
         </div>
         <div class="regal-settings-spacer"></div>
-        {#if $charSim !== -1}
-        <div class="newphone__settings_element bot" role="button" tabindex="0" data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp} onclick={onRemoveSim}>
-            <div class="red">
-                {translateText('player2', 'Извлечь SIM карту')}
-            </div>
-        </div>
-        {/if}
+
     </div>
 </div>

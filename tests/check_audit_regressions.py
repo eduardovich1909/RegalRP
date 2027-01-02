@@ -449,7 +449,7 @@ class Regression(unittest.TestCase):
   self.assertIn('aria-current={selectView === page.id',menu)
   self.assertIn('<Inventory visible={inventoryVisible}',menu)
   self.assertIn('{#if visible && !inventoryVisible}',menu)
-  components.update({phone+name:count for name,count in {'calls/dial.svelte':13,'calls/call.svelte':3,'calls/callView.svelte':3,'calls/contacts.svelte':3,'gps/categories.svelte':2,'gps/index.svelte':4,'gps/item.svelte':3,'gps/list.svelte':3,'property/business/menu.svelte':7,'property/houses/menu.svelte':9,'settings/main.svelte':4,'settings/soundList.svelte':2,'settings/soundSms.svelte':2,'settings/wallpaper.svelte':2,'homebutton.svelte':1}.items()})
+  components.update({phone+name:count for name,count in {'calls/dial.svelte':13,'calls/call.svelte':3,'calls/callView.svelte':3,'calls/contacts.svelte':3,'gps/categories.svelte':2,'gps/index.svelte':4,'gps/item.svelte':3,'gps/list.svelte':3,'property/business/menu.svelte':7,'property/houses/menu.svelte':9,'settings/main.svelte':3,'settings/soundList.svelte':2,'settings/soundSms.svelte':2,'settings/wallpaper.svelte':2,'homebutton.svelte':1}.items()})
   for name,count in components.items():
    text=read(base+name)
    self.assertGreaterEqual(text.count('data-keyboard-control'),count,name)
