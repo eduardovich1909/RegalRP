@@ -52,6 +52,20 @@ rows=db.ItemsData.Where(x=>x.DataId==scope).ToArray();
 Check(ClothesPurchaseStore.Plan(q,rows)?.Location=="inventory","occupied accessory preserved, new one goes inventory");
 result=ClothesPurchaseStore.Buy(db,q,Guid.NewGuid(),4900,500,result.Products,bank,300,rows,now);
 Check(result!=null&&result.Item.Location=="inventory"&&db.ItemsData.Count(x=>x.DataId==scope)==2&&result.Bank==400&&ClothesPurchaseStore.Reconcile(db,result.Receipt),"second legitimate mask purchase no worn garment loss");
+// Reuse the exact purchased negative ItemId and metadata, not a replacement
+// grant. Exercise the same durable Move path used by both drag and ItemsUse.
+var bought=FactionResourceTransferStore.Copy(result.Item);
+var worn=db.ItemsData.Single(x=>x.DataId==scope&&x.Location=="accessories"&&x.SlotId==1);
+var nextWorn=FactionResourceTransferStore.Copy(bought);nextWorn.Location="accessories";nextWorn.SlotId=1;
+var nextInventory=FactionResourceTransferStore.Copy(worn);nextInventory.Location="inventory";nextInventory.SlotId=bought.SlotId;
+Check(InventoryMoveStore.Move(db,bought,worn,nextInventory,nextWorn,scope,"accessories",1),"purchased signed clothing equips by atomic ID-preserving swap");
+Check(!InventoryMoveStore.Move(db,bought,worn,nextInventory,nextWorn,scope,"accessories",1),"stale purchased clothing move replay cannot swap twice");
+var removed=FactionResourceTransferStore.Copy(nextWorn);removed.Location="inventory";removed.SlotId=2;
+Check(InventoryMoveStore.Move(db,nextWorn,null,null,removed,scope,"inventory",2),"equipped clothing removal keeps original identity");
+Check(db.ItemsData.Count(x=>x.DataId==scope)==2&&db.ItemsData.Single(x=>x.AutoId==bought.AutoId).ItemData==bought.ItemData&&
+      db.ItemsData.Single(x=>x.AutoId==worn.AutoId).ItemData==worn.ItemData&&db.Characters.Single(x=>x.Uuid==buyer).Money==4800,
+      "equip/remove keeps exactly both purchased identities, original metadata and wallets");
+
 rows=db.ItemsData.Where(x=>x.DataId==scope).ToArray();q.Donate=true;q.BizId=-1;q.BizType=0;q.BizBankId=0;q.Owner=null;q.Product=null;q.Markup=0;q.Stock=0;q.Quantity=0;q.CatalogPrice=50;q.Price=50;q.Category="Bugs";q.ItemId=-5;q.AccessorySlot=8;q.CatalogId=1;q.Texture=0;
 Check(ClothesPurchaseStore.Buy(db,q,Guid.NewGuid(),4800,499,null,0,0,rows,now)==null,"stale premium balance rejected");
 result=ClothesPurchaseStore.Buy(db,q,Guid.NewGuid(),4800,500,null,0,0,rows,now);

@@ -1005,8 +1005,6 @@
     const setClothes = (ItemId) => {
         if (ItemId === 12 || ItemId === 15) {
             return clothes["Bags"];
-        } else if (ItemId === -15) {
-            return clothes["Watches"];
         }
         let returnSlotId = -2;
         clothesId.forEach((item) => {
@@ -1028,7 +1026,7 @@
         else if (arrayName === "accessories" && item.ItemId != 0 && item.ItemId != -9 && item.ItemId != -5 && item.ItemId != -1 && itemInfo.functionType === ItemType.Clothes && dataParse && dataParse.length >= 2 && Bool(dataParse[2]) !== Bool($charGender)) {
             window.notificationAdd(4, 9, `Это ${Bool(dataParse[2]) ? translateText('player1', 'мужская') : translateText('player1', 'женская')} ${translateText('player1', 'одежда')}`, 3000);
             return -2;
-        } else if (arrayName === "accessories" && item.ItemId != 0 && (clothes[clothesId[index]].itemId !== item.ItemId || (index === 8 && item.ItemId !== 12 && item.ItemId !== 15) || (index === 11 && item.ItemId !== -15))) {
+        } else if (arrayName === "accessories" && item.ItemId != 0 && (setClothes(item.ItemId)?.slotId !== index)) {
             const _id = setClothes (item.ItemId);
             if (_id == -2) {
                 window.notificationAdd(4, 9, translateText('player1', 'Данный слот не доступен!'), 3000);

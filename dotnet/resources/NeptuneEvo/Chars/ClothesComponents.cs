@@ -1316,11 +1316,18 @@ namespace NeptuneEvo.Chars
                         clothes = characterData.Accessory[slot];
                     }
                     
-                    if (isClothes && clothes.Drawable == drawable && clothes.Texture == texture) 
+                    // Do not trust a cache written before an unsuccessful native
+                    // application (especially for high DLC drawable indices).
+                    bool NativeMatches() => NAPI.Player.GetPlayerAccessoryDrawable(player, slot) == drawable &&
+                                            NAPI.Player.GetPlayerAccessoryTexture(player, slot) == texture;
+                    if (isClothes && clothes.Drawable == drawable && clothes.Texture == texture && NativeMatches())
                         return;
-                    
-                    characterData.Accessory[slot] = new ComponentVariation(drawable, texture);   
+
                     NAPI.Player.SetPlayerAccessory(player, slot, drawable, texture);
+                    if (NativeMatches())
+                        characterData.Accessory[slot] = new ComponentVariation(drawable, texture);
+                    else
+                        Log.Write($"Accessory native application not confirmed: slot {slot}, drawable {drawable}, texture {texture}");
                 }
             }
             catch (Exception e)
@@ -1437,22 +1444,40 @@ namespace NeptuneEvo.Chars
                 
                 if (characterData.Clothes.Count == 0) return;
                 
-                if(updateQuest){qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage2, 1, isUpdateHud: true);
-                qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int)zdobich_quests.Stage2, true);}
-
                 var useClothes = new Dictionary<int, ComponentVariation>();
 
-                foreach (var clothes in characterData.Clothes)
+                // A cache equality alone is not a native ACK. A failed or
+                // truncated DLC drawable must not suppress subsequent attempts.
+                bool NativeMatches(KeyValuePair<int, ComponentVariation> clothes) =>
+                    NAPI.Player.GetPlayerClothesDrawable(player, clothes.Key) == clothes.Value.Drawable &&
+                    NAPI.Player.GetPlayerClothesTexture(player, clothes.Key) == clothes.Value.Texture;
+                var pending = characterData.Clothes.ToArray();
+                foreach (var clothes in pending)
                 {
-                    if (characterData.UsedClothes.ContainsKey(clothes.Key) && characterData.UsedClothes[clothes.Key].Drawable == clothes.Value.Drawable && characterData.UsedClothes[clothes.Key].Texture == clothes.Value.Texture)
+                    if (characterData.UsedClothes.TryGetValue(clothes.Key, out var used) &&
+                        used.Drawable == clothes.Value.Drawable && used.Texture == clothes.Value.Texture && NativeMatches(clothes))
                         continue;
-
                     useClothes[clothes.Key] = clothes.Value;
-                    characterData.UsedClothes[clothes.Key] = clothes.Value;
                 }
-                
+
+                // If the native setter throws, no applied cache or pending
+                // entry is modified. A later equip/reconnect can retry.
                 if (useClothes.Count > 0)
                     NAPI.Player.SetPlayerClothes(player, useClothes);
+
+                foreach (var clothes in pending)
+                {
+                    if (NativeMatches(clothes))
+                    {
+                        characterData.UsedClothes[clothes.Key] = clothes.Value;
+                        characterData.Clothes.Remove(clothes.Key);
+                    }
+                    else
+                    {
+                        characterData.UsedClothes.Remove(clothes.Key);
+                        Log.Write($"Clothing native application not confirmed: slot {clothes.Key}, drawable {clothes.Value.Drawable}, texture {clothes.Value.Texture}");
+                    }
+                }
 
                 if (useClothes.ContainsKey(2))
                 {
@@ -1505,7 +1530,13 @@ namespace NeptuneEvo.Chars
                 }
                 
                 
-                characterData.Clothes.Clear();
+                // Quest progress cannot prevent the actual native equipment
+                // application. Do not report success while application is pending.
+                if (updateQuest && characterData.Clothes.Count == 0)
+                {
+                    qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage2, 1, isUpdateHud: true);
+                    qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int)zdobich_quests.Stage2, true);
+                }
             }
             catch (Exception e)
             {
