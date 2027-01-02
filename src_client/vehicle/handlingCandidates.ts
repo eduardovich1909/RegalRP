@@ -14,12 +14,15 @@ interface Reference {
     sources: string[];
 }
 export interface Candidate extends HandlingProfile {reference:Reference}
+// The owner explicitly opted into the first 12 preliminary profiles on
+// 2027-01-02. Later additions are disabled unless explicitly promoted.
+const firstReleaseModels=new Set(['apriora','camry','bmwm5','ferrari488','bmwm3','bmwm8','bmwi8','audirs7','bmwx5','bmwx6','audir8','ngtr']);
 function candidate(model:string,reference:Reference,fields:HandlingFields):Candidate{
-    return {model,state:'candidate',reference,fields};
+    return {model,state:firstReleaseModels.has(model)?'active':'candidate',reference,fields};
 }
 // Reference trims are hypotheses until the installed mesh/variant is verified.
 // Manufacturer figures are goals, not measured GTA physics. Handling values
-// below are intentionally preliminary calibration seeds; no active profiles.
+// below are preliminary calibration seeds; the owner opted into 12 before in-game measurements.
 export const handlingCandidates: readonly Candidate[] = [
     candidate('apriora',{trim:'Lada Priora sedan, 1.6 16V (2008–2010 reference)',massKg:1088,massBasis:'curb',maxKmh:183,zeroTo100Seconds:11.5,drivetrain:'FWD',gearbox:'5MT',sources:['https://static.lada.ru/vaz/files/exp_manual/re_lada_priora_22-10-08.pdf#page=82','https://static.lada.ru/files/manuals/re_lada_priora_10-09-10.pdf#page=91']},
         {fMass:1088,fDriveBiasFront:1,nInitialDriveGears:5,fInitialDriveForce:.15,fInitialDriveMaxFlatVel:183,fBrakeForce:.64,fTractionCurveMax:1.93,fTractionCurveMin:1.70,fSuspensionForce:1.8,fAntiRollBarForce:.50}),

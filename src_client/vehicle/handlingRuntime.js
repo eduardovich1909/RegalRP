@@ -3,7 +3,8 @@ const {createHandlingController,createHandlingHooks}=require('./handlingProfiles
 const {handlingCandidates}=require('./handlingCandidates.ts');
 
 // No handlers or native writes are installed before a profile is explicitly
-// promoted from candidate after an in-game calibration and compatibility check.
+// promoted from candidate. The owner can opt into preliminary profiles;
+// the live native readback and rollback still gates each vehicle.
 if(handlingCandidates.some(profile=>profile.state==='active')){
     const controller=createHandlingController(handlingCandidates);
     const reported=new WeakMap();

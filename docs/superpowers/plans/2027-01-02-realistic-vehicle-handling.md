@@ -19,3 +19,6 @@ Read-only audit of 201 installed DLC directories on the VPS: 89 open vehicle arc
 - [RAGE:MP getHandling](https://wiki.rage.mp/wiki/Vehicle::getHandling) and [getDefaultHandling](https://wiki.rage.mp/wiki/Vehicle::getDefaultHandling).
 - [BMW M5 official technical specifications](https://www.press.bmwgroup.com/global/article/attachment/T0295532EN/430426): choose model/trim before using values; optional 305 km/h is not the standard 250 km/h limiter.
 - [CodeWalker RPF format reference](https://github.com/dexyfex/CodeWalker/blob/master/CodeWalker.Core/GameFiles/RpfFile.cs): open archive inspection only.
+
+## Owner-directed rollout
+On 2027-01-02 the owner explicitly requested including this work in the next release and activating the first twelve preliminary profiles now, before in-game calibration. These are enabled by an explicit allowlist; additional profiles remain candidates. Native failed readback rolls back per entity; real measured top speed, acceleration, braking and tuning behaviour remain unverified. The local measurement reducer reports only actual controlled observations, with invalid input/gaps rejected and a final five-second observed plateau, not a guarantee of terminal speed.

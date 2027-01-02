@@ -98,7 +98,7 @@ node tests/regal-public-parking-client.mjs
 node tests/regal-public-parking-world.mjs
 node tests/regal-car-hud-telemetry.mjs
 node tests/audit-vehicle-handling.cjs
-node --test tests/vehicle-handling.test.mjs
+node --test tests/vehicle-handling.test.mjs tests/vehicle-handling-measurement.test.mjs
 node tests/regal-client-perf.mjs
 node tests/regal-hud-v30-vehicle.mjs
 python3 tests/check_regal_hud_v30_contract.py

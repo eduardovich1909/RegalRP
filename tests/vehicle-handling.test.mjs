@@ -110,11 +110,11 @@ test('stream hooks retry a not-ready entity, cancel old timers on stream-out and
   assert.equal(diagnostics.length,0);
 });
 
-test('pilot candidates are distinct, traceable to manufacturer data and never silently enabled',async()=>{
+test('explicitly approved pilot profiles are traceable and apply only to their exact model',async()=>{
   const { handlingCandidates }=await import('../src_client/vehicle/handlingCandidates.ts');
   const byModel=Object.fromEntries(handlingCandidates.map(p=>[p.model,p]));
   assert.equal(handlingCandidates.length,12);
-  for(const p of handlingCandidates){validateProfile(p);assert.equal(p.state,'candidate');assert.ok(p.reference.trim.length>5);assert.ok(p.reference.sources.every(s=>s.startsWith('https://')));assert.ok(p.reference.sources.length>0);}
+  for(const p of handlingCandidates){validateProfile(p);assert.equal(p.state,'active');assert.ok(p.reference.trim.length>5);assert.ok(p.reference.sources.every(s=>s.startsWith('https://')));assert.ok(p.reference.sources.length>0);}
   assert.ok(byModel.bmwm5.fields.fInitialDriveForce>byModel.camry.fields.fInitialDriveForce);
   assert.ok(byModel.camry.fields.fInitialDriveForce>byModel.apriora.fields.fInitialDriveForce);
   assert.equal(byModel.ferrari488.fields.fDriveBiasFront,0);
@@ -123,7 +123,13 @@ test('pilot candidates are distinct, traceable to manufacturer data and never si
   assert.equal(byModel.bmwm5.reference.maxKmh,250);
   assert.equal(byModel.bmwm5.reference.optionalMaxKmh,305);
   const controller=createHandlingController(handlingCandidates);
-  for(const p of handlingCandidates)assert.equal(controller.apply(car(joaat(p.model))).status,'unknown');
+  for(const p of handlingCandidates){
+    const v=car(joaat(p.model),100);v.values=Object.fromEntries(Object.entries(p.fields).map(([k,value])=>[k,nativeValue(k,value)*1.03+.02]));
+    v.getHandling=function(k){return this.values[k];};v.setHandling=function(k,value){this.calls.push([k,value]);this.values[k]=value;};
+    assert.equal(controller.apply(v).status,'applied',p.model);
+    for(const [key,value] of Object.entries(p.fields))assert.equal(v.values[key],nativeValue(key,value),p.model+' '+key);
+  }
+  assert.equal(controller.apply(car(joaat('unknown'))).status,'unknown');
 });
 
 test('native entry wiring has no side effects for candidate-only fleet; active profile wires lifecycle only',async()=>{
