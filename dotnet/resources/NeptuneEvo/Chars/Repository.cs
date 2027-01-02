@@ -8471,19 +8471,35 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
         #region Информация о игроке
         public static void PlayerStats(ExtPlayer player, ExtPlayer target = null, bool forceSelf = false)
         {
+            SendPlayerStats(player,target,forceSelf,false);
+        }
+
+        // F6 inspection is separate from the legacy /stats inventory route;
+        // the new read-only view must not receive the account's login, SIM or
+        // bank number, nor money/property without corresponding live rights.
+        internal static bool TryPublishAdminPanelStats(ExtPlayer player,ExtPlayer target)
+        {
+            var viewer=player.GetCharacterData();var subject=target.GetCharacterData();
+            if(player==null||target==null||viewer==null||subject==null||player==target||viewer.AdminLVL<=0||
+                subject.AdminLVL>=viewer.AdminLVL||!CommandsAccess.CanUseCmd(player,AdminCommands.Stats,notify:false))return false;
+            return SendPlayerStats(player,target,false,true);
+        }
+
+        private static bool SendPlayerStats(ExtPlayer player,ExtPlayer target,bool forceSelf,bool adminPanel)
+        {
             try
             {
-                if (!player.IsCharacterData()) return;
-                else if (target != null && !target.IsCharacterData()) return;
+                if (!player.IsCharacterData()) return false;
+                else if (target != null && !target.IsCharacterData()) return false;
 
                 ExtPlayer getPlayer = target == null ? player : target;
 
                 var targetSessionData = getPlayer.GetSessionData();
-                if (targetSessionData == null) return;
+                if (targetSessionData == null) return false;
                 var targetAccountData = getPlayer.GetAccountData();
-                if (targetAccountData == null) return;
+                if (targetAccountData == null) return false;
                 var targetCharacterData = getPlayer.GetCharacterData();
-                if (targetCharacterData == null) return;
+                if (targetCharacterData == null) return false;
 
                 var charData = new List<object>();
                 
@@ -8574,10 +8590,26 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                 // Append only: legacy profile fields retain their original indices.
                 charData.Add(targetCharacterData.Time.WeekTime);//41
 
+                if(adminPanel)
+                {
+                    if(target==null)return false;
+                    bool money=CommandsAccess.CanUseCmd(player,AdminCommands.Checkmoney,notify:false)&&targetSessionData.BalanceWritesOpen&&
+                        !targetCharacterData.PurchaseProgressUncertain&&!targetAccountData.PurchaseStateUncertain&&!targetAccountData.ReferralVipUncertain;
+                    if(money&&(!Bank.Accounts.TryGetValue(targetCharacterData.Bank,out var personalBank)||personalBank.Type!=1||
+                        personalBank.Holder!=target.Name||!Bank.RenameBanksAvailable(new[]{targetCharacterData.Bank})))charData[26]=null;
+                    charData=NeptuneEvo.Players.AdminPanel.AdminPanelStatsProjection.Redact(charData,money,
+                        CommandsAccess.CanUseCmd(player,AdminCommands.Checkwanted,notify:false),
+                        CommandsAccess.CanUseCmd(player,AdminCommands.ptime,notify:false),
+                        CommandsAccess.CanUseCmd(player,AdminCommands.Check,notify:false),
+                        CommandsAccess.CanUseCmd(player,AdminCommands.Admins,notify:false),
+                        CommandsAccess.CanUseCmd(player,AdminCommands.GetVip,notify:false));
+                    if(charData==null)return false;
+                }
+
                 var statsData = JsonConvert.SerializeObject(charData);
 
                 var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
+                if (sessionData == null) return false;
                 
                 if (forceSelf || sessionData.oldPlayerStats != statsData || target != null)
                 {
@@ -8591,10 +8623,12 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                         Trigger.ClientEvent(player, "client.accountStore.otherStatsData", statsData);
                     }
                 }
+                return true;
             }
             catch (Exception e)
             {
                 Log.Write($"PlayerStats Exception: {e.ToString()}");
+                return false;
             }
         }
 

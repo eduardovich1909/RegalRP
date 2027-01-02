@@ -188,6 +188,8 @@ dotnet run --project tests/Regal.QuestSelection.Tests/Regal.QuestSelection.Tests
 dotnet run --project tests/Regal.PassiveProgress.Tests/Regal.PassiveProgress.Tests.csproj
 dotnet run --project tests/Regal.Survival.Tests/Regal.Survival.Tests.csproj
 dotnet run --project tests/Regal.SafeZones.Tests/Regal.SafeZones.Tests.csproj
+python3 tests/check_admin_panel_contract.py
+dotnet run --project tests/Regal.AdminPanel.Tests/Regal.AdminPanel.Tests.csproj
 dotnet build dotnet/resources/NeptuneEvo/NeptuneEvo.csproj
 node scripts/build-client.cjs
 node tests/regal-typescript-migration.cjs
