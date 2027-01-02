@@ -94,7 +94,7 @@
         }
     }
 
-    let isLoad=false, loadState='loading', expectedActor=null, mounted=false, destroyed=false, timer;
+    let isLoad=false, loadState='loading', expectedActor=null, mounted=false, destroyed=false, timer, catalogRevision=0;
     function load(actor=$charUUID){
         clearTimeout(timer);isLoad=false;loadState='loading';expectedActor=actor;
         if(embedded){
@@ -103,9 +103,12 @@
         }else executeClient('client.donate.load');
         timer=setTimeout(()=>{if(!destroyed&&!isLoad)loadState='error';},10000);
     }
-    function result(state,actor){
-        if(!embedded||destroyed||actor!==expectedActor||actor!==$charUUID||loadState!=='loading')return;
-        clearTimeout(timer);isLoad=state==='ready';loadState=isLoad?'ready':'error';
+    function result(state,actor,revision=0){
+        if(!embedded||destroyed||actor!==expectedActor||actor!==$charUUID)return;
+        if(!Number.isSafeInteger(revision)||revision<0||!['ready','error'].includes(state))return;
+        clearTimeout(timer);
+        if(catalogRevision!==revision||state!=='ready'){SetPopup();catalogRevision=revision;}
+        isLoad=state==='ready';loadState=isLoad?'ready':'error';
     }
     $: if(embedded&&mounted&&expectedActor!==$charUUID){SetPopup();SelectView='MainMenu';executeClient('client.donate.f2.cancel');load($charUUID);}
     import { addListernEvent } from 'api/functions';
@@ -121,6 +124,7 @@
 
 <div class={embedded?"regal-f2-store":"regal-standalone-store"}>
 {#if isLoad && (!embedded || expectedActor===$charUUID)}
+    {#key catalogRevision}
     {#if Popups[SelectPopup]}
     <div id="newdonate__popup" class={Popups[SelectPopup]?"active":""} onclick={() => SetPopup (-1)} in:fade={{duration: 250}} out:fade={{duration: 200}}>
         {#if embedded}<button class="regal-store-popup-close" type="button" aria-label="Закрыть окно магазина" onclick={()=>SetPopup()}>ESC ×</button>{/if}
@@ -184,7 +188,8 @@
         {:else if SelectView==='Shop'}<Shop {SetPopup} OpenSapper={embedded?()=>SetView('Sapper'):null}/>
         {:else}<svelte:component this={Views[SelectView]} {SetView} {SetPopup} isPopup={Popups[SelectPopup]} />{/if}
     </div>
+    {/key}
 {:else if embedded || loadState==='error'}
-    <div class="regal-store-loading" role="status">{#if loadState==='error'}<strong>Не удалось загрузить магазин</strong><button type="button" onclick={()=>load()}>Повторить</button>{:else}Загрузка магазина…{/if}</div>
+    <div class="regal-store-loading" role="status"><strong>{loadState==='error'?'Не удалось загрузить магазин':'Магазин пока недоступен'}</strong><button type="button" onclick={()=>load()}>Повторить</button></div>
 {/if}
 </div>

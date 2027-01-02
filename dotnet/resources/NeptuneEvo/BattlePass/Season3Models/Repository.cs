@@ -12,7 +12,7 @@ namespace NeptuneEvo.BattlePass.Season3Models
 	        new BattlePassTask(0, "Принять участие в Gun Game", 1, 9, "Пойдем выйдем", "Необычное задание", 777, BattlePassRewardDiff.Medium),
 			new BattlePassTask(1, "Купить модификацию на оружие в Gun Shop", 1, 5, "Кастомизация оружия", "Лёгкое задание", 500, BattlePassRewardDiff.Easy),
 			new BattlePassTask(2, "Проехать 5 миль с пассажиром, будучи таксистом", 5, 10, "Таксист Младший", "Необычное задание", 350, BattlePassRewardDiff.Medium),
-			new BattlePassTask(3, "Сыграть в сапера (F9)", 1, 6, "Bomb has been defused", "Необычное задание", 350, BattlePassRewardDiff.Medium),
+			new BattlePassTask(3, "Сыграть в сапера (F2 → Магазин)", 1, 6, "Bomb has been defused", "Необычное задание", 350, BattlePassRewardDiff.Medium),
 			new BattlePassTask(4, "Cыграть на игровых автоматах в казино", 1, 8, "Три топора", "Лёгкое задание", 250, BattlePassRewardDiff.Easy),
 			new BattlePassTask(5, "Пополнить банковский счет на 10$ через банкомат", 1, 7, "Деньжата", "Лёгкое задание", 250, BattlePassRewardDiff.Easy),
 			new BattlePassTask(6, "Купить лотерейный билет в 24/7", 1, 8, "Везунчик?", "Лёгкое задание", 250, BattlePassRewardDiff.Easy),

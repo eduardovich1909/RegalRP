@@ -1,4 +1,7 @@
 const integer=n=>Number.isSafeInteger(n)&&n>=0;
+// Canonical ItemId enum uses -15..-1 for clothes and armor. Other
+// reward types do not use signed item IDs, and all reward IDs stay unsigned.
+const itemId=(id,type)=>integer(id)||(type===0&&Number.isSafeInteger(id)&&id>=-15&&id<0);
 const flag=x=>typeof x==='boolean';
 const text=x=>typeof x==='string';
 const error=()=>({state:'error',scope:null,data:null,columns:[]});
@@ -7,7 +10,7 @@ function track(rows){
     const result=new Map();
     for(const row of rows){
         if(!row||!integer(row.Id)||row.Id>1000||![-1,0,1,2,3].includes(row.Type)||!integer(row.Count)||
-            !integer(row.ItemId)||!text(row.Name)||!text(row.Data)||!flag(row.Claimed)||result.has(row.Id))throw Error('invalid reward');
+            !itemId(row.ItemId,row.Type)||!text(row.Name)||!text(row.Data)||!flag(row.Claimed)||result.has(row.Id))throw Error('invalid reward');
         result.set(row.Id,row);
     }
     return result;
