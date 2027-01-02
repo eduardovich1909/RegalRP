@@ -81,7 +81,7 @@ namespace NeptuneEvo.World.PayDayBonus
                         return;
                 
                     UpdateData.RedBucks(foreachPlayer, Main.DonateSettings.HappyHoursRB, msg: "СЧАСТЛИВЫЕ ЧАСЫ");
-                    Trigger.ClientEvent(foreachPlayer, "hud.info", "Удача на твоей стороне!", $"Поздравляем с победой в розыгрыше! {Main.DonateSettings.HappyHoursRB} RedBucks уже зачислены на твой аккаунт.", "СЧАСТЛИВЫЕ ЧАСЫ", "cloud/fallback/image.svg");
+                    Trigger.ClientEvent(foreachPlayer, "hud.info", "Удача на твоей стороне!", $"Поздравляем с победой в розыгрыше! {Main.DonateSettings.HappyHoursRB} RC уже зачислены на твой аккаунт.", "СЧАСТЛИВЫЕ ЧАСЫ", "cloud/fallback/image.svg");
 
                     winersName += $" {foreachSessionData.Name}";
                 }

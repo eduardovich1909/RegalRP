@@ -10,7 +10,7 @@
         PublicParkingService: 'Автосервис парковки',
         Festive: translateText('player2', 'Открыть обмен Coin'),
         SaluteShop: translateText('player2', 'Открыть магазин фейерверков'),
-        BlackMarket: translateText('player2', 'Открыть чёрный рынок'),
+        BlackMarket: translateText('player2', 'Сдать игровую сумку'),
         TankRoyale: translateText('player2', 'Регистрация Tank Royale'),
         Casino: translateText('player2', 'двери в казино'),
         Atm: translateText('player2', 'Открыть меню банкомата'),

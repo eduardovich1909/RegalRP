@@ -1236,20 +1236,8 @@ namespace NeptuneEvo.Fractions
 
         public static Dictionary<int, FracMatsData> FractionDataMats = new Dictionary<int, FracMatsData>()
         {
-            //для продажи нелегалок не трогать
-            { 0, new FracMatsData(0, "Услуга по отмыву денег", "inv-item-briefcase", "") },
-            { 1, new FracMatsData(1, Chars.Repository.ItemsInfo[ItemId.BagWithDrill].Name, Chars.Repository.ItemsInfo[ItemId.BagWithDrill].Icon, $"{Main.BlackMarketDrill}$") },
-            { 2, new FracMatsData(2, Chars.Repository.ItemsInfo[ItemId.Lockpick].Name, Chars.Repository.ItemsInfo[ItemId.Lockpick].Icon, $"{Main.BlackMarketLockPick}$") },
-            { 3, new FracMatsData(3, Chars.Repository.ItemsInfo[ItemId.ArmyLockpick].Name, Chars.Repository.ItemsInfo[ItemId.ArmyLockpick].Icon, $"{Main.BlackMarketArmyLockPick}$") },
-            { 4, new FracMatsData(4, Chars.Repository.ItemsInfo[ItemId.Cuffs].Name, Chars.Repository.ItemsInfo[ItemId.Cuffs].Icon, $"{Main.BlackMarketCuffs}$") },
-            { 5, new FracMatsData(5, Chars.Repository.ItemsInfo[ItemId.Pocket].Name, Chars.Repository.ItemsInfo[ItemId.Pocket].Icon, $"{Main.BlackMarketPocket}$") },
-            { 6, new FracMatsData(6, "Понизить розыск", "sm-icon-wanted", $"{Main.BlackMarketWanted}$") },
-            { 7, new FracMatsData(7, Chars.Repository.ItemsInfo[ItemId.BodyArmor].Name, Chars.Repository.ItemsInfo[ItemId.BodyArmor].Icon, $"150 мат.") },
-            { 69, new FracMatsData(69, "Взломать наручники", "sm-icon-arrested", $"{Main.BlackMarketUnCuff}$") },
-            { 78, new FracMatsData(78, "Лицензия на оружие", "inv-item-modifications", $"{Main.BlackMarketGunLic}$") },
-            { 79, new FracMatsData(79, "Мед. карта", Chars.Repository.ItemsInfo[ItemId.Note].Icon, $"{Main.BlackMarketMedCard}$") },
-            { 80, new FracMatsData(80, "QR-код", Chars.Repository.ItemsInfo[ItemId.Note].Icon, $"{Main.BlackQrFake}$") },
-            { 81, new FracMatsData(81, "Радиоперехватчик", Chars.Repository.ItemsInfo[ItemId.RadioInterceptor].Icon, $"{Main.BlackRadioInterceptord}$") },
+            // Existing virtual bag settlement only; old shop indices are retired.
+            { 0, new FracMatsData(0, "Сдать игровую сумку", "inv-item-briefcase", "") },
 
             //Для фракций
             { 8, new FracMatsData(8, Chars.Repository.ItemsInfo[ItemId.Nightstick].Name, Chars.Repository.ItemsInfo[ItemId.Nightstick].Icon, null) },

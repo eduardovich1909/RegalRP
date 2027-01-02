@@ -44,18 +44,9 @@ namespace NeptuneEvo.Core
             Main.AdEditorCost = 0.7f;
             Main.MinDice = 100;
             Main.MaxDice = 15000;
-            Main.BlackMarketDrill = 2000;
-            Main.BlackMarketLockPick = 200;
-            Main.BlackMarketArmyLockPick = 700;
-            Main.BlackMarketCuffs = 200;
-            Main.BlackMarketPocket = 100;
-            Main.BlackMarketWanted = 500;
+
             Main.BusPay = 3;
-            Main.BlackMarketUnCuff = 400;
-            Main.BlackMarketGunLic = 30000;
-            Main.BlackMarketMedCard = 15000;
-            Main.BlackRadioInterceptord = 20000;
-            Main.BlackQrFake = 8000;
+
         }
 
         public static void Init()
@@ -100,32 +91,9 @@ namespace NeptuneEvo.Core
                     Main.AdEditorCost = (float)Row[27];
                     Main.MinDice = Convert.ToInt32(Row[28]);
                     Main.MaxDice = Convert.ToInt32(Row[29]);
-                    Main.BlackMarketDrill = Convert.ToInt32(Row[30]);
-                    Main.BlackMarketLockPick = Convert.ToInt32(Row[31]);
-                    Main.BlackMarketArmyLockPick = Convert.ToInt32(Row[32]);
-                    Main.BlackMarketCuffs = Convert.ToInt32(Row[33]);
-                    Main.BlackMarketPocket = Convert.ToInt32(Row[34]);
-                    Main.BlackMarketWanted = Convert.ToInt32(Row[35]);
+
                     Main.BusPay = Convert.ToInt32(Row[36]);
-                    Main.BlackMarketUnCuff = Convert.ToInt32(Row[37]);
-                    Main.BlackMarketGunLic = Convert.ToInt32(Row[39]);
-                    Main.BlackMarketMedCard = Convert.ToInt32(Row[40]);
-                    Main.BlackRadioInterceptord = Convert.ToInt32(Row[41]);
-                    Main.BlackQrFake = Convert.ToInt32(Row[42]);
-                    
-                    
-                    Manager.FractionDataMats[1].Price = $"{Main.BlackMarketDrill}$";
-                    Manager.FractionDataMats[2].Price = $"{Main.BlackMarketLockPick}$";
-                    Manager.FractionDataMats[3].Price = $"{Main.BlackMarketArmyLockPick}$";
-                    Manager.FractionDataMats[4].Price = $"{Main.BlackMarketCuffs}$";
-                    Manager.FractionDataMats[5].Price = $"{Main.BlackMarketPocket}$";
-                    Manager.FractionDataMats[6].Price = $"{Main.BlackMarketWanted}$";
-                    Manager.FractionDataMats[69].Price = $"{Main.BlackMarketUnCuff}$";
-                    Manager.FractionDataMats[78].Price = $"{Main.BlackMarketGunLic}$";
-                    Manager.FractionDataMats[79].Price = $"{Main.BlackMarketMedCard}$";
-                    Manager.FractionDataMats[80].Price = $"{Main.BlackQrFake}$";
-                    Manager.FractionDataMats[81].Price = $"{Main.BlackRadioInterceptord}$";
-                    
+
                     Log.Write($"Economy loaded.", nLog.Type.Success);
                 }
                 catch (Exception e)

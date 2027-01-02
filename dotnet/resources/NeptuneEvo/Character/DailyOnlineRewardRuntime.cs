@@ -160,7 +160,7 @@ namespace NeptuneEvo.Character
                         // authorized mutation cannot be overwritten in CEF.
                         int balance;lock(state.Account)balance=state.Account.RedBucks;
                         Trigger.ClientEvent(state.Player,"client.accountStore.Redbucks",balance);
-                        string msg=$"Награда за активный онлайн: начислено {credit} RB.";
+                        string msg=$"Награда за активный онлайн: начислено {credit} RC.";
                         Players.Phone.Messages.Repository.AddSystemMessage(state.Player,(int)Players.Phone.Messages.Models.DefaultNumber.RegalRP,msg,DateTime.Now);
                         Notify.Send(state.Player,NotifyType.Success,NotifyPosition.BottomCenter,msg,5000);
                     }

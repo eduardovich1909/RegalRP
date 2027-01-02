@@ -671,6 +671,7 @@ namespace NeptuneEvo.Events
         {
             try
             {
+                if (!FunctionsAccess.IsWorking("everydayaward")) return;
                 int SlotId = WeekToInt[InitDayOfWeek];
 
                 var accountData = player.GetAccountData();

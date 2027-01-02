@@ -61,6 +61,8 @@ with sync_playwright() as p:
      assert f'inventoryItems/items/{id}.png' in detail.locator('.regal-case-reward').filter(has_text=title).locator('.roulette-element__img').get_attribute('style')
    else:
     assert detail.get_by_role('button',name='Купить за 349 RC').count()==1
+    coin=detail.get_by_role('button',name='Купить за 349 RC').locator('img[data-currency-icon=coin]');assert coin.count()==1, 'price must use the actual Platinum coin'
+    assert coin.evaluate("e=>e.getBoundingClientRect().width>=16&&e.complete&&e.naturalWidth===512&&e.src.includes('platinum-coin.png')")
     detail.get_by_role('button',name='2',exact=True).click()
     assert detail.get_by_role('button',name='Купить за 699 RC').count()==1
     detail.get_by_role('button',name='1',exact=True).click()

@@ -37,6 +37,18 @@ namespace NeptuneEvo.BattlePass
             return result;
         }
 
+        // Daily rotation must not discard the separate prerequisite chain.
+        // A free initial graph is the only empty state allowed; both refresh
+        // paths preserve unfinished, earned-unclaimed, or ambiguous legacy rows.
+        internal static bool CanRefresh(MissionData data, int count, bool paid)
+        {
+            if (data?.Tasks == null || count <= 0 || data.Select != -1) return false;
+            if (data.Tasks.Count == 0) return !paid;
+            return data.Tasks.Count == count &&
+                data.Tasks.All(x => x != null && x.Index >= 0 && x.Count > 0 && x.IsDone && x.IsReward) &&
+                data.Tasks.Select(x => x.Index).Distinct().Count() == count;
+        }
+
         // Prepare the full new graph before invoking the existing balance
         // operation. A false debit leaves the old object and selection intact.
         internal static bool TryReplace(MissionData data, IReadOnlyList<int> ids, int count,

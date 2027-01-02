@@ -18,7 +18,7 @@ money=(game/'Database/Models/Money.cs').read_text(encoding='utf-8-sig')
 assert 'VirtualBagRedemption.RegisterShape(CustomColShape.CreateCylinderColShape' in rob
 assert 'VirtualBagRedemption.OpenMenu(player)' in rob
 bare=rob[rob.index('[RemoteEvent("server.sm.black")]'):]
-assert 'if(index==0)return;' in bare and 'MoneyFlow(player)' not in bare
+assert 'public static void callback_moneyflow(ExtPlayer player, int index) { }' in bare and 'MoneyFlow(player)' not in bare
 for marker in ['Shape','CustomColShape.IsPointWithinColshape(shape,p.Position)','p.Dimension==0','UpdateData.GetPlayerDimension(p)==0','ColShapeEnums.BlackMarket','CharacterRequests.TryEnter','InventoryDragGate','WarehouseCache.Gate','Menus.Take','menu.Matches','VirtualBagStore.ValidScope','CommitVirtualBagRedemption','VirtualBagStore.Reconcile']:
     assert marker in core,marker
 m=money[money.index('internal static BagRedemptionStatus CommitVirtualBagRedemption'):money.index('private static bool FlushWalletSnapshot')]

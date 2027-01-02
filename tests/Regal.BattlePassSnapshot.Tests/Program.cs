@@ -41,6 +41,56 @@ Check(!MissionSelection.TryReplace(old,chosen,3,()=>{charges++;return false;})&&
 Check(MissionSelection.TryReplace(old,chosen,3,()=>{charges++;return true;})&&charges==2&&old.Select==2&&old.Tasks.Select(x=>x.Index).SequenceEqual(chosen)&&old.Tasks.All(x=>!x.IsDone&&!x.IsReward&&x.Count==0),"accepted refresh charges once and installs full graph");
 Check(!MissionSelection.TryReplace(old,new List<int>{2,2,4},3,()=>{charges++;return true;})&&charges==2,"duplicate replacement never charges");
 
+// Regression for actual retained legacy mission graph; its separate day/week
+// lists may rotate, but the 20-node prerequisite chain remains until claimed.
+MissionData CompleteGraph() => new(){Select=-1,Tasks=Enumerable.Range(0,20)
+    .Select(id=>new MissionTasks{Index=id,Count=1,IsDone=true,IsReward=true}).ToList()};
+Check(MissionSelection.CanRefresh(new MissionData(),20,false),"empty initial graph may initialize automatically");
+Check(!MissionSelection.CanRefresh(new MissionData(),20,true),"paid refresh cannot charge for initial empty graph");
+Check(MissionSelection.CanRefresh(CompleteGraph(),20,false)&&MissionSelection.CanRefresh(CompleteGraph(),20,true),"fully claimed graph may rotate automatically or via existing paid path");
+var unclaimed=CompleteGraph();unclaimed.Tasks[19].IsReward=false;
+var unclaimedRows=unclaimed.Tasks;
+Check(!MissionSelection.CanRefresh(unclaimed,20,false)&&!MissionSelection.CanRefresh(unclaimed,20,true)&&ReferenceEquals(unclaimedRows,unclaimed.Tasks)&&unclaimed.Tasks[19].IsDone&&!unclaimed.Tasks[19].IsReward,"daily refresh retains completed unclaimed node and original graph");
+var incomplete=CompleteGraph();incomplete.Tasks[7].IsDone=false;incomplete.Tasks[7].IsReward=false;incomplete.Select=7;
+Check(!MissionSelection.CanRefresh(incomplete,20,false)&&incomplete.Select==7,"daily refresh retains selected unfinished mission");
+incomplete.Select=-1;
+Check(!MissionSelection.CanRefresh(incomplete,20,false),"incomplete deselected chain also remains");
+var partial=CompleteGraph();partial.Tasks.RemoveAt(19);
+Check(!MissionSelection.CanRefresh(partial,20,false)&&!MissionSelection.CanRefresh(partial,20,true),"partial malformed graph is not silently discarded");
+var duplicate=CompleteGraph();duplicate.Tasks[19].Index=18;
+Check(!MissionSelection.CanRefresh(duplicate,20,false)&&!MissionSelection.CanRefresh(duplicate,20,true),"duplicate graph excluded from replacement");
+var impossible=CompleteGraph();impossible.Tasks[19].IsDone=false;
+Check(!MissionSelection.CanRefresh(impossible,20,false),"claimed-but-undone malformed graph preserved for repair");
+var malformed=CompleteGraph();malformed.Tasks[19]=null;
+Check(!MissionSelection.CanRefresh(malformed,20,false)&&!MissionSelection.CanRefresh(null,20,false)&&!MissionSelection.CanRefresh(new MissionData{Tasks=null},20,false),"null and malformed data fail closed");
+Check(!MissionSelection.CanRefresh(new MissionData{Select=10},20,false),"empty graph with stale selected task fails closed");
+var badCount=CompleteGraph();badCount.Tasks[19].Count=-1;
+Check(!MissionSelection.CanRefresh(badCount,20,false),"negative progress is malformed and preserved for repair");
+badCount.Tasks[19].Count=0;
+Check(!MissionSelection.CanRefresh(badCount,20,false),"zero progress on a claimed task is malformed and preserved");
+
+
+// A retired one-action task is replaced in-place, preserving completed rows and selection.
+var retiredBp=new BattlePassData { Lvl=5, Exp=11, IsPremium=true,
+    TasksDay=new(){new(){Index=153}, new(){Index=76}},
+    TasksWeek=new(){new(){Index=153,Count=1,IsDone=true}} };
+var retiredMission=new MissionData { Select=153,Tasks=new(){new(){Index=76,Count=1,IsDone=true,IsReward=true},new(){Index=153}} };
+var retiredDefs=new List<BattlePassTask>{
+    new(153,"retired",1,7,"","",222,BattlePassRewardDiff.Easy),
+    new(76,"used",1,7,"","",222,BattlePassRewardDiff.Easy),
+    new(84,"police",1,7,"","",222,BattlePassRewardDiff.Easy),
+    new(85,"hospital",1,7,"","",222,BattlePassRewardDiff.Easy),
+    new(39,"ATM",1,4,"","",250,BattlePassRewardDiff.Easy)
+};
+Check(RetiredBlackMarketMission.ReplaceIncomplete(retiredBp,retiredMission,retiredDefs),"retired task replacement succeeds");
+Check(retiredBp.TasksDay[0].Index==84&&retiredMission.Tasks[1].Index==85&&retiredMission.Select==85,"same reward distinct tasks and selected graph position");
+Check(retiredBp.TasksWeek[0].Index==153&&retiredBp.TasksWeek[0].IsDone&&retiredMission.Tasks[0].IsReward&&retiredBp.Lvl==5&&retiredBp.Exp==11&&retiredBp.IsPremium,"completed rows and existing progress preserved");
+Check(RetiredBlackMarketMission.ReplaceIncomplete(retiredBp,retiredMission,retiredDefs)&&retiredMission.Select==85,"idempotent repeat");
+var excludedBp=new BattlePassData{TasksDay=new(){new(){Index=153},new(){Index=84},new(){Index=85},new(){Index=39}}};
+Check(!RetiredBlackMarketMission.ReplaceIncomplete(excludedBp,new MissionData{Tasks=new(){new(){Index=76}}},retiredDefs)&&excludedBp.TasksDay[0].Index==153,"exhaustion does not partially mutate");
+var completedMission=new MissionData{Select=153,Tasks=new(){new(){Index=153,Count=1,IsDone=true}}};
+Check(RetiredBlackMarketMission.ReplaceIncomplete(new BattlePassData(),completedMission,retiredDefs)&&completedMission.Select==153&&completedMission.Tasks[0].IsDone&&!completedMission.Tasks[0].IsReward,"completed-but-unclaimed legacy mission stays claimable");
+
 var offers=new List<BattlePassBuyLvl>{new(1600,1),new(6666,5),new(29999,25)};
 Check(!BattlePassPurchase.TryGetOffer(offers,-1,out _)&&!BattlePassPurchase.TryGetOffer(offers,int.MaxValue,out _)&&!BattlePassPurchase.TryGetOffer(offers,3,out _),"invalid RPC offer index rejected");
 Check(BattlePassPurchase.TryGetOffer(offers,1,out var purchase)&&purchase.Lvl==5&&purchase.PriceRB==6666,"authoritative existing offer selected");

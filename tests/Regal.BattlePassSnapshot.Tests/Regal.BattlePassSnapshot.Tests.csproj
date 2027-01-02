@@ -8,6 +8,7 @@
     <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/MissionData.cs" Link="MissionData.cs" />
     <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/SeasonId.cs" Link="SeasonId.cs" />
     <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/F2Snapshot.cs" Link="F2Snapshot.cs" />
+    <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/RetiredBlackMarketMission.cs" Link="RetiredBlackMarketMission.cs" />
     <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/MissionSelection.cs" Link="MissionSelection.cs" />
     <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/Models/BattlePassBuyLvl.cs" Link="BattlePassBuyLvl.cs" />
     <Compile Include="../../dotnet/resources/NeptuneEvo/BattlePass/BattlePassPurchase.cs" Link="BattlePassPurchase.cs" />

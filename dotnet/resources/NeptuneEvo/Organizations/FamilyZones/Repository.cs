@@ -58,7 +58,7 @@ namespace NeptuneEvo.Organizations.FamilyZones
             {33, new FamilyZoneData(33, "Таксопарк", 0, new Vector3(908.1477, -174.37341, 74.13617))},
             {34, new FamilyZoneData(34, "Продажа марихуаны 1", 0, new Vector3(60.558594, 3716.2566, 39.74053))},
             {35, new FamilyZoneData(35, "Продажа марихуаны 2", 0, new Vector3(3797.6487, 4462.025, 5.174584))},
-            {36, new FamilyZoneData(36, "Черный рынок", 0, new Vector3(740.91815, -924.249, 24.600727))},
+            {36, new FamilyZoneData(36, "Промышленный квартал", 0, new Vector3(740.91815, -924.249, 24.600727))},
             {37, new FamilyZoneData(37, "Порт", 0, new Vector3(923.51135, -3084.5525, 5.8937206))},
             {38, new FamilyZoneData(38, "Завод 2", 0, new Vector3(496.56717, -2206.0745, 5.895211))},
             {39, new FamilyZoneData(39, "Склад 3", 0, new Vector3(208.43271, -3108.6245, 5.7901964))},

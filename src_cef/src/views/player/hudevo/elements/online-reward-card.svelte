@@ -12,7 +12,7 @@
         <div class="regal-online-reward-value">
             <span class="regal-online-reward-stage" aria-label={'Получено '+card.awarded+' из '+card.total+' наград'}>{card.awarded}/{card.total}</span>
             <span class="regal-online-reward-divider" aria-hidden="true"></span>
-            <strong class="regal-online-reward-amount"><CurrencyIcon size="16px"/> +{card.amount} <span>RC</span></strong>
+            <strong class="regal-online-reward-amount"><CurrencyIcon size="18px"/> +{card.amount} <span>RC</span></strong>
         </div>
     </div>
     <div class="regal-online-reward-time">

@@ -14,7 +14,7 @@ using Redage.SDK;
 
 namespace NeptuneEvo.Core
 {
-    // Virtual game currency only, bound to the already existing market menu.
+    // Virtual game currency only, bound to the existing bag-only settlement.
     public sealed class VirtualBagRedemption:Script
     {
         private static readonly nLog Log=new nLog("VirtualBagRedemption");
@@ -23,7 +23,7 @@ namespace NeptuneEvo.Core
         private static ExtColShape Shape;
         internal static void RegisterShape(ExtColShape shape)
         {
-            if(shape==null)throw new InvalidOperationException("Virtual bag market shape missing.");
+            if(shape==null)throw new InvalidOperationException("Virtual bag settlement shape missing.");
             Shape=shape;
         }
         internal static bool IsActorPending(int actor)=>PendingActors.ContainsKey(actor);
@@ -130,7 +130,6 @@ namespace NeptuneEvo.Core
                 if(!ReferenceEquals(p.GetAccountData(),a)||!ReferenceEquals(p.GetCharacterData(),c)||!ReferenceEquals(p.GetSessionData(),s))return;
                 Trigger.ClientEvent(p,"client.charStore.Money",receipt.CashAfter);
                 Chars.Repository.FinishVirtualBagRedemption(p);
-                BattlePass.Repository.UpdateReward(p,153);
                 Notify.Send(p,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы отмыли {receipt.Payout}$. Человек забрал {receipt.Value-receipt.Payout}$ за свои услуги",3000);
             }
             catch(Exception e){Log.Write($"Virtual bag redemption: {e.GetType().Name}",nLog.Type.Error);Error(p);}

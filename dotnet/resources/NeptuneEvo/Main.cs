@@ -254,18 +254,7 @@ namespace NeptuneEvo
         public static float AdEditorCost = 0.7f;
         public static int MinDice = 100;
         public static int MaxDice = 15000;
-        public static int BlackMarketDrill = 2000;
-        public static int BlackMarketLockPick = 200;
-        public static int BlackMarketArmyLockPick = 700;
-        public static int BlackMarketCuffs = 200;
-        public static int BlackMarketPocket = 100;
-        public static int BlackMarketWanted = 500;
         public static int BusPay = 3;
-        public static int BlackMarketUnCuff = 200;
-        public static int BlackMarketGunLic = 30000;
-        public static int BlackMarketMedCard = 15000;
-        public static int BlackRadioInterceptord = 20000;
-        public static int BlackQrFake = 8000;
         
         #endregion
 
@@ -2499,31 +2488,7 @@ namespace NeptuneEvo
                             BusinessManager.Carwash_Pay(player);
                             return;
                         case "CONFIRM_BUY_BODYARMOUR":
-                            fractionId = player.GetFractionId();
-                            if (fractionId == (int)Fractions.Models.Fractions.None || Manager.GovIds.Contains(fractionId))
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.CrimeBuyBronik), 3000);
-                                return;
-                            }
-                            if (Chars.Repository.itemCount(player, "inventory", ItemId.BodyArmor) >= Chars.Repository.maxItemCount)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.AlreadyHaveBronik), 3000);
-                                return;
-                            }
-                            ItemStruct mItem = Chars.Repository.isItem(player, "inventory", ItemId.Material);
-                            int count = (mItem == null) ? 0 : mItem.Item.Count;
-                            if (count < 150)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoMats), 3000);
-                                return;
-                            }
-                            if (Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.BodyArmor, 1, "50") == -1)
-                            {
-                                Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-                                return;
-                            }
-                            Chars.Repository.RemoveIndex(player, mItem.Location, mItem.Index, 150);
-                            Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.Bronik50Crafted), 3000);
+                            // Retired shop confirmation; organization crafting is separate.
                             return;
                         case "CONFIRM_BUY_ORGBODYARMOUR":
                             Organizations.Manager.CraftBodyArmor(player);

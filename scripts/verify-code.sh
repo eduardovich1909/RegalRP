@@ -6,6 +6,7 @@ python3 tests/check_sim_paid_change_contract.py
 node tests/regal-sim-change-native.mjs
 python3 tests/check_audit_regressions.py
 python3 tests/check_gang_capture_teleport_contract.py
+python3 tests/check_festive_collection_contract.py
 python3 tests/check_driving_exam_contract.py
 python3 tests/check_progression_contract.py
 python3 tests/check_passive_progress_contract.py
@@ -70,6 +71,7 @@ python3 tests/check_faction_cargo_contract.py
 python3 tests/check_ground_drop_contract.py
 python3 tests/check_backpack_ground_contract.py
 python3 tests/check_virtual_bag_contract.py
+python3 tests/check_black_market_retirement.py
 node tests/regal-virtual-bag-client.mjs
 node tests/regal-market-client.mjs
 node tests/regal-market-display.mjs
@@ -162,6 +164,7 @@ node tests/regal-rb-gift-retirement-native.mjs
 python3 tests/check_f2_store_contract.py
 node tests/regal-store-polish.mjs
 node tests/regal-currency-presentation.mjs
+python3 tests/check_regal_brand_presentation.py
 python3 tests/check_f2_reports_contract.py
 node tests/regal-f2-reports-native.mjs
 node tests/regal-admin-report-integration.mjs

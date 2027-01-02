@@ -26,7 +26,8 @@ with sync_playwright() as p:
   assert root.get_by_text('Пополнение RC',exact=True).count()==0
   balance=root.get_by_role('button',name='Баланс Regal Coins')
   assert digits(balance.inner_text())=='100000' and 'RC' in balance.inner_text()
-  assert balance.locator('[data-currency-icon=glyph]').evaluate("e=>{const s=getComputedStyle(e),b=e.getBoundingClientRect();return b.width>10&&s.maskImage.includes('platinum-glyph.svg')&&s.backgroundColor===s.color}")
+  assert balance.locator('img[data-currency-icon=coin]').count()==1, "balance must display the actual Platinum coin"
+  assert balance.locator('img[data-currency-icon=coin]').evaluate("e=>e.getBoundingClientRect().width>=16&&e.complete&&e.naturalWidth===512&&e.src.includes('platinum-coin.png')")
 
   assert root.locator('.regal-store-loading').count()==0, 'prewarmed entry renders catalog rather than a loader'
   assert 'inventoryItems/items/250.png' in root.locator('.regal-store-tiles button').filter(has_text='Кейсы').locator('img').get_attribute('src')

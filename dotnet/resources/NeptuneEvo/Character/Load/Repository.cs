@@ -336,7 +336,9 @@ namespace NeptuneEvo.Character.Load
 
                     //
 
-                    var missionTask = JsonConvert.DeserializeObject<MissionData>(character.MissionTask);
+                    var missionTask = JsonConvert.DeserializeObject<MissionData>(character.MissionTask) ?? new MissionData();
+                    if (!BattlePass.Repository.ReconcileRetiredBlackMarketMission(battlePassData, missionTask))
+                        Log.Write("Retired battle pass task replacement could not be prepared; original progress preserved.", nLog.Type.Warn);
                     
                     //
                     

@@ -29,7 +29,7 @@
             <span style="font-weight: 400;"></span>
             <span style="font-weight: 400;">
                 <center>
-                Заказать AirDrop можно на черном рынке.<br />
+                Заказать AirDrop можно у продавца AirDrop.<br />
                 Заказать информацию о месте и времени поставки - 25.000$<br />
                 Заказать сброс поставки прямо сейчас - 100.000$<br />
                 <br /></center>
@@ -38,7 +38,7 @@
             <span style="font-weight: 400;"><br /></span>
             <span style="font-weight: 400;">
                 <br />
-                Более подробную информацию можно узнать на черном рынке у специального NPC.<br>
+                Более подробную информацию можно узнать у продавца AirDrop.<br>
             </span>
             <span style="font-weight: 400;"><br /></span>
         </p>

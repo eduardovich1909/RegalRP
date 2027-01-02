@@ -109,7 +109,7 @@ namespace NeptuneEvo.BattlePass.Season4Models
 			new BattlePassTask(150, "Изучить продавца фейерверков", 1, 7, "Зажжём!", "Лёгкое задание", 222, BattlePassRewardDiff.Easy),
 			new BattlePassTask(151, "Изучить склад с личными вещами", 1, 7, "Почта России", "Лёгкое задание", 222, BattlePassRewardDiff.Easy),
 			new BattlePassTask(152, "Изучить продавца питомцев", 1, 7, "Завести друга", "Лёгкое задание", 222, BattlePassRewardDiff.Easy),
-			new BattlePassTask(153, "Изучить Caleb Baker на черном рынке", 1, 7, "Черный-черный рынок", "Лёгкое задание", 222, BattlePassRewardDiff.Easy),
+			new BattlePassTask(153, "Задание снято с выдачи", 1, 7, "Архивное задание", "Лёгкое задание", 222, BattlePassRewardDiff.Easy),
 			new BattlePassTask(154, "Отвезти 20 посылок, работая почтальоном", 20, 20, "Вам почта! 2.0", "Сложное задание", 333, BattlePassRewardDiff.Hard),
 			new BattlePassTask(155, "Проехать 80 меток, работая газонокосильщиком", 80, 10, "Гонщик нелегальный 2.0", "Сложное задание", 333, BattlePassRewardDiff.Hard),
 			new BattlePassTask(156, "Починить 80 электроблоков, работая электриком", 80, 20, "Фиксик 2.0", "Сложное задание", 333, BattlePassRewardDiff.Hard),

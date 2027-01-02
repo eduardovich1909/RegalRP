@@ -5,6 +5,8 @@ using NeptuneEvo.Chars.Models;
 using NeptuneEvo.Core;
 using Redage.SDK;
 using System;
+using System.Collections.Generic;
+using NeptuneEvo.Accounts.Models;
 
 using Newtonsoft.Json;
 using NeptuneEvo.Functions;
@@ -32,6 +34,23 @@ namespace NeptuneEvo.Events
             this.Rotation = Rotation;
         }
     }
+    // A server-side copy of the exact offers issued to this session/actor.
+    // One in-flight pickup prevents repeated or overlapping delayed grants.
+    internal sealed class FestiveCollectionScope
+    {
+        internal readonly AccountData Account;
+        internal readonly CharacterData Character;
+        internal readonly HashSet<int> Offered;
+        internal int? Pending;
+
+        internal FestiveCollectionScope(AccountData account, CharacterData character, IEnumerable<int> offered)
+        {
+            Account = account;
+            Character = character;
+            Offered = new HashSet<int>(offered);
+        }
+    }
+
     class Festive : Script
     {
         private static readonly nLog Log = new nLog("Events.Festive");
@@ -252,9 +271,11 @@ namespace NeptuneEvo.Events
         };
             
 
+        private static bool CollectionOpen() => isEvent && DateTime.Now < DateTimeEnd && !Admin.IsServerStoping;
+
         public static void Init ()
         {
-            if (isEvent)
+            if (CollectionOpen())
             {
                 PedSystem.Repository.CreateQuest("dedmoroz", new Vector3(-1640.6166, -1096.9696, 13.024864), -42f, title: "~y~NPC~w~ Санта Клаус\nОбмен подарков", colShapeEnums: ColShapeEnums.Festive);
                 Main.CreateBlip(new Main.BlipData(607, "Санта Клаус", new Vector3(-1640.6166, -1096.9696, 13.024864), 0, true));
@@ -266,24 +287,25 @@ namespace NeptuneEvo.Events
         {
             try
             {
-                if (!isEvent) 
+                var sessionData = player?.GetSessionData();
+                if (sessionData == null) return;
+                sessionData.FestiveCollection = null;
+                if (!CollectionOpen() || !sessionData.IsConnect || !sessionData.LoggedIn || !sessionData.BalanceWritesOpen)
                     return;
 
                 var accountData = player.GetAccountData();
-                if (accountData == null) 
+                var characterData = player.GetCharacterData();
+                if (accountData?.CollectionGifts == null || characterData == null || characterData.UUID <= 0)
                     return;
 
-                var collectionGifts = accountData.CollectionGifts;
-                if (accountData.CollectionGifts.Count == MaxGiftsCount) 
-                    return;
-
-                var randomGiftsListData = GiftsListData.ToList();
-                foreach (int index in collectionGifts)
-                {
-                    randomGiftsListData.Remove(GiftsListData[index]);
-                }
-                randomGiftsListData = NewCasino.Horses.Shuffle(randomGiftsListData);
-                randomGiftsListData.RemoveRange(MaxGiftsCount - collectionGifts.Count, (randomGiftsListData.Count - MaxGiftsCount + collectionGifts.Count));
+                // Ignore invalid legacy entries when selecting new offers without
+                // erasing collection history or increasing the existing cap.
+                int remaining = Math.Max(0, MaxGiftsCount - accountData.CollectionGifts.Count);
+                if (remaining == 0) return;
+                var eligibleGifts = GiftsListData.Where(g => !accountData.CollectionGifts.Contains(g.Id)).ToList();
+                var randomGiftsListData = NewCasino.Horses.Shuffle(eligibleGifts).Take(remaining).ToList();
+                if (randomGiftsListData.Count == 0) return;
+                sessionData.FestiveCollection = new FestiveCollectionScope(accountData, characterData, randomGiftsListData.Select(g => g.Id));
 
                 Trigger.ClientEvent(player, "client.events.open", JsonConvert.SerializeObject(randomGiftsListData));
             }
@@ -298,7 +320,7 @@ namespace NeptuneEvo.Events
             try
             {
                 if (!player.IsCharacterData()) return;
-                Trigger.ClientEvent(player, "openInput", $"Обмен {EventCoinsName} | 3 = 1 RB", "Вводите числа, кратные 3 - 3, 6, 9 и т.д.", 3, "sell_festive");
+                Trigger.ClientEvent(player, "openInput", $"Обмен {EventCoinsName} | 3 = 1 RC", "Вводите числа, кратные 3 - 3, 6, 9 и т.д.", 3, "sell_festive");
             }
             catch (Exception e)
             {
@@ -307,51 +329,88 @@ namespace NeptuneEvo.Events
         }
          
 
+        private static bool CanCollect(ExtPlayer player, SessionData sessionData, FestiveCollectionScope scope, int index)
+        {
+            if (!CollectionOpen() || player == null || !player.Exists || sessionData == null || scope == null ||
+                index < 0 || index >= GiftsListData.Length || GiftsListData[index].Id != index ||
+                !ReferenceEquals(player.GetSessionData(), sessionData) ||
+                !ReferenceEquals(sessionData.FestiveCollection, scope) ||
+                !ReferenceEquals(player.GetAccountData(), scope.Account) ||
+                !ReferenceEquals(player.GetCharacterData(), scope.Character) ||
+                scope.Character.UUID <= 0 || !ReferenceEquals(Main.GetPlayerByUUID(scope.Character.UUID), player) ||
+                !sessionData.IsConnect || !sessionData.LoggedIn || !sessionData.BalanceWritesOpen ||
+                !scope.Character.IsSpawned || !scope.Character.IsAlive || sessionData.CuffedData.Cuffed ||
+                sessionData.DeathData.IsDying || sessionData.DeathData.InDeath ||
+                (scope.Character.AdminLVL >= 1 && scope.Character.AdminLVL <= 5) || Main.IHaveDemorgan(player) ||
+                player.Dimension != 0 || player.IsInVehicle || !scope.Offered.Contains(index) ||
+                scope.Account.CollectionGifts == null || scope.Account.CollectionGifts.Count >= MaxGiftsCount ||
+                scope.Account.CollectionGifts.Contains(index)) return false;
+
+            // Match the client's 1.5m pickup colshape with a small allowance
+            // for network position updates. Never trust a client-selected ID alone.
+            float distance = player.Position.DistanceTo(GiftsListData[index].Position);
+            return !float.IsNaN(distance) && !float.IsInfinity(distance) && distance <= 2.5f;
+        }
+
+        private static void FinishCollection(ExtPlayer player, SessionData sessionData, FestiveCollectionScope scope, int index)
+        {
+            if (scope == null || scope.Pending != index) return;
+            scope.Pending = null;
+            // A stale timer must never stop an animation on another character or session.
+            if (player == null || !player.Exists || !ReferenceEquals(player.GetSessionData(), sessionData) ||
+                !ReferenceEquals(sessionData.FestiveCollection, scope) ||
+                !ReferenceEquals(player.GetAccountData(), scope.Account) ||
+                !ReferenceEquals(player.GetCharacterData(), scope.Character)) return;
+            try { Trigger.StopAnimation(player); }
+            catch (Exception e) { Log.Write($"Festive animation cleanup: {e.GetType().Name}"); }
+            finally { Main.OffAntiAnim(player); }
+        }
+
         [RemoteEvent("server.events.collect")]
         public static void EventsCollect(ExtPlayer player, int index)
         {
+            SessionData sessionData = null;
+            FestiveCollectionScope scope = null;
+            bool reserved = false;
             try
             {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var accountData = player.GetAccountData();
-                if (accountData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if (sessionData.AntiAnimDown || (characterData.AdminLVL >= 1 && characterData.AdminLVL <= 5) || Main.IHaveDemorgan(player)) return;
-                if (Main.IHaveDemorgan(player)) return;
-                if (accountData.CollectionGifts.Contains(index))
-                {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Вы уже собрали эту коробку, поищите другие!", 8000);
-                    return;
-                }
+                sessionData = player?.GetSessionData();
+                scope = sessionData?.FestiveCollection;
+                if (!CanCollect(player, sessionData, scope, index)) return;
+                if (scope.Pending.HasValue || sessionData.AntiAnimDown) return;
                 int rand = new Random().Next(4, 14);
                 if (Repository.isFreeSlots(player, EventCoins, rand) != 0) return;
+                scope.Pending = index;
+                reserved = true;
                 Main.OnAntiAnim(player);
                 Trigger.PlayAnimation(player, "anim@mp_snowball", "pickup_snowball", 39);
-                // Trigger.ClientEventInRange(player.Position, 250f, "PlayAnimToKey", player, false, "pickup_snowball");
 
                 NAPI.Task.Run(() =>
                 {
                     try
                     {
-                        if (!player.IsCharacterData()) return;
-                        Trigger.StopAnimation(player);
-                        Main.OffAntiAnim(player);
+                        if (scope.Pending != index) return;
+                        if (!CanCollect(player, sessionData, scope, index)) return;
                         if (Repository.isFreeSlots(player, EventCoins, rand) != 0) return;
-                        accountData.CollectionGifts.Add(index);
-                        Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", EventCoins, rand);
-                        Trigger.ClientEvent(player, "client.events.confirming", rand, accountData.CollectionGifts.Count, MaxGiftsCount);
+                        if (Repository.AddNewItem(player, $"char_{scope.Character.UUID}", "inventory", EventCoins, rand) < 0) return;
+                        scope.Account.CollectionGifts.Add(index);
+                        scope.Offered.Remove(index);
+                        Trigger.ClientEvent(player, "client.events.confirming", rand, scope.Account.CollectionGifts.Count, MaxGiftsCount);
                     }
                     catch (Exception e)
                     {
-                        Log.Write($"EventsCollect Task #1 Exception: {e.ToString()}");
+                        Log.Write($"EventsCollect Task #1 Exception: {e.GetType().Name}");
+                    }
+                    finally
+                    {
+                        FinishCollection(player, sessionData, scope, index);
                     }
                 }, 5000);
             }
             catch (Exception e)
             {
-                Log.Write($"EventsCollect Exception: {e.ToString()}");
+                if (reserved) FinishCollection(player, sessionData, scope, index);
+                Log.Write($"EventsCollect Exception: {e.GetType().Name}");
             }
         }
 

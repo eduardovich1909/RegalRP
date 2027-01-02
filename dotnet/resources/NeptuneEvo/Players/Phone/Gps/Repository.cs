@@ -249,7 +249,6 @@ namespace NeptuneEvo.Players.Phone.Gps
             clubsCategory.Items.Add(new GpsItem("Маяк", 3320.067f, 5169.669f));
             clubsCategory.Items.Add(new GpsItem("Охотничий магазин", -827.79517f, -689.95886f));
             clubsCategory.Items.Add(new GpsItem("Главный рынок", Inventory.Tent.Models.TentList.PositionGps[0].X, Inventory.Tent.Models.TentList.PositionGps[0].Y));
-            clubsCategory.Items.Add(new GpsItem("Черный рынок", Inventory.Tent.Models.TentList.PositionGps[1].X, Inventory.Tent.Models.TentList.PositionGps[1].Y));
             clubsCategory.Items.Add(new GpsItem("Церковь", -779.12885f, -709.137f));
             clubsCategory.Items.Add(new GpsItem("Продавец питомцев", 268.109f, -641.3529f));
             clubsCategory.Items.Add(new GpsItem("Суд", 243.40225f, -1073.7192f));

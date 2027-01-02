@@ -54,22 +54,6 @@ namespace NeptuneEvo.Core
         public static List<Safe> Safes = new List<Safe>();
         public static Random SafeRNG = new Random();
 
-        /*public static List<Vector3> moneyFlowPoints = new List<Vector3>()
-        {
-            new Vector3(1395.184, 3613.144, 34.9892),
-            new Vector3(166.6278, 2229.249, 90.87845),
-            new Vector3(2887.687, 4387.17, 50.85578),
-            new Vector3(2192.614, 5596.246, 53.89177),
-            new Vector3(-215.4299, 6445.921, 31.43351),
-        };
-        private static List<string> moneyFlowers = new List<string>()
-        {
-            "Caleb Baker",
-            "Matthew Allen",
-            "Owen Nelson",
-            "Daniel Roberts",
-            "Michael Turner",
-        };*/
         //Продажа салютов
         public static List<Vector3> salutePoints = new List<Vector3>()
         {
@@ -269,18 +253,10 @@ namespace NeptuneEvo.Core
         {
             try
             {
-                /*for (int b = 0; b < moneyFlowPoints.Count; b++)
-                {
-                    CustomColShape.CreateCylinderColShape(moneyFlowPoints[b], 1.5F, 2, 0, ColShapeEnums.BlackMarket);
-
-                    Main.CreateBlip(new Main.BlipData(586, "Чёрный рынок", moneyFlowPoints[b], 32, true));
-
-                    NAPI.TextLabel.CreateTextLabel(Main.StringToU16($"Нажмите \n'Взаимодействие'\n~g~{moneyFlowers[b]}"), moneyFlowPoints[b] + new Vector3(0, 0, 1.125), 5F, 0.8F, 0, new Color(255, 255, 255));
-                }*/
 
                 VirtualBagRedemption.RegisterShape(CustomColShape.CreateCylinderColShape(new Vector3(-2.1323678, -1821.9778, 29.543238), 1.5F, 2, 0, ColShapeEnums.BlackMarket));
 
-                NAPI.TextLabel.CreateTextLabel(Main.StringToU16("Нажмите \n'Взаимодействие'\n~g~Caleb Baker"), new Vector3(-2.1323678, -1821.9778, 29.543238), 5F, 0.8F, 0, new Color(255, 255, 255));
+                NAPI.TextLabel.CreateTextLabel(Main.StringToU16("Нажмите \n'Взаимодействие'\n~g~Приём игровых сумок"), new Vector3(-2.1323678, -1821.9778, 29.543238), 5F, 0.8F, 0, new Color(255, 255, 255));
 
                 for (int b = 0; b < salutePoints.Count; b++)
                 {
@@ -376,7 +352,7 @@ namespace NeptuneEvo.Core
                     int count = (lockpick == null) ? 0 : lockpick.Item.Count;
                     if (count == 0)
                     {
-                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Для взлома нужна отмычка. Купить её можно на черном рынке. (GPS-Прочее)", 5000);
+                        Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Для взаимодействия нужна отмычка.", 5000);
                         return;
                     }
                     if (DateTime.Now < NextRobbery && NowRobberyID != safe.ID)
@@ -588,193 +564,37 @@ namespace NeptuneEvo.Core
         }
 
         #region Menus
+        // Compatibility settlement for existing earned in-game bags only. No shop offers.
         [Interaction(ColShapeEnums.BlackMarket)]
-        public static void OnBlackMarket(ExtPlayer player)
+        public static void OnVirtualBagRedemption(ExtPlayer player)
         {
             try
             {
                 if (!player.IsCharacterData()) return;
-                if (Manager.FractionDataMats.Count == 0) return;
-                List<int> ListItems = new List<int>() { 0, 1, 2, 3, 4, 5, 6, 7, 69, 78, 79, 80, 81};
-
-                List<Manager.FracMatsData> _JsonData = new List<Manager.FracMatsData>();
-
-                foreach (int i in ListItems)
+                var token = VirtualBagRedemption.OpenMenu(player);
+                if (string.IsNullOrEmpty(token))
                 {
-                    if (Manager.FractionDataMats.ContainsKey(i)) 
-                        _JsonData.Add(Manager.FractionDataMats[i]);
+                    Notify.Send(player, NotifyType.Info, NotifyPosition.BottomCenter, "Нет игровой сумки для сдачи.", 3000);
+                    return;
                 }
-
-                Trigger.ClientEvent(player, "client.sm.openBlack", JsonConvert.SerializeObject(_JsonData),VirtualBagRedemption.OpenMenu(player));
+                if (!Manager.FractionDataMats.TryGetValue(0, out var item))
+                {
+                    VirtualBagRedemption.Invalidate(player);
+                    return;
+                }
+                Trigger.ClientEvent(player, "client.sm.openBagRedemption", JsonConvert.SerializeObject(new[] { item }), token);
             }
             catch (Exception e)
             {
-                Log.Write($"OnBlackMarket Exception: {e.ToString()}");
+                VirtualBagRedemption.Invalidate(player);
+                Log.Write($"Bag settlement menu: {e.GetType().Name}", nLog.Type.Error);
             }
         }
+
+        // Old clients may still send any former shop index. Never perform a sale.
         [RemoteEvent("server.sm.black")]
-        public static void callback_moneyflow(ExtPlayer player, int index)
-        {
-            try
-            {
-                var sessionData = player.GetSessionData();
-                if (sessionData == null) return;
-                var characterData = player.GetCharacterData();
-                if (characterData == null) return;
-                if(index==0)return; // Legacy bare cash-bag callback is inert; typed redemption uses its own event.
-                BattlePass.Repository.UpdateReward(player, 153);
-                switch (index)
-                {
-                    case 1:
-                        if (Chars.Repository.isFreeSlots(player, ItemId.BagWithDrill) != 0) return;
-                        else if (UpdateData.CanIChange(player, Main.BlackMarketDrill, true) != 255) return;
-                        Chars.Repository.ChangeAccessoriesItem(player, 8, "", true, ItemId.BagWithDrill);
-                        Chars.Repository.AccessoriesUse(player, 8);
-                        ClothesComponents.UpdateClothes(player);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketDrill, $"buyMavr(drill)");
-                        Wallet.Change(player, -Main.BlackMarketDrill);
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили сумку с дрелью для ограблений", 3000);
-                        return;
-                    case 2:
-                        if (characterData.Money < Main.BlackMarketLockPick)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Недостаточно денег", 3000);
-                            return;
-                        }
-                        else if (Chars.Repository.isFreeSlots(player, ItemId.Lockpick) != 0) return;
-                        Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Lockpick, 1);
-                        Wallet.Change(player, -Main.BlackMarketLockPick);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketLockPick, $"buyMavr(lockpick)");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили отмычку для замков", 3000);
-                        return;
-                    case 3:
-                        if (UpdateData.CanIChange(player, Main.BlackMarketArmyLockPick, true) != 255) return;
-                        else if (Chars.Repository.isFreeSlots(player, ItemId.ArmyLockpick) != 0) return;
-                        Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.ArmyLockpick, 1);
-                        Wallet.Change(player, -Main.BlackMarketArmyLockPick);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketArmyLockPick, $"buyMavr(armylockpick)");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили военную отмычку", 3000);
-                        return;
-                    case 4:
-                        if (UpdateData.CanIChange(player, Main.BlackMarketCuffs, true) != 255) return;
-                        else if (Chars.Repository.isFreeSlots(player, ItemId.Cuffs) != 0) return;
-                        Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Cuffs, 1);
-                        Wallet.Change(player, -Main.BlackMarketCuffs);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketCuffs, $"buyMavr(cuffs)");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили стяжки для рук", 3000);
-                        return;
-                    case 5:
-                        if (UpdateData.CanIChange(player, Main.BlackMarketPocket, true) != 255) return;
-                        else if (Chars.Repository.isFreeSlots(player, ItemId.Pocket) != 0) return;
-                        Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.Pocket, 1);
-                        Wallet.Change(player, -Main.BlackMarketPocket);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketPocket, $"buyMavr(pocket)");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили мешок на голову", 3000);
-                        return;
-                    case 6:
-                        if (characterData.WantedLVL == null)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"Вы не находитесь в розыске", 3000);
-                            return;
-                        }
-                        else if (UpdateData.CanIChange(player, Main.BlackMarketWanted, true) != 255) return;
-                        Wallet.Change(player, -Main.BlackMarketWanted);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketWanted, $"buyMavr(wanted)");
-                        characterData.WantedLVL.Level--;
-                        if (characterData.WantedLVL.Level == 0) characterData.WantedLVL = null;
-                        Police.setPlayerWantedLevel(player, characterData.WantedLVL);
-                        return;
-                    case 7:
-                        Trigger.ClientEvent(player, "client.sm.exit");
-                        Trigger.ClientEvent(player, "openDialog", "CONFIRM_BUY_BODYARMOUR", "Вы действительно хотите скрафтить бронежилет, стомостью 150 материалов?");
-                        return;
-                    case 69:
-                        if (!sessionData.CuffedData.Cuffed)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"На Вас нет наручников", 3000);
-                            return;
-                        }
-                        else if (UpdateData.CanIChange(player, Main.BlackMarketUnCuff, true) != 255) return;
-                        Wallet.Change(player, -Main.BlackMarketUnCuff);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketUnCuff, $"buyMavr(uncuff)");
-                        FractionCommands.unCuffPlayer(player);
-                        sessionData.CuffedData.CuffedByCop = false;
-                        sessionData.CuffedData.CuffedByMafia = false;
-                        return;
-                    case 78:
-                        if (characterData.Licenses[6]) 
-                        { 
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас уже есть лицензия на оружие", 3000); 
-                            return; 
-                        }
-                        else if (UpdateData.CanIChange(player, Main.BlackMarketGunLic, true) != 255) return;
-                        if (characterData.LicenseStateUncertain || characterData.PurchaseProgressUncertain || !Wallet.Change(player, -Main.BlackMarketGunLic)) return;
-                        qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage33, 2, isUpdateHud: true);
-                        qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage33, true);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketGunLic, $"buyMavr(gunlic)");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили лицензию на оружие", 3000); 
-                        lock (characterData) characterData.Licenses[6] = true;
-                        return;
-                    case 79:
-                        if (characterData.Licenses[7]) 
-                        { 
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, $"У Вас уже есть мед. карта", 3000); 
-                            return; 
-                        }
-                        else if (UpdateData.CanIChange(player, Main.BlackMarketMedCard, true) != 255) return;
-                        if (characterData.LicenseStateUncertain || characterData.PurchaseProgressUncertain || !Wallet.Change(player, -Main.BlackMarketMedCard)) return;
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackMarketMedCard, $"buyMavr(medcard)");
-                        qMain.UpdateQuestsStage(player, Zdobich.QuestName, (int)zdobich_quests.Stage31, 2, isUpdateHud: true);
-                        qMain.UpdateQuestsComplete(player, Zdobich.QuestName, (int) zdobich_quests.Stage31, true);
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили мед. карту", 3000); 
-                        lock (characterData) characterData.Licenses[7] = true;
-                        return;
-                    case 80:
-                        if (Chars.Repository.isItem(player, "inventory", ItemId.QrFake) != null) 
-                        { 
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.YouAlreadyHaveQrMavr), 5000); 
-                            return; 
-                        }
-                        else if (UpdateData.CanIChange(player, Main.BlackQrFake, true) != 255) return;
-                        
-                        if (Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.QrFake, 1) == -1)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-                            return;
-                        }
-                        
-                        Wallet.Change(player, -Main.BlackQrFake);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackQrFake, $"buyMavr(qr)");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили поддельный QR-код", 5000);
-                        return;
-                    case 81:
-                        if (Chars.Repository.isItem(player, "inventory", ItemId.RadioInterceptor) != null) 
-                        { 
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "У вас уже есть Радиоперехватчик.", 5000); 
-                            return; 
-                        }
-                        else if (UpdateData.CanIChange(player, Main.BlackRadioInterceptord, true) != 255) return;
-                        
-                        if (Chars.Repository.AddNewItem(player, $"char_{characterData.UUID}", "inventory", ItemId.RadioInterceptor, 1) == -1)
-                        {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NoSpaceInventory), 3000);
-                            return;
-                        }
-                        
-                        Wallet.Change(player, -Main.BlackRadioInterceptord);
-                        GameLog.Money($"player({characterData.UUID})", $"server", Main.BlackRadioInterceptord, $"buyMavr(RadioInterceptor)");
-                        Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Вы купили Радиоперехватчик", 5000);
-                        return;
-                    default:
-                        // Not supposed to end up here. 
-                        break;
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Write($"callback_moneyflow Exception: {e.ToString()}");
-            }
-        }
+        public static void callback_moneyflow(ExtPlayer player, int index) { }
+
         [Interaction(ColShapeEnums.SaluteShop)]
         public static void OnSaluteShop(ExtPlayer player)
         {

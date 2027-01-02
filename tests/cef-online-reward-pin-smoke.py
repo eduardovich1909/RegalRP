@@ -25,7 +25,8 @@ with sync_playwright() as p:
   assert daily.get_by_text('Бесплатная награда',exact=True).count()==1
   assert daily.get_by_text('0/2',exact=True).count()==1
   assert daily.locator('.regal-online-reward-amount').inner_text().strip()=='+150 RC'
-  assert daily.locator('[data-currency-icon=glyph]').evaluate("e=>e.getBoundingClientRect().width===16&&getComputedStyle(e).maskImage.includes('platinum-glyph.svg')")
+  assert daily.locator('img[data-currency-icon=coin]').count()==1, "HUD reward must display the actual Platinum coin"
+  assert daily.locator('img[data-currency-icon=coin]').evaluate("e=>e.getBoundingClientRect().width>=16&&e.complete&&e.naturalWidth===512&&e.src.includes('platinum-coin.png')")
   assert daily.get_by_text('01:00',exact=True).count()==1
   assert daily.get_by_text('+250 RC',exact=True).count()==0
   assert daily.get_attribute('title')=='Сброс 06:00 МСК'

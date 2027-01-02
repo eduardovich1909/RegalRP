@@ -1,5 +1,5 @@
-let stType = 0;
-let blackRedeemToken = "";
+let stType = -1;
+let bagRedeemToken = "";
 let marketMode=false,marketOffers=new Map(),marketLastClick=new Map();
 const clearMarket=()=>{marketMode=false;marketOffers.clear();marketLastClick.clear();};
 const readMarketOffers=json=>{
@@ -34,21 +34,23 @@ gm.events.add('client.sm.open', async (title, titleIcon, json) => {
     }
 });
 
-gm.events.add('client.sm.openBlack', async (json, redeemToken) => {
+gm.events.add('client.sm.openBagRedemption', async (json, redeemToken) => {
     try
     {
-        if (global.menuCheck()) return;
+        if (global.menuCheck() || typeof redeemToken !== "string" || !/^[0-9a-f]{32}$/i.test(redeemToken)) return;
         mp.gui.emmit(`window.router.setView("BusinessMenu")`);
-        global.menuOpen()
+        global.menuOpen();
         stType = 1;
-        blackRedeemToken = typeof redeemToken === "string" ? redeemToken : "";
-        await global.wait(50); 
-        mp.gui.emmit(`window.smOpen('${translateText("Черный рынок")}', 'sm-icon-logo-gang', 'green', '${json}');`);
-        gm.discord('Изучает черный рынок');
+        clearMarket();
+        bagRedeemToken = redeemToken;
+        await global.wait(50);
+        if (stType !== 1 || bagRedeemToken !== redeemToken) return;
+        mp.gui.emmit(`window.smOpen(...${JSON.stringify(["Приём игровых сумок","inv-item-briefcase","green",json])});`);
+        gm.discord('Сдаёт игровую сумку');
     }
-    catch (e) 
+    catch (e)
     {
-        mp.events.callRemote("client_trycatch", "player/simplemenu", "client.sm.openBlack", e.toString());
+        mp.events.callRemote("client_trycatch", "player/simplemenu", "client.sm.openBagRedemption", e.toString());
     }
 });
 
@@ -114,12 +116,12 @@ gm.events.add('client.sm.click', (id) => {
             case 0: //Фракционный обработчик
                 mp.events.callRemote('server.sm.fraction', id);
                 break;
-            case 1: //Черный рынок
+            case 1: // Сдача игровой сумки
                 if (id === 0 || id === "0") {
-                    const token = blackRedeemToken;
-                    blackRedeemToken = "";
+                    const token = bagRedeemToken;
+                    bagRedeemToken = "";
                     if (token) mp.events.callRemote('server.sm.black.redeem', token);
-                } else mp.events.callRemote('server.sm.black', id);
+                }
                 break;
             case 2: //Магазин
                 if(!marketMode)mp.events.callRemote('server.sm.shop', id);
@@ -151,8 +153,9 @@ gm.events.add('client.sm.marketBuy',id=>{
 });
 
 gm.events.add('client.sm.exit', () => {
-    if (stType === 1 && blackRedeemToken) mp.events.callRemote('server.sm.black.redeem.cancel', blackRedeemToken);
-    blackRedeemToken = "";
+    if (stType === 1 && bagRedeemToken) mp.events.callRemote('server.sm.black.redeem.cancel', bagRedeemToken);
+    bagRedeemToken = "";
+    stType = -1;
     clearMarket();
     mp.gui.emmit(`window.router.setHud();`);
     global.menuClose();

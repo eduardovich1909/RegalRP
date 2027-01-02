@@ -83,6 +83,8 @@ namespace NeptuneEvo.Inventory.Tent
             int index = 0;
             foreach(var data in TentList.PositionsData)
             {
+                // Preserve stable normal stall indices; do not instantiate retired black-market stalls.
+                if (data.isBlack) { index++; continue; }
                 var shape = CustomColShape.CreateCylinderColShape(data.tradePosition, 2f, 3, 0, ColShapeEnums.Tent, index);
                 var label = (ExtTextLabel) NAPI.TextLabel.CreateTextLabel($"#{index + 1}", data.shopPosition + new Vector3(0, 0, 1f), 7f, 0.5F, 0, new Color(255, 255, 255), true, 0);
                 var marker = (ExtMarker) NAPI.Marker.CreateMarker(1, data.tradePosition, new Vector3(), new Vector3(), 0.4f, new Color(255, 255, 255, 100), false, 0);
@@ -95,8 +97,6 @@ namespace NeptuneEvo.Inventory.Tent
             Main.CreateBlip(new Main.BlipData(565, LangFunc.GetText(LangType.Ru, DataName.GlavRinok), TentList.PositionGps[0], 36, true));
             CustomColShape.CreateCylinderColShape(TentList.PositionGps[0], 90, 30, 0, colShapeEnums: ColShapeEnums.SafeZoneTent);
 
-            Main.CreateBlip(new Main.BlipData(484, LangFunc.GetText(LangType.Ru, DataName.CherRinok), TentList.PositionGps[1], 54, true));
-            CustomColShape.CreateCylinderColShape(TentList.PositionGps[1], 90, 30, 0, colShapeEnums: ColShapeEnums.SafeZoneTent);
          
             Log.Write($"Load Tent {index}");
         }

@@ -293,7 +293,7 @@ namespace NeptuneEvo.BattlePass
                 var battlePassData = player.BattlePassData;
                 var tasks = new List<BattlePassTasks>();
                 
-                foreach (var data in BattlePassTask)
+                foreach (var data in BattlePassTask.Where(x=>!RetiredBlackMarketMission.IsRetired(x.Id)))
                 {
                     var battlePassTasks = new BattlePassTasks
                     {
@@ -558,7 +558,7 @@ namespace NeptuneEvo.BattlePass
         public static List<int> RandomTasks(List<BattlePassTasks> deleteTask, int maxCount, Dictionary<int, BattlePassRewardDiff> missionSlotIdToDiff = null)
         {
             if (deleteTask == null) return new List<int>();
-            return MissionSelection.Draw(BattlePassTask, deleteTask.Select(x => x.Index),
+            return MissionSelection.Draw(BattlePassTask.Where(x=>!RetiredBlackMarketMission.IsRetired(x.Id)), deleteTask.Select(x => x.Index),
                 maxCount, missionSlotIdToDiff, new Random());
         }
         
@@ -642,37 +642,60 @@ namespace NeptuneEvo.BattlePass
 
         private static bool TryUpdateMission(ExtPlayer player, bool paid = false)
         {
+            if (player == null || !player.Exists) return false;
             var sessionData = player.GetSessionData();
+            var accountData = player.GetAccountData();
+            var characterData = player.GetCharacterData();
             var missionData = player.GetMissionData();
             var battlePassData = player.BattlePassData;
-            if (sessionData == null || missionData == null || battlePassData == null)
+            if (sessionData == null || accountData == null || characterData == null ||
+                missionData == null || battlePassData == null || characterData.UUID <= 0)
                 return false;
 
-            // Do not rotate a paid chain before it is completely rewarded.
-            if (paid && (missionData.Select != -1 || missionData.Tasks.Count != 20 ||
-                         missionData.Tasks.Any(x => !x.IsReward)))
-                return false;
+            // Initial graph creation during character load happens before spawn;
+            // only the paid route needs spawned, writable gameplay state.
+            bool Current() => player.Exists && sessionData.IsConnect &&
+                ReferenceEquals(player.GetSessionData(), sessionData) &&
+                ReferenceEquals(player.GetAccountData(), accountData) &&
+                ReferenceEquals(player.GetCharacterData(), characterData) &&
+                ReferenceEquals(player.GetMissionData(), missionData) &&
+                ReferenceEquals(player.BattlePassData, battlePassData) &&
+                ReferenceEquals(Main.GetPlayerByUUID(characterData.UUID), player) &&
+                (!paid || (sessionData.LoggedIn && characterData.IsSpawned && sessionData.BalanceWritesOpen));
 
-            var deleteTasks = battlePassData.TasksDay.ToList();
-            deleteTasks.AddRange(battlePassData.TasksWeek);
-            foreach (var item in missionData.Tasks)
-                deleteTasks.Add(new BattlePassTasks { Index = item.Index });
+            lock (Character.Change.Repository.Gate)
+            {
+                if (!Current() || !MissionSelection.CanRefresh(missionData, 20, paid) ||
+                    battlePassData.TasksDay == null || battlePassData.TasksWeek == null ||
+                    battlePassData.TasksDay.Any(x => x == null) || battlePassData.TasksWeek.Any(x => x == null))
+                    return false;
 
-            var randomTasks = RandomTasks(deleteTasks, 20, MissionSlotIdToDiff);
-            Func<bool> tryDebit = null;
-            if (paid)
-                tryDebit = () => UpdateData.RedBucks(player, -500, msg:"BPOnSkip");
+                var deleteTasks = battlePassData.TasksDay.ToList();
+                deleteTasks.AddRange(battlePassData.TasksWeek);
+                foreach (var item in missionData.Tasks)
+                    deleteTasks.Add(new BattlePassTasks { Index = item.Index });
 
-            if (!MissionSelection.TryReplace(missionData, randomTasks, 20, tryDebit))
-                return false;
+                var randomTasks = RandomTasks(deleteTasks, 20, MissionSlotIdToDiff);
+                Func<bool> tryDebit = null;
+                if (paid)
+                    tryDebit = () => Current() && sessionData.BalanceWritesOpen && UpdateData.RedBucks(player, -500, msg:"BPOnSkip");
 
-            sessionData.IsInitMission = false;
-            return true;
+                if (!MissionSelection.CanRefresh(missionData, 20, paid)) return false;
+                if (!Current() || !MissionSelection.TryReplace(missionData, randomTasks, 20, tryDebit))
+                    return false;
+
+                sessionData.IsInitMission = false;
+                return true;
+            }
         }
         //
         
+        internal static bool ReconcileRetiredBlackMarketMission(BattlePassData bp, MissionData mission)
+            => RetiredBlackMarketMission.ReplaceIncomplete(bp, mission, BattlePassTask);
+
         public static void UpdateReward(ExtPlayer player, int id, bool isEnd = false)
         {
+            if (RetiredBlackMarketMission.IsRetired(id)) return;
             if (!player.IsCharacterData()) 
                 return;
 
@@ -1207,6 +1230,7 @@ namespace NeptuneEvo.BattlePass
 
                 if (missionData.Select != -1)
                 {
+                    if (RetiredBlackMarketMission.IsRetired(missionData.Select)) return;
                     if (accountData.RedBucks < 150)
                     {
                         Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.NetRB), 3000);
