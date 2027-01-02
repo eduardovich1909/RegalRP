@@ -388,6 +388,7 @@ require('./vehicle/petrol.js');
 require('./vehicle/radiosync.js');
 require('./vehicle/vehiclesync.js');
 require('./vehicle/handlingRuntime.js');
+require('./vehicle/handlingProbeRuntime.js');
 require('./vehicle/rentcar.js');
 require('./vehicle/publicParking.js');
 require('./vehicle/publicParkingWorld.js');
