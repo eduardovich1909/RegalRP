@@ -107,6 +107,9 @@ python3 tests/check_vehicle_mileage_contract.py
 python3 tests/check_regal_performance_contract.py
 python3 tests/check_atm_layout_contract.py
 python3 tests/check_atm_cash_contract.py
+python3 tests/check_atm_cash_feedback.py
+node tests/regal-atm-cash-native.mjs
+dotnet run --project tests/Regal.AtmCashEntry.Tests/Regal.AtmCashEntry.Tests.csproj
 python3 tests/check_atm_house_tax_contract.py
 python3 tests/check_atm_business_tax_contract.py
 python3 tests/check_atm_transfer_contract.py

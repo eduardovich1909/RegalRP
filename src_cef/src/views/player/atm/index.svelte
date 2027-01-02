@@ -16,19 +16,25 @@
         {title:'Налог на бизнес', icon:'ic-store-fill'},
         {title:'Перевод средств', icon:'ic-article-fill'}
     ];
-    let type = 1, subdata = [], activeMain = 0, placeholder = '', revision = 0, alive = true;
+    let type = 1, subdata = [], activeMain = 0, placeholder = '', revision = 0, alive = true, cashToken = '', cashResult = null;
     let profileHolder = viewData?.holder ?? '—';
     $: number = viewData?.number ?? '—';
     $: holder = viewData?.holder ?? '—';
     $: if(type===1 && viewData?.holder)profileHolder=viewData.holder;
     $: taxContext=type===2&&[2,3].includes(activeMain)&&typeof subdata==='string'&&/^-?\d+\/-?\d+\$?$/.test(subdata.trim());
     $: shownBalance=taxContext?Number(subdata.split('/')[0]):$charBankMoney;
-    const reset = () => {if(!alive)return;type=1;subdata=[];placeholder='';activeMain=0;revision++;};
+    const reset = () => {if(!alive)return;type=1;subdata=[];placeholder='';activeMain=0;cashToken='';cashResult=null;revision++;};
     const controller = {
         open(data) {
             if(!alive || !Array.isArray(data) || ![1,2,3].includes(data[0]))return;
             if(data[0]===1){reset();return;}
-            type=data[0];subdata=data[1]??[];placeholder=typeof data[2]==='string'?data[2]:'';revision++;
+            type=data[0];subdata=data[1]??[];placeholder=typeof data[2]==='string'?data[2]:'';
+            cashToken=typeof data[3]==='string'&&/^[a-f0-9]{32}$/.test(data[3])?data[3]:'';cashResult=null;revision++;
+        },
+        cashResult(data) {
+            if(!alive||type!==2||!cashToken||data?.token!==cashToken||
+                !['committed','rejected','uncertain'].includes(data.status))return;
+            cashResult=data;
         },
         reset
     };
@@ -52,7 +58,7 @@
             {#if type===1}
                 <Menu {menuItem} {onSelectMain}/>
             {:else if type===2}
-                {#key revision}<Input {menuItem} {type} {subdata} {activeMain} {placeholder}/>{/key}
+                {#key revision}<Input {menuItem} {type} {subdata} {activeMain} {placeholder} {cashToken} {cashResult}/>{/key}
             {:else if type===3}
                 <Business {subdata} {type}/>
             {/if}

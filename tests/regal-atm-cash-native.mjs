@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const handlers={},remote=[],scripts=[];
+const g={regalUiActor:123,menuCheck:()=>false,menuOpen:()=>{},menuClose:()=>{}};
+vm.runInContext(readFileSync(new URL('../src_client/player/atm.js',import.meta.url),'utf8'),vm.createContext({
+ global:g,gm:{events:{add:(n,fn)=>handlers[n]=fn},discord:()=>{}},mp:{events:{callRemote:(...x)=>remote.push(x),call:()=>{}},gui:{emmit:s=>scripts.push(s)}},translateText:s=>s
+}));
+const token='a'.repeat(32),token2='b'.repeat(32);
+const call=(n,...a)=>handlers[n](...a);
+call('setatm','22','Preview User','21000000','',123,'66377675');
+assert.ok(scripts.some(x=>x.includes('window.charStore.charMoney(66377675);window.charStore.charBankMoney(21000000)')),'personal ATM opening repairs stale global wallet');
+let syncCount=scripts.filter(x=>x.includes('charStore.charBankMoney')).length;
+call('setatm','Бизнес','Магазин',500,'');
+call('setatm','22','Preview User','5','',999,'5');
+assert.equal(scripts.filter(x=>x.includes('charStore.charBankMoney')).length,syncCount,'tax reserve and stale character cannot overwrite global wallet');
+call('atmOpen',JSON.stringify([2,' ','Сумма внесения наличных',token]));
+call('atmVal','150',token);call('atmVal','150',token);assert.deepEqual(remote,[['atmVal','150',token]],'one native cash submit per token');
+assert.equal(typeof handlers.atmCashResult,'function');
+let n=scripts.length;call('atmCashResult',token2,'committed',150,50,250,123);assert.equal(scripts.length,n,'wrong response token ignored');
+call('atmCashResult',token,'committed',150,50,250,123);assert.match(scripts.at(-1),/window\.atm\.cashResult/);assert.match(scripts.at(-1),/charMoney\(50\);window\.charStore\.charBankMoney\(250\)/);assert.match(scripts.at(-1),/"amount":150/);
+n=scripts.length;call('atmCashResult',token,'committed',150,50,250,123);assert.equal(scripts.length,n,'duplicate receipt ignored');
+call('atmOpen',JSON.stringify([2,' ','Сумма для снятия',token2]));
+call('atmVal','20',token2);assert.deepEqual(remote.at(-1),['atmVal','20',token2],'new token can proceed despite prior debounce');
+call('client.character.selection.accepted');g.regalUiActor=222;n=scripts.length;
+call('atmCashResult',token2,'committed',20,70,230,123);assert.equal(scripts.length,n,'old character receipt not rendered');
+call('setatm','44','Next Actor','500','',222,'200');assert.ok(scripts.some(x=>x.includes('charMoney(200);window.charStore.charBankMoney(500)')),'reconnect or actor switch receives authoritative fresh snapshot');
+const token3='d'.repeat(32);call('atmOpen',JSON.stringify([2,' ','Сумма внесения наличных',token3]));
+call('atmVal','100',token3);call('atmCashResult',token3,'committed',100,100,600,222);
+assert.match(scripts.at(-1),/charMoney\(100\);window.charStore.charBankMoney\(600\)/);
+console.log('PASS native ATM token binding, duplicate submit, receipt validation and actor invalidation');

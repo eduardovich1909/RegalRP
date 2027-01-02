@@ -1,0 +1,21 @@
+using NeptuneEvo.Players.Models;
+void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+var scope=new ATMData().CashEntry;
+object session=new(),account=new(), character=new(), newer=new();
+Check(scope.Open(11,22,3,account,character,session),"valid ATM scope");
+Check(scope.Matches(11,22,account,character,session,out int index)&&index==3,"exact actor/account/session");
+Check(!scope.Matches(11,22,account,newer,session,out _),"same UUID reselect must not share scope");
+var token=scope.Issue(0,1000);
+Check(token!=null&&token.Length==32,"deposit entry token");
+Check(!scope.Take(1,token,1001)&&!scope.Take(0,"wrong",1001),"wrong operation/token");
+Check(scope.Take(0,token,1001),"one-time deposit");
+Check(!scope.Take(0,token,1002)&&scope.Issue(1,1002)==null,"duplicate and concurrent issue blocked");
+scope.Finish();
+var replacement=scope.Issue(1,1003);
+Check(replacement!=null&&replacement!=token&&!scope.Take(0,token,1004),"old entry not reusable");
+Check(!scope.Take(1,replacement,200000),"expired token rejected");
+scope.ClearEntry();
+var next=scope.Issue(0,200001);
+scope.Close();
+Check(!scope.Take(0,next,200002)&&!scope.Matches(11,22,account,character,session,out _),"exit clears authority");
+Console.WriteLine("PASS ATM cash one-use token, stale actor/operation, expiry, duplicate, close and concurrent issue");
