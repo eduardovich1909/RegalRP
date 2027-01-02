@@ -79,6 +79,7 @@ const OpenGameMenu = (mode = "inventory", page = "Stats", force = false) => {
             mp.events.call("client.regal.rewards.prewarm");
             mp.events.call("client.regal.battlepass.prewarm");
             mp.events.call("client.regal.store.prewarm");
+            mp.events.call("client.regal.reports.prewarm");
             mp.gui.emmit(`window.gameMenuView(${JSON.stringify(page)});`);
         }
         if (starting) global.menuOpen(true);

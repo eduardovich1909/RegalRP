@@ -1,0 +1,24 @@
+using NeptuneEvo.Core;
+static void Check(bool value,string what){if(!value)throw new Exception(what);}
+var session=new object();var replacement=new object();
+Check(!ReportAccessRules.Staff(true,0,0),"zero rank is never staff");
+Check(!ReportAccessRules.Staff(false,10,1),"unverified actor cannot read or act");
+Check(!ReportAccessRules.Staff(true,2,3),"minimum rank is runtime authority");
+Check(ReportAccessRules.Staff(true,3,3),"exact minimum allowed");
+Check(!ReportAccessRules.Owns(7,8,session,session,true),"other actor cannot release or close");
+Check(!ReportAccessRules.Owns(7,7,session,replacement,true),"same actor reconnect cannot inherit claim");
+Check(!ReportAccessRules.Owns(7,7,session,session,false),"different player object cannot inherit claim");
+Check(ReportAccessRules.Owns(7,7,session,session,true),"exact owner");
+Check(!ReportAccessRules.CanClaim(false,0,false),"revoked staff cannot claim");
+Check(!ReportAccessRules.CanClaim(true,7,false),"another claim cannot be stolen");
+Check(!ReportAccessRules.CanClaim(true,0,true),"one active claim per administrator");
+Check(ReportAccessRules.CanClaim(true,0,false),"unclaimed report");
+Check(!ReportAccessRules.Target(false,true,10,0),"unknown legacy author cannot be targeted");
+Check(!ReportAccessRules.Target(true,false,10,0),"offline/stale target cannot be targeted");
+Check(!ReportAccessRules.Target(true,true,2,3),"higher staff rank cannot be targeted");
+Check(ReportAccessRules.Target(true,true,3,2),"permitted target with separate ACL check");
+Check(!ReportAccessRules.ValidAnswer("   "),"empty answer");
+Check(!ReportAccessRules.ValidAnswer(new string('x',300)),"oversized answer");
+Check(ReportAccessRules.ValidAnswer("Проверил"),"real answer");
+var gate=new ReportReadGate();Check(gate.TryStart(1000),"first read");Check(!gate.TryStart(4999),"read throttled");Check(!gate.TryStart(5000),"one DB read in flight");gate.Complete();Check(gate.TryStart(5000),"bounded interval");gate.Complete();Check(!gate.TryStart(4000),"monotonic clock rollback");
+Console.WriteLine("PASS staff access, actor/session ownership, explicit claim and target rank rules");

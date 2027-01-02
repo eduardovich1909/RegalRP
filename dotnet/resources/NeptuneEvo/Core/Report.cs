@@ -22,8 +22,8 @@ namespace NeptuneEvo.Core
         private static readonly nLog Log = new nLog("Core.Report");
         private static readonly object Gate = new object();
         private static readonly HashSet<int> Creating = new HashSet<int>();
-        private static readonly ConditionalWeakTable<SessionData, Players.Phone.Cars.CatalogLoadGate> ReadGates =
-            new ConditionalWeakTable<SessionData, Players.Phone.Cars.CatalogLoadGate>();
+        private static readonly ConditionalWeakTable<SessionData, ReportReadGate> ReadGates =
+            new ConditionalWeakTable<SessionData, ReportReadGate>();
         public class Report
         {
             public int ID { get; set; }
@@ -47,11 +47,10 @@ namespace NeptuneEvo.Core
         }
         private static bool Staff(ExtPlayer player,int actor)
         {
-            return Current(player,actor)&&player.GetCharacterData().AdminLVL>0&&
-                player.GetCharacterData().AdminLVL>=Main.ServerSettings.MinAdminLvlReport;
+            return Current(player,actor)&&ReportAccessRules.Staff(true,player.GetCharacterData().AdminLVL,Main.ServerSettings.MinAdminLvlReport);
         }
         private static bool Owns(ExtPlayer player,int actor,Report r)=>
-            r.ClaimedUuid==actor&&ReferenceEquals(r.ClaimedPlayer,player)&&ReferenceEquals(r.ClaimedSession,player.GetSessionData());
+            player!=null&&ReportAccessRules.Owns(actor,r.ClaimedUuid,player.GetSessionData(),r.ClaimedSession,ReferenceEquals(r.ClaimedPlayer,player));
         private static void Release(Report r){r.ClaimedUuid=0;r.ClaimedSession=null;r.ClaimedPlayer=null;}
         private static void PruneClaims()
         {
@@ -65,7 +64,7 @@ namespace NeptuneEvo.Core
         {
             var t=Target(r);
             return t!=null&&t!=player&&Current(t,r.AuthorUuid.Value)&&
-                t.GetCharacterData().AdminLVL<=player.GetCharacterData().AdminLVL&&
+                ReportAccessRules.Target(r.AuthorUuid.HasValue,true,player.GetCharacterData().AdminLVL,t.GetCharacterData().AdminLVL)&&
                 !(t.GetCharacterData().ConfigData.AdminOption.HideMe&&t.GetCharacterData().AdminLVL>player.GetCharacterData().AdminLVL);
         }
         public static void Init()
@@ -100,32 +99,61 @@ namespace NeptuneEvo.Core
         public static void Load(ExtPlayer player,int actor,int request)
         {
             if(request<=0||!Current(player,actor))return;
+            var session=player.GetSessionData();
+            var read=ReadGates.GetValue(session,_=>new ReportReadGate());
+            lock(Gate)if(!Ready||!read.TryStart(Environment.TickCount64))return;
             try
             {
-                var session=player.GetSessionData();
-                if(!ReadGates.GetValue(session,_=>new Players.Phone.Cars.CatalogLoadGate()).TryStart(Environment.TickCount64,out _))return;
-                lock(Gate)
+                // Persistent own replies are read off the game thread. The
+                // actor/session and live staff rank are checked again before
+                // a snapshot can leave the server.
+                Trigger.SetTask(async () =>
                 {
-                    if(!Ready||!Current(player,actor)||!ReferenceEquals(session,player.GetSessionData()))return;
-                    PruneClaims();
-                    bool staff=Staff(player,actor);
-                    var queue=staff?Reports.Values.OrderBy(r=>r.OpenedDate).Take(250).Select(r=>new{
-                        id=r.ID, author=r.Author, question=r.Question, opened=r.OpenedDate.ToString("s"),
-                        claimed=r.ClaimedUuid!=0, mine=Owns(player,actor,r),
-                        owner=r.ClaimedPlayer?.Name??"",
-                        teleport=Owns(player,actor,r)&&TargetAllowed(player,r)&&CommandsAccess.CanUseCmd(player,AdminCommands.Tp,notify:false),
-                        spectate=Owns(player,actor,r)&&TargetAllowed(player,r)&&CommandsAccess.CanUseCmd(player,AdminCommands.Sp,notify:false)
-                    }).ToArray():null;
-                    using var db=new ServerBD("MainDB");
-                    var own=db.Questions.Where(q=>q.AuthorUuid==actor).OrderByDescending(q=>q.ID).Take(10).ToList().Select(q=>new{
-                        id=q.ID,question=q.Question,opened=q.Opened.ToString("s"),closed=q.Status==1,answer=q.Status==1?q.Response:null,
-                        respondent=q.Status==1?q.Respondent:null
-                    }).ToArray();
-                    if(!Current(player,actor)||!ReferenceEquals(session,player.GetSessionData())||staff!=Staff(player,actor))return;
-                    Trigger.ClientEvent(player,"client.regal.reports.result",actor,request,JsonConvert.SerializeObject(new{staff,queue,own}));
-                }
+                    try
+                    {
+                        await using var db=new ServerBD("MainDB");
+                        var rows=await db.Questions.Where(q=>q.AuthorUuid==actor).OrderByDescending(q=>q.ID).Take(10).ToListAsync();
+                        var own=rows.Select(q=>new {
+                            id=q.ID,question=q.Question,opened=q.Opened.ToString("s"),closed=q.Status==1,
+                            answer=q.Status==1?q.Response:null,respondent=q.Status==1?q.Respondent:null
+                        }).ToArray();
+                        Trigger.SetMainTask(()=>
+                        {
+                            try
+                            {
+                                lock(Gate)
+                                {
+                                    if(!Ready||!Current(player,actor)||!ReferenceEquals(session,player.GetSessionData()))return;
+                                    PruneClaims();
+                                    bool staff=Staff(player,actor);
+                                    var queue=staff?Reports.Values.OrderBy(r=>r.OpenedDate).Take(250).Select(r=>new {
+                                        id=r.ID,author=r.Author,question=r.Question,opened=r.OpenedDate.ToString("s"),
+                                        claimed=r.ClaimedUuid!=0,mine=Owns(player,actor,r),
+                                        owner=OwnerName(player,r),
+                                        teleport=Owns(player,actor,r)&&TargetAllowed(player,r)&&CommandsAccess.CanUseCmd(player,AdminCommands.Tp,notify:false),
+                                        spectate=Owns(player,actor,r)&&TargetAllowed(player,r)&&CommandsAccess.CanUseCmd(player,AdminCommands.Sp,notify:false)
+                                    }).ToArray():null;
+                                    if(!Current(player,actor)||!ReferenceEquals(session,player.GetSessionData())||staff!=Staff(player,actor))return;
+                                    Trigger.ClientEvent(player,"client.regal.reports.result",actor,request,JsonConvert.SerializeObject(new{staff,queue,own}));
+                                }
+                            }
+                            catch(Exception e){Log.Write($"Report publication failed: {e.GetType().Name}");}
+                            finally{read.Complete();}
+                        });
+                    }
+                    catch(Exception e){read.Complete();Log.Write($"Report snapshot failed: {e.GetType().Name}");}
+                });
             }
-            catch(Exception e){Log.Write($"Report snapshot failed: {e.GetType().Name}");}
+            catch(Exception e){read.Complete();Log.Write($"Report snapshot scheduling failed: {e.GetType().Name}");}
+        }
+        private static string OwnerName(ExtPlayer observer,Report r)
+        {
+            var owner=r.ClaimedPlayer;
+            if(owner==null)return "";
+            var c=owner.GetCharacterData();
+            if(c==null)return "";
+            if(c.AdminLVL>observer.GetCharacterData().AdminLVL&&c.ConfigData.AdminOption.HideMe)return "Администратор";
+            return owner.Name;
         }
         [RemoteEvent("server.regal.reports.action")]
         public static void Action(ExtPlayer player,int actor,int id,string action,string answer)
@@ -141,7 +169,7 @@ namespace NeptuneEvo.Core
                     switch(action)
                     {
                         case "claim":
-                            if(r.ClaimedUuid!=0||Reports.Values.Any(x=>Owns(player,actor,x)))return;
+                            if(!ReportAccessRules.CanClaim(Staff(player,actor),r.ClaimedUuid,Reports.Values.Any(x=>Owns(player,actor,x))))return;
                             r.ClaimedUuid=actor;r.ClaimedSession=player.GetSessionData();r.ClaimedPlayer=player;return;
                         case "release":
                             if(Owns(player,actor,r))Release(r);return;
@@ -168,9 +196,9 @@ namespace NeptuneEvo.Core
 
         private static void Close(ExtPlayer player,int actor,Report r,string answer)
         {
-            if(!Staff(player,actor)||!Owns(player,actor,r)||string.IsNullOrWhiteSpace(answer)||answer.Length>299)return;
+            if(!Staff(player,actor)||!Owns(player,actor,r)||!ReportAccessRules.ValidAnswer(answer))return;
             string response=Main.BlockSymbols(answer.Trim());
-            if(string.IsNullOrWhiteSpace(response)||response.Length>299)return;
+            if(!ReportAccessRules.ValidAnswer(response))return;
             uint repID=(uint)r.ID;
             DateTime now=DateTime.Now;
             using(var db=new ServerBD("MainDB"))
@@ -201,7 +229,7 @@ namespace NeptuneEvo.Core
             var c=player.GetCharacterData();var session=player.GetSessionData();
             if(c==null||session==null||!Current(player,c.UUID)||string.IsNullOrWhiteSpace(question)||question.Length<6||question.Length>150)return;
             int actor=c.UUID;string author=player.Name;question=Main.BlockSymbols(question.Trim());
-            if(question.Length<6||question.Length>150)return;
+            if(string.IsNullOrWhiteSpace(question)||question.Trim().Length<6||question.Length>150)return;
             lock(Gate)
             {
                 if(HasOpen(player))return;
@@ -211,12 +239,19 @@ namespace NeptuneEvo.Core
             DateTime opened=DateTime.Now;
             Trigger.SetTask(async () =>
             {
-                int id=0;
+                Report committed=null;bool created=false;
                 try
                 {
                     await using var db=new ServerBD("MainDB");
-                    id=await db.InsertWithInt32IdentityAsync(new Questions{
-                        AuthorUuid=actor,Author=author,Question=question,Respondent="",Response="",Opened=opened,Closed=null,Status=0});
+                    var existing=await db.Questions.Where(q=>q.AuthorUuid==actor&&q.Status==0).OrderBy(q=>q.ID).FirstOrDefaultAsync();
+                    if(existing!=null)
+                        committed=new Report{ID=checked((int)existing.ID),AuthorUuid=actor,Author=existing.Author,Question=existing.Question,OpenedDate=existing.Opened};
+                    else
+                    {
+                        int id=await db.InsertWithInt32IdentityAsync(new Questions{
+                            AuthorUuid=actor,Author=author,Question=question,Respondent="",Response="",Opened=opened,Closed=null,Status=0});
+                        if(id>0){committed=new Report{ID=id,AuthorUuid=actor,Author=author,Question=question,OpenedDate=opened};created=true;}
+                    }
                 }
                 catch(Exception e){Log.Write($"Report creation failed: {e.GetType().Name}");}
                 Trigger.SetMainTask(()=>
@@ -224,11 +259,16 @@ namespace NeptuneEvo.Core
                     lock(Gate)
                     {
                         Creating.Remove(actor);
-                        if(id<=0)return;
-                        Reports.Add(id,new Report{ID=id,AuthorUuid=actor,Author=author,Question=question,OpenedDate=opened});
+                        if(committed==null)
+                        {
+                            if(Current(player,actor)&&ReferenceEquals(session,player.GetSessionData()))Notify.Send(player,NotifyType.Warning,NotifyPosition.BottomCenter,"Не удалось принять обращение. Повторите позже.",3000);
+                            return;
+                        }
+                        if(!Reports.ContainsKey(committed.ID))Reports.Add(committed.ID,committed);
                     }
                     if(Current(player,actor)&&ReferenceEquals(session,player.GetSessionData()))
-                        Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,$"Ваш вопрос #{id} принят.",5000);
+                        Notify.Send(player,NotifyType.Info,NotifyPosition.BottomCenter,created?$"Ваш вопрос #{committed.ID} принят.":$"У вас уже есть обращение #{committed.ID}.",5000);
+                    if(!created)return;
                     foreach(var admin in Main.AllAdminsOnline.ToArray())
                     {
                         int uuid=admin.GetCharacterData()?.UUID??0;
