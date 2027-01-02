@@ -43,22 +43,25 @@ with sync_playwright() as p:
   cover=cards.locator('.regal-case-illustration')
   assert cover.count()==22,'all actual catalogue cases must render their thematic art'
   assert cover.evaluate_all("es=>new Set(es.map(e=>e.dataset.theme)).size===22")
-  page.wait_for_function("[...document.querySelectorAll('.regal-case-illustration img.regal-cover-prop')].every(e=>e.complete&&e.naturalWidth>0)")
-  assert cover.evaluate_all("es=>es.every(e=>e.querySelectorAll('img.regal-cover-prop').length>=2)")
+  page.wait_for_function("[...document.querySelectorAll('.regal-case-illustration img.regal-cover-art')].every(e=>e.complete&&e.naturalWidth>0)")
+  assert cover.evaluate_all("es=>es.every(e=>e.querySelectorAll('img.regal-cover-art').length===1)")
+  assert cover.evaluate_all("es=>new Set(es.map(e=>e.querySelector('img.regal-cover-art').dataset.asset)).size===22")
+  assert cover.evaluate_all("es=>es.every(e=>!e.querySelector('.regal-cover-index'))")
   if shots:page.screenshot(path=str(shots/f'list-{width}.png'))
   # Capture every exact visual cell independently from the actual CEF, for
   # optional contact sheet (not a fabricated layout).
   if shots and width==1920:
    for idx in range(22):
     cards.nth(idx).screenshot(path=str(shots/f'card-{idx:02}.png'))
-  for cid in (0,2,5,7,8,10,13,14,15,17,21):
+  for cid in range(22):
    case=cases[cid]
    grid.locator('.regal-case-card').filter(has=page.get_by_text(case['name'],exact=True)).click()
    detail=page.locator('.regal-case-detail');detail.wait_for()
    assert detail.locator('h2').inner_text()==case['name']
    illustration=detail.locator('.regal-case-cover .regal-case-illustration')
-   assert illustration.count()==1 and illustration.locator('img.regal-cover-prop').count()>=2
-   page.wait_for_function("[...document.querySelectorAll('.regal-case-cover img.regal-cover-prop')].every(e=>e.complete&&e.naturalWidth>0)")
+   assert illustration.count()==1 and illustration.locator('img.regal-cover-art').count()==1
+   assert illustration.locator('img.regal-cover-art').get_attribute('data-asset')==case['image']+'.png'
+   page.wait_for_function("[...document.querySelectorAll('.regal-case-cover img.regal-cover-art')].every(e=>e.complete&&e.naturalWidth>0)")
    assert detail.evaluate('e=>e.scrollWidth<=e.clientWidth+2')
    if case['price']==0:assert detail.locator('.regal-case-buy').count()==0
    else:assert detail.locator('.regal-case-buy').count()==1
@@ -69,9 +72,9 @@ with sync_playwright() as p:
   nav.get_by_role('button',name='Обзор',exact=True).click()
   offer=page.locator('.regal-store-unique .regal-case-illustration[data-theme=special]')
   offer.wait_for()
-  assert offer.locator('img.regal-cover-prop').count()>=2
+  assert offer.locator('img.regal-cover-art').count()==1
   assert not page.evaluate("window.__regalCalls.some(c=>c[0]==='client.roullete.buy')")
   assert not errors,errors
-  print(f'PASS {width}×{height} actual imagery: 22 thematic case covers, exact local prop renders, detail and daily offer, no purchase')
+  print(f'PASS {width}×{height} actual imagery: 22 thematic case covers, distinct original transparent illustrations, detail and daily offer, no purchase')
   page.close()
  browser.close()
