@@ -267,7 +267,7 @@
 #box-menu .regal-license-pictogram svg{width:32px;height:32px}
 
 /* Approved F2 contrast, 02 January. Active section is white; keep the cards near black. */
-#box-menu .regal-character-subnav .regal-stat-tab.active{background:#f4f4f5!important;color:#101012!important;border-color:#f4f4f5!important}
+/* Compact sidebar palette is declared below. */
 #box-menu .regal-stat-tab:not(.active){color:#c3c3c9}
 #box-menu .regal-stat-rows span,#box-menu .regal-stat-label{color:#bfc0c6}
 
@@ -288,3 +288,41 @@
 #box-menu .regal-profile-login:hover{color:white;background:#ffffff15}
 @media(max-width:1050px){#box-menu .regal-stat-overview.regal-profile-overview,#box-menu .regal-stat-overview.regal-profile-statistics{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
 @media(max-width:750px){#box-menu .regal-stat-overview.regal-profile-overview,#box-menu .regal-stat-overview.regal-profile-statistics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* REGAL F2 compact tree. Proxima Nova is preferred only when legally installed;
+   the distributed client retains the existing bundled Inter fallback. */
+/* Only F2 is a viewport overlay. Keep it anchored even if the legacy
+   overflow-hidden viewcontainer scrolls a focused reward into view. */
+#box-menu.regal-character-host{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
+
+#box-menu .regal-character-shell{grid-template-columns:clamp(200px,11.8vw,226px) minmax(0,1fr);gap:10px}
+#box-menu .regal-character-sidebar{--regal-sidebar-font:'Proxima Nova','Regal Inter',Inter,Arial,sans-serif;font-family:var(--regal-sidebar-font);padding:16px 10px 12px;min-height:0}
+#box-menu .regal-character-player{gap:9px;padding:4px 3px 14px;margin-bottom:8px;border-bottom:1px solid #ffffff0a}
+#box-menu .regal-character-player>span{width:37px;height:37px;border-radius:50%;border:1px solid #ffffff21;background:#101012;color:#c5c5c7}
+#box-menu .regal-character-player>span .regal-character-icon{width:19px;height:19px}
+#box-menu .regal-character-player strong{font-family:var(--regal-sidebar-font);font-weight:600;line-height:1.2;font-size:clamp(12px,.76vw,14px)}
+#box-menu .regal-character-player small{font-family:var(--regal-sidebar-font);font-size:clamp(10px,.64vw,12px);color:#747478;margin-top:3px}
+#box-menu .regal-character-sidebar nav{gap:4px;overflow:auto;scrollbar-width:none;padding:1px 2px 3px}
+#box-menu .regal-character-sidebar nav::-webkit-scrollbar{display:none}
+#box-menu .regal-nav-group{--regal-nav-accent:#e5e5e7;display:flex;flex-direction:column;min-width:0;gap:2px}
+#box-menu .regal-nav-group.seasonal{--regal-nav-accent:#72aef2}
+#box-menu .regal-character-nav{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) 12px;align-items:center;gap:8px;min-height:clamp(32px,3.8vh,40px);padding:0 10px;background:#080809;border:1px solid transparent;border-radius:5px;color:#8f8f95;font:600 clamp(12px,.77vw,14px)/1.2 var(--regal-sidebar-font);text-align:left;box-shadow:none}
+#box-menu .regal-character-nav .regal-character-icon{width:16px;height:16px;flex:none;color:#79797f}
+#box-menu .regal-character-nav .regal-nav-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#box-menu .regal-character-nav:hover{background:#111112;color:#dedee2}
+#box-menu .regal-character-nav.active{background:#131315;border-color:transparent;color:#f5f5f6;box-shadow:none}
+#box-menu .regal-character-nav.active::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:2px;height:21px;border-radius:2px;background:var(--regal-nav-accent)}
+#box-menu .regal-character-nav.active .regal-character-icon{color:var(--regal-nav-accent)}
+#box-menu .regal-nav-chevron{width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;justify-self:center;transform:rotate(-45deg);color:#65656b}
+#box-menu .regal-nav-chevron.disclosure{transform:translateY(-2px) rotate(45deg)}
+#box-menu .regal-nav-chevron.disclosure.opened{transform:translateY(2px) rotate(225deg)}
+#box-menu .regal-character-nav.active .regal-nav-chevron{color:#c7c7cb}
+#box-menu .regal-character-subnav{margin:0 0 2px 15px;padding:2px 0 2px 12px;gap:3px;position:relative}
+#box-menu .regal-character-subnav:before{content:'';position:absolute;left:0;top:0;bottom:16px;width:1px;background:#212124}
+#box-menu .regal-character-subnav .regal-stat-tab{position:relative;width:100%;margin:0;border:1px solid transparent;border-radius:4px;background:#070708;color:#8f8f95;min-height:clamp(28px,3.25vh,35px);padding:5px 8px;box-shadow:none;text-align:left;white-space:normal;overflow-wrap:anywhere;font:400 clamp(11px,.71vw,13px)/1.2 var(--regal-sidebar-font)}
+#box-menu .regal-character-subnav .regal-stat-tab:before{content:'';position:absolute;left:-13px;top:50%;height:1px;width:12px;background:#212124}
+#box-menu .regal-character-subnav .regal-stat-tab:hover{background:#101012;color:#d9d9dd}
+#box-menu .regal-character-subnav .regal-stat-tab.active{background:#131315;color:#f5f5f6;border-color:transparent;box-shadow:none;font-weight:600}
+#box-menu .regal-character-subnav .regal-stat-tab.active:before{background:var(--regal-nav-accent)}
+#box-menu .regal-character-sidebar button:focus-visible{outline:1px solid var(--regal-nav-accent,#ececee);outline-offset:-1px}
+@media(max-width:900px){#box-menu .regal-character-shell{grid-template-columns:154px minmax(0,1fr);gap:8px}#box-menu .regal-character-sidebar{padding:10px 8px}#box-menu .regal-character-nav{gap:6px;padding:0 8px;grid-template-columns:14px minmax(0,1fr) 10px}#box-menu .regal-character-nav .regal-character-icon{width:14px;height:14px}#box-menu .regal-character-nav .regal-nav-label{white-space:normal;overflow-wrap:anywhere;line-height:1.15}}

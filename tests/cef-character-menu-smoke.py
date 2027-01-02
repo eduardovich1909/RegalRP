@@ -37,6 +37,17 @@ with sync_playwright() as p:
     assert shell.locator('.regal-character-nav svg').count()==8
     assert shell.locator('.regal-character-player svg').count()==1
     assert shell.locator('.regal-character-subnav .regal-stat-tab').first.evaluate("e=>getComputedStyle(e,'::before').content") != 'none'
+    group=shell.locator('[data-nav="Stats"] .regal-character-nav')
+    assert group.get_attribute('aria-expanded')=='true'
+    assert group.evaluate("e=>getComputedStyle(e,'::before').backgroundColor")=='rgb(229, 229, 231)'
+    inactive=shell.locator('[data-nav="Quests"] .regal-character-nav')
+    assert inactive.evaluate('e=>getComputedStyle(e).color')=='rgb(143, 143, 149)'
+    group.click();assert group.get_attribute('aria-expanded')=='false'
+    assert shell.locator('#regal-subnav-Stats').count()==0 and shell.locator('.regal-profile-overview').count()==1
+    group.click();assert group.get_attribute('aria-expanded')=='true'
+    assert shell.locator('#regal-subnav-Stats button').count()==5
+    assert shell.locator('.regal-nav-chevron').count()==8
+
     page.keyboard.press('e');page.keyboard.press('q')
     assert page.locator('.regal-character-nav.active').inner_text()=='Персонаж'
     page.get_by_role('button',name='Задания',exact=True).click()
@@ -80,8 +91,8 @@ with sync_playwright() as p:
     assert shell.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(0, 0, 0)'
     assert shell.locator('.regal-character-main').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(0, 0, 0, 0)'
     assert shell.locator('.regal-character-sidebar').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(0, 0, 0, 0)'
-    assert tab.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(244, 244, 245)'
-    assert tab.evaluate('e=>getComputedStyle(e).color')=='rgb(16, 16, 18)'
+    assert tab.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(19, 19, 21)'
+    assert tab.evaluate('e=>getComputedStyle(e).color')=='rgb(245, 245, 246)'
     cards=overview.locator('.regal-stat-metric')
     assert cards.first.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(7, 7, 7)'
     assert ''.join(filter(str.isdigit,cards.nth(0).locator('strong').inner_text()))=='778777'

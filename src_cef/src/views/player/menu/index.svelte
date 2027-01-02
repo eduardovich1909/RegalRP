@@ -49,6 +49,14 @@
     let selectView = 'Stats';
     let profileTab = 'Основное';
     let settingsTab = 'Main';
+    let battlePassTab = 'rewards';
+    let expandedGroup = 'Stats';
+    const groupPages = new Set(['Stats','BattlePass','Store','Settings']);
+    const battlePassTabs = [
+        {id:'rewards',label:'Награды',aria:'Награды боевого пропуска'},
+        {id:'tasks',label:'Задания',aria:'Задания боевого пропуска'},
+        {id:'missions',label:'Сеть заданий',aria:'Сеть заданий боевого пропуска'}
+    ];
     let storeTab = 'MainMenu', storeRevision = 0, storePopupOpen = false;
     const storeTabs = [{id:'MainMenu',label:'Обзор'},{id:'Shop',label:'Услуги'},{id:'Personal',label:'Наборы'},{id:'Cases',label:'Кейсы'},{id:'Premium',label:'Подписки и VIP'},{id:'History',label:'Детализация'}];
     function selectStoreTab(id){storeTab=id;storeRevision++;}
@@ -65,7 +73,18 @@
     // their direct entry point. They never reopen the inventory tab on F2.
     function showPage(page) {
         const requested = page === 'EverydayReward' ? 'RewardsList' : page;
-        if (Object.prototype.hasOwnProperty.call(Views, requested)) {if(requested!=='Store')storePopupOpen=false;selectView=requested;}
+        if (Object.prototype.hasOwnProperty.call(Views, requested)) {
+            if(requested!=='Store')storePopupOpen=false;
+            selectView=requested;
+            expandedGroup=groupPages.has(requested)?requested:null;
+        }
+    }
+    function selectNavigation(page) {
+        if(selectView===page&&groupPages.has(page)) {
+            expandedGroup=expandedGroup===page?null:page;
+            return;
+        }
+        showPage(page);
     }
     window.gameMenuView = showPage;
 
@@ -75,6 +94,8 @@
             selectView = 'Stats';
             profileTab = 'Основное';
             settingsTab = 'Main';
+            battlePassTab = 'rewards';
+            expandedGroup = 'Stats';
             selectStoreTab('MainMenu');
             storePopupOpen=false;
             onInputBlur();
@@ -100,31 +121,42 @@
                 </div>
                 <nav aria-label="Разделы персонажа">
                     {#each availablePages as page (page.id)}
+                    <div class="regal-nav-group" class:seasonal={page.id==='BattlePass'} data-nav={page.id}>
                         <button class="regal-character-nav" class:active={selectView === page.id}
                             aria-current={selectView === page.id ? 'page' : undefined}
-                            type="button" on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={() => showPage(page.id)}>
+                            aria-expanded={groupPages.has(page.id)?expandedGroup===page.id:undefined}
+                            aria-controls={groupPages.has(page.id)?'regal-subnav-'+page.id:undefined}
+                            type="button" on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={() => selectNavigation(page.id)}>
                             <CharacterIcon name={page.icon} />
-                            <span>{page.label}</span>
+                            <span class="regal-nav-label">{page.label}</span>
+                            <span class="regal-nav-chevron" class:disclosure={groupPages.has(page.id)} class:opened={expandedGroup===page.id} aria-hidden="true"></span>
                         </button>
-                        {#if page.id === 'Stats' && selectView === 'Stats'}
-                            <div class="regal-character-subnav" role="navigation" aria-label="Разделы профиля">
+                        {#if page.id === 'Stats' && selectView === 'Stats'&&expandedGroup===page.id}
+                            <div id="regal-subnav-Stats" class="regal-character-subnav" role="navigation" aria-label="Разделы профиля">
                                 {#each profileTabs as tab}
                                     <button type="button" class="regal-stat-tab" class:active={profileTab===tab} aria-current={profileTab===tab?'page':undefined} on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>profileTab=tab}>{tab}</button>
                                 {/each}
                             </div>
-                        {:else if page.id === 'Store' && selectView === 'Store'}
-                            <div class="regal-character-subnav" role="navigation" aria-label="Разделы магазина">
+                        {:else if page.id === 'BattlePass' && selectView === 'BattlePass'&&expandedGroup===page.id}
+                            <div id="regal-subnav-BattlePass" class="regal-character-subnav" role="navigation" aria-label="Разделы боевого пропуска">
+                                {#each battlePassTabs as tab (tab.id)}
+                                    <button type="button" class="regal-stat-tab" class:active={battlePassTab===tab.id} aria-current={battlePassTab===tab.id?'page':undefined} aria-label={tab.aria} on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>battlePassTab=tab.id}>{tab.label}</button>
+                                {/each}
+                            </div>
+                        {:else if page.id === 'Store' && selectView === 'Store'&&expandedGroup===page.id}
+                            <div id="regal-subnav-Store" class="regal-character-subnav" role="navigation" aria-label="Разделы магазина">
                                 {#each storeTabs as tab (tab.id)}
                                     <button type="button" class="regal-stat-tab" class:active={storeTab===tab.id} aria-current={storeTab===tab.id?'page':undefined} on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>selectStoreTab(tab.id)}>{tab.label}</button>
                                 {/each}
                             </div>
-                        {:else if page.id === 'Settings' && selectView === 'Settings'}
-                            <div class="regal-character-subnav" role="navigation" aria-label="Разделы настроек">
+                        {:else if page.id === 'Settings' && selectView === 'Settings'&&expandedGroup===page.id}
+                            <div id="regal-subnav-Settings" class="regal-character-subnav" role="navigation" aria-label="Разделы настроек">
                                 {#each settingsTabs as tab (tab.id)}
                                     <button type="button" class="regal-stat-tab" class:active={settingsTab===tab.id} aria-current={settingsTab===tab.id?'page':undefined} aria-label={tab.aria} on:keydown={buttonKeyDown} on:keyup={buttonKeyUp} on:click={()=>settingsTab=tab.id}>{tab.label}</button>
                                 {/each}
                             </div>
                         {/if}
+                    </div>
                     {/each}
                 </nav>
             </aside>
@@ -143,7 +175,7 @@
                     </div>
                 </header>
                 <div class="regal-character-content" class:regal-character-legacy={selectView !== 'Stats' && selectView !== 'BattlePass' && selectView !== 'Store' && selectView !== 'MiniGames' && selectView !== 'Reports'}>
-                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else if selectView === "Settings"}<Settings selectedCategory={settingsTab}/>{:else if selectView === "Store" && storeTab === "History"}<RbHistory />{:else if selectView === "Store"}<Store embedded={true} section={storeTab} revision={storeRevision} onSection={id=>storeTab=id} onPopup={open=>storePopupOpen=open}/>{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
+                    {#if selectView === "Stats"}<Stats {visible} selectedTab={profileTab} />{:else if selectView === "BattlePass"}<BattlePass section={battlePassTab} onSection={id=>battlePassTab=id}/>{:else if selectView === "Settings"}<Settings selectedCategory={settingsTab}/>{:else if selectView === "Store" && storeTab === "History"}<RbHistory />{:else if selectView === "Store"}<Store embedded={true} section={storeTab} revision={storeRevision} onSection={id=>storeTab=id} onPopup={open=>storePopupOpen=open}/>{:else}<svelte:component this={Views[selectView]} {visible} {selectView} />{/if}
                 </div>
             </main>
         </section>

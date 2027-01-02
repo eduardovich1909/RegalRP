@@ -177,6 +177,7 @@ node --test tests/regal-starter-route.mjs
 node --test tests/regal-realtor-payment.mjs
 python3 tests/check_tent_offer_contract.py
 python3 tests/check_f2_subpages_contract.py
+python3 tests/check_f2_sidebar_contract.py
 python3 tests/check_f2_battlepass_contract.py
 python3 tests/check_battlepass_mission_refresh_contract.py
 python3 tests/check_battlepass_purchase_contract.py

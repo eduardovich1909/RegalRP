@@ -11,7 +11,9 @@
     let generation=0, readVersion=0, destroyed=false, timeout, refresh;
     let pending=$state(false), claimable=$state(false), claiming=$state(null), feedback=$state('');
     let expectedActor=null, unsubscribeActor;
-    let selected=$state('rewards'), taskPeriod=$state('day'), rail=$state(),dragging=$state(false);
+    let {section='rewards',onSection=()=>{}}=$props();
+    let selected=$derived(section==='tasks'||section==='missions'?section:'rewards');
+    let taskPeriod=$state('day'), rail=$state(),dragging=$state(false);
     let artStart=$state(0),artEnd=$state(14);
     function updateArtWindow(){
         if(!rail)return;
@@ -68,7 +70,7 @@
     onMount(()=>{
         unsubscribeActor=charUUID.subscribe(actor=>{
             if(actor===expectedActor)return;
-            selected='rewards';taskPeriod='day';artStart=0;artEnd=14;
+            onSection('rewards');taskPeriod='day';artStart=0;artEnd=14;
             executeClient('client.battlepass.f2.cancel');load(actor);
         });
         refresh=setInterval(()=>{if(!pending&&expectedActor===$charUUID)load($charUUID,true);},30000);
@@ -108,11 +110,6 @@
     {:else if snapshot.state==='closed'}<div class="regal-bp-empty" role="status">Сезон завершён</div>
     {:else if data && snapshot.scope===$charUUID}
         <div class="regal-bp-ready" class:regal-bp-secondary={selected!=='rewards'}>
-            <nav class="regal-bp-tabs" aria-label="Разделы боевого пропуска">
-                <button type="button" class:active={selected==='rewards'} onclick={()=>selected='rewards'}>Награды</button>
-                <button type="button" class:active={selected==='tasks'} onclick={()=>selected='tasks'}>Задания</button>
-                <button type="button" class:active={selected==='missions'} onclick={()=>selected='missions'}>Сеть заданий</button>
-            </nav>
             {#if selected==='rewards'}
                 <header class="regal-bp-hero">
                     <div class="regal-bp-season">

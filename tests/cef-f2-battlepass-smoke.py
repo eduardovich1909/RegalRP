@@ -21,6 +21,15 @@ with sync_playwright() as p:
   page.goto(url,wait_until='domcontentloaded',timeout=60000);page.wait_for_function("typeof window.router==='object'&&typeof window.gameMenuView==='function'")
   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(77);window.charStore.charName('Preview Player');window.router.updateStatic('PlayerGameMenu')")
   page.get_by_role('button',name='Боевой пропуск',exact=True).click();bp=page.locator('.regal-bp');bp.get_by_text('Уровень 3',exact=True).wait_for();assert bp.get_by_text('Загрузка боевого пропуска…').count()==0
+  sidebar=page.get_by_role('navigation',name='Разделы боевого пропуска');sidebar.wait_for()
+  category=page.locator('[data-nav="BattlePass"] .regal-character-nav')
+  assert category.get_attribute('aria-expanded')=='true' and sidebar.locator('button').count()==3
+  assert category.locator('.regal-nav-label').evaluate('e=>e.scrollWidth<=e.clientWidth+1'),'category label must not truncate'
+  assert category.evaluate("e=>getComputedStyle(e,'::before').backgroundColor")=='rgb(114, 174, 242)'
+  assert sidebar.get_by_role('button',name='Награды боевого пропуска',exact=True).get_attribute('aria-current')=='page'
+  assert bp.locator('.regal-bp-tabs').count()==0
+  category.click();assert sidebar.count()==0 and bp.get_by_text('ЗИМНИЙ',exact=True).count()==1
+  category.click();sidebar.wait_for()
   assert bp.get_by_text('ЗИМНИЙ',exact=True).count()==1
   assert bp.get_by_text('Сезон 4',exact=True).count()==1
   assert bp.get_by_text('Получено наград',exact=True).count()==1
@@ -38,6 +47,13 @@ with sync_playwright() as p:
   claim.click();cols.first.get_by_text('Получено',exact=True).wait_for()
   assert page.evaluate("window.__regalCalls.filter(c=>c[0]==='client.battlepass.f2.claim')")==[['client.battlepass.f2.claim',77,4,0,False]]
   assert bp.get_by_text('Награда получена',exact=True).count()==1
+  # A focused reward can scroll the legacy overflow-hidden viewcontainer.
+  # The F2 overlay must stay anchored to the viewport even in that state.
+  page.evaluate("document.getElementById('viewcontainer').scrollTop=75")
+  viewport=page.locator('#box-menu.regal-character-host').bounding_box()
+  assert abs(viewport['x'])<=1 and abs(viewport['y'])<=1 and abs(viewport['height']-height)<=1,viewport
+  page.evaluate("document.getElementById('viewcontainer').scrollTop=0")
+
   assert bp.get_by_role('button',name='Получить награду',exact=True).count()==0
   if shots:bp.screenshot(path=f'{shots}/rewards-initial-{width}.png')
   assert bp.get_by_text('12 / 50 BP XP',exact=True).count()==1;assert bp.get_by_text('Подключить премиум',exact=False).count()==0
@@ -48,15 +64,18 @@ with sync_playwright() as p:
   bp.get_by_role('button',name='Мой уровень',exact=True).click()
   page.wait_for_function("document.querySelector('.regal-bp-level.reached').getBoundingClientRect().left < document.querySelector('.regal-bp-rail').getBoundingClientRect().right")
   if shots:bp.screenshot(path=f'{shots}/rewards-{width}.png')
-  bp.get_by_role('button',name='Задания',exact=True).click();bp.get_by_text('Пять поездок',exact=True).wait_for();assert bp.get_by_text('+12 BP XP',exact=True).count()==1
+  sidebar.get_by_role('button',name='Задания боевого пропуска',exact=True).click();bp.get_by_text('Пять поездок',exact=True).wait_for();assert bp.get_by_text('+12 BP XP',exact=True).count()==1
+  assert sidebar.get_by_role('button',name='Задания боевого пропуска',exact=True).get_attribute('aria-current')=='page'
   assert bp.get_by_role('progressbar',name='Прогресс задания').get_attribute('aria-valuenow')=='2'
   if shots:bp.screenshot(path=f'{shots}/tasks-{width}.png')
   bp.get_by_role('button',name='Еженедельные',exact=True).click();assert bp.get_by_text('Нет заданий',exact=True).count()==1
   bp.get_by_role('button',name='Ежедневные',exact=True).click();bp.get_by_text('Пять поездок',exact=True).wait_for()
-  bp.get_by_role('button',name='Сеть заданий',exact=True).click();bp.get_by_text('Первая миссия',exact=True).wait_for();assert bp.get_by_text('$250 · +2 BP XP',exact=True).count()==1
+  sidebar.get_by_role('button',name='Сеть заданий боевого пропуска',exact=True).click();bp.get_by_text('Первая миссия',exact=True).wait_for();assert bp.get_by_text('$250 · +2 BP XP',exact=True).count()==1
+  assert sidebar.get_by_role('button',name='Сеть заданий боевого пропуска',exact=True).get_attribute('aria-current')=='page'
   bp.locator('.regal-bp-help').hover();assert bp.get_by_text('Выполните задачу',exact=True).is_visible()
   if shots:bp.screenshot(path=f'{shots}/missions-{width}.png')
   page.evaluate("window.charStore.charUUID(88)");bp.get_by_text('Не удалось загрузить боевой пропуск',exact=True).wait_for();assert cols.count()==0
+  assert sidebar.get_by_role('button',name='Награды боевого пропуска',exact=True).get_attribute('aria-current')=='page'
   expect(bp.get_by_role('button',name='Повторить',exact=True)).to_be_enabled()
   page.evaluate("window.__bp={state:'ready',scope:88,data:{...window.__bpData,Actor:88},claimable:false,busy:false};window.__bpDelay=15");bp.get_by_role('button',name='Повторить',exact=True).click();bp.get_by_text('Уровень 3',exact=True).wait_for()
   page.get_by_role('button',name='Персонаж',exact=True).click();assert bp.count()==0
