@@ -1,92 +1,72 @@
 <script>
-    import { translateText } from 'lang'
-    import { executeClient } from 'api/rage'
+    import { translateText } from 'lang';
+    import { executeClient } from 'api/rage';
     import { charLVL, charWorkID } from 'store/chars';
-
-
-
-    import PadUnlock from './assets/images/padlock-unlock.svg';
-    import PadLock from './assets/images/lock.svg';
-    import './assets/css/main.css'
-    import {hasJsonStructure} from "api/functions";
-
+    import { buttonKeyDown,buttonKeyUp } from 'api/keyboard-access.mjs';
+    import { jobLevels,jobState } from './state.mjs';
+    import '@/views/assets/fonts/regal-inter/font.sass';
+    import './assets/css/main.css';
+    // Original game character/work-vehicle renders, clipped in CSS to remove
+    // the old decorative cross; other vehicles use the existing inventory art.
+    import electrician from './assets/images/electro.svg';
+    import postal from './assets/images/pochta.svg';
+    import mechanic from './assets/images/mechanic.svg';
+    import truck from './assets/images/truck.svg';
 
     export let viewData;
+    const vehicle = model => document.cloud + 'inventoryItems/vehicle/' + model + '.png';
 
-    if (hasJsonStructure (viewData))
-        viewData = JSON.parse(viewData);
-
-    let list = [
-            {class: "electro", name: translateText('player', 'Электрик'), level: 0, jobid: 1},
-            {class: "kosilka", name: translateText('player', 'Газонокосильщик'), level: 0, jobid: 5},
-            {class: "pochta", name: translateText('player', 'Почтальон'), level: 0, jobid: 2},
-            {class: "taxi", name: translateText('player', 'Таксист'), level: 0, jobid: 3},
-            {class: "bus", name: translateText('player', 'Водитель автобуса'), level: 0, jobid: 4},
-            {class: "mechanic", name: translateText('player', 'Автомеханик'), level: 0, jobid: 8},
-            {class: "truck", name: translateText('player', 'Дальнобойщик'), level: 1, jobid: 6},
-            {class: "inkos", name: translateText('player', 'Инкассатор'), level: 1, jobid: 7},
-        ];
-
-    const selectJob = (selectedjob) => {
-        executeClient ("selectJob", selectedjob);
+    // Payment descriptions reflect the current server's calculation, not
+    // hardcoded historical help-page amounts (Jobs/* and Taxi/Orders/Repository).
+    const list = [
+        {name:translateText('player','Электрик'),jobid:1,image:electrician,art:'electrician',desc:'Обслуживать электрооборудование на точках.',pay:'За каждую точку'},
+        {name:translateText('player','Газонокосильщик'),jobid:5,image:vehicle('mower'),desc:'Косить газоны по заданному маршруту.',pay:'За каждую точку'},
+        {name:translateText('player','Почтальон'),jobid:2,image:postal,art:'postal',desc:'Развозить посылки по адресам.',pay:'За доставку, по расстоянию',license:'B'},
+        {name:translateText('player','Таксист'),jobid:3,image:vehicle('taxi'),desc:'Принимать заказы и возить пассажиров.',pay:'За пройденное расстояние',license:'B'},
+        {name:translateText('player','Водитель автобуса'),jobid:4,image:vehicle('bus'),desc:'Следовать маршруту и останавливаться на остановках.',pay:'За точку, по маршруту',license:'C'},
+        {name:translateText('player','Автомеханик'),jobid:8,image:mechanic,art:'mechanic',desc:'Ремонтировать и заправлять транспорт игроков.',pay:'За подтверждённую услугу',license:'B'},
+        {name:translateText('player','Дальнобойщик'),jobid:6,image:truck,art:'truck',desc:'Доставлять партии товаров предприятиям.',pay:'За заказ, по товару и объёму',license:'C'},
+        {name:translateText('player','Инкассатор'),jobid:7,image:vehicle('stockade'),desc:'Развозить денежные сумки по банкоматам.',pay:'За доставку, по расстоянию',license:'C'}
+    ];
+    $: levels=jobLevels(viewData);
+    $: cards=list.map(job=>({...job,...jobState(levels,job.jobid,$charLVL,$charWorkID)}));
+    function selectJob(id){
+        // Re-evaluate the exact current data, not the presentation of a stale card.
+        const state=jobState(levels,id,$charLVL,$charWorkID);
+        if(state.action!==null)executeClient('selectJob',state.action);
     }
-    const closeJobMenu = () => {
-        executeClient ("closeJobMenu");
-    }
-    
-</script> 
+    const closeJobMenu=()=>executeClient('closeJobMenu');
+</script>
 
-<div class="joblist">
-    <div class="adaptive">
-        <div class="boxtop">
-            <div class="box">
-                <div class="header"> 
-                    <div on:click={closeJobMenu} class="arrow"></div>
-                    <p class="txtheader">{translateText('player', 'Устроиться на работу')}</p>
-                </div>
-                <div class="workbox">
-                    {#each list as forjob, index}
-                    <div key={index} class={"workboxes " + forjob.class}>
-                        <div class="inkoslvl">
-                            <p class="textlvl">LVL</p>
-                            <p class="textlvl2">{viewData[forjob.jobid]}</p>
+<div class="regal-jobselector" id="regal-jobselector">
+    <section class="regal-job-panel" role="dialog" aria-modal="true" aria-label={translateText('player','Устроиться на работу')}>
+        <header class="regal-job-header">
+            <h1>{translateText('player','Устроиться на работу')}</h1>
+            <button type="button" class="regal-job-close" data-keyboard-control aria-label="Закрыть" onclick={closeJobMenu} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}><kbd>ESC</kbd><span aria-hidden="true">×</span></button>
+        </header>
+        <div class="regal-job-grid">
+            {#each cards as job (job.jobid)}
+                <article class="regal-job-card" class:locked={!job.eligible} data-job-id={job.jobid}>
+                    <div class="regal-job-art">
+                        <img src={job.image} alt="" class={job.art || 'vehicle'}/>
+                        {#if job.current}<span class="regal-job-current"><span aria-hidden="true"></span>Текущая работа</span>{/if}
+                    </div>
+                    <div class="regal-job-body">
+                        <h2>{job.name}</h2>
+                        <p class="regal-job-duty">{job.desc}</p>
+                        <div class="regal-job-pay"><span>Оплата</span><strong>{job.pay}</strong></div>
+                        <div class="regal-job-meta">
+                            <span>{job.minimum===null?'Уровень —':`Уровень ${job.minimum}`}</span>
+                            {#if job.license}<span>Права {job.license}</span>{/if}
+                            {#if job.eligible&&!job.current}<span class="regal-job-available" title="Требование по уровню выполнено"><i aria-hidden="true"></i></span>{/if}
+                            {#if !job.eligible}<svg class="regal-job-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>{/if}
                         </div>
-        
-                        <div class="worktoptxt ">
-                            <p class="textboxwork"></p> {forjob.name}
-        
-                            {#if viewData[forjob.jobid] <= $charLVL}
-                            <div class="jobstatus">
-                                <img class="workimg" src={PadUnlock} alt="PadUnlock"/>
-                                <p class="worktextopen">{translateText('player', 'Открыто')}</p>
-                            </div>   
-                            {:else}
-                            <div class="jobstatus">
-                                <img class="workimg" src={PadLock} alt="PadLock"/>
-                                <p class="worktextopen">{translateText('player', 'Закрыто')}</p>
-                            </div>
-                            {/if}
-                        </div>
-
-                        {#if (viewData[forjob.jobid] <= $charLVL)}
-                            {#if (forjob.jobid == $charWorkID)}
-                                <div>
-                                    <div class="buttongetsettledred" on:click={() => selectJob(-1)}>
-                                        <p сlass="buttontxtgetsettled">{translateText('player', 'Уволиться')}</p>
-                                    </div>
-                                </div>
-                            {:else}
-                                <div>
-                                    <div class="buttongetsettled" on:click={() => selectJob(forjob.jobid)}>
-                                        <div сlass="buttontxtgetsettled">{translateText('player', 'Устроиться')}</div>
-                                    </div>
-                                </div>
-                            {/if}
-                        {/if}
-                        </div>
-                    {/each}
-                </div>
-            </div>
+                        <button type="button" class="regal-job-action" class:leave={job.current&&job.eligible} disabled={!job.eligible} aria-label={`${!job.eligible?'Недоступно':job.current?translateText('player','Уволиться'):translateText('player','Устроиться')}: ${job.name}`} data-keyboard-control onclick={()=>selectJob(job.jobid)} onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>
+                            {!job.eligible?'Недоступно':job.current?translateText('player','Уволиться'):translateText('player','Устроиться')}
+                        </button>
+                    </div>
+                </article>
+            {/each}
         </div>
-    </div>
+    </section>
 </div>
