@@ -24,7 +24,7 @@
 {/if}
 <style>
 .regal-online-reward-card{font-family:'Regal Inter',Inter,Arial,sans-serif;width:clamp(245px,15.9vw,305px);box-sizing:border-box;color:#fff;background:rgba(0,0,0,.65);align-items:stretch!important;text-align:left;padding:0 12px 9px;border-radius:10px;gap:5px;overflow:hidden;text-shadow:0 1px 2px #030405}
-.regal-online-reward-title{margin:0 -12px 3px;padding:9px 12px;font-size:clamp(14px,.95vw,18px);font-weight:700;background:linear-gradient(to top,#a37a23,#49370c 60%,#08090c);line-height:1.25;text-shadow:none}
+.regal-online-reward-title{margin:0 -12px 3px;padding:9px 12px;font-size:clamp(14px,.95vw,18px);font-weight:700;background:linear-gradient(to top,#337c58,#173c2b 60%,#08090c);line-height:1.25;text-shadow:none}
 .regal-online-reward-line{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:clamp(11px,.72vw,14px);line-height:1.2}
 .regal-online-reward-line strong{font-weight:650;color:#fff;white-space:nowrap}
 .regal-online-reward-track{height:3px;background:rgba(255,255,255,.23);border-radius:3px;overflow:hidden}

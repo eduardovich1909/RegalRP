@@ -27,11 +27,36 @@ with sync_playwright() as p:
   assert daily.get_by_text('Сброс 06:00 МСК',exact=True).count()==1
   d=daily.bounding_box();q=quest.bounding_box();assert d['y']+d['height']<=q['y']+1, 'daily first & no overlap'
   page.wait_for_timeout(1300);assert daily.get_by_text('119 / 120 мин',exact=True).count()==1, 'no local progress tick'
+  # Native getMinimapAnchor real ratios: normal, expanded, hidden.
+  page.evaluate("([w,h])=>{window.hud.updateSafeZone(w,h,.96,w/h);window.hud.updateMapWidth(w/(4*(w/h)));}",[w,h])
   page.evaluate('window.hudStore.greenZone(true)')
   zone=page.locator('.regal-zone-pill');zone.wait_for();assert page.locator('.hudevo__greenzone').count()==0
   bounds=zone.bounding_box();assert 0<=bounds['x'] and bounds['x']+bounds['width']<=w and 0<=bounds['y'] and bounds['y']+bounds['height']<=h
   assert zone.evaluate("e=>getComputedStyle(e).boxShadow==='none'&&getComputedStyle(e).borderBottomWidth==='1px'")
-  if shots:page.screenshot(path=str(shots/f'hud-{w}.png'))
+  assert zone.evaluate("e=>e.parentElement.classList.contains('hudevo__map')")
+  def assert_above_map():
+   z=zone.bounding_box(); m=page.locator('.hudevo__map').bounding_box(); money=page.locator('.hudevo__placetime').bounding_box()
+   assert m['height']>=h/5.674-1 and m['width']>0
+   assert abs(z['x']-m['x'])<=1 and z['y']+z['height']<=m['y']-5
+   assert z['x']+z['width']<=money['x'] or z['y']+z['height']<=money['y'], 'zone/money overlap'
+  assert_above_map()
+  regular_top=zone.bounding_box()['y']
+  page.evaluate("([w,h])=>window.hud.updateMapWidth(w/(2.53*(w/h)))",[w,h])
+  assert_above_map();assert zone.bounding_box()['y']<regular_top
+  page.evaluate("window.hud.updateMapWidth(0)");zone.wait_for(state='detached')
+  page.evaluate("([w,h])=>window.hud.updateMapWidth(w/(4*(w/h)))",[w,h]);zone.wait_for()
+  page.evaluate("window.charStore.charUUID(88)");zone.wait_for(state='detached')
+  page.evaluate("window.charStore.charUUID(0)");zone.wait_for(state='detached')
+  page.evaluate("window.hudStore.greenZone(true)");assert zone.count()==0
+  page.evaluate("window.charStore.charUUID(77)");zone.wait_for(state='detached')
+  page.evaluate("window.hudStore.greenZone(true)");zone.wait_for();assert_above_map()
+  assert daily.locator('.regal-online-reward-title').evaluate("e=>getComputedStyle(e).backgroundImage") != quest.evaluate("e=>getComputedStyle(e).backgroundImage")
+  if shots:
+   # Presentation fixture only: use existing project game/radar art, not live GTA.
+   page.evaluate("""()=>{window.keysStore.updateName(62,114);window.keysStore.updateName(12,73);window.keysStore.updateName(9,69);window.keysStore.updateName(30,38);window.charStore.charMoney(2450);window.charStore.charBankMoney(38500);window.hudStore.worldWeather('CLEAR');}""")
+   page.add_style_tag(content="""#hudevo.regal-game-hud{background-image:url('/src/views/player/help/images/lawn.jpg')!important;background-size:cover!important;background-position:center!important}#hudevo.regal-game-hud .hudevo__map{background:#121718 url('/src/views/player/hudevo/phonenew/components/map/map2.jpg') 47% 60%/1200px auto no-repeat;outline:1px solid #ffffff50}body::after{content:'ТЕСТОВЫЙ ПРЕДПРОСМОТР • КАРТА УСЛОВНАЯ';position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:4px 10px;background:#111b;color:#fff;font:600 12px Arial;z-index:99999;pointer-events:none}""")
+   page.wait_for_timeout(500)
+   page.screenshot(path=str(shots/f'hud-{w}.png'))
   reward(activeMilliseconds=7200000,firstClaimed=True,active=False)
   daily.get_by_text('✓ 120 мин',exact=True).wait_for();assert daily.get_by_text('Приостановлено',exact=True).count()==1
   reward(enabled=False);daily.wait_for(state='detached')
