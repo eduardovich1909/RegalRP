@@ -1,53 +1,45 @@
 <script>
-    import {onMount,onDestroy,tick} from 'svelte';
+    import {onDestroy,tick} from 'svelte';
     import {buttonKeyDown,buttonKeyUp} from 'api/keyboard-access.mjs';
-    import {addListernEvent} from 'api/functions';
-    import {executeClientAsyncToGroup} from 'api/rage';
-    import {orderedRows,groupRows,photoDate} from 'api/phone-gallery.mjs';
+    import {executeClient,executeClientAsync} from 'api/rage';
+    import {groupRows,photoDate} from 'api/phone-gallery.mjs';
+    import {gallerySnapshot} from '../../stores';
     import Header from '../header.svelte';
     import HomeButton from '../homebutton.svelte';
     import Photo from './photo.svelte';
     import './gallery.sass';
 
-    let data=[],loading=true,error='',selectedLink=null,confirm=false,deleting=false;
+    let data=[],available=false,actor=null,error='',selectedLink=null,confirm=false,deleting=false;
     let generation=0,disposed=false,trashButton,cancelButton;
     $: groups=groupRows(data);
     $: selected=data.find(row=>row[0]===selectedLink)||null;
     $: details=selected?photoDate(selected):null;
-    async function refresh(){
-        const request=++generation;
-        let timer;
-        try{
-            const raw=await Promise.race([executeClientAsyncToGroup('getGallery'),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('timeout')),6000)})]);
-            const rows=orderedRows(raw);
-            if(disposed||request!==generation)return;
-            if(rows===null){error='Не удалось загрузить фото';return;}
-            data=rows;error='';
-            if(selectedLink!==null&&!data.some(row=>row[0]===selectedLink)){selectedLink=null;confirm=false;}
-        }catch{if(!disposed&&request===generation)error='Не удалось загрузить фото';}
-        finally{clearTimeout(timer);if(!disposed&&request===generation)loading=false;}
-    }
+    // Synchronous subscription clears the selected image on identity change.
+    const unsubscribe=gallerySnapshot.subscribe(value=>{
+        if(value.actor!==actor||value.rows===null){generation++;selectedLink=null;confirm=false;deleting=false;error='';}
+        actor=value.actor;available=value.rows!==null;data=value.rows||[];
+        if(selectedLink!==null&&!data.some(row=>row[0]===selectedLink)){selectedLink=null;confirm=false;}
+    });
+    function retry(){executeClient('client.phone.gallery.refresh');}
     function select(row){if(!deleting){selectedLink=row[0];error='';}}
     async function openConfirm(){if(!selected||deleting)return;confirm=true;error='';await tick();cancelButton?.focus();}
     async function closeConfirm(){if(deleting)return;confirm=false;await tick();trashButton?.focus();}
     function closePhoto(){if(!deleting){selectedLink=null;confirm=false;error='';}}
     async function remove(){
         if(!confirm||!selected||deleting)return;
-        const link=selected[0];deleting=true;error='';
+        const link=selected[0],owner=actor,request=generation;deleting=true;error='';
         let timer;
         try{
-            const accepted=await Promise.race([executeClientAsyncToGroup('deleteGallery',link),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),10000)})]);
-            if(disposed)return;
+            const accepted=await Promise.race([executeClientAsync('phone.deleteGallery',{link,actor:owner}),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),10000)})]);
+            if(disposed||request!==generation||owner!==actor)return;
             if(accepted!==true){error='Не удалось удалить фото. Попробуйте ещё раз.';return;}
             // Success was explicitly confirmed by the owning character's server.
             // Its native cache now contains the authoritative updated list.
-            selectedLink=null;confirm=false;await refresh();
-        }catch{if(!disposed){error='Не удалось удалить фото. Попробуйте ещё раз.';}}
-        finally{clearTimeout(timer);if(!disposed)deleting=false;}
+            selectedLink=null;confirm=false;
+        }catch{if(!disposed&&request===generation){error='Не удалось удалить фото. Попробуйте ещё раз.';}}
+        finally{clearTimeout(timer);if(!disposed&&request===generation)deleting=false;}
     }
-    addListernEvent('phoneGalleryUpdated',refresh);
-    onMount(refresh);
-    onDestroy(()=>{disposed=true;generation++;});
+    onDestroy(()=>{disposed=true;generation++;unsubscribe();});
 </script>
 <section class="newphone__gallery regal-photo-app" aria-label="Фото">
     <div class="regal-photo-surface" inert={confirm}>
@@ -55,10 +47,9 @@
         {#if !selected}
             <h1>Фото</h1>
             <div class="regal-photo-scroll">
-                {#if loading}<p class="regal-photo-state" role="status">Загрузка фото…</p>
-                {:else if error&&data.length===0}
-                    <p class="regal-photo-state" role="alert">{error}</p>
-                    <button class="regal-photo-retry" type="button" onclick={()=>{loading=true;refresh();}} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>Повторить</button>
+                {#if !available}
+                    <p class="regal-photo-state" role="alert">Не удалось загрузить фото</p>
+                    <button class="regal-photo-retry" type="button" onclick={retry} data-keyboard-control onkeydown={buttonKeyDown} onkeyup={buttonKeyUp}>Повторить</button>
                 {:else if data.length===0}<p class="regal-photo-state">Нет фотографий</p>
                 {/if}
                 {#each groups as group (group.day)}

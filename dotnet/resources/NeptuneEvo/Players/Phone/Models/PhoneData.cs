@@ -20,6 +20,8 @@ namespace NeptuneEvo.Players.Phone.Models
         public CallData Call = null;
         
         public List<List<object>> Gallery = new List<List<object>>();
+        // Instance scope is not persisted; the same character gets a new scope on reselect.
+        internal readonly string GalleryScope = System.Guid.NewGuid().ToString("N");
         public List<RecentsData> Recents = new List<RecentsData>();
         
         public SettingsData Settings = new SettingsData();

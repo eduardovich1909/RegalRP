@@ -1,9 +1,11 @@
 <script>
     import { onMount, tick } from "svelte";
     import {get} from 'svelte/store';
+    import {charUUID} from 'store/chars';
+    const cameraActor=get(charUUID);
     import router from 'router';
     import {displayLink} from 'api/phone-gallery.mjs';
-    import {executeClient, executeClientToGroup} from "api/rage";
+    import {executeClient} from "api/rage";
     import Loader from './../loader.svelte'
 
     onMount(() => {
@@ -33,7 +35,7 @@
 
     const updateCameraLink = (link) => {
         if (typeof link === 'string') {
-            if(displayLink(link))executeClientToGroup('addGallery',link);
+            if(displayLink(link)&&cameraActor===get(charUUID)&&cameraActor>0)executeClient('client.phone.addGallery',link,cameraActor);
             currentPage.set('mainmenu');
         } else if (!link)currentPage.set('mainmenu');
     }

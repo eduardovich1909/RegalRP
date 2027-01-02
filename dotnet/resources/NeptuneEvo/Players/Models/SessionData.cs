@@ -18,6 +18,7 @@ namespace NeptuneEvo.Players.Models
         internal readonly Phone.Cars.CatalogLoadGate BattlePassF2ClaimRequests = new Phone.Cars.CatalogLoadGate();
         internal readonly Phone.Cars.CatalogLoadGate BattlePassF2Requests = new Phone.Cars.CatalogLoadGate();
         internal readonly Phone.Cars.CatalogLoadGate BattlePassF2PrewarmRequests = new Phone.Cars.CatalogLoadGate();
+        internal readonly Phone.Cars.CatalogLoadGate GalleryReadRequests = new Phone.Cars.CatalogLoadGate();
         internal readonly Phone.Cars.CatalogLoadGate StoreF2Requests = new Phone.Cars.CatalogLoadGate();
         public int Value { get; set; } = -1;
         public uint Dimension { get; set; } = 0;

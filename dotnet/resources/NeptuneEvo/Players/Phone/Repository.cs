@@ -287,9 +287,7 @@ namespace NeptuneEvo.Players.Phone
                 
                 Trigger.ClientEvent(player, "client.phone.settings.init", JsonConvert.SerializeObject(phoneData.Settings));
                 
-                //
-                
-                Trigger.ClientEvent(player, "client.phone.initGallery", JsonConvert.SerializeObject(phoneData.Gallery));
+                // Gallery metadata is requested once by the authenticated spawned client.
             }
             catch (Exception e)
             {

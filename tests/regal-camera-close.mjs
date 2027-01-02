@@ -59,7 +59,7 @@ test('closing phone before delayed camera launch leaves no stale popup or camera
  const tasks=new Map(),calls=[];let mount,destroy,next=0;
  const phoneClass={classList:{add(){},remove(){}}};
  const ctx=vm.createContext({document:{querySelector:()=>phoneClass},window:{router:{setPopUp:(...args)=>calls.push(['popup',...args])}},setTimeout:cb=>{const key=++next;tasks.set(key,cb);return key},clearTimeout:key=>tasks.delete(key),
- onMount:cb=>{mount=cb},onDestroy:cb=>{destroy=cb},executeClient:(...args)=>calls.push(['native',...args]),executeClientToGroup:()=>{},addListernEvent:()=>{},currentPage:{set:()=>{}},tick:async()=>{}});
+ get:store=>store.value,charUUID:{value:77},onMount:cb=>{mount=cb},onDestroy:cb=>{destroy=cb},executeClient:(...args)=>calls.push(['native',...args]),executeClientToGroup:()=>{},addListernEvent:()=>{},currentPage:{set:()=>{}},tick:async()=>{}});
  vm.runInContext(script,ctx);
  const mountCleanup=mount();if(typeof mountCleanup==='function')mountCleanup();if(destroy)destroy();
  for(const cb of [...tasks.values()])await cb();
@@ -78,4 +78,13 @@ test('successful capture preserves the true close payload',()=>{
  assert.deepEqual(r.closeEvents(),[['cef','window.events.callEvent("camera.close", true)']]);
  assert.equal(r.global.phoneCameraOpen,false);
  assert.equal(r.rendered.size,0);
+});
+
+test('phone camera upload is bound to the character who launched it',()=>{
+ const path=new URL('../src_cef/src/views/player/hudevo/phonenew/components/camera/index.svelte',import.meta.url);
+ const script=readFileSync(path,'utf8').match(/<script>([\s\S]*?)<\/script>/)[1].replace(/^\s*import .*$/gm,'');
+ const calls=[],charUUID={value:77};let listener;
+ const ctx=vm.createContext({get:store=>store.value,charUUID,onMount:()=>{},addListernEvent:(_,fn)=>listener=fn,displayLink:x=>x,currentPage:{set(){}},executeClient:(...args)=>calls.push(args)});
+ vm.runInContext(script,ctx);listener('https://i.imgur.com/one.png');assert.deepEqual(calls,[['client.phone.addGallery','https://i.imgur.com/one.png',77]]);
+ charUUID.value=88;listener('https://i.imgur.com/late.png');assert.equal(calls.length,1);
 });

@@ -1,4 +1,6 @@
-import { writable } from 'svelte/store';
+import { writable, get } from 'svelte/store';
+import { charUUID } from 'store/chars';
+import { orderedRows } from 'api/phone-gallery.mjs';
 import {executeClientToGroup} from "api/rage";
 
 export const isMapLoad = writable(false);
@@ -13,8 +15,21 @@ export function acceptPhoneDisplayPrefs(value){
         phoneDisplayPrefs.set({brightness:data.brightness,doNotDisturb:data.doNotDisturb,ready:true});
     }catch{}
 }
+// Native delivers metadata before the actual phone opens. No Photo component
+// is mounted here, so an idle phone never downloads gallery images.
+export const gallerySnapshot=writable({actor:null,rows:null});
+function clearGallery(){gallerySnapshot.set({actor:null,rows:null});}
+window.regalPhoneGallery={
+    clear:clearGallery,
+    replace(actor,raw){
+        if(!Number.isSafeInteger(actor)||actor<=0||actor!==get(charUUID))return;
+        const rows=orderedRows(raw);if(rows===null){clearGallery();return;}
+        gallerySnapshot.set({actor,rows});
+    }
+};
 export const selectedImage = writable(false);
 export const selectedImageFunc = writable(false);
+charUUID.subscribe(()=>{clearGallery();selectedImage.set(false);selectedImageFunc.set(false);});
 export const radioState = writable(false);
 export const radioStation = writable(0);
 
