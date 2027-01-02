@@ -61,6 +61,7 @@
 	import PlayerJobSelector from '@/views/player/jobselector/index.svelte';
 	import PlayerReports from '@/views/player/reports/index.svelte';
 	import PlayerRegalAdmin from '@/views/player/admin/index.svelte';
+	import PlayerRegalAdminStats from '@/views/player/admin/stats-view.svelte';
 
 	//import PlayerNewYearStats from '@/views/player/newyearstats/index.svelte';
 	import PlayerAnimations from '@/views/player/animations/index.svelte';
@@ -148,6 +149,7 @@
 		PlayerJobSelector,//Выбор работы
 		PlayerReports,//Репорты
 		PlayerRegalAdmin,
+		PlayerRegalAdminStats,
 		PlayerDropinfo,//Подсказки для кнопки 'поставить'
 		PlayerLift,//Лифт
 		PlayerGasStation,//Заправка

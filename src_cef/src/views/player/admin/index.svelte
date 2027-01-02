@@ -4,7 +4,7 @@
     import '@/views/assets/fonts/regal-inter/font.sass';
     import './panel.css';
     export let viewData;
-    const tabs=[['players','Игроки','◎'],['vehicles','Транспорт','▰'],['economy','Экономика','◈'],['world','Мир и фракции','◉'],['staff','Администрация','◇']];
+    const tabs=[['players','Игроки','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17 4a4 4 0 0 1 0 7m5 10v-2a4 4 0 0 0-3-3.9'],['vehicles','Транспорт','M5 17H3v-5l2-6a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 6v5h-2M3 12h18M7 17h10M6 15h2m8 0h2M5 20v-3m14 3v-3'],['economy','Экономика','M3 6h18v12H3zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M6 12h.01M18 12h.01'],['world','Мир и фракции','M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2a16 16 0 0 0 0 20m0-20a16 16 0 0 1 0 20'],['staff','Администрация','M12 2 21 5v6c0 6-4 9-9 11-5-2-9-5-9-11V5l9-3Zm-4 10 3 3 5-6']];
     const labels={
         'player.spectate':'Наблюдать','player.teleportTo':'Телепорт к игроку','player.teleportHere':'Телепорт к себе','player.stats':'Статистика','player.property':'Имущество','player.freeze':'Заморозить','player.unfreeze':'Разморозить','player.mute':'Мут','player.unmute':'Снять мут','player.kick':'Кик','player.jail':'Деморган','player.unjail':'Снять деморган','player.warn':'Варн','player.unwarn':'Снять варн','player.ban':'Бан','player.health':'Здоровье','player.revive':'Реанимировать','player.checkMoney':'Проверить деньги','player.checkWanted':'Розыск','player.checkDim':'Измерение','player.punishmentInfo':'Наказания','player.nameHistory':'История имён',
         'vehicle.repair':'Починить','vehicle.flip':'Перевернуть','vehicle.teleportTo':'К транспорту','vehicle.teleportHere':'К себе','vehicle.respawn':'Возродить','vehicle.deleteAdmin':'Удалить служебный','vehicle.createAdmin':'Создать временный транспорт','vehicle.deleteMine':'Удалить мои служебные',
@@ -79,6 +79,11 @@
         const data=args(id);if(!data){status='Заполните все поля корректно.';return;}
         modal=null;send({actionId:id,targetKey:row?.key||'',argsJson:JSON.stringify(data),name:row?.name||row?.model||''});
     }
+    function automatic(id){
+        if(!permitted(id)||busy)return;
+        const data=id==='world.time'?{hour:-1,minute:-1,second:-1}:{id:-1};
+        send({actionId:id,targetKey:'',argsJson:JSON.stringify(data),name:''});
+    }
     function confirm(){
         if(!modal||busy||!snapshot||modal.scope!==snapshot.scope)return;
         const quote=modal;modal=null;send(quote,quote.confirmationToken);
@@ -101,9 +106,9 @@
     };
     const onRefreshError=json=>{busy=false;blocked=true;try{status=JSON.parse(json).message;}catch{status='Обновите список.';}};
     window.regalAdminSnapshot=onSnapshot;window.regalAdminResult=onResult;window.regalAdminRefreshError=onRefreshError;
-    function close(){pending=null;modal=null;busy=false;executeClient('client.regal.admin.close');}
+    function close(){pending=null;modal=null;busy=false;executeClient('client.regal.admin.close',snapshot?.scope||'');}
     function refresh(){if(!busy){modal=null;pending=null;resetSelection();busy=true;executeClient('client.regal.admin.refresh');}}
-    onDestroy(()=>{if(window.regalAdminSnapshot===onSnapshot)delete window.regalAdminSnapshot;if(window.regalAdminResult===onResult)delete window.regalAdminResult;if(window.regalAdminRefreshError===onRefreshError)delete window.regalAdminRefreshError;snapshot=null;pending=null;modal=null;});
+    onDestroy(()=>{if(window.regalAdminSnapshot===onSnapshot)delete window.regalAdminSnapshot;if(window.regalAdminResult===onResult)delete window.regalAdminResult;if(window.regalAdminRefreshError===onRefreshError)delete window.regalAdminRefreshError;executeClient('client.regal.admin.closed',snapshot?.scope||'');snapshot=null;pending=null;modal=null;});
     const shown=v=>v===undefined||v===null?'—':String(v);
     const dangerous=id=>['player.kick','player.ban','player.jail','vehicle.deleteAdmin','vehicle.deleteMine','admin.revoke'].includes(id);
 </script>
@@ -131,6 +136,7 @@
                 </label>
             {/each}
             <button type="button" class="admin-primary" disabled={busy} onclick={()=>start(id,row)}>Продолжить</button>
+            {#if id==='world.time'||id==='world.weather'}<button type="button" class="admin-secondary-action" disabled={busy} onclick={()=>automatic(id)}>Вернуть автоматическое {id==='world.time'?'время':'состояние погоды'}</button>{/if}
         </div>
     {/if}
 {/snippet}
@@ -146,7 +152,7 @@
     <div class="regal-admin-panel">
         <aside class="admin-sidebar">
             <h2>Админ-панель</h2>
-            <nav>{#each tabs as [id,title,icon]}<button type="button" class:active={tab===id} disabled={busy} onclick={()=>changeTab(id)}><span aria-hidden="true">{icon}</span>{title}</button>{/each}</nav>
+            <nav>{#each tabs as [id,title,icon]}<button type="button" class:active={tab===id} disabled={busy} onclick={()=>changeTab(id)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon}/></svg>{title}</button>{/each}</nav>
             <footer><span>{snapshot.actor.name}</span><strong>Администратор {snapshot.actor.rank}</strong></footer>
         </aside>
         <main class="admin-main">

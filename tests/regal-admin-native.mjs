@@ -19,6 +19,12 @@ events['client.regal.admin.submit']('b'.repeat(32),'scope','player.kick','target
 events['client.regal.admin.result'](JSON.stringify({request:'a'.repeat(32),scope:'scope',actionId:'player.kick',code:'confirmation',confirmationToken:'q'}));
 assert(scripts.at(-1).includes('regalAdminResult'));
 events['client.regal.admin.submit']('b'.repeat(32),'scope','player.kick','target','{"reason":"test"}','q');assert.equal(remote.length,3);
-events['client.character.selection.accepted'](43);assert(scripts.at(-1).includes('regalAdminSnapshot'));
-events['client.regal.admin.submit']('c'.repeat(32),'scope','player.kick','target','{}','q');assert.equal(remote.length,3);
+events['client.character.selection.accepted'](43);assert(scripts.at(-1).includes('regalAdminSnapshot'));assert.deepEqual(remote.at(-1),['server.regal.admin.close','scope']);
+events['client.regal.admin.submit']('c'.repeat(32),'scope','player.kick','target','{}','q');assert.equal(remote.length,4);
+menus=false;env.global.regalUiActor=43;open();const fresh=remote.at(-1)[1];
+events['client.regal.admin.snapshot'](JSON.stringify({...snap,request:fresh,scope:'fresh',actor:{uuid:43,rank:3,name:'New actor'}}));assert(menus);
+events['client.regal.admin.uiClose']('scope');assert(menus);
+events['client.regal.admin.uiClose']('fresh');assert.equal(menus,false);assert.deepEqual(remote.at(-1),['server.regal.admin.close','fresh']);
+events['client.regal.admin.openStats'](17);assert(menus);assert(scripts.at(-1).includes('PlayerRegalAdminStats'));
+events['client.regal.admin.statsClose'](18);assert(menus);events['client.regal.admin.statsClose'](17);assert.equal(menus,false);assert(scripts.some(s=>s.includes('otherStatsData')));
 console.log('PASS native F6 request/authorization, capability filtering, stale reply, busy action, actor invalidation');

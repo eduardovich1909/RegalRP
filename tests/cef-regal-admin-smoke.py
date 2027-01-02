@@ -45,8 +45,22 @@ with sync_playwright() as p:
             page.set_viewport_size({'width':w,'height':h})
             b=panel.bounding_box();assert b['x']>=0 and b['y']>=0 and b['x']+b['width']<=w+1 and b['y']+b['height']<=h+1
         page.set_viewport_size({'width':1920,'height':1080})
+    page.locator('.admin-sidebar').get_by_role('button',name='Мир и фракции').click()
+    page.get_by_role('button',name='Время').click()
+    page.get_by_role('button',name='Вернуть автоматическое время').click()
+    automatic=page.evaluate("window.__calls.filter(c=>c[0]==='client.regal.admin.submit').at(-1)")
+    assert automatic[2:]==['scope','world.time','','{"hour":-1,"minute":-1,"second":-1}',''],automatic
+    page.evaluate("q=>window.regalAdminResult(JSON.stringify(q))",{'request':automatic[1],'scope':'scope','actionId':'world.time','code':'confirmation','message':'Проверено','confirmationToken':'auto-quote'})
+    page.get_by_role('button',name='Отмена',exact=True).click()
+    assert page.evaluate("window.__calls.filter(c=>c[0]==='client.regal.admin.submit').at(-1).at(-1)")==''
     page.evaluate("window.regalAdminSnapshot('null')")
     assert panel.count()==0
+    page.evaluate("()=>{window.accountStore.otherStatsData(JSON.stringify({UUID:228,Name:'Preview Target',Login:'MUST_NOT_SHOW',Bank:123456,Sim:654321,LVL:4,EXP:4,Warns:0,TodayTime:120}));window.router.setView('PlayerRegalAdminStats',{uuid:228})}")
+    viewer=page.locator('.regal-admin-readonly');viewer.wait_for()
+    assert 'Preview Target' in viewer.inner_text() and 'MUST_NOT_SHOW' not in viewer.inner_text() and 'Показать логин' not in viewer.inner_text()
+    assert viewer.locator('.regal-stat-overview').count()==1 and viewer.get_by_text('Баланс',exact=True).locator('..').get_by_text('—',exact=True).count()==1
+    page.evaluate("window.router.setView('PlayerRegalAdminStats',{uuid:999})")
+    assert 'Данные игрока недоступны' in viewer.inner_text() and 'Preview Target' not in viewer.inner_text()
     assert not errors,errors
     print('PASS all five authorized F6 screens at two resolutions, server capability filtering and quote confirmation')
     browser.close()
