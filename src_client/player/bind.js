@@ -216,14 +216,14 @@ global.userBinder = [ //Тут нужно переписать все досту
         group: binderGroup.all,
         menu: menuType.all
     },
-    {//21
-        title: translateText("Магазин"),
-        keyCode: global.Keys.VK_F9,
-        keyCodeDefault: global.Keys.VK_F9,
+    {//21: retired store shortcut, keep positional saves compatible
+        keyCode: 0,
+        keyCodeDefault: 0,
         function: "o_donate",
+        disabled: true,
         type: binderType.all,
-        group: binderGroup.user,
-        menu: menuType.other//+
+        group: binderGroup.all,
+        menu: menuType.other
     },
     {//22
         /*keyCode: global.Keys.VK_ESCAPE,
@@ -699,6 +699,7 @@ class BinderActions {
             global.indexUpdate = -1;
             let success = true;
             const selectBinder = global.userBinder [index];
+            if(!selectBinder||selectBinder.disabled)return;
             if (parseInt (keyCode) === parseInt (selectBinder.keyCode)) {
 				if(index == 43) {
 					mp.events.call('notify', 4, 9, translateText("Невозможно снять привязку с меню биндера"), 3000);
@@ -767,6 +768,7 @@ let bindStatus = {};
 class Binder {
 
     update (keyCode, index, refresh = false) {
+        if(global.userBinder[index]?.disabled)return;
         // Очищаем старый массив с ключом
         const oldKeyCode = parseInt (global.userBinder [index].keyCode);
         this.destroy (oldKeyCode, index);
@@ -789,6 +791,7 @@ class Binder {
     }
 
     create (keyCode, index, refresh) {
+        if(global.userBinder[index]?.disabled)return;
         keyCode = parseInt (keyCode);
         // Обновляем клавишу для биндера
         global.userBinder [index].keyCode = keyCode;
@@ -947,7 +950,7 @@ gm.events.add('loadBindConfig', (params) => {
 
 gm.events.add("client:binder", (type, index, keyCode) => {
     if (type === "update") {
-        global.indexUpdate = Number (index);
+        if(!global.userBinder[Number(index)]?.disabled)global.indexUpdate = Number (index);
     } else if (type === "get") {
         mp.gui.emmit(`window.binder.setData('${JSON.stringify(binderActions.open(index))}');`);
     } else if (type === "refresh") {//refresh

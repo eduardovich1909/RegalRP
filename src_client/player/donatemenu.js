@@ -1,10 +1,7 @@
 var donateOpened = false;
 
-global.binderFunctions.o_donate = () => { // Existing F9 binding is a shortcut to F2 Store.
-    if (!global.loggedin || global.chatActive) return;
-    if(global.menuCheck() && !global.binderFunctions.CharacterMenuActive?.())return;
-    global.binderFunctions.CharacterMenuOpen?.("Store");
-};
+// Retired slot 21 remains a no-op for old saved key configurations.
+global.binderFunctions.o_donate = () => {};
 
 gm.events.add('client.donate.buyVehNumber', (number) => {
     mp.events.callRemote('server.donate.buyVehNumber', number);
@@ -486,31 +483,71 @@ function applyDonateCatalog(premium,priceRb,giveMoney,jsonCategory,jsonKeys){
     vipLists=nextVip;packList=nextPacks;rouletteCategoryList=nextCategories;rouletteCasesData=nextCases;
 }
 gm.events.add('client.donate.init',(...args)=>{
-    if(global.binderFunctions.CharacterMenuActive?.())return; // do not overwrite a scoped F2 snapshot
+    if(global.binderFunctions.CharacterMenuActive?.())return; // do not overwrite an open F2 snapshot
     try{applyDonateCatalog(...args);mp.gui.emmit("window.listernEvent('donate.init');");}
     catch{mp.gui.emmit("window.listernEvent('donate.error');");}
 });
-let storeCounter=0,storePending=null,storeScope=null,storeTimer=null,storePopup=false;
+// A catalog is a read-only actor-scoped lease. Closing F2 does not discard
+// the lease or its in-flight read; selecting any character always does.
+let storeCounter=0,storePending=null,storeCache=null,storePopup=false,storeOpen=false,storeLastAttempt=-Infinity,storeRevision=0;
+const storeActor=()=>catalogInt(global.regalUiActor,true)?global.regalUiActor:null;
 const storeActive=()=>global.loggedin&&global.binderFunctions.CharacterMenuActive?.()===true;
-function clearStore(){if(storeTimer!==null)clearTimeout(storeTimer);storeTimer=null;storePending=null;storeScope=null;storePopup=false;}
-const publishStore=(state,actor)=>mp.gui.emmit(`window.listernEvent('donate.f2.result','${state}',${actor});`);
-function storeError(request){if(storePending?.request!==request)return;const actor=storePending.actor;clearStore();if(storeActive())publishStore('error',actor);}
+const storeFresh=()=>storeCache!==null&&storeCache.actor===storeActor()&&Date.now()<storeCache.expires;
+const publishStore=(state,actor)=>{if(storeOpen&&storeActive())mp.gui.emmit(`window.listernEvent('donate.f2.result','${state}',${actor},${storeRevision});`);};
+function closeStore(){storeOpen=false;storePopup=false;}
+function resetStore(){closeStore();storePending=null;storeCache=null;storeLastAttempt=-Infinity;}
+function storeError(request){
+    if(storePending?.request!==request)return;
+    const actor=storePending.actor;storePending=null;storeCache=null;storePopup=false;
+    if(actor===storeActor())publishStore('error',actor);
+}
+function requestStore(){
+    const actor=storeActor(),now=Date.now();
+    if(!global.loggedin||actor===null||storePending||now-storeLastAttempt<3000)return;
+    if(storeFresh()&&now-storeCache.started<30000)return;
+    storeLastAttempt=now;storeCounter=storeCounter>=2147483647?1:storeCounter+1;
+    storePending={request:storeCounter,actor,started:now};
+    mp.events.callRemote('server.donate.f2.load',storeCounter,actor);
+}
+gm.events.add('client.regal.ui.prewarm',actor=>{if(actor===storeActor())requestStore();});
+gm.events.add('client.regal.store.prewarm',requestStore);
+gm.events.add('client.character.selection.accepted',resetStore);
+gm.events.add('toslots',resetStore);
+gm.events.add('client.regal.profile.scope',actor=>{if(actor!==storeActor())resetStore();});
 gm.events.add('client.donate.f2.load',actor=>{
-    if(!storeActive()||!catalogInt(actor,true))return;
-    clearStore();storeCounter=storeCounter>=2147483647?1:storeCounter+1;
-    const request=storeCounter;storePending={request,actor};storeTimer=setTimeout(()=>storeError(request),8000);
-    mp.events.callRemote('server.donate.f2.load',request,actor);
+    if(!storeActive()||!catalogInt(actor,true)||actor!==storeActor())return;
+    storeOpen=true;
+    if(storeFresh()){
+        // Standalone legacy traffic may have replaced shared catalog arrays.
+        // Reapply the exact validated scoped response, never default prices.
+        try{applyDonateCatalog(...storeCache.args);publishStore('ready',actor);}
+        catch{storeCache=null;publishStore('error',actor);}
+    }
+    requestStore();
 });
 gm.events.add('client.donate.f2.init',(request,actor,...args)=>{
     if(storePending?.request!==request)return;
-    if(!storeActive()){clearStore();return;}
-    if(actor!==storePending.actor){storeError(request);return;}
-    try{applyDonateCatalog(...args);clearStore();storeScope=actor;publishStore('ready',actor);}
-    catch{storeError(request);}
+    if(!global.loggedin||actor!==storePending.actor||actor!==storeActor()){storeError(request);return;}
+    try{
+        const started=storePending.started;
+        if(Date.now()-started>=8000){storeError(request);return;}
+        const signature=JSON.stringify(args);
+        applyDonateCatalog(...args);
+        if(storeCache?.signature!==signature){storeRevision++;storePopup=false;}
+        storeCache={actor,args,signature,started,expires:started+60000};
+        storePending=null;publishStore('ready',actor);
+    }catch{storeError(request);}
 });
 gm.events.add('client.donate.f2.error',storeError);
-gm.events.add('client.donate.f2.cancel',clearStore);
-gm.events.add('client.donate.f2.popup',open=>{storePopup=storeActive()&&storeScope!==null&&open===true;});
+gm.events.add('client.donate.f2.cancel',closeStore);
+gm.events.add(global.renderName['1s'],()=>{
+    if(!global.loggedin||storeActor()===null){resetStore();return;}
+    if(storeOpen&&!storeActive())closeStore();
+    if(storePending&&Date.now()-storePending.started>=8000)storeError(storePending.request);
+    if(storeCache&&!storeFresh()){storeCache=null;storePopup=false;publishStore('error',storeActor());}
+    requestStore();
+});
+gm.events.add('client.donate.f2.popup',open=>{storePopup=storeOpen&&storeActive()&&storeFresh()&&open===true;});
 global.binderFunctions.StoreF2Escape=()=>{
     if(!storeActive()||!storePopup)return false;
     storePopup=false;mp.gui.emmit("window.listernEvent('donate.f2.escape');");return true;
