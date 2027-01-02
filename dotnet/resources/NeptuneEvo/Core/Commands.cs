@@ -307,7 +307,7 @@ namespace NeptuneEvo.Core
 
                 if (amount < 1 || amount > 500)
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Выдать можно минимум 1 RB и максимум 500 RB.", 3000);
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Выдать можно минимум 1 RC и максимум 500 RC.", 3000);
                     return;
                 }
                 
@@ -326,7 +326,7 @@ namespace NeptuneEvo.Core
                     Players.Phone.Messages.Repository.AddSystemMessage(foreachPlayer, (int)DefaultNumber.RegalRP, LangFunc.GetText(LangType.Ru, DataName.RbIncome, amount, player.Name.Replace('_', ' ')), DateTime.Now);
                 }
                 
-                NAPI.Chat.SendChatMessageToAll($"{CommandsAccess.AdminPrefixChat}{player.Name.Replace('_', ' ')} выдал всем игрокам {amount} RedBucks.");
+                NAPI.Chat.SendChatMessageToAll($"{CommandsAccess.AdminPrefixChat}{player.Name.Replace('_', ' ')} выдал всем игрокам {amount} Regal Coins.");
                 GameLog.Admin(player.Name, $"giveredsall({amount})", "allOnlinePlayers");
             }
             catch (Exception e)
@@ -1023,8 +1023,8 @@ namespace NeptuneEvo.Core
                 }
                 if (pcdata.DonatePercent != 0)
                 {
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Помимо прочего Вы получаете {pcdata.DonatePercent * 100}% от доната в виде RedBucks на аккаунт {pcdata.DonateLogin}, когда игрок с Вашим промо-кодом пополнит свой счёт (Пример: при 1% за пополнение игроком 100RB Вы получите 1RB).", 15000);
-                    if (pcdata.DonateReceivedByStreamer != 0) Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"За всё время Вы получили {pcdata.DonateReceivedByStreamer} RedBucks за других игроков.", 15000);
+                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Помимо прочего Вы получаете {pcdata.DonatePercent * 100}% от доната в виде Regal Coins на аккаунт {pcdata.DonateLogin}, когда игрок с Вашим промо-кодом пополнит свой счёт (Пример: при 1% за пополнение игроком 100 RC Вы получите 1 RC).", 15000);
+                    if (pcdata.DonateReceivedByStreamer != 0) Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"За всё время Вы получили {pcdata.DonateReceivedByStreamer} Regal Coins за других игроков.", 15000);
                 }
             }
             catch (Exception e)
@@ -4935,11 +4935,11 @@ namespace NeptuneEvo.Core
                 {
                     if (!await NeptuneEvo.Database.OfflineBalances.ChangeDonate(name,amount))
                     {
-                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Изменение RB не выполнено: проверьте сумму, аккаунт или повторите после его выхода.",4000);
+                        Notify.Send(player,NotifyType.Error,NotifyPosition.BottomCenter,"Изменение RC не выполнено: проверьте сумму, аккаунт или повторите после его выхода.",4000);
                         return;
                     }
                     GameLog.Admin(adminName,$"offgivereds({amount})",name);
-                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Баланс RB аккаунта {name} изменён на {amount}.",3000);
+                    Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Баланс RC аккаунта {name} изменён на {amount}.",3000);
                 });
             }
             catch (Exception e) { Log.Write($"CMD_offredbaks Exception: {e.GetType().Name}"); }

@@ -13,7 +13,7 @@
         const exactPrice=offerPrice(popupData?.price,"packages",popupData?.id,$accountUnique);
         if(exactPrice===null)return;
         if ($accountRedbucks < exactPrice)
-            return window.notificationAdd(4, 9, `Недостаточно Redbucks!`, 3000);
+            return window.notificationAdd(4, 9, `Недостаточно Regal Coins!`, 3000);
 
         const id=popupData?.id;
         if(!Number.isSafeInteger(id)||id<0)return;
@@ -37,7 +37,7 @@
                 {/each} 
             </div>
             <div class="newdonate__button_small" on:click={onBuy}>
-                <div class="newdonate__button-text">{price===null?"Недоступно":`${translateText('donate', 'Купить за')} ${format("money", price)} RB`}</div>
+                <div class="newdonate__button-text">{price===null?"Недоступно":`${translateText('donate', 'Купить за')} ${format("money", price)} RC`}</div>
             </div>
         </div>
     </div>

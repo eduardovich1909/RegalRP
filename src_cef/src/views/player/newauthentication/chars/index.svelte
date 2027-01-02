@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import {executeClient, executeClientAsync} from 'api/rage'
 	import News from './../news/index.svelte';
 	import Chars from './chars.svelte';
@@ -100,7 +101,7 @@
             {/each}
             <button type="button" class="regal-key" disabled={!isMerger} onclick={onClickE} aria-label="Следующий раздел">E</button>
         </nav>
-        <div class="regal-currency">{format("money", $accountRedbucks)} <small>RB</small></div>
+        <div class="regal-currency"><CurrencyIcon size="1.1em"/> {format("money", $accountRedbucks)} <small>RC</small></div>
     </header>
     {/if}
     <div class="newauthentification__characters">

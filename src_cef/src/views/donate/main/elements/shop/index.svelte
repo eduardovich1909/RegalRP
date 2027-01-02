@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import {format} from 'api/formatter';
     import {validate} from 'api/validation';
     import Conversion from './img/conversion.svg';
@@ -42,7 +43,7 @@
                 <div class="regal-service-info">
                     <strong>{item.name}</strong>
                     {#if item.id===0}<div class="regal-service-name"><input aria-label="Имя" placeholder="Имя" bind:value={first}/><input aria-label="Фамилия" placeholder="Фамилия" bind:value={last}/></div>{/if}
-                    <button type="button" onclick={()=>open(item)}>{item.action??`${format("money",item.price)} RB`}</button>
+                    <button type="button" onclick={()=>open(item)}>{#if item.action==null}<CurrencyIcon size="1.05em"/> {/if}{item.action??`${format("money",item.price)} RC`}</button>
                 </div>
             </article>
         {/each}

@@ -1,4 +1,5 @@
 <script>
+    import platinumCoin from '@/views/assets/brand/currency/platinum-coin.png';
     import { fade } from 'svelte/transition';
     import { translateText } from 'lang'
     let
@@ -33,6 +34,6 @@
         <div class="hudevo__notification_title fs-14 large">
             {title}
         </div>
-        <div class="hudevo__winner_image" style={`background-image: url(${document.cloud + `img/roulette/${image}.png`}`}></div>
+        <div class="hudevo__winner_image" style={`background-image: url(${name==='RedBucks'?platinumCoin:document.cloud + `img/roulette/${image}.png`}`}></div>
     </div>
 {/if}

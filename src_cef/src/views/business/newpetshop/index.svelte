@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import {hasJsonStructure} from "api/functions";
     import { translateText } from 'lang'
 
@@ -47,7 +48,7 @@
         },
         {
             name: "Ротвеллер",
-            price: "42.000 RB",
+            price: "42.000 RC",
             description: [
                 {
                     text: "Может следовать за тобой",
@@ -82,7 +83,7 @@
         },
         {
             name: "Хаски",
-            price: "50.000 RB",
+            price: "50.000 RC",
             description: [
                 {
                     text: "Может следовать за тобой",
@@ -257,7 +258,7 @@
         },
         {
             name: "Болонка",
-            price: "15.000 RB",
+            price: "15.000 RC",
             description: [
                 {
                     text: "Может следовать за тобой",
@@ -394,7 +395,7 @@
         },
         {
             name: "Черная пантера",
-            price: "100.000 RB",
+            price: "100.000 RC",
             description: [
                 {
                     text: "Может следовать за тобой",
@@ -546,7 +547,7 @@
     <div class="newpetshop__main">
         <div class="newpetshop__features">
             <div class="newpetshop__title">{Select.name}</div>
-            <div class="newpetshop__subtitle">{format("money", viewData [currentPed].Price)} {viewData [currentPed].isDonate ? "RB" : "$"}</div>
+            <div class="newpetshop__subtitle">{#if viewData [currentPed].isDonate}<CurrencyIcon size="1em"/> {/if}{format("money", viewData [currentPed].Price)} {viewData [currentPed].isDonate ? "RC" : "$"}</div>
             {#each Select.description as descr, index}
                 <div class="newpetshop__feature">
                     <div class="newpetshop__circle {descr.isPlus ? "" : "none"}"><div class="newpetshop__circle_circle"></div></div>

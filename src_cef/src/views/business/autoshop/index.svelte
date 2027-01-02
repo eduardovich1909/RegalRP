@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import VehicleTitle from "components/VehicleTitle.svelte";
     import { executeClient } from 'api/rage';
     import { showroomRows, orderShowroomRows } from 'api/showroom-display.mjs';
@@ -13,7 +14,7 @@
     $: list=orderShowroomRows(rows,sortKey);
     $: selected=rows.find(row=>row.index===selectedIndex)||null;
     const digits=value=>String(value).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
-    const monetary=(value,rb=donate)=>value==null?'—':rb?digits(value)+' RB':'$'+digits(value);
+    const monetary=(value,rb=donate)=>value==null?'—':rb?digits(value)+' RC':'$'+digits(value);
     const metric=(value,unit='')=>value==null?'—':String(value).replace('.',',')+unit;
     const camera=(enabled)=>executeClient('client.camera.toggled',enabled);
     const bridge={
@@ -119,9 +120,9 @@
             </section>
             <section class="purchase">
                 <span>Стоимость</span>
-                <strong>{monetary(selected.personalPrice??selected.price)}</strong>
+                <strong>{#if donate&&(selected.personalPrice??selected.price)!=null}<CurrencyIcon size="1em"/>{/if}{monetary(selected.personalPrice??selected.price)}</strong>
                 {#if selected.personalPrice!==null}<button type="button" class="buy" disabled={!ready||sent} onclick={()=>buy(1)} data-keyboard-control>Купить</button>{/if}
-                {#if selected.familyPrice!==null}<button type="button" class="family" disabled={!ready||sent} onclick={()=>buy(2)} data-keyboard-control><span>Купить для семьи</span><b>{monetary(selected.familyPrice)}</b></button>{/if}
+                {#if selected.familyPrice!==null}<button type="button" class="family" disabled={!ready||sent} onclick={()=>buy(2)} data-keyboard-control><span>Купить для семьи</span><b>{#if donate&&selected.familyPrice!=null}<CurrencyIcon size="1em"/>{/if}{monetary(selected.familyPrice)}</b></button>{/if}
             </section>
         </aside>
         <div class="inspect"><kbd>ЛКМ</kbd>Осмотреть</div>

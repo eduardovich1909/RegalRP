@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import { translateText } from 'lang'
     import axios from 'axios';
     import qs from 'querystring';
@@ -25,7 +26,7 @@
     const onDonate = () => {
         donateToggled = true;
         donateUrl = false;
-        window.notificationAdd(4, 9, "Пополнение RB временно недоступно: платёжный сервис REGAL RP не подключён.", 5000);
+        window.notificationAdd(4, 9, "Пополнение RC временно недоступно: платёжный сервис REGAL RP не подключён.", 5000);
     }
 
     if (popupData && popupData > 0) {
@@ -77,7 +78,7 @@
         <div class="popup__title">{translateText('popups', 'Пополнение счета')}</div>
         <div class="popup__subtitle">{translateText('popups', 'Пополняйте RB-счёт прямо из игры!  За RedBucks можно сменить ник, снять варн, купить премиум-одежду, покрутить кейсов, купить подписку, вип-статус, обменять на игровую валюту и сделать еще много всего интересного. Спасибо тебе!')}</div>
         <input type="text" class="popup__input" placeholder="Введите сумму" bind:value={donateText} on:input={(event) => onHandleInput (event.target.value)}>
-        <div class="popup__input">{translateText('popups', 'Вы получите')} {getDonate(donateText)} RB</div>
+        <div class="popup__input">{translateText('popups', 'Вы получите')} {getDonate(donateText)} RC</div>
         <div class="box-between">
             <div class="popup__button big orange" on:click={onDonate}>{translateText('popups', 'Пополнить счет')}</div>
             <div class="popup__button" on:click={() => window.router.setPopUp ("")}>{translateText('popups', 'Назад')}</div>
@@ -89,7 +90,7 @@
                 <div class="box-column">
                     <div class="donatepopup__nickname">Sokolyansky</div>
                     <div class="donatepopup__small">{translateText('popups', 'Пополнение счета')}</div>
-                    <div class="donatepopup__count">200<span class="red"> RB</span></div>
+                    <div class="donatepopup__count">200<span class="red"> RC</span></div>
                     <div class="donatepopup__button"><span class="gray">{translateText('popups', 'К оплате')}:</span>20000 {translateText('popups', 'руб')}.</div>
                 </div>
                 <div class="donatepopup__logo"></div>
@@ -97,7 +98,7 @@
             <div class="donatepopup__payments_title">{translateText('popups', 'Выберите способ оплаты')}</div>
             <div class="donatepopup__grid">
                 <div class="donatepopup__element">
-                    <div class="donatepopup__element_img" style="background-image: url('{document.cloud}img/roulette/items_5.png')"></div>
+                    <CurrencyIcon variant="art" size="100%" class="donatepopup__element_img" label="Regal Coins"/>
                 </div>
                 <div class="donatepopup__element">
                     <div class="donatepopup__element_img" style="background-image: url('{document.cloud}img/roulette/items_0.png')"></div>

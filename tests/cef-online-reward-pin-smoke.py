@@ -24,9 +24,10 @@ with sync_playwright() as p:
   quest=page.locator('.regal-quest-title');quest.wait_for()
   assert daily.get_by_text('Бесплатная награда',exact=True).count()==1
   assert daily.get_by_text('0/2',exact=True).count()==1
-  assert daily.locator('.regal-online-reward-amount').inner_text()=='+150 RB'
+  assert daily.locator('.regal-online-reward-amount').inner_text().strip()=='+150 RC'
+  assert daily.locator('[data-currency-icon=glyph]').evaluate("e=>e.getBoundingClientRect().width===16&&getComputedStyle(e).maskImage.includes('platinum-glyph.svg')")
   assert daily.get_by_text('01:00',exact=True).count()==1
-  assert daily.get_by_text('+250 RB',exact=True).count()==0
+  assert daily.get_by_text('+250 RC',exact=True).count()==0
   assert daily.get_attribute('title')=='Сброс 06:00 МСК'
   assert daily.locator('[role=progressbar]').count()==0
   assert daily.bounding_box()['height']<=85
@@ -66,7 +67,7 @@ with sync_playwright() as p:
    page.screenshot(path=str(shots/f'hud-{w}.png'))
   reward(activeMilliseconds=7200000,firstClaimed=True,active=False)
   daily.get_by_text('1/2',exact=True).wait_for()
-  assert daily.locator('.regal-online-reward-amount').inner_text()=='+250 RB'
+  assert daily.locator('.regal-online-reward-amount').inner_text().strip()=='+250 RC'
   assert daily.get_by_text('1:00:00',exact=True).count()==1 and daily.get_by_text('Пауза',exact=True).count()==1
   page.wait_for_timeout(1100);assert daily.get_by_text('1:00:00',exact=True).count()==1
   reward(activeMilliseconds=10800000,firstClaimed=True,secondClaimed=False,active=True)
@@ -74,7 +75,7 @@ with sync_playwright() as p:
   assert daily.get_by_text('1/2',exact=True).count()==1
   reward(activeMilliseconds=10800000,firstClaimed=True,secondClaimed=True,active=False)
   daily.get_by_text('2/2',exact=True).wait_for()
-  assert daily.locator('.regal-online-reward-amount').inner_text()=='+400 RB'
+  assert daily.locator('.regal-online-reward-amount').inner_text().strip()=='+400 RC'
   assert daily.get_by_text('Получено',exact=True).count()==1 and daily.locator('.regal-online-reward-countdown').count()==0
   reward(activeMilliseconds=0,rewardDay='2027-01-03',resetUtc='2027-01-04T03:00:00Z')
   daily.get_by_text('2:00:00',exact=True).wait_for();assert daily.get_by_text('0/2',exact=True).count()==1

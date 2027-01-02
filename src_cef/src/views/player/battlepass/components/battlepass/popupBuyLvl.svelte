@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import { translateText } from 'lang'
     import { isPopupLvlOpened } from '../../stores.js'
     import { format } from 'api/formatter'
@@ -48,7 +49,7 @@
         <div class="battlepass__buylevels_element">
             <div class="battlepass__buylevels_title" data-text={item.name}>{item.name}</div>
             <div class="battlepass__buylevels_content">
-                <div class="battlepass__buylevels_price">{format("money", item.priceRB)} RB</div>
+                <div class="battlepass__buylevels_price"><CurrencyIcon size="1em"/> {format("money", item.priceRB)} RC</div>
                 <div class="battlepass__button" on:click={() => onBuyLvl (index)}>{translateText('player', 'Приобрести')} {item.lvl} {translateText('player', 'ур')}.</div>
             </div>
         </div>

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {REGAL_CURRENCY_NAME,REGAL_CURRENCY_SYMBOL,currencyDisplaySymbol,currencyRewardText,isCurrencyCaseReward} from '../src_cef/src/api/regal-currency.mjs';
+import {caseRewardVisual,caseRewardDisplayText,thematicRewardKey} from '../src_cef/src/views/donate/main/elements/roulette/case-reward-art.mjs';
+import {platePrice} from '../src_cef/src/views/donate/main/popup/premium-prices.mjs';
+assert.equal(REGAL_CURRENCY_NAME,'Regal Coins');assert.equal(REGAL_CURRENCY_SYMBOL,'RC');
+const legacy=Object.freeze({title:'RedBucks | 500 RB',image:'items_5'});
+const art=caseRewardVisual(legacy,null,''); assert.equal(art.kind,'rb');assert.equal(art.title,'RedBucks');assert.equal(thematicRewardKey(art,legacy),'rb');assert.equal(caseRewardDisplayText(legacy),'Regal Coins | 500 RC');
+assert.equal(isCurrencyCaseReward(legacy),true);assert.equal(isCurrencyCaseReward({title:'Fake RedBucks item'}),false);assert.equal(legacy.title,'RedBucks | 500 RB');
+assert.equal(currencyRewardText('100 RedBucks и 50 RB'),'100 Regal Coins и 50 RC');
+assert.equal(currencyDisplaySymbol('RB'),'RC');assert.equal(currencyDisplaySymbol('$'),'$');assert.ok(platePrice('1').includes('RB'),'server-facing quote token must remain RB');
+console.log('PASS established legacy currency keys, quote discriminators and source rewards remain unchanged; presentation only');

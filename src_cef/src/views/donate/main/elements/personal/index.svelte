@@ -36,7 +36,7 @@
                 <div class="donatelist-element__paragraph">{item.desc}</div>
                 <div class="donatelist-element__button-box">
                     <div class="newdonate__button_small donatelist-element__button" on:click={() => onToServer (item)}>
-                        <div class="newdonate__button-text">{offerPrice(item.price,"packages",item.id,$accountUnique)===null?"Недоступно":`${translateText('donate', 'Купить за')} ${format("money",offerPrice(item.price,"packages",item.id,$accountUnique))} RB`}</div>
+                        <div class="newdonate__button-text">{offerPrice(item.price,"packages",item.id,$accountUnique)===null?"Недоступно":`${translateText('donate', 'Купить за')} ${format("money",offerPrice(item.price,"packages",item.id,$accountUnique))} RC`}</div>
                     </div>
                 </div>
             </div>

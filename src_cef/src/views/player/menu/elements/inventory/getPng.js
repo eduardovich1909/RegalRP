@@ -1,3 +1,4 @@
+import platinumCoin from '@/views/assets/brand/currency/platinum-coin.png';
 
 import { ItemType, ItemId } from 'json/itemsInfo.js'
 
@@ -54,9 +55,8 @@ export const getPngToItemId = (data) => {
                 title = "Игровая валюта";
             break;
         case 3:
-            png = document.cloud + "img/roulette/items_5.png";
-            if (title.length < 1)
-                title = "RedBucks";
+            png = platinumCoin;
+            title = "Regal Coins";
             break;
     }
     return {

@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     let {kind,title='',artId='reward'}=$props();
     const tiers={
         bronze:['#f5cfac','#b97848','#593524'],
@@ -12,6 +13,9 @@
     let bright=$derived('url(#'+id+'-metal)');
     let dark=$derived('url(#'+id+'-edge)');
 </script>
+{#if kind==='rb'}
+    <CurrencyIcon variant="art" size="100%" class="regal-reward-illustration" kind="rb"/>
+{:else}
 <svg class="regal-reward-illustration" viewBox="0 0 112 88" fill="none" role="presentation" aria-hidden="true" data-kind={kind}>
     <defs>
         <linearGradient id={id+'-metal'} x1="0" y1="0" x2="1" y2="1">
@@ -45,15 +49,6 @@
             <path d="M69 15h12v51l-12 1z" fill="#dfd6b2" stroke="#9f9470" stroke-width="1.1"/>
             <path d="M73 17v46m4-46v46" stroke="#bdb08b" opacity=".6"/>
         </g>
-    {:else if kind==='rb'}
-        <ellipse cx="70" cy="63" rx="32" ry="12" fill="#582f33" stroke="#d68e7e" stroke-width="1.3"/>
-        <path d="M38 58v11c0 7 14 13 32 13s32-6 32-13V58" fill="#723c40" stroke="#3b2429"/>
-        <ellipse cx="70" cy="58" rx="32" ry="12" fill={'url(#'+id+'-ruby)'} stroke="#e5ad99"/>
-        <circle cx="49" cy="40" r="34" fill="#6e383d" stroke="#361b23" stroke-width="2"/>
-        <circle cx="47" cy="38" r="31" fill={'url(#'+id+'-ruby)'} stroke="#f1b4a0" stroke-width="1.3"/>
-        <circle cx="47" cy="38" r="25" fill="#642f38" stroke="#d18175" stroke-width="1.6"/>
-        <path d="M47 16 65 24v18c0 9-8 15-18 19-10-4-18-10-18-19V24z" fill="#b96a62" stroke="#f5bdab" stroke-width="1.5"/>
-        <path d="M38 50V29h10c7 0 10 10 2 13l8 8h-8l-7-8h-1v8zM42 34v4h6c3 0 3-4 0-4z" fill="#f9ded2"/>
     {:else if kind==='vip'}
         <path d="M25 48 16 78l21-5 9 9 10-25m30-9 10 30-21-5-9 9-10-25" fill={dark} stroke="#25252a" stroke-width="1.6"/>
         <path d="m56 5 12 5 13 1 6 11 9 10-3 13 1 13-11 7-8 10-13-2-13 4-10-8-12-5-3-13-7-11 5-12 2-13 13-5 10-8z" fill={bright} stroke="#22242b" stroke-width="2"/>
@@ -98,3 +93,4 @@
         <path d="M31 44a5 5 0 1 1 7 5c-3 1-4 2-4 4m0 3h.2" stroke="#eee" stroke-width="2.2" stroke-linecap="round"/>
     {/if}
 </svg>
+{/if}

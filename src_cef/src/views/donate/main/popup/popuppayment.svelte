@@ -23,7 +23,7 @@
     const onDonate = () => {
         donateToggled = true;
         donateUrl = false;
-        window.notificationAdd(4, 9, "Пополнение RB временно недоступно: платёжный сервис REGAL RP не подключён.", 5000);
+        window.notificationAdd(4, 9, "Пополнение RC временно недоступно: платёжный сервис REGAL RP не подключён.", 5000);
     }
 
     if (popupData && popupData > 0) {
@@ -57,11 +57,11 @@
 <div class="newdonate__payment">
     <div class="newdonate__payment-block" on:mouseenter on:mouseleave>
         <div class="newdonate__payment-img"></div>
-        <div class="newdonate__payment-title">Пополнение RB</div>
+        <div class="newdonate__payment-title">Пополнение RC</div>
         <input class="newdonate__input margin-bottom-22" placeholder="Сумма" type="text" bind:value={donateText} on:input={(event) => onHandleInput (event.target.value)}>
         <div class="newdonate__input">
             <span class="redbucks-small-img"></span>
-            <div>{getDonate(donateText)} RB</div>
+            <div>{getDonate(donateText)} RC</div>
         </div>
         <div class="newdonate__payment-description">Вы получите</div>
         <div class="newdonate__payment-subtitle">Выберете платежную систему</div>

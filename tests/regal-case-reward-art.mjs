@@ -43,7 +43,7 @@ const {readFileSync,readdirSync}=await import('node:fs');
 const {createHash}=await import('node:crypto');
 const artRoot='src_cef/src/views/donate/main/elements/roulette/reward-art';
 const pngNames=readdirSync(artRoot);
-assert.equal(pngNames.length,15);
+assert.equal(pngNames.length,14);
 const pngHashes=new Set();let artBytes=0;
 for(const name of pngNames){
  const bytes=readFileSync(artRoot+'/'+name);
@@ -53,5 +53,8 @@ for(const name of pngNames){
  assert.equal(bytes[25],6);
  pngHashes.add(createHash('sha256').update(bytes).digest('hex'));artBytes+=bytes.length;
 }
+const coin=readFileSync('src_cef/src/views/assets/brand/currency/platinum-coin.png');
+assert.equal(coin.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.equal(coin.readUInt32BE(16),512);assert.equal(coin.readUInt32BE(20),512);assert.equal(coin[25],6);
+pngHashes.add(createHash('sha256').update(coin).digest('hex'));artBytes+=coin.length;
 assert.equal(pngHashes.size,15);assert.ok(artBytes<2*1024*1024);
-console.log('PASS 15 unique transparent theme sprites, exact semantic/id mapping and bounded case-only assets');
+console.log('PASS 14 case theme sprites and one shared transparent Platinum render, exact semantic/id mapping and bounded case-only assets');

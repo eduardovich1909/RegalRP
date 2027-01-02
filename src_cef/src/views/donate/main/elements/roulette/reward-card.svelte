@@ -1,11 +1,12 @@
 <script>
+    import {currencyRewardText} from 'api/regal-currency.mjs';
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import VehicleTitle from "components/VehicleTitle.svelte";
     import {tick} from 'svelte';
     import {caseRewardVisual,exactCatalogueItem,thematicRewardKey} from './case-reward-art.mjs';
     import {itemsInfo} from 'json/itemsInfo.js';
     import RewardIllustration from './reward-illustration.svelte';
     import art_cash from './reward-art/cash.png';
-    import art_rb from './reward-art/rb.png';
     import art_vip_gold from './reward-art/vip-gold.png';
     import art_vip_platinum from './reward-art/vip-platinum.png';
     import art_hookah from './reward-art/hookah.png';
@@ -19,7 +20,7 @@
     import art_golf from './reward-art/golf.png';
     import art_flare from './reward-art/flare.png';
     import art_exp from './reward-art/exp.png';
-    const themedAssets=Object.freeze({'cash':art_cash,'rb':art_rb,'vip-gold':art_vip_gold,'vip-platinum':art_vip_platinum,'hookah':art_hookah,'license-heli':art_license_heli,'license-plane':art_license_plane,'license-medic':art_license_medic,'sim':art_sim,'coupon':art_coupon,'knife':art_knife,'bat':art_bat,'golf':art_golf,'flare':art_flare,'exp':art_exp});
+    const themedAssets=Object.freeze({'cash':art_cash,'vip-gold':art_vip_gold,'vip-platinum':art_vip_platinum,'hookah':art_hookah,'license-heli':art_license_heli,'license-plane':art_license_plane,'license-medic':art_license_medic,'sim':art_sim,'coupon':art_coupon,'knife':art_knife,'bat':art_bat,'golf':art_golf,'flare':art_flare,'exp':art_exp});
     let {value,artId='reward'}=$props();
     let glyph=$state(null),glyphMissing=$state(false);
     let art=$derived(caseRewardVisual(value,window.regalAssets,document.cloud,id=>itemsInfo[id],name=>exactCatalogueItem(itemsInfo,name)));
@@ -37,9 +38,11 @@
         glyphMissing=!content||content==='none'||content==='normal'||content==='""';
     }
 </script>
-<article class="newdonate__roulette-element regal-case-reward" data-rarity={color} title={art.title+(art.isRL?" · RL":"")+(art.description?" | "+art.description:"")}>
+<article class="newdonate__roulette-element regal-case-reward" data-rarity={color} title={(art.kind==='rb'?currencyRewardText(art.title):art.title)+(art.isRL?" · RL":"")+(art.description?" | "+art.description:"")}>
     <div class={'regal-case-reward-visual'+(art.couponModel?' regal-case-coupon':'')}>
-        {#if theme&&themedAssets[theme]}
+        {#if theme==='rb'}
+            <CurrencyIcon variant="art" size="100%" class="regal-reward-render" kind="rb" label="Regal Coins"/>
+        {:else if theme&&themedAssets[theme]}
             <img class="regal-reward-render" data-kind={theme} src={themedAssets[theme]} alt={art.title} draggable="false"/>
             {#if art.couponModel}<span class="regal-coupon-model" title={'Купон на транспорт: '+(art.vehicleName??art.couponModel)+(art.isRL?' · RL':'')}>Купон</span>{/if}
         {:else if art.src}
@@ -53,8 +56,8 @@
         <span class="regal-case-rarity-mark" aria-hidden="true"></span>
     </div>
     <div class="regal-case-reward-caption">
-        <strong><VehicleTitle name={art.title} isRL={art.isRL}/></strong>
-        {#if art.description}<small>{art.description}</small>{/if}
+        <strong><VehicleTitle name={art.kind==='rb'?currencyRewardText(art.title):art.title} isRL={art.isRL}/></strong>
+        {#if art.description}<small>{art.kind==='rb'?currencyRewardText(art.description):art.description}</small>{/if}
         {#if !theme&&(art.fallback||glyphMissing)}<small class="regal-case-reward-missing">Нет изображения</small>{/if}
     </div>
 </article>

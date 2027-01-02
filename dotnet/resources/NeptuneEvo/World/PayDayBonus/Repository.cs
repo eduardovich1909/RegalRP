@@ -86,7 +86,7 @@ namespace NeptuneEvo.World.PayDayBonus
                     winersName += $" {foreachSessionData.Name}";
                 }
             
-                NAPI.Chat.SendChatMessageToAll($"~o~[СЧАСТЛИВЫЕ ЧАСЫ] Розыгрыш {Main.DonateSettings.HappyHoursRB} RedBucks проводится каждый час только среди активных игроков.");
+                NAPI.Chat.SendChatMessageToAll($"~o~[СЧАСТЛИВЫЕ ЧАСЫ] Розыгрыш {Main.DonateSettings.HappyHoursRB} Regal Coins проводится каждый час только среди активных игроков.");
                 NAPI.Chat.SendChatMessageToAll($"~o~[СЧАСТЛИВЫЕ ЧАСЫ] Победителями этого часа становятся: {winersName}. Они получают по {Main.DonateSettings.HappyHoursRB}, поздравляем!");   
             }
         }

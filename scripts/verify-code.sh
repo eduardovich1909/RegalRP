@@ -161,6 +161,7 @@ python3 tests/check_rb_gift_retirement_contract.py
 node tests/regal-rb-gift-retirement-native.mjs
 python3 tests/check_f2_store_contract.py
 node tests/regal-store-polish.mjs
+node tests/regal-currency-presentation.mjs
 python3 tests/check_f2_reports_contract.py
 node tests/regal-f2-reports-native.mjs
 node tests/regal-admin-report-integration.mjs

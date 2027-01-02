@@ -1554,10 +1554,10 @@ namespace NeptuneEvo.Chars
                     switch (RouletteItem.Name)
                     {
                         case "Игровая валюта":
-                            SupperWin($"{Wallet.Format(amount)} RedBucks из {RouletteCasesData[caseid].Name}!", RouletteItem.Name, RouletteItem.Image, player.Name);
+                            SupperWin($"{Wallet.Format(amount)} Regal Coins из {RouletteCasesData[caseid].Name}!", RouletteItem.Name, RouletteItem.Image, player.Name);
                             break;
                         case "RedBucks":
-                            SupperWin($"{Wallet.Format(amount)} RedBucks из {RouletteCasesData[caseid].Name}!", RouletteItem.Name, RouletteItem.Image, player.Name);// NE SMOG
+                            SupperWin($"{Wallet.Format(amount)} Regal Coins из {RouletteCasesData[caseid].Name}!", RouletteItem.Name, RouletteItem.Image, player.Name);// NE SMOG
                             break;
                         default:
                             SupperWin($"{RouletteItem.Name} из {RouletteCasesData[caseid].Name}!", RouletteItem.Name, RouletteItem.Image, player.Name);

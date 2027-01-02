@@ -28,7 +28,7 @@
     const onChange = () => {
         if(!Number.isSafeInteger(changeRbBtn)||changeRbBtn<=0)return;
         if ($accountRedbucks < changeRbBtn)
-            return window.notificationAdd(4, 9, `Недостаточно Redbucks!`, 3000);
+            return window.notificationAdd(4, 9, `Недостаточно Regal Coins!`, 3000);
         SetPopup ()
         executeClient ("client.donate.change", changeRbBtn);
     }
@@ -43,7 +43,7 @@
             </div>
             <div class="newdonate__change-element">
                 <div class="newdonate__change-img progress"></div>
-                <div class="newdonate__change-curs">1 RB к ${Math.round (10 * $serverDonateDoubleConvert)}</div>
+                <div class="newdonate__change-curs">1 RC к ${Math.round (10 * $serverDonateDoubleConvert)}</div>
             </div>
             <div class="newdonate__change-element">
                 <div class="newdonate__change-img money"></div>

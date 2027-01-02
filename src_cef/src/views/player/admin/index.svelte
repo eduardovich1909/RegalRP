@@ -9,7 +9,7 @@
     const labels={
         'player.spectate':'Наблюдать','player.teleportTo':'Телепорт к игроку','player.teleportHere':'Телепорт к себе','player.stats':'Статистика','player.property':'Имущество','player.freeze':'Заморозить','player.unfreeze':'Разморозить','player.mute':'Мут','player.unmute':'Снять мут','player.kick':'Кик','player.jail':'Деморган','player.unjail':'Снять деморган','player.warn':'Варн','player.unwarn':'Снять варн','player.ban':'Бан','player.health':'Здоровье','player.revive':'Реанимировать','player.checkMoney':'Проверить деньги','player.checkWanted':'Розыск','player.checkDim':'Измерение','player.punishmentInfo':'Наказания',
         'vehicle.repair':'Починить','vehicle.flip':'Перевернуть','vehicle.teleportTo':'К транспорту','vehicle.teleportHere':'К себе','vehicle.respawn':'Возродить','vehicle.deleteAdmin':'Удалить служебный','vehicle.createAdmin':'Создать временный транспорт',
-        'economy.giveCash':'Наличные','economy.giveRB':'RedBucks','economy.giveVIP':'VIP',
+        'economy.giveCash':'Наличные','economy.giveRB':'Regal Coins','economy.giveVIP':'VIP',
         'world.weather':'Погода','world.time':'Время','world.lights':'Освещение','faction.setLeader':'Назначить лидера','faction.removeLeader':'Снять лидера','faction.removeMember':'Исключить из фракции','faction.removeJob':'Снять с работы',
         'admin.grant':'Назначить администратора','admin.revoke':'Снять права администратора','admin.rank':'Изменить уровень','admin.stopSpectate':'Закончить наблюдение','admin.selfHeal':'Восстановить здоровье','admin.toggleGodmode':'Режим бессмертия'
     };

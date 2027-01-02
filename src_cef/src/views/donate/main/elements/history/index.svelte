@@ -3,6 +3,7 @@
     function token(){nextConsumer=nextConsumer>=2147483647?1:nextConsumer+1;return nextConsumer;}
 </script>
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import {onMount,onDestroy} from 'svelte';
     import {charUUID} from 'store/chars';
     import {accountRedbucks} from 'store/account';
@@ -60,8 +61,8 @@
     onDestroy(()=>{dead=true;clearTimeout(refreshTimer);for(const direction of [1,-1]){clearTimeout(timers[direction]);clearTimeout(queries[direction]);}executeClient('client.regal.rbHistory.close');});
 </script>
 
-<section class="regal-rb-history" aria-label="Детализация RB">
-    <div class="regal-rb-toolbar"><p>История сохранённых операций с момента подключения детализации. Время МСК.</p>{#if savedBalance!==null}<span class="regal-rb-balance" title="Сохранённый баланс RB">{amount(savedBalance)} <b>RB</b></span>{/if}</div>
+<section class="regal-rb-history" aria-label="Детализация RC">
+    <div class="regal-rb-toolbar"><p>История сохранённых операций с момента подключения детализации. Время МСК.</p>{#if savedBalance!==null}<span class="regal-rb-balance" title="Сохранённый баланс RC"><CurrencyIcon size="1.05em"/> {amount(savedBalance)} <b>RC</b></span>{/if}</div>
     <div class="regal-rb-grid">
         {#each directions as item (item.direction)}
             {@const direction=item.direction}
@@ -76,7 +77,7 @@
                         <thead><tr><th scope="col">Дата и время <span aria-hidden="true">⌄</span></th><th scope="col">{item.sum}</th><th scope="col">Комментарий</th></tr></thead>
                         <tbody>
                         {#each panel.rows as row (row.Id)}
-                            <tr><td class="regal-rb-date">{row.Date}</td><td class:credit={direction===1} class:debit={direction===-1} class="regal-rb-sum"><span>{direction===1?'+':'−'}{amount(row.Amount)}</span> <small>RB</small></td><td class="regal-rb-reason">{row.Reason}</td></tr>
+                            <tr><td class="regal-rb-date">{row.Date}</td><td class:credit={direction===1} class:debit={direction===-1} class="regal-rb-sum"><span>{direction===1?'+':'−'}{amount(row.Amount)}</span> <small>RC</small></td><td class="regal-rb-reason">{row.Reason}</td></tr>
                         {/each}
                         </tbody>
                     </table>

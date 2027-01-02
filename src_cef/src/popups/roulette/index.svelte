@@ -1,4 +1,6 @@
 <script>
+    import {isCurrencyCaseReward} from 'api/regal-currency.mjs';
+    import platinumCoin from '@/views/assets/brand/currency/platinum-coin.png';
     import {caseRewardDisplayText} from "@/views/donate/main/elements/roulette/case-reward-art.mjs";
     import { translateText } from 'lang'
     export let popupData;
@@ -251,7 +253,7 @@
             <div class="newdonate__roulette-elements" style={`transition: ${caseData.fixСarousel ? "none" : "all 10000ms cubic-bezier(0.32, 0.64, 0.45, 1) 0s"};transform: translate3d(${caseData.fixСarousel ? (0 - caseData.carouselStart) : (0 - caseData.carousel)}px, 0px, 0px)`}>
                 {#each (!caseData.fixСarousel ? caseData.randomBlocks : caseData.startRandomBlocks) as item, index}
                 <div class="newdonate__roulette-element margin-22 {item.color}" tooltip={caseRewardDisplayText(item)}>
-                    <div class="roulette-element__img" style="background-image: url({document.cloud + `img/roulette/${item.image}.png`})"></div>
+                    <div class="roulette-element__img" style="background-image: url({isCurrencyCaseReward(item)?platinumCoin:document.cloud + `img/roulette/${item.image}.png`})"></div>
                 </div>
                 {/each}
             </div>
@@ -275,7 +277,7 @@
         <div class="newdonate__roulette-items">        
             {#each caseData.items as value, index}
             <div class="newdonate__roulette-element {value.color}" tooltip={caseRewardDisplayText(value)}>
-                <div class="roulette-element__img" style="background-image: url({document.cloud + `img/roulette/${value.image}.png`})"></div>
+                <div class="roulette-element__img" style="background-image: url({isCurrencyCaseReward(value)?platinumCoin:document.cloud + `img/roulette/${value.image}.png`})"></div>
             </div>
             {/each}
         </div>

@@ -385,7 +385,7 @@ let vipLists = [
         img: "subscripte",
         list: [
             translateText("20000$ каждый день."),
-            translateText("150 RB Каждый день."),
+            translateText("150 RC Каждый день."),
             translateText("+ 1 Особенный кейс."),
             translateText("Подписку нужно забирать самостоятельно раз в 24 часа."),
         ]
@@ -427,7 +427,7 @@ let vipLists = [
             translateText("Удвоенное XP."),
             translateText("Возможность оплачивать налоги за недвижимость и бизнес на 20 дней вперёд."),
             translateText("Скидка 20% на аренду транспорта."),
-            translateText("Каждый PayDay +2 RB на донат-счёт"),
+            translateText("Каждый PayDay +2 RC на донат-счёт"),
         ]
     },
     {
@@ -442,7 +442,7 @@ let vipLists = [
             translateText("Утроенное XP."),
             translateText("Возможность оплачивать налоги за недвижимость и бизнес на 30 дней вперёд."),
             translateText("Скидка 25% на аренду транспорта."),
-            translateText("Каждый PayDay +5 RB на донат-счёт"),
+            translateText("Каждый PayDay +5 RC на донат-счёт"),
             translateText("[NEW] Писать репорты без задержек!"),
         ]
     },

@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import { getPngUrl, getTypeToTitle } from './data';
     import CalendarIcon from './calendar-icon.svelte';
     export let item;
@@ -16,7 +17,7 @@
 </script>
 {#if item?.status===1}
     <div class="regal-calendar-received-art" title={title || item.desc || undefined}>
-        {#if item.type===3}<span class="regal-reward-currency">RB</span>
+        {#if item.type===3}<CurrencyIcon variant="art" size="52px" label="Regal Coins"/>
         {:else if item.type===2}<span class="regal-reward-currency">$</span>
         {:else if art}<img src={art} alt={title || ''} />
         {:else}<CalendarIcon name="gift"/>{/if}

@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import { executeClient } from 'api/rage';
     import { format } from 'api/formatter';
     import { accountRedbucks } from 'store/account';
@@ -22,7 +23,7 @@
         executeClient(event,...args);
     }
     const errorText={
-        active:"Раунд уже начат.", stake:"Недопустимая ставка или недостаточно RB.",
+        active:"Раунд уже начат.", stake:"Недопустимая ставка или недостаточно RC.",
         stale:"Состояние раунда изменилось.", cell:"Выберите ячейку текущего ряда.",
         capacity:"На балансе недостаточно места для выплаты. Раунд сохранён."
     };
@@ -44,7 +45,7 @@
                 Array.from({length:5},(_,c)=>r<round.Revealed.length?(c===round.Revealed[r]?9:true):false));
             SlotToggled=Array.from({length:7},(_,r)=>r===round.LostRow?false:r<round.Progress?true:-1);
             if(data.Applied && round.Settled) {
-                window.notificationAdd(4,9,round.LostRow>=0?"К сожалению, вы проиграли.":`Выплата: ${format("money",round.Payout)} RB`,3000);
+                window.notificationAdd(4,9,round.LostRow>=0?"К сожалению, вы проиграли.":`Выплата: ${format("money",round.Payout)} RC`,3000);
             }
         }
         if(data.Error && errorText[data.Error])window.notificationAdd(4,9,errorText[data.Error],3000);
@@ -134,11 +135,11 @@
             <aside class="regal-sapper-controls" aria-label="Раунд и баланс">
                 <h2>Информация о раунде</h2>
                 <div class="regal-sapper-data">
-                    <span>Ваш баланс</span><strong>{format("money",$accountRedbucks)} <small>RB</small></strong>
+                    <span>Ваш баланс</span><strong><CurrencyIcon size="1em"/> {format("money",$accountRedbucks)} <small>RC</small></strong>
                 </div>
                 <div class="regal-sapper-data">
                     <span>{round&&round.Settled?'Выплата':'Доступно к получению'}</span>
-                    <strong class="regal-sapper-win">{loaded?format("money",available):'—'} <small>RB</small></strong>
+                    <strong class="regal-sapper-win"><CurrencyIcon size="1em"/> {loaded?format("money",available):'—'} <small>RC</small></strong>
                 </div>
                 <div class="regal-sapper-status" role="status">
                     {#if pending}Ожидание ответа сервера…
@@ -149,9 +150,9 @@
                     {:else}Нет активного раунда{/if}
                 </div>
                 <div class="input">
-                    <label for="regal-sapper-rate">Ставка, RB</label>
+                    <label for="regal-sapper-rate">Ставка, RC</label>
                     <input id="regal-sapper-rate" disabled={IsGame || pending || !loaded} class="rate" bind:value={inputCash} type="text" inputmode="numeric" on:input={(event) => onHandleInput(event.target.value,10)}>
-                    <p class="regal-sapper-limits">От {betMin} до {format('money',betMax)} RB</p>
+                    <p class="regal-sapper-limits">От {betMin} до {format('money',betMax)} RC</p>
                     {#if pending}
                         <button class="btn" type="button" disabled>Ожидание…</button>
                     {:else if !loaded}

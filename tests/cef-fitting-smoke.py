@@ -61,8 +61,8 @@ with sync_playwright() as p:
     close_view(root)
     root=open_view('clothes',{'Tops':[[29,250]]},1)
     emit('cef.clothes.updateDictionary',[dict(Id=29,Variation=29,Name='Куртка',descName='Куртка',Textures=[0],Donate=250)],'Tops')
-    assert root.locator('.fit-header strong').inner_text()=='500 RB'
-    assert root.locator('.fit-purchase strong').inner_text()=='250 RB'
+    assert root.locator('.fit-header strong').inner_text()=='500 RC'
+    assert root.locator('.fit-purchase strong').inner_text()=='250 RC'
     close_view(root)
     page.set_viewport_size({'width':1920,'height':1080})
     root=open_view('barber',{'Hair':[[13,4500]],'Beard':[[2,600]]})

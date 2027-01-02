@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import {onMount,onDestroy} from 'svelte';
     import {format} from 'api/formatter';
     import {accountRedbucks} from 'store/account';
@@ -38,7 +39,7 @@
     }
     function onBuy(){
         if(!first||sent||!quote||quote[0]<=0||!validSimInput(number))return;
-        if($accountRedbucks<quote[0]){window.notificationAdd(4,9,'Недостаточно Redbucks!',3000);return;}
+        if($accountRedbucks<quote[0]){window.notificationAdd(4,9,'Недостаточно Regal Coins!',3000);return;}
         if(confirmed!==number){confirmed=number;return;}
         if(!window.loaderData.delay('donate.onBuy',1.5))return;
         sent=true;executeClient('client.donate.buySim',Number(number));
@@ -49,7 +50,7 @@
     }
     function confirmChange(){
         if(state!=='available'||!serverQuote||serverQuote.number!==Number(number)||scopeActor!==$charUUID)return;
-        if($accountRedbucks<serverQuote.price){window.notificationAdd(4,9,'Недостаточно Redbucks!',3000);return;}
+        if($accountRedbucks<serverQuote.price){window.notificationAdd(4,9,'Недостаточно Regal Coins!',3000);return;}
         const exact=serverQuote;state='pending';serverQuote=null;
         executeClient('client.regal.simChange.confirm',modal,scopeActor,exact.request,exact.number);
     }
@@ -63,7 +64,7 @@
             disabled={['pending','applied','uncertain'].includes(state)} oninput={changeInput}/>
         {#if state==='available'&&serverQuote}
             <p>Новый номер: {serverQuote.number}</p>
-            <button type="button" class="regal-purchase-confirm" onclick={confirmChange}>Подтвердить за {format('money',serverQuote.price)} RB</button>
+            <button type="button" class="regal-purchase-confirm" onclick={confirmChange}><CurrencyIcon size="1em"/> Подтвердить за {format('money',serverQuote.price)} RC</button>
             <button type="button" class="regal-purchase-cancel" onclick={cancelChange}>Отмена</button>
         {:else if state==='pending'}<p role="status">Ожидаем подтверждения сервера…</p>
         {:else if state==='applied'}<p role="status">Номер изменён.</p>
@@ -76,7 +77,7 @@
         <p>Введите номер от 1 до 9 цифр без ведущего нуля.</p>
         <input aria-label="Номер для телефона" maxlength="9" inputmode="numeric" placeholder="420" bind:value={number} disabled={sent} oninput={changeInput}/>
         {#if quote}<p>{quote[2]}</p>{/if}
-        <button class="regal-purchase-confirm" type="button" onclick={onBuy} disabled={!quote||sent}>{sent?'Запрос отправлен':quote?`${confirmed?'Подтвердить':'Купить за'} ${format('money',quote[0])} RB`:'Введите номер'}</button>
+        <button class="regal-purchase-confirm" type="button" onclick={onBuy} disabled={!quote||sent}>{sent?'Запрос отправлен':quote?`${confirmed?'Подтвердить':'Купить за'} ${format('money',quote[0])} RC`:'Введите номер'}</button>
         {#if confirmed&&!sent}<button class="regal-purchase-cancel" type="button" onclick={()=>confirmed=''}>Отмена</button>{/if}
     {:else}<p>Номер телефона недоступен.</p>{/if}
 </PurchaseDialog>

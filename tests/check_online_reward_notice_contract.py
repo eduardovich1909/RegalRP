@@ -20,5 +20,5 @@ for rank,rb in ((3,2),(4,5)):
     assert re.search(rf'if \(foreachAccountData\.VipLvl == {rank}\)\s*\{{\s*UpdateData\.RedBucks\(foreachPlayer, {rb},',payday)
 # Original help content remains accessible rather than shown automatically.
 help_text=(root/'src_cef/src/views/player/help/elements/events/Everyday.svelte').read_text()
-assert 'до 400 RB за день на аккаунт' in help_text and '300 отыграннах часов' in help_text
+assert 'до 400 RC за день на аккаунт' in help_text and '300 отыграннах часов' in help_text
 print('PASS obsolete RB tip dispatch removed; replacement daily, monthly, VIP PayDay, SMS, actual notice and help preserved')

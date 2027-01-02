@@ -244,7 +244,7 @@ namespace NeptuneEvo.Core
                 if (!target.IsCharacterData()) return;
                 if (amount == 0 || !UpdateData.RedBucks(target, amount, msg: "Отправка RB"))
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Изменение RB отклонено: проверьте сумму и баланс.", 3000);
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Изменение RC отклонено: проверьте сумму и баланс.", 3000);
                     return;
                 }
                 Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.RbOutcome, target.Name, amount), 3000);
@@ -1382,7 +1382,7 @@ namespace NeptuneEvo.Core
 
                 if (targetAccountData == null) return;
                 int targetRb = targetAccountData.RedBucks;
-                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"У игрока {target.Name} ({target.Value}) - {targetRb} RedBucks", 5000);
+                Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"У игрока {target.Name} ({target.Value}) - {targetRb} Regal Coins", 5000);
                 AdminLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) узнал количество RB у {target.Name} ({target.Value}) - {targetRb}");
             }
             catch (Exception e)

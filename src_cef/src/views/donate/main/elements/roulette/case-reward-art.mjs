@@ -1,3 +1,4 @@
+import {currencyRewardText} from '../../../../../api/regal-currency.mjs';
 import {vehicleIdentity} from '../../../../../api/vehicle-identity.mjs';
 // Only known semantic reward kinds and real, packaged inventory paths.
 // No external image URLs or guesses based on price, rarity or title fragments.
@@ -84,4 +85,4 @@ export function thematicRewardKey(art,value,lookupName=()=>null){
     return null;
 }
 
-export function caseRewardDisplayText(value){const a=caseRewardVisual(value,null,'');return a.isRL?a.title+' · RL'+(a.description?' | '+a.description:''):value?.title;}
+export function caseRewardDisplayText(value){const a=caseRewardVisual(value,null,'');return a.kind==='rb'?currencyRewardText(a.title+(a.description?' | '+a.description:'')):a.isRL?a.title+' · RL'+(a.description?' | '+a.description:''):value?.title;}

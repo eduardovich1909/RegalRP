@@ -14,11 +14,23 @@ const files=new Set(packagedFiles.window.regalCloudFiles);
 const source=read("src_cef/src/json/itemsInfo.js");
 const itemIdsText=source.match(/export const ItemId = (\{[\s\S]*?\n\})/)[1];
 const ItemId=vm.runInNewContext("("+itemIdsText+")");
-const resolveSource=read("src_cef/src/views/player/menu/elements/inventory/getPng.js")
+const originalSource=read("src_cef/src/views/player/menu/elements/inventory/getPng.js");
+const platinumPath="src_cef/src/views/assets/brand/currency/platinum-coin.png";
+assert(originalSource.includes("import platinumCoin from '@/views/assets/brand/currency/platinum-coin.png';"));
+const platinumBlob=fs.readFileSync(path.join(root,platinumPath));
+assert.equal(platinumBlob.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+assert.equal(platinumBlob[25],6,"Platinum art must remain RGBA");
+const platinumCoin="bundled-platinum-coin.png";
+const resolveSource=originalSource
+  .replace("import platinumCoin from '@/views/assets/brand/currency/platinum-coin.png';", "")
   .replace(/import[^\n]*json\/itemsInfo.js[^\n]*/,"")
-  .replace(/export const/g,"const")+"\nthis.getPng=getPng;";
-const ctx=vm.createContext({ItemId,ItemType:{Clothes:1},document:{cloud:"cloud/"},window:{regalAssets:{has:p=>files.has(p)}}});
+  .replace(/export const/g,"const")+"\nthis.getPng=getPng; this.getPngToItemId=getPngToItemId;";
+const ctx=vm.createContext({platinumCoin,ItemId,ItemType:{Clothes:1},document:{cloud:"cloud/"},window:{regalAssets:{has:p=>files.has(p)}}});
 vm.runInContext(resolveSource,ctx);
+const premium=ctx.getPngToItemId({Type:3,Name:"RedBucks",Png:"old.png"});
+assert.equal(premium.name,"Regal Coins");
+assert.equal(premium.png,platinumCoin);
+assert.equal(ctx.getPngToItemId({Type:2,Name:"",Png:"old.png"}).name,"Игровая валюта");
 const approved=Object.entries(manifest.approved);
 const skipped=Object.entries(manifest.skipped);
 assert.equal(approved.length,250);

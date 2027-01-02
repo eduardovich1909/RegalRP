@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import { translateText } from 'lang'
     import './assets/main.sass';
     import './assets/regal-f2-store.css';
@@ -143,7 +144,7 @@
 
     <div id="newdonate" class={Popups[SelectPopup]?"popupOpened":""}>
         {#if embedded}
-          <div class="regal-store-top"><button type="button" class="regal-store-balance" onclick={()=>SetPopup("PopupInfo")} aria-label="Баланс RedBucks">{format("money",$accountRedbucks)} RB</button></div>
+          <div class="regal-store-top"><button type="button" class="regal-store-balance" onclick={()=>SetPopup("PopupInfo")} aria-label="Баланс Regal Coins"><CurrencyIcon size="1.15em"/> {format("money",$accountRedbucks)} RC</button></div>
         {:else}
         <div class="box-date">
             <div class="box-time">
@@ -162,7 +163,7 @@
                     </div>
                 </div>
                 <div class="newdonate__subtitle">
-                    {translateText('donate', 'Добро пожаловать! На этой странице представлены к приобретению за')}<b>RB</b>:{translateText('donate', 'кейсы, подписки, VIP-статусы, донат-пакеты, редкие вещи, смена имени/внешности, конвертация валюты и другие интересности')};
+                    {translateText('donate', 'Добро пожаловать! На этой странице представлены к приобретению за')}<b>RC</b>:{translateText('donate', 'кейсы, подписки, VIP-статусы, донат-пакеты, редкие вещи, смена имени/внешности, конвертация валюты и другие интересности')};
                 </div>
             </div>
             <div class="newdonate__header-right">
@@ -184,7 +185,7 @@
                 </div>
                <div class="newdonate__button">
                     <div class="newdonate__button-main">
-                        <div class="newdonate__button-text">Пополнение RB</div>
+                        <div class="newdonate__button-text">Пополнение RC</div>
                         {#if $serverDonatMultiplier > 1}<div class="newdonate__button-x2">x{$serverDonatMultiplier}</div>{/if}
                     </div>
                 </div>

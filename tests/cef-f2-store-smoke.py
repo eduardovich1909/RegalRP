@@ -23,7 +23,11 @@ with sync_playwright() as p:
   page.evaluate("window.FadeScreen(false,0);window.router.setHud();window.charStore.charUUID(77);window.charStore.charName('Preview Player');window.accountStore.accountRedbucks(100000);window.accountStore.accountUnique('packages_6_0');window.accountStore.accountSubscribe(false);window.router.updateStatic('PlayerGameMenu')")
   page.get_by_role('button',name='Магазин',exact=True).click();root=page.locator('.regal-f2-store');nav=page.get_by_role('navigation',name='Разделы магазина');nav.wait_for();assert root.locator('.regal-store-top nav').count()==0
   assert page.locator('.regal-character-shell').count()==1 and page.locator('.box-inventory').count()==0
-  assert root.get_by_text('Пополнение RB',exact=True).count()==0
+  assert root.get_by_text('Пополнение RC',exact=True).count()==0
+  balance=root.get_by_role('button',name='Баланс Regal Coins')
+  assert digits(balance.inner_text())=='100000' and 'RC' in balance.inner_text()
+  assert balance.locator('[data-currency-icon=glyph]').evaluate("e=>{const s=getComputedStyle(e),b=e.getBoundingClientRect();return b.width>10&&s.maskImage.includes('platinum-glyph.svg')&&s.backgroundColor===s.color}")
+
   assert root.locator('.regal-store-loading').count()==0, 'prewarmed entry renders catalog rather than a loader'
   assert 'inventoryItems/items/250.png' in root.locator('.regal-store-tiles button').filter(has_text='Кейсы').locator('img').get_attribute('src')
   offer=root.locator('.regal-store-unique');offer.get_by_text('Набор 6',exact=True).wait_for();assert digits(offer.locator('button').inner_text())=='6999'

@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import {packArt} from '../assets/store-art.js';
     import CaseSymbol from '../elements/roulette/case-symbol.svelte';
     import {translateText} from 'lang';
@@ -36,7 +37,7 @@
         <div class="main-menu__title">{offer.item.name}</div>
         {#if Array.isArray(offer.item.list)}<div class="main-menu__paragraph">{#each offer.item.list as line}<b>- </b>{line}<br />{/each}</div>
         {:else if offer.item.desc}<div class="main-menu__paragraph">{offer.item.desc}</div>{/if}
-        <button type="button" class="newdonate__button_small" onclick={onSelectMenu}><span class="newdonate__button-text">{translateText('donate','Купить за')} {format('money',offer.price)} RB</span></button>
+        <button type="button" class="newdonate__button_small" onclick={onSelectMenu}><span class="newdonate__button-text">{translateText('donate','Купить за')} <CurrencyIcon size="1em"/> {format('money',offer.price)} RC</span></button>
     </div>
 </div>
 {/if}

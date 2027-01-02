@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import { translateText } from 'lang'
     import './main.sass' 
     import { executeClient } from 'api/rage'
@@ -403,7 +404,7 @@
                         <div class="newbarbershop__menu_element-absolute"></div>
                         <div class="newbarbershop__menu_name">{@html getName(data.descName)}</div>
                         {#if data.Donate > 0}
-                        <div class="newbarbershop__menu_price">{format("money", data.Donate)} RB</div>
+                        <div class="newbarbershop__menu_price"><CurrencyIcon size="1em"/> {format("money", data.Donate)} RC</div>
                         {:else}
                         <div class="newbarbershop__menu_price">$ {format("money", data.Price)}</div>
                         {/if}

@@ -23,7 +23,7 @@
             <div class="box-flex">
                 <div class="redbucks-img"/>
                 <div class="newdonate__special-price">
-                    <div class="newdonate__special-current-price">2999 RB</div>
+                    <div class="newdonate__special-current-price">2999 RC</div>
                     <div class="newdonate__special-old-price">4999</div>
                 </div>
             </div>
@@ -38,7 +38,7 @@
             <div class="newdonate__special-nabor">
                 <div class="box-flex">
                     <span class="icon-money"/>
-                    <div class="newdonate__special-nabor-item">5000 RB</div>
+                    <div class="newdonate__special-nabor-item">5000 RC</div>
                 </div>
                 <div class="box-flex">
                     <span class="icon-money"/>
@@ -46,7 +46,7 @@
                 </div>
                 <div class="box-flex">
                     <span class="icon-money"/>
-                    <div class="newdonate__special-nabor-item">5000 RB</div>
+                    <div class="newdonate__special-nabor-item">5000 RC</div>
                 </div>
             </div>
             <div class="newdonate__special-text">

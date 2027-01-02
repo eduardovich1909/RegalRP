@@ -658,7 +658,7 @@ namespace Localization
             RuText[DataName.CaseWinVipNoVip] = "Вам выпал <span>{0}</span> статус на <span>{1}</span> дней.";
             RuText[DataName.CaseWinMoney] = "Вам выпала <span>Игровая валюта</span> в размере <span>{0}$</span>";
             RuText[DataName.CaseWinExp] = "Вам выпало <span>{0} EXP";
-            RuText[DataName.CaseWinRB] = "Вам выпали <span>RedBucks</span> в размере <span>{0}</span>RB!";
+            RuText[DataName.CaseWinRB] = "Вам выпали <span>Regal Coins</span> в размере <span>{0}</span>RC!";
             RuText[DataName.CaseWinMask] = "Вам выпала <span>Маска</span>!";
             RuText[DataName.CaseWinFlylicEst] = "Вам выпала <span>лицензия на 'Управление вертолётами'!</span>.</br><b>У вас уже есть такая, так что данный приз придется продать в систему.</b>";
             RuText[DataName.CaseWinFlylic] = "Вам выпала <span>Лицензия на 'Управление вертолётами'</span>!";
@@ -669,10 +669,10 @@ namespace Localization
             RuText[DataName.CaseWinSimCard] = "Вам выпала <span>Сим-карта</span> с номером <span>{0}</span>";
             RuText[DataName.CaseWinTea] = "Вам выпал <span>Чай</span> в размере {0} штук";
             RuText[DataName.CaseWinItem] = "Вам выпал <span>{0}</span>!";
-            RuText[DataName.CaseSellRB] = "<br/>Можно продать за <span>{0} RB</span>";
+            RuText[DataName.CaseSellRB] = "<br/>Можно продать за <span>{0} RC</span>";
             RuText[DataName.CaseOstavitPriz] = " или оставить себе, нажав <b>'Забрать'</b>";
             RuText[DataName.CaseGetPrize] = "<br/>Можно оставить себе, нажав <b>'Забрать'</b>";
-            RuText[DataName.NetRB] = "Недостаточно Redbucks!";
+            RuText[DataName.NetRB] = "Недостаточно Regal Coins!";
             RuText[DataName.CaseNeDostupen] = "Данный кейс недоступен.";
             RuText[DataName.CaseGetSklad] = "Успешно! Кейсы отправлены на склад, так как в инвентаре было недостаточно места.";
             RuText[DataName.CaseGetInventory] = "Успешно! Кейсы уже в инвентаре ;)";
@@ -682,8 +682,8 @@ namespace Localization
             RuText[DataName.WinOneFreeCase] = "Вы выиграли дополнительно один Бесплатный ежедневный кейс!";
             RuText[DataName.WonOneFreeCase] = "выиграл дополнительно «!{{#DF5353}}Бесплатный ежедневный кейс!{{#d4d4d4}}».";
             RuText[DataName.YouWonMoneyAmount] = "Вы получили Игровую валюту в количестве {0}$";
-            RuText[DataName.YouWonRbAmount] = "Вы получили RedBucks в количестве {0} RB";
-            RuText[DataName.YouWonItemRBAmount] = "Вы выиграли {0}, но отказавшись забрали RedBucks в размере {1} RB.";
+            RuText[DataName.YouWonRbAmount] = "Вы получили Regal Coins в количестве {0} RC";
+            RuText[DataName.YouWonItemRBAmount] = "Вы выиграли {0}, но отказавшись забрали Regal Coins в размере {1} RC.";
             RuText[DataName.YouGetMoneyAmount] = "Вы получили Игровую валюту в количестве {0}$";
             RuText[DataName.YouGetItemAmount] = "Вы получили {0} в количестве {1}";
             RuText[DataName.YouGetVipAmount] = "Вы получили {0} в количестве {1} дней";
@@ -771,7 +771,7 @@ namespace Localization
             RuText[DataName.CharDelete] = "Персонаж #{0} был удален!";
             RuText[DataName.MergeErrorRestart] = "Перенос прерван, так как происходит перезагрузка.";
             RuText[DataName.Merge] = "Перенос аккаунта";
-            RuText[DataName.CharSuccMerged] = "Ваш персонаж {0}_{1} был переименован и Вам начислены RedBucks на смену имени. Не забудьте сменить его имя перед игрой.";
+            RuText[DataName.CharSuccMerged] = "Ваш персонаж {0}_{1} был переименован и Вам начислены Regal Coins на смену имени. Не забудьте сменить его имя перед игрой.";
             RuText[DataName.CashBackOrgMerge] = "Бонус при переносе за улучшения организации.";
             RuText[DataName.RecoveryCantFind] = "Такой аккаунт не найден в системе.";
             RuText[DataName.RecoveryEmailCant] = "Емайл, привязанный к аккаунту, не существует.";
@@ -794,13 +794,13 @@ namespace Localization
             RuText[DataName.PremiumClothesBuy] = "Вы успешно купили премиум одежду!";
             RuText[DataName.PlatinumVIP30d] = "Так как у Вас уже был Diamond VIP, то заместо Gold Вы получили 7 дней продления Вашего статуса!";
             RuText[DataName.PlattoVip7d] = "Вам был зачислен Diamond VIP на 30 дней!";
-            RuText[DataName.SucGiftRb] = "Вы успешно отправили {0} RedBucks в качестве подарка для {1}!";
-            RuText[DataName.ComeRbFromRef] = "Вам пришли {0} RedBucks за реферала {1}";
+            RuText[DataName.SucGiftRb] = "Вы успешно отправили {0} Regal Coins в качестве подарка для {1}!";
+            RuText[DataName.ComeRbFromRef] = "Вам пришли {0} Regal Coins за реферала {1}";
             RuText[DataName.RefTopUp] = "Пополнение за реферала {0} (+{1} RedBucks)";
             RuText[DataName.Already3Slot] = "Третий слот для персонажа уже разблокирован!";
             RuText[DataName.Buy3Slot] = "Куплен третий слот";
             RuText[DataName.Cooldown5min] = "Следующий раз воспользоваться данной функцией можно через 5 минут.";
-            RuText[DataName.RbTransferLimit] = "С помощью этой функции можно отправлять не менее 25 и не более 9.999 RedBucks за раз.";
+            RuText[DataName.RbTransferLimit] = "С помощью этой функции можно отправлять не менее 25 и не более 9.999 Regal Coins за раз.";
             RuText[DataName.LotteryAnnounce] = "В розыгрыше участвует уже {0} билетов. Джекпот: ${1}";
             RuText[DataName.ZeroTicketsLottery] = "На данный момент у Вас 0 билетов.";
             RuText[DataName.LotteryMy] = "Количество Ваших билетов: {0}. Шанс на победу: {1}%. Джекпот: {2}$";
@@ -853,10 +853,10 @@ namespace Localization
             RuText[DataName.InputPetName] = "Введите имя для питомца.";
             RuText[DataName.Name] = "Имя";
             RuText[DataName.PetNameChanged] = "Вы сменили имя питомца на {0}";
-            RuText[DataName.PetSellRb] = "Вы точно хотите отказаться от питомца?<br/>Вам вернётся 50% стоимости, а именно {0} RB";
+            RuText[DataName.PetSellRb] = "Вы точно хотите отказаться от питомца?<br/>Вам вернётся 50% стоимости, а именно {0} RC";
             RuText[DataName.PetSellMoney] = "Вы точно хотите отказаться от питомца?<br/>Вам вернётся 50% стоимости, а именно {0}$";
             RuText[DataName.PetGivenRb] = "Вы успешно отдали своего питомца и получили {0}$";
-            RuText[DataName.PetGivenMoney] = "Вы успешно отдали своего питомца и получили {0} RB";
+            RuText[DataName.PetGivenMoney] = "Вы успешно отдали своего питомца и получили {0} RC";
             RuText[DataName.PetSell] = "Продажа питомца";
             RuText[DataName.PetTooFar] = "Питомец далеко";
             RuText[DataName.PetNoHungry] = "Питомец не голоден";
@@ -884,8 +884,8 @@ namespace Localization
             RuText[DataName.HiFirst] = "Вы познакомились с {0}. Чтобы узнать его полное имя - нужно пожать руку еще раз!";
             RuText[DataName.OneWarnSnyat] = "Одно предупреждение было снято. У Вас осталось {0}";
             RuText[DataName.LKLogBuyClothes] = "Покупка премиум одежды под номером #{0}";
-            RuText[DataName.SucConvertRbToMoney] = "Вы успешно конвертировали {0} RedBucks в {1}$!";
-            RuText[DataName.ConvertRbTo] = "Конвертация RB в {0}";
+            RuText[DataName.SucConvertRbToMoney] = "Вы успешно конвертировали {0} Regal Coins в {1}$!";
+            RuText[DataName.ConvertRbTo] = "Конвертация RC в {0}";
             RuText[DataName.Amount1OrMore] = "Введите количество, равное 1 или больше.";
             RuText[DataName.SucUnwarn] = "Вы успешно сняли предупреждение!";
             RuText[DataName.Nowarn] = "У вас нет Warn'a!";
@@ -1229,9 +1229,9 @@ namespace Localization
             RuText[DataName.MsgTooLong] = "Сообщение слишком длинное.";
             RuText[DataName.ActionIsNear] = "Рядом уже есть надпись, попробуйте в другом месте.";
             RuText[DataName.Need3Lvl] = "Доступно с 3-го уровня.";
-            RuText[DataName.SucRefCreated] = "Вы успешно создали реферальный код за 228 RB.";
+            RuText[DataName.SucRefCreated] = "Вы успешно создали реферальный код за 228 RC.";
             RuText[DataName.CodeExists] = "Этот код уже существует.";
-            RuText[DataName.CodeCreateYes] = "Создание реф. кода стоит 228 RB. Вы хотите создать реф. код?";
+            RuText[DataName.CodeCreateYes] = "Создание реф. кода стоит 228 RC. Вы хотите создать реф. код?";
             RuText[DataName.CodeTooLong] = "Слишком длинный код.";
             RuText[DataName.NoCarsNear] = "Рядом нет машин";
             RuText[DataName.DiceMinMax] = "Сумма, на которую можно сыграть, {0}$ - {1}";
@@ -1303,7 +1303,7 @@ namespace Localization
             RuText[DataName.AmountIncorrect] = "Количество некорректо";
             RuText[DataName.NumberNotDelitsya] = "Число не делится на 3 без остатка, вводите числа, которые делятся на 3 (3, 6, 9, 12 и так далее)";
             RuText[DataName.NoCoins] = "У вас нет столько";
-            RuText[DataName.SucTradeCoins] = "Вы успешно обменяли {0} коин{1} на {2} RB";
+            RuText[DataName.SucTradeCoins] = "Вы успешно обменяли {0} коин{1} на {2} RC";
             RuText[DataName.ExchangeCoins] = "Обмен {0}";
             RuText[DataName.TentPostavil] = "!{{#636363}}[A] Игрок {0} ({1}) поставил палатку с названием: {2}";
             RuText[DataName.CantSellItem] = "Вы не можете продать данный предмет на этом рынке.";
@@ -1393,8 +1393,8 @@ namespace Localization
             RuText[DataName.PlayerCancelHomeGo] = "Человек отказался от предложения подселиться";
             RuText[DataName.YouCancelPayBus] = "Вы успешно отказались от оплаты проезда";
             RuText[DataName.PlayerCancelPayBus] = "Человек отказался от оплаты проезда";
-            RuText[DataName.RbBonus1] = "Каждый день Вы можете получить до 7 RedBucks за дневной онлайн - 1RB за 2 часа, еще 2RB за 4 часа и еще 4RB за 8 часов.";
-            RuText[DataName.RbBonus2] = "Помимо этого Вы можете получить еще 500 RedBucks за месячный онлайн - 300 часов. Тратить их можно в донат-меню. Дерзайте!";
+            RuText[DataName.RbBonus1] = "Каждый день Вы можете получить до 7 Regal Coins за дневной онлайн - 1 RC за 2 часа, еще 2 RC за 4 часа и еще 4 RC за 8 часов.";
+            RuText[DataName.RbBonus2] = "Помимо этого Вы можете получить еще 500 Regal Coins за месячный онлайн - 300 часов. Тратить их можно в донат-меню. Дерзайте!";
             RuText[DataName.Case0get] = "В донат-меню в разделе Рулетка Вам стал доступен Бесплатный Ежедневный кейс. Бесплатно открыть его можно 1 раз в день, отыграв 3 часа.";
             RuText[DataName.Case1get] = "В донат-меню в разделе Рулетка Вам стал доступен Бесплатный Оружейный кейс. Бесплатно открыть его можно 1 раз в день, отыграв 5 часов.";
             RuText[DataName.Case2get] = "В донат-меню в разделе Рулетка Вам стал доступен Бесплатный автомобильный кейс. Бесплатно открыть его можно 1 раз в день, отыграв 8 часов.";
@@ -1403,14 +1403,14 @@ namespace Localization
             RuText[DataName.OpenGift] = "Вы использовали Подарок";
             RuText[DataName.OpenedGift] = "открыл подарок";
             RuText[DataName.OpenedaGift] = "открыла подарок";
-            RuText[DataName.RefBonus] = "Вы получили $1.500, 100 RB и 3 крутых кейса за достижение {0}-го уровня по системе рефералов";
+            RuText[DataName.RefBonus] = "Вы получили $1.500, 100 RC и 3 крутых кейса за достижение {0}-го уровня по системе рефералов";
             RuText[DataName.RefBonusGet] = "Вы успешно получили бонус за рефферала {0}:";
             RuText[DataName.LotteryAnnouncer] = "~g~[ЛОТЕРЕЯ] Количество участников лотереи слишком маленькое, розыгрыш будет проведён через час.";
             RuText[DataName.LotteryWinner] = "[ЛОТЕРЕЯ] Поздравляем с победой в лотерее!";
             RuText[DataName.LotteryTicketSold] = "~g~[ЛОТЕРЕЯ] Всего билетов продано: {0}. Победный билет: #{1}.";
             RuText[DataName.MustPlay15MinForPd] = "Вы должны наиграть хотя бы 15 минут, чтобы получить пейдей";
-            RuText[DataName.Diamond5RB] = "[Diamond VIP] Вы получили +5 RedBucks!";
-            RuText[DataName.Platinum2RB] = "[Platinum VIP] Вы получили +2 RedBucks!";
+            RuText[DataName.Diamond5RB] = "[Diamond VIP] Вы получили +5 Regal Coins!";
+            RuText[DataName.Platinum2RB] = "[Platinum VIP] Вы получили +2 Regal Coins!";
             RuText[DataName.BizSlet] = "Государство отобрало у Вас бизнес за неуплату налогов";
             RuText[DataName.AutoRRon] = "Автоматический рестарт включен!";
             RuText[DataName.AutoRRoff] = "Автоматический рестарт выключен!";
@@ -1473,7 +1473,7 @@ namespace Localization
             RuText[DataName.TimeH] = "Время: {0}";
             RuText[DataName.JournalEvents] = "Журнал событий";
             RuText[DataName.NalogPokaPoka] = "У Вас отобрали недвижимость за неуплату налогов";
-            RuText[DataName.BonusEverdayOnline] = "Вы отыграли {0} ч. за сегодня, подарок в виде {1} RedBucks зачислен!";
+            RuText[DataName.BonusEverdayOnline] = "Вы отыграли {0} ч. за сегодня, подарок в виде {1} Regal Coins зачислен!";
             RuText[DataName.BizWaySet] = "Маршрут до бизнеса был установлен!";
             RuText[DataName.NagradaLvlPromo] = "Вы получили $500 за достижение нового уровня игроком {0}";
             RuText[DataName.CallPolice] = "Вызвать полицию";
@@ -1689,7 +1689,7 @@ namespace Localization
             RuText[DataName.MissionComplete] = "Миссия выполнена";
             RuText[DataName.YouGetItemSklad] = "Вы получили {0} на склад";
             RuText[DataName.YouGetVipDays] = "Вы получили премиум статус {0} на {1} дней.";
-            RuText[DataName.YouWinRb] = "Вы получили подарок в виде {0} RedBucks!";
+            RuText[DataName.YouWinRb] = "Вы получили подарок в виде {0} Regal Coins!";
             RuText[DataName.BpNoLevel] = "Недостаточный уровень Боевого пропуска для получения награды.";
             RuText[DataName.CantTakeThisItem] = "Вы не можете забрать этот предмет.";
             RuText[DataName.AlreadyTakeAward] = "Вы уже забрали эту награду.";
@@ -1698,7 +1698,7 @@ namespace Localization
             RuText[DataName.AlreadyHaveBp] = "У вас уже есть боевой пропуск";
             RuText[DataName.PaymetnLoad] = "Подождите, платёж обрабатывается";
             RuText[DataName.YouBuyBp] = "Вы купили боевой пропуск!";
-            RuText[DataName.BpBuyLvl] = "Вы купили {0} уровней для БП за {1} RB.";
+            RuText[DataName.BpBuyLvl] = "Вы купили {0} уровней для БП за {1} RC.";
             RuText[DataName.AlreadyMaxLvl] = "У вас уже максимальный уровень.";
             RuText[DataName.QuestCompletedAward] = "Вы завершили задание и получили награду";
             RuText[DataName.DontCompletePrevios] = "Вы не прошли предыдущие миссии";
@@ -1729,7 +1729,7 @@ namespace Localization
             RuText[DataName.WarPort] = "Военный порт";
             RuText[DataName.AirDropZakazan] = "[AirDrop] Кто-то заказал поставку AirDrop, битва начнется в ближайшее время! Раздобудьте информацию о нём, чтобы попытаться перехватить доставку груза.";
             RuText[DataName.Everyday6h] = "Вы сегодня не отыграли 6 часов.";
-            RuText[DataName.YouGetPopBonus] = "Вы получили еженедельный бонус за пополнение на {0} RedBucks! Большое спасибо!";
+            RuText[DataName.YouGetPopBonus] = "Вы получили еженедельный бонус за пополнение на {0} Regal Coins! Большое спасибо!";
             RuText[DataName.AlreadyEveryDayGet] = "Вы уже получили ежедневную награду.";
             RuText[DataName.EverydayOnlineLog] = "Вознаграждение за дневной онлайн";
             RuText[DataName.MaxPlayersOn] = "Набрано максимальное количество игроков.";
@@ -1912,8 +1912,8 @@ namespace Localization
             RuText[DataName.PutMoney] = "Положить деньги";
             RuText[DataName.Control] = "Управление";
             RuText[DataName.Kazna] = "Казна";
-            RuText[DataName.RbIncome] = "Вы получили {0} RedBucks от {1}";
-            RuText[DataName.RbOutcome] = "Вы отправили {0} {1} RedBucks";
+            RuText[DataName.RbIncome] = "Вы получили {0} Regal Coins от {1}";
+            RuText[DataName.RbOutcome] = "Вы отправили {0} {1} Regal Coins";
             RuText[DataName.Posilka] = "Вам пришла посылка: {0}.";
             RuText[DataName.BuyHouse] = "Поздравляем с покупкой недвижимости за {0}$! Не забудьте внести налоги в банкомате!";
             RuText[DataName.YouBuyCarV] = "Вы купили транспорт {0} с номером {1} за {2}$ для семьи.";
@@ -1923,17 +1923,17 @@ namespace Localization
             RuText[DataName.SellDomGos] = "Вы продали свой дом государству за {0}$";
             RuText[DataName.CantRentAuto] = "Вы не можете арендовать транспорт находясь в авто.";
             RuText[DataName.AlreadyRent] = "Вы уже арендуете транспорт.";
-            RuText[DataName.UvGotReds] = "Вам пришло {0} RedBucks! Огромное спасибо за поддержку проекта :heart_eyes:";
+            RuText[DataName.UvGotReds] = "Вам пришло {0} Regal Coins! Огромное спасибо за поддержку проекта :heart_eyes:";
             RuText[DataName.TinderMatch] = "У Вас новый взаимный лайк в Tinder! ;)";
             RuText[DataName.YouBuyCarV3] = "Вы купили транспорт {0}.";
             RuText[DataName.YouBizAuc] = "Вы не можете приобрести новый бизнес, так как ваш бизнес находится на аукционе.";
             RuText[DataName.BizAuc] = "Бизнес недоступен для покупки, так как находится на аукционе.";
             RuText[DataName.PremCarBuy] = "Куплен премиум транспорт {0}.";
-            RuText[DataName.RefCreate] = "Вы успешно создали реф.код {0} за 228 RB.";
-            RuText[DataName.PremClothB] = "Куплена премиум одежда за {0} RB.";
-            RuText[DataName.DonSimBuy] = "Куплена донат симкарта '{0}' за {1} RB.";
-            RuText[DataName.DonNumBuy] = "Куплен донат номер на машину '{0}' за {1} RB.";
-            RuText[DataName.SappWin] = "Вы выиграли {0} RB в Сапёре!";
+            RuText[DataName.RefCreate] = "Вы успешно создали реф.код {0} за 228 RC.";
+            RuText[DataName.PremClothB] = "Куплена премиум одежда за {0} RC.";
+            RuText[DataName.DonSimBuy] = "Куплена донат симкарта '{0}' за {1} RC.";
+            RuText[DataName.DonNumBuy] = "Куплен донат номер на машину '{0}' за {1} RC.";
+            RuText[DataName.SappWin] = "Вы выиграли {0} RC в Сапёре!";
             
         }
 

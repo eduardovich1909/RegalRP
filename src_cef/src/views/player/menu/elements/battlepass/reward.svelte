@@ -22,7 +22,7 @@
             if(item&&!caseKey)art=getPng({ItemId:r.ItemId,Data:r.Data},item)||'';
         }else if(r.Type===1){name=r.Name||(['','VIP Silver','VIP Gold','VIP Platinum','VIP Diamond'][r.ItemId]||'VIP');value=count+' дн.';}
         else if(r.Type===2){name=r.Name||'Игровая валюта';value='$'+count;}
-        else if(r.Type===3){name=r.Name||'RedBucks';value=count+' RB';}
+        else if(r.Type===3){name='Regal Coins';value=count+' RC';}
     }
     $effect(()=>present(reward));
 </script>

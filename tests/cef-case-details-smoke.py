@@ -48,14 +48,21 @@ with sync_playwright() as p:
    assert detail.locator('.regal-case-reward').filter(has_text='VIP').locator('.roulette-element__img').count()==0
    assert detail.locator('.regal-reward-illustration,.regal-reward-render').count()>0
    color=detail.locator('[data-rarity=blue] .regal-case-rarity-mark').first.evaluate('e=>getComputedStyle(e).backgroundColor');assert color=='rgb(75, 157, 199)',color
+   # Backend catalogue still provides legacy RedBucks; only render label/art changes.
+   rc_rows=[r for r in case['items'] if r['title'].split(' | ',1)[0]=='RedBucks']
+   if rc_rows:
+    coins=detail.locator('.regal-case-reward').filter(has_text='Regal Coins').locator('img[data-currency-icon=art][data-kind=rb]')
+    assert coins.count()==len(rc_rows)
+    assert coins.evaluate_all("es=>es.every(e=>e.src.includes('platinum-coin.png')&&e.complete&&e.naturalWidth===512)")
+    assert detail.locator('.regal-case-reward').filter(has_text='Regal Coins').count()==len(rc_rows)
    if idx==0:
     assert detail.get_by_text('Бесплатный',exact=True).count()==1 and detail.locator('.regal-case-buy').count()==0
     for title,id in [('Маска',-1),('Бронежилет',-9),('Аптечка',1)]:
      assert f'inventoryItems/items/{id}.png' in detail.locator('.regal-case-reward').filter(has_text=title).locator('.roulette-element__img').get_attribute('style')
    else:
-    assert detail.get_by_role('button',name='Купить за 349 RB').count()==1
+    assert detail.get_by_role('button',name='Купить за 349 RC').count()==1
     detail.get_by_role('button',name='2',exact=True).click()
-    assert detail.get_by_role('button',name='Купить за 699 RB').count()==1
+    assert detail.get_by_role('button',name='Купить за 699 RC').count()==1
     detail.get_by_role('button',name='1',exact=True).click()
     assert detail.locator('[data-kind=license-heli]').count()==1
     assert detail.locator('[data-kind=license-plane]').count()==1
@@ -71,6 +78,6 @@ with sync_playwright() as p:
    detail.get_by_role('button',name='Назад к кейсам').click()
   assert not page.evaluate("window.__regalCalls.some(c=>c[0]==='client.roullete.buy')"),'preview sent a purchase'
   assert not errs,errs
-  print(f'PASS {width}x{height}: same detail/card layout, exact repo case rows, semantic VIP, signed inventory, 349/699 RB and no purchase')
+  print(f'PASS {width}x{height}: same detail/card layout, exact repo case rows, semantic VIP, signed inventory, 349/699 RC and no purchase')
   page.close()
  browser.close()

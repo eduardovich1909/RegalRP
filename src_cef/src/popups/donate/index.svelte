@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import axios from 'axios';
     import qs from 'querystring';
     import { executeClient } from 'api/rage'
@@ -60,8 +61,8 @@
         <div class="box-between">
             <div class="box-column">
                 <div class="donatepopup__nickname">{popupData.title}</div>
-                <div class="donatepopup__small">{!selectType ? "Купить за RedBucks" : "Купить за рубли"}</div>
-                <div class="donatepopup__count">{popupData.data[selectType]}<span class="red"> {!selectType ? "RB" : "руб."}</span></div>
+                <div class="donatepopup__small">{!selectType ? "Купить за Regal Coins" : "Купить за рубли"}</div>
+                <div class="donatepopup__count">{popupData.data[selectType]}<span class="red"> {!selectType ? "RC" : "руб."}</span></div>
                 <div class="donatepopup__button"><span class="gray">{!selectType ? "В эквиваленте" : "К оплате"}: </span>{getPrice (popupData.data[selectType], selectType)} {translateText('popups', 'руб')}.</div>
             </div>
             <div class="donatepopup__logo"></div>
@@ -69,7 +70,7 @@
         <div class="donatepopup__payments_title">{translateText('popups', 'Выберите способ оплаты')}</div>
         <div class="donatepopup__grid">
             <div class="donatepopup__element" class:active={selectType === 0} on:click={() => selectType = 0}>
-                <div class="donatepopup__element_img" style="background-image: url('{document.cloud}img/roulette/items_5.png')"></div>
+                <CurrencyIcon variant="art" size="100%" class="donatepopup__element_img" label="Regal Coins"/>
             </div>
             <div class="donatepopup__element" class:active={selectType === 1} on:click={() => selectType = 1}>
                 <div class="donatepopup__element_label">{translateText('popups', 'Скидка')} {100-Math.round(popupData.data[1] / getPrice (popupData.data[0], 0) * 100)}%</div>

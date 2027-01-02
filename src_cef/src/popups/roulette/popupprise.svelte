@@ -1,4 +1,6 @@
 <script>
+    import {isCurrencyCaseReward,currencyRewardText} from 'api/regal-currency.mjs';
+    import platinumCoin from '@/views/assets/brand/currency/platinum-coin.png';
     import {caseRewardVisual} from "@/views/donate/main/elements/roulette/case-reward-art.mjs";
     import VehicleTitle from "components/VehicleTitle.svelte";
     import { translateText } from 'lang'
@@ -77,23 +79,23 @@
                 <div class="newdonate__prise-main-element" on:mouseenter={() => selectWin = index}>
                     <div class="prise-main-buttons">
                         {#if item.winBlock.Price}
-                            <div class="prise-main-button-img sell-item-img" tooltip={`Продать за: ${format("money", item.winBlock.Price)} RB`} on:click={() => Sell(index, item.winBlock.IndexList)}></div>
+                            <div class="prise-main-button-img sell-item-img" tooltip={`Продать за: ${format("money", item.winBlock.Price)} RC`} on:click={() => Sell(index, item.winBlock.IndexList)}></div>
                         {/if}
                         <div class="prise-main-button-img take-item-img" tooltip="Оставить предмет" on:click={() => Take(index, item.winBlock.IndexList)}></div>
                     </div>
                     <div class="newdonate__prise-element {caseData.items[item.winBlock.ItemIndex].color}">
-                        <div class="prise-img" style={`background-image: url(${document.cloud + `img/roulette/${caseData.items[item.winBlock.ItemIndex].image}.png`}`}></div>
+                        <div class="prise-img" style={`background-image: url(${isCurrencyCaseReward(caseData.items[item.winBlock.ItemIndex])?platinumCoin:document.cloud + `img/roulette/${caseData.items[item.winBlock.ItemIndex].image}.png`}`}></div>
                     </div>
                 </div>
                 {/if}
             {/each}
         </div>
-        <div class="newdonate__prise-rarity">{#if prizeArt.isRL}<VehicleTitle name={prizeArt.title} isRL={true}/>{:else}{@html caseData.items[popupData[selectWin].winBlock.ItemIndex].title}{/if}</div>
-        <div class="newdonate__prise-name">{#if prizeArt.isRL}Купон на транспорт{:else}{@html popupData[selectWin].winBlock.Text}{/if}</div>
+        <div class="newdonate__prise-rarity">{#if prizeArt.isRL}<VehicleTitle name={prizeArt.title} isRL={true}/>{:else if prizeArt.kind==='rb'}{currencyRewardText(caseData.items[popupData[selectWin].winBlock.ItemIndex].title)}{:else}{@html caseData.items[popupData[selectWin].winBlock.ItemIndex].title}{/if}</div>
+        <div class="newdonate__prise-name">{#if prizeArt.isRL}Купон на транспорт{:else}{@html prizeArt.kind==='rb'?currencyRewardText(popupData[selectWin].winBlock.Text):popupData[selectWin].winBlock.Text}{/if}</div>
         <div class="newdonate__prise-buttons">
             {#if onAllWinBlockPrice(popupData)}
             <div class="newdonate__button_small" on:click={() => Sell(0, -1)}>
-                <div class="newdonate__button-text">{translateText('popups', 'Продать всё за')} {format("money", onAllWinBlockPrice(popupData))} RB</div>
+                <div class="newdonate__button-text">{translateText('popups', 'Продать всё за')} {format("money", onAllWinBlockPrice(popupData))} RC</div>
             </div>
             {/if}
             <div class="newdonate__button_small yellow" on:click={() => Take(0, -1)}>

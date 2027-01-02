@@ -338,11 +338,11 @@
 <div class="battlepass__missions">
     {#if missionsArray.filter((mission) => isStatusActive (mission.status)).length === missionsArray.length}
         <div class="battlepass__missions_column">
-            <div class="battlepass__button battlepass__block_unpremium skip" on:click={onSkip}>{translateText('player', 'ОБНОВИТЬ ЗА')} 500 RB</div>
+            <div class="battlepass__button battlepass__block_unpremium skip" on:click={onSkip}>{translateText('player', 'ОБНОВИТЬ ЗА')} 500 RC</div>
         </div>
     {:else if missionsArray.filter((mission) => mission.status === statusData.selected).length > 0}
         <div class="battlepass__missions_column">
-            <div class="battlepass__button battlepass__block_unpremium skip" on:click={onSkip}>{translateText('player', 'ВЫПОЛНИТЬ ЗА')} 150 RB</div>
+            <div class="battlepass__button battlepass__block_unpremium skip" on:click={onSkip}>{translateText('player', 'ВЫПОЛНИТЬ ЗА')} 150 RC</div>
         </div>
     {/if}
     {#each missionsArray as mission, index}

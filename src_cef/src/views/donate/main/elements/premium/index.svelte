@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import VipEmblem from './vip-emblem.svelte';
     import { translateText } from 'lang'
     import { format } from 'api/formatter'
@@ -16,10 +17,10 @@
     const showPopup = (item, index) => {
         if (item.id === 0) {
             if (Bool ($accountSubscribe) && $accountRedbucks < item.price)
-                return window.notificationAdd(4, 9, `Недостаточно Redbucks!`, 3000);
+                return window.notificationAdd(4, 9, `Недостаточно Regal Coins!`, 3000);
         }
         else if ($accountRedbucks < item.price)
-            return window.notificationAdd(4, 9, `Недостаточно Redbucks!`, 3000);
+            return window.notificationAdd(4, 9, `Недостаточно Regal Coins!`, 3000);
         SetPopup ("PopupPremium", vipLists [index]);
     }
 
@@ -78,7 +79,7 @@
         {#if item.id === 0}
             {#if Bool ($accountSubscribe)}
             <div class="newdonate__button_small" on:click={() => showPopup (item, index)}>
-                <div class="newdonate__button-text">Купить за {format("money", item.price)} RB</div>
+                <div class="newdonate__button-text">Купить за <CurrencyIcon size="1em"/> {format("money", item.price)} RC</div>
             </div>
             {:else if unixTime > 0}
             <div class="newdonate__button_small" on:click={onReward}>
@@ -91,7 +92,7 @@
             {/if}
         {:else}
         <div class="newdonate__button_small" on:click={() => showPopup (item, index)}>
-            <div class="newdonate__button-text">{translateText('donate', 'Купить за')} {format("money", item.price)} RB</div>
+            <div class="newdonate__button-text">{translateText('donate', 'Купить за')} <CurrencyIcon size="1em"/> {format("money", item.price)} RC</div>
         </div>
         {/if}
     </div>

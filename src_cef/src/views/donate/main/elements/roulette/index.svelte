@@ -1,4 +1,5 @@
 <script>
+    import CurrencyIcon from 'components/CurrencyIcon.svelte';
     import { translateText } from 'lang';
     import { onDestroy } from 'svelte';
     import {executeClient, executeClientAsync} from 'api/rage';
@@ -31,7 +32,7 @@
 
     function onOpen(){
         if(!caseData||exactPrice===null||antiFlud>Date.now())return;
-        if($accountRedbucks<exactPrice)return window.notificationAdd(4,9,'Недостаточно Redbucks!',3000);
+        if($accountRedbucks<exactPrice)return window.notificationAdd(4,9,'Недостаточно Regal Coins!',3000);
         antiFlud=Date.now()+2500;
         executeClient("client.roullete.buy",caseData.index,currentCount);
     }
@@ -63,7 +64,7 @@
                         </div>
                     </div>
                     <button type="button" class="newdonate__button_small regal-case-buy" disabled={exactPrice===null} onclick={onOpen}>
-                        <span class="newdonate__button-text">{exactPrice===null?'Недоступно':`${translateText('donate','Купить за')} ${format('money',exactPrice)} RB`}</span>
+                        <span class="newdonate__button-text">{#if exactPrice!==null}<CurrencyIcon size="1.05em"/> {/if}{exactPrice===null?'Недоступно':`${translateText('donate','Купить за')} ${format('money',exactPrice)} RC`}</span>
                     </button>
                 </section>
             {/if}
