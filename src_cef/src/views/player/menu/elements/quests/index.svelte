@@ -57,7 +57,7 @@
         {/each}
         {#if !QuestsList.length&&!daily}<p>Список пока пуст</p>{/if}
     </aside>
-    {#if dailySelected}<OnlineRewardDetail snapshot={daily} {toggleDaily}/>
+    {#if dailySelected}<OnlineRewardDetail snapshot={daily} togglePin={toggleDaily}/>
     {:else if quest}
     <section class="regal-quest-detail">
         <header class="regal-quest-hero">
