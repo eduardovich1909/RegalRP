@@ -1,6 +1,5 @@
 <script>
     import { translateText } from 'lang'
-    import { fly } from 'svelte/transition';
     import keys from 'store/keys'
     import keysName from 'json/keys.js'
 
@@ -62,19 +61,18 @@
     }
 </script>
 {#if visible}
-    {#if typeof visible == "string"}
-    <div class="box-flex box-center">
-        <div class="buttonsinfo__button mr-6">{keysName[$keys[9]]}</div>
-        <div class="hudevo-usebutton__text">{visible}</div>
+    <div class="regal-interaction-stack">
+        {#each (typeof visible === 'string' ? [{text:visible,key:9}] : visible) as item}
+            <div class="regal-interaction-card">
+                <span>{item.text}</span>
+                <kbd>{keysName[$keys[item.key]]}</kbd>
+            </div>
+        {/each}
     </div>
-    {:else}    
-        <div class="box-column box-center hudevo__enters">
-            {#each visible as item}            
-                <div class="hudevo__enter mb-5">
-                    <div class="buttonsinfo__button mr-6">{keysName[$keys[item.key]]}</div>
-                    <div class="hudevo-usebutton__text">{item.text}</div>
-                </div>
-            {/each}
-        </div>
-    {/if}
 {/if}
+<style>
+.regal-interaction-stack {display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin-bottom:8px;pointer-events:none;}
+.regal-interaction-card {display:flex;align-items:center;justify-content:space-between;gap:14px;max-width:min(400px,38vw);padding:8px 10px 8px 13px;background:rgba(12,12,14,.89);border:1px solid rgba(255,255,255,.08);border-radius:8px;box-sizing:border-box;color:#fff;font:700 clamp(11px,.8vw,15px)/1.35 'Regal Inter',Inter,sans-serif;}
+.regal-interaction-card span {min-width:0;overflow-wrap:anywhere;}
+.regal-interaction-card kbd {flex:none;min-width:24px;height:24px;padding:0 5px;display:flex;align-items:center;justify-content:center;background:#fff;color:#151517;border-radius:4px;font:700 13px/1 'Regal Inter',Inter,sans-serif;box-sizing:border-box;}
+</style>

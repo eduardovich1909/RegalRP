@@ -37,7 +37,6 @@
     import Radio from './elements/radio.svelte'
     import Speedometr from './elements/speedometr.svelte'
     import Gift from './elements/gift.svelte'
-    import Enter from './elements/enter.svelte'
     import Restart from './elements/restart.svelte'
     import QuestComplite from './elements/questcomplite.svelte'
     import AdminInfo from './elements/admininfo.svelte'
@@ -188,7 +187,6 @@
         <Winner />
         <QuestComplite />
         <div class="hudevo__center_bottom">
-            <Enter />
             <UseButton />
             <KeyClamp />
             <DropItem />
