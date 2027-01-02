@@ -1,3 +1,4 @@
+import {vehicleIdentity} from '../../../../../api/vehicle-identity.mjs';
 // Only known semantic reward kinds and real, packaged inventory paths.
 // No external image URLs or guesses based on price, rarity or title fragments.
 const semantics = Object.freeze({
@@ -54,8 +55,9 @@ export function caseRewardVisual(value,assets=globalThis.window?.regalAssets,bas
     const icon=typeof actualIcon==='string'&&/^inv-item-[a-z0-9_-]{1,80}$/i.test(actualIcon)?actualIcon:null;
     // A real transport coupon is not a vehicle photograph. Stamp its exact
     // configured model when only the authentic coupon prop is packaged.
+    const identity=id===220?vehicleIdentity(data):null;
     const couponModel=id===220&&path==='inventoryItems/items/220.png'&&typeof data==='string'&&/^[a-z0-9_]{1,64}$/i.test(data)?data:null;
-    return {kind,src:path?base+path:null,icon,couponModel,title,description,fallback:kind==='item'&&!path&&!icon};
+    return {kind,src:path?base+path:null,icon,couponModel,vehicleName:identity?.name??null,isRL:identity?.isRL??false,title:identity?.name??title,description,fallback:kind==='item'&&!path&&!icon};
 }
 
 // Themed presentation is local to case rewards. Vehicle photos with exact model
@@ -81,3 +83,5 @@ export function thematicRewardKey(art,value,lookupName=()=>null){
     if(art.kind!=='item'&&Object.prototype.hasOwnProperty.call(semanticThemes,art.title))return semanticThemes[art.title];
     return null;
 }
+
+export function caseRewardDisplayText(value){const a=caseRewardVisual(value,null,'');return a.isRL?a.title+' · RL'+(a.description?' | '+a.description:''):value?.title;}

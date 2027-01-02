@@ -1,4 +1,5 @@
 <script>
+    import VehicleTitle from "components/VehicleTitle.svelte";
     import {tick} from 'svelte';
     import {caseRewardVisual,exactCatalogueItem,thematicRewardKey} from './case-reward-art.mjs';
     import {itemsInfo} from 'json/itemsInfo.js';
@@ -36,14 +37,14 @@
         glyphMissing=!content||content==='none'||content==='normal'||content==='""';
     }
 </script>
-<article class="newdonate__roulette-element regal-case-reward" data-rarity={color} title={value?.title||art.title}>
+<article class="newdonate__roulette-element regal-case-reward" data-rarity={color} title={art.title+(art.isRL?" · RL":"")+(art.description?" | "+art.description:"")}>
     <div class={'regal-case-reward-visual'+(art.couponModel?' regal-case-coupon':'')}>
         {#if theme&&themedAssets[theme]}
             <img class="regal-reward-render" data-kind={theme} src={themedAssets[theme]} alt={art.title} draggable="false"/>
-            {#if art.couponModel}<span class="regal-coupon-model" title={'Купон на транспорт: '+art.couponModel}>Купон</span>{/if}
+            {#if art.couponModel}<span class="regal-coupon-model" title={'Купон на транспорт: '+(art.vehicleName??art.couponModel)+(art.isRL?' · RL':'')}>Купон</span>{/if}
         {:else if art.src}
             <div class="roulette-element__img" style:background-image={'url("'+art.src+'")'} role="img" aria-label={art.title}></div>
-            {#if art.couponModel}<span class="regal-coupon-model" title={'Купон на транспорт: '+art.couponModel}>Купон</span>{/if}
+            {#if art.couponModel}<span class="regal-coupon-model" title={'Купон на транспорт: '+(art.vehicleName??art.couponModel)+(art.isRL?' · RL':'')}>Купон</span>{/if}
         {:else if art.icon&&!glyphMissing}
             <span bind:this={glyph} class="regal-case-item-glyph {art.icon}" aria-hidden="true"></span>
         {:else}
@@ -52,7 +53,7 @@
         <span class="regal-case-rarity-mark" aria-hidden="true"></span>
     </div>
     <div class="regal-case-reward-caption">
-        <strong>{art.title}</strong>
+        <strong><VehicleTitle name={art.title} isRL={art.isRL}/></strong>
         {#if art.description}<small>{art.description}</small>{/if}
         {#if !theme&&(art.fallback||glyphMissing)}<small class="regal-case-reward-missing">Нет изображения</small>{/if}
     </div>

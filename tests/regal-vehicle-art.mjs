@@ -43,7 +43,7 @@ for(const row of audit.models){
   const art=getVehicleArt(row.model.toUpperCase(),assets);
   const expectedPhoto=row.status==="available"?`cloud/inventoryItems/vehicle/${row.model}.png`:null;
   const expectedLogo=row.brandKey?`cloud/vehicleBrands/${row.brandKey}.png`:null;
-  assert.deepEqual(art,{model:row.model,name:row.name,brandKey:row.brandKey,brandName:row.brandName,photo:expectedPhoto,logo:expectedLogo},"model metadata "+row.model);
+  assert.deepEqual(art,{model:row.model,name:row.name,isRL:row.model==="bmwm5",brandKey:row.brandKey,brandName:row.brandName,photo:expectedPhoto,logo:expectedLogo},"model metadata "+row.model);
   if(expectedPhoto){
     const digest=png(expectedPhoto.slice(6),row);
     assert(!photoHashes.has(digest),"duplicate model image "+row.model);photoHashes.add(digest);photoCount++;

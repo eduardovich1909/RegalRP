@@ -83,7 +83,9 @@
         grid-auto-rows: 30vh
         align-content: start
         overflow-y: auto
-        scrollbar-width: thin
+        scrollbar-width: none
+        &::-webkit-scrollbar
+            display: none
         gap: 1.48vh .94vw
         padding-right: .4em
     .rent-card

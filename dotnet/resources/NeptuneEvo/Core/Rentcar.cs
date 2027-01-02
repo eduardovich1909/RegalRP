@@ -855,7 +855,7 @@ namespace NeptuneEvo.Core
                         if (jobLevelInfo.Item1 <= 1 && rentCarsData.Model != "taxi" ||
                             jobLevelInfo.Item1 >= 2 && jobLevelInfo.Item1 <= 4 && rentCarsData.Model != "cognoscenti" && rentCarsData.Model != "bmwm5")
                         {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehicleNotAvaible, rentCarsData.Model, jobLevelInfo.Item1), 8000);
+                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehicleNotAvaible, VehicleModel.VehicleDisplay.Text(rentCarsData.Model), jobLevelInfo.Item1), 8000);
                             return;
                         }
 
@@ -883,7 +883,7 @@ namespace NeptuneEvo.Core
                         if (jobLevelInfo.Item1 <= 1 && rentCarsData.Model != "pounder" ||
                             jobLevelInfo.Item1 >= 2 && jobLevelInfo.Item1 <= 3 && rentCarsData.Model != "pounder" && rentCarsData.Model != "benson")
                         {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehicleNotAvaible, rentCarsData.Model, jobLevelInfo.Item1), 8000);
+                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehicleNotAvaible, VehicleModel.VehicleDisplay.Text(rentCarsData.Model), jobLevelInfo.Item1), 8000);
                             return;
                         }
 
@@ -905,7 +905,7 @@ namespace NeptuneEvo.Core
                         if (jobLevelInfo.Item1 <= 2 && rentCarsData.Model != "airbus" ||
                             jobLevelInfo.Item1 >= 3 && jobLevelInfo.Item1 <= 4 && rentCarsData.Model != "airbus" && rentCarsData.Model != "bus")
                         {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehicleNotAvaible, rentCarsData.Model, jobLevelInfo.Item1), 8000);
+                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehicleNotAvaible, VehicleModel.VehicleDisplay.Text(rentCarsData.Model), jobLevelInfo.Item1), 8000);
                             return;
                         }
 
@@ -927,7 +927,7 @@ namespace NeptuneEvo.Core
                         if (jobLevelInfo.Item1 <= 2 && rentCarsData.Model != "stockade" ||
                             jobLevelInfo.Item1 >= 3 && jobLevelInfo.Item1 <= 4 && rentCarsData.Model != "stockade" && rentCarsData.Model != "terbyte")
                         {
-                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehicleNotAvaible, rentCarsData.Model, jobLevelInfo.Item1), 8000);
+                            Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehicleNotAvaible, VehicleModel.VehicleDisplay.Text(rentCarsData.Model), jobLevelInfo.Item1), 8000);
                             return;
                         }
 

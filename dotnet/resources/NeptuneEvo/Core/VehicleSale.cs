@@ -79,7 +79,7 @@ namespace NeptuneEvo.Core
                         if(intent==null){Error(seller);return;}
                         session.SellItemData=new SellItemData();
                         Trigger.ClientEvent(buyer,"openDialog","VehicleSale:"+intent.Token.ToString("N"),
-                            $"Игрок {seller.Name} предлагает купить {car.Model} ({car.Number}) за ${MoneySystem.Wallet.Format(price)}. Новый ключ будет на складе.");
+                            $"Игрок {seller.Name} предлагает купить {VehicleModel.VehicleDisplay.Text(car.Model)} ({car.Number}) за ${MoneySystem.Wallet.Format(price)}. Новый ключ будет на складе.");
                         Notify.Send(seller,NotifyType.Info,NotifyPosition.BottomCenter,"Предложение о продаже отправлено.",3000);
                     }
                 }
@@ -193,8 +193,8 @@ namespace NeptuneEvo.Core
                     car.Holder=intent.BuyerName;car.KeyNum=result.KeyNum;car.Position=null;car.Rotation=null;
                     if(destination!=null&&!VehicleModel.AirAutoRoom.isAirCar(car.Model))destination.SpawnCarToPos(car.Number,home);
                     GameLog.Money($"player({buyerUuid})",$"player({intent.Seller})",intent.Price,$"buyCar({car.Model}, {car.Number})");
-                    Notify.Send(buyer,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы купили {car.Model}. Новый ключ находится на складе.",4000);
-                    Notify.Send(seller,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы продали {car.Model} за ${MoneySystem.Wallet.Format(intent.Price)}.",4000);
+                    Notify.Send(buyer,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы купили {VehicleModel.VehicleDisplay.Text(car.Model)}. Новый ключ находится на складе.",4000);
+                    Notify.Send(seller,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы продали {VehicleModel.VehicleDisplay.Text(car.Model)} за ${MoneySystem.Wallet.Format(intent.Price)}.",4000);
                     return true;
                 }
                 catch(Exception e){Freeze();Debugs.Repository.Exception(e);return false;}

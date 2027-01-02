@@ -1,3 +1,4 @@
+import './fluid-scale.css';
 import './style.css';
 import './style.sass';
 import './animate.css';

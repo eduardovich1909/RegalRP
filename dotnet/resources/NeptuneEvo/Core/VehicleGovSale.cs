@@ -123,7 +123,7 @@ namespace NeptuneEvo.Core
                         var intent=Intents.Issue(quote,a,c,s,car,car.OwnershipEpoch,DateTime.UtcNow);
                         if(intent==null){Error(player);return;}
                         Trigger.ClientEvent(player,"openDialog","VehicleGov:"+intent.Token.ToString("N"),
-                            $"Продать государству {car.Model} ({car.Number}) за ${MoneySystem.Wallet.Format(intent.Amount)}? Багажник должен быть пуст и закрыт. Продажа необратима; выплата будет начислена отдельно.");
+                            $"Продать государству {VehicleModel.VehicleDisplay.Text(car.Model)} ({car.Number}) за ${MoneySystem.Wallet.Format(intent.Amount)}? Багажник должен быть пуст и закрыт. Продажа необратима; выплата будет начислена отдельно.");
                     }
                 }
             }

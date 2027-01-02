@@ -95,7 +95,7 @@ namespace NeptuneEvo.Organizations.Table.Vehicle
                 if (vehicleLocalData.Access == VehicleAccess.Organization && vehicleLocalData.Fraction == memberOrganizationData.Id)
                 {
                     vehicleLocalData.MinRank = rank;
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SuccessEditRankVehWithPrikol, vData.model, number), 3000);
+                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.SuccessEditRankVehWithPrikol, NeptuneEvo.VehicleModel.VehicleDisplay.Text(vData.model), number), 3000);
                 }
                 vData.rank = rank;
                 GetVehicles(player);

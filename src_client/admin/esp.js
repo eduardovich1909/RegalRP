@@ -1,3 +1,4 @@
+const {vehicleDisplayText,vehicleKeyFromHash}=require("../../shared/vehicle-identity.cjs");
 ﻿global.binderFunctions.esp = () => {
 	try 
 	{
@@ -133,14 +134,14 @@ gm.events.add("render", () => {
 				if (vehicle.handle !== 0 && vehicle !== global.localplayer.vehicle) {
 					position = vehicle.position;
 					try {
-						mp.game.graphics.drawText(`${mp.game.vehicle.getDisplayNameFromVehicleModel(vehicle.model)} (${vehicle.remoteId}) | ${Natives.GET_VEHICLE_NUMBER_PLATE_TEXT (vehicle.handle)}\n${Math.round (mp.game.system.vdist(position.x, position.y, position.z, localPosition.x, localPosition.y, localPosition.z))} M | ${parseInt(vehicle.getEngineHealth())} HP | ${parseInt(vehicle.getSpeed()*3.6)} KMH`, [position.x, position.y, position.z-0.5], {
+						mp.game.graphics.drawText(`${vehicleDisplayText(vehicleKeyFromHash(vehicle.model),mp.game.vehicle.getDisplayNameFromVehicleModel(vehicle.model))} (${vehicle.remoteId}) | ${Natives.GET_VEHICLE_NUMBER_PLATE_TEXT (vehicle.handle)}\n${Math.round (mp.game.system.vdist(position.x, position.y, position.z, localPosition.x, localPosition.y, localPosition.z))} M | ${parseInt(vehicle.getEngineHealth())} HP | ${parseInt(vehicle.getSpeed()*3.6)} KMH`, [position.x, position.y, position.z-0.5], {
 							scale: [0.3, 0.3],
 							outline: true,
 							color: [255, 255, 255, 150],
 							font: 4
 						});
 					} catch(e) {
-						mp.game.graphics.drawText(`${mp.game.vehicle.getDisplayNameFromVehicleModel(vehicle.model)} (${vehicle.remoteId}) | ${Natives.GET_VEHICLE_NUMBER_PLATE_TEXT (vehicle.handle)}\n${Math.round (mp.game.system.vdist(position.x, position.y, position.z, localPosition.x, localPosition.y, localPosition.z))} M`, [position.x, position.y, position.z-0.5], {
+						mp.game.graphics.drawText(`${vehicleDisplayText(vehicleKeyFromHash(vehicle.model),mp.game.vehicle.getDisplayNameFromVehicleModel(vehicle.model))} (${vehicle.remoteId}) | ${Natives.GET_VEHICLE_NUMBER_PLATE_TEXT (vehicle.handle)}\n${Math.round (mp.game.system.vdist(position.x, position.y, position.z, localPosition.x, localPosition.y, localPosition.z))} M`, [position.x, position.y, position.z-0.5], {
 							scale: [0.3, 0.3],
 							outline: true,
 							color: [255, 255, 255, 150],

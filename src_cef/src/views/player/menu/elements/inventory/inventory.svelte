@@ -1,4 +1,5 @@
 <script>
+    import {vehicleDisplayText} from "api/vehicle-identity.mjs";
     import { buttonKeyDown, buttonKeyUp } from 'api/keyboard-access.mjs';
     import { tick } from 'svelte';
     import { translateText } from 'lang'
@@ -1667,7 +1668,7 @@
             name += `<span>Состояние: ${Item.Data}</span>`;
         }
         else if (Item.ItemId == 19 && Item.Data.split("_")) {
-            name += `<span>${Item.Data.split("_")[0]} | ${Item.Data.split("_")[1]}</span>`;
+            name += `<span>${escapeHtml(vehicleDisplayText(Item.Data.split("_")[0]))} | ${escapeHtml(Item.Data.split("_")[1])}</span>`;
         } 
         else if (_infoItem.Stack > 1 && Item.Count > 1) {
             name += ` | ${Item.Count} шт.`;
@@ -1675,7 +1676,7 @@
             let dataParse = Item.Data.split("_");
             if (WeaponHashToItem [dataParse[0]]) name += `<span>Weapon: ${window.getItem (WeaponHashToItem [dataParse[0]]).Name}</span>`;
         } else if (Item.ItemId == 220) {
-            name += `<span>${Item.Data}</span>`;
+            name += `<span>${escapeHtml(vehicleDisplayText(Item.Data))}</span>`;
         }
         else if (Item.ItemId == 234 || Item.ItemId == 235 || Item.ItemId == 236 || Item.ItemId == 244
             || Item.ItemId == 225 || Item.ItemId == 229 || Item.ItemId == 249) {

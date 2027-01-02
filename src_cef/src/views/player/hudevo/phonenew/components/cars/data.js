@@ -28,6 +28,5 @@ export function saveFavorites(scope, values) {
     try {const key=favoriteStorage(scope); if(key) localStorage.setItem(key,JSON.stringify(values.slice(0,200)));} catch { /* local preference only */ }
 }
 
-// Actual addon model metadata, not brand guessing or arbitrary string matching.
-const verifiedRealLifeModels = new Set(['bmwm5']);
-export const isRealLifeVehicle = model => typeof model==='string'&&verifiedRealLifeModels.has(model.trim().toLowerCase());
+import {realVehicleName} from "api/vehicle-identity.mjs";
+export const isRealLifeVehicle = model => realVehicleName(model)!==null;

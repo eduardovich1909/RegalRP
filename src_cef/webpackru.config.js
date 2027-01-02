@@ -69,7 +69,7 @@ module.exports = {
                     { loader: "css-loader", options: { esModule: false } }, { // 3 Turns css into javascript
                         loader: "postcss-loader", //2. Runs Autoprefixer
                         options: {
-                            postcssOptions: { plugins: [require("autoprefixer"), require("./regal-typography.cjs")()] }
+                            postcssOptions: { plugins: [require("./regal-fluid.cjs")(), require("autoprefixer"), require("./regal-typography.cjs")()] }
                         }
                     },
                     "sass-loader" // 1. Turns sass into css

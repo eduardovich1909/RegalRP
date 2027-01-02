@@ -1272,10 +1272,10 @@ namespace NeptuneEvo.Core
                 {
                     var vehicleData = GetVehicleToNumber(number);
                     if (vehicleData == null) continue;
-                    frameList.List.Add(new ListData( vehicleData.Model + " - " + number, number));  /// НЕ УВЕРЕН
+                    frameList.List.Add(new ListData( VehicleModel.VehicleDisplay.Text(vehicleData.Model) + " - " + number, number));  /// НЕ УВЕРЕН
                     
                     /*menuItem = new Menu.Item(number, Menu.MenuItem.Button);
-                    menuItem.Text = vehicleData.Model + " - " + number;
+                    menuItem.Text = VehicleModel.VehicleDisplay.Text(vehicleData.Model) + " - " + number;
                     menu.Add(menuItem);*/
                 }
 
@@ -1306,7 +1306,7 @@ namespace NeptuneEvo.Core
                     Players.Phone.Auction.Repository.IsElement(Players.Phone.Auction.Models.AuctionType.Vehicle,vehicleData.SqlId))return;
                 if (Ticket.IsVehicleTickets(vehicleData.SqlId)||Ticket.HasPendingPrivateTicket(vehicleData.SqlId))
                 {
-                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehOnShtrafSell, vehicleData.Model, vehicleData.Number), 3000);
+                    Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, LangFunc.GetText(LangType.Ru, DataName.VehOnShtrafSell, VehicleModel.VehicleDisplay.Text(vehicleData.Model), vehicleData.Number), 3000);
                     return;
                 }
                 

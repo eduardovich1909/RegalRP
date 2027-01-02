@@ -1,4 +1,5 @@
 <script>
+    import VehicleTitle from "components/VehicleTitle.svelte";
     import './main.sass';
     import '@/views/assets/fonts/regal-inter/font.sass';
     import { executeClient } from 'api/rage';
@@ -62,7 +63,7 @@
                             <article class={["parking-card",selectedId===row.id&&"selected-card"]}>
                                 <button type="button" class="parking-card-select" aria-label={'Транспорт '+row.number} aria-pressed={selectedId===row.id} onclick={()=>select(row)}>
                                     <div class="parking-card-top">
-                                        <div><h2>{art.name}</h2><span class="parking-plate">{row.number}</span></div>
+                                        <div><h2><VehicleTitle name={art.name} isRL={art.isRL}/></h2><span class="parking-plate">{row.number}</span></div>
                                         {#if art.logo&&!failedLogos[row.id]}<img class="parking-logo" src={art.logo} alt={art.brandName??''} onerror={()=>failedLogos={...failedLogos,[row.id]:true}}/>{/if}
                                     </div>
                                     <div class="parking-photo">{#if art.photo&&!failedPhotos[row.id]}<img src={art.photo} alt={art.name} onerror={()=>failedPhotos={...failedPhotos,[row.id]:true}}/>{:else}<span>Нет изображения</span>{/if}</div>
@@ -77,7 +78,7 @@
                 </div>
                 {#if selected}
                     <aside class="parking-detail" aria-label="Выбранный транспорт">
-                        <div class="parking-detail-top"><div><h2>{art.name}</h2><span class="parking-plate">{selected.number}</span></div>
+                        <div class="parking-detail-top"><div><h2><VehicleTitle name={art.name} isRL={art.isRL}/></h2><span class="parking-plate">{selected.number}</span></div>
                             {#if art.logo&&!failedLogos[selected.id]}<img class="parking-logo" src={art.logo} alt={art.brandName??''} onerror={()=>failedLogos={...failedLogos,[selected.id]:true}}/>{/if}
                         </div>
                         <div class="parking-detail-photo">{#if art.photo&&!failedPhotos[selected.id]}<img src={art.photo} alt={art.name} onerror={()=>failedPhotos={...failedPhotos,[selected.id]:true}}/>{:else}<span>Нет изображения</span>{/if}</div>

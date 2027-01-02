@@ -1,4 +1,5 @@
 <script>
+    import VehicleTitle from "components/VehicleTitle.svelte";
     import './assets/css/main.sass';
     import '@/views/assets/fonts/regal-inter/font.sass';
     import { untrack } from 'svelte';
@@ -75,7 +76,7 @@
             {#each rentalRows as {item,art} (item.Id)}
                 <article class="rent-card">
                     <button class={['rent-card__button',selected?.Id===item.Id?'active':'']} type="button" aria-pressed={selected?.Id===item.Id} aria-label={art.name} onclick={()=>choose(item)}>
-                        <div class="rent-card__header"><h2>{art.name}</h2>{@render logo(art)}</div>
+                        <div class="rent-card__header"><h2><VehicleTitle name={art.name} isRL={art.isRL}/></h2>{@render logo(art)}</div>
                         <div class="rent-card__image">{@render photo(art)}</div>
                         <div class="rent-card__footer"><div class="rent-price">{dollars(item.Prices[0])}<span> / час</span></div><span class="rent-card-speed">{speed(item.MaxSpeedKmh)}</span></div>
                     </button>
@@ -87,7 +88,7 @@
     </section>
     <aside class="rent-detail" aria-label="Оформление аренды">
         {#if selected&&selectedArt}
-            <div class="rent-detail__identity"><div><h2>{selectedArt.name}</h2><p>Макс. скорость <strong>{speed(selected.MaxSpeedKmh)}</strong></p></div>{@render logo(selectedArt)}</div>
+            <div class="rent-detail__identity"><div><h2><VehicleTitle name={selectedArt.name} isRL={selectedArt.isRL}/></h2><p>Макс. скорость <strong>{speed(selected.MaxSpeedKmh)}</strong></p></div>{@render logo(selectedArt)}</div>
             <div class="rent-detail__image">{@render photo(selectedArt)}</div>
             {#if !selected.IsJob}
                 <section class="rent-duration">

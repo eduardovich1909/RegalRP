@@ -1,10 +1,11 @@
 <script>
+    import VehicleTitle from "components/VehicleTitle.svelte";
     import { buttonKeyDown, buttonKeyUp } from "api/keyboard-access.mjs";
     import { TimeFormat } from 'api/moment';
     import { format } from 'api/formatter';
     import { executeClientToGroup } from 'api/rage';
     import { getVehicleArt } from 'api/vehicle-art.mjs';
-    import { statusLabel, categoryLabels, isRealLifeVehicle, carKey } from './data';
+    import { statusLabel, categoryLabels, carKey } from './data';
     export let selectedCar;
     export let inGarage=false;
     export let onBack;
@@ -51,7 +52,7 @@
     <button type="button" class="ap-back" aria-label="Назад к списку" onclick={onBack}>‹ Все машины</button>
     <div class="ap-detail-scroll">
         <div class="ap-eyebrow">{categoryLabels[selectedCar.category]||selectedCar.header}</div>
-        <h2>{art.name}{#if isRealLifeVehicle(selectedCar.model)} <span class="ap-rl">RL</span>{/if}</h2>
+        <h2><VehicleTitle name={art.name} isRL={art.isRL}/></h2>
         <div class="ap-detail-picture">{#if art.photo&&!photoFailed}<img class="ap-photo" src={art.photo} alt={art.name} onerror={()=>photoFailed=true}/>{:else}<span>Нет изображения</span>{/if}</div>
         <div class="ap-data-line"><span>Госномер</span><strong class="ap-plate">{selectedCar.number}</strong></div>
         <div class="ap-data-line"><span>Пробег</span><strong title="Общий пробег пока не хранится на сервере">—</strong></div>

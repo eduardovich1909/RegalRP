@@ -143,11 +143,9 @@
         overflow-y: auto
         overflow-x: hidden
         @include fluid('margin-top',10)
+        scrollbar-width: none
         &::-webkit-scrollbar
-            width: 3px
-        &::-webkit-scrollbar-thumb
-            background: #B9BDC4
-            border-radius: 2px
+            display: none
     .ap-card
         display: flex
         align-items: stretch

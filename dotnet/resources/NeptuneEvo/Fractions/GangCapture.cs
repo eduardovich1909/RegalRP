@@ -501,7 +501,7 @@ namespace NeptuneEvo.Fractions
                 var war = World.War.Repository.Wars.Values
                     .FirstOrDefault(w => w.Type == WarType.Gangs);
                 
-                if (war != null && (fracId == war.ProtectingId || fracId == war.AttackingId))
+                if (war == null || (fracId != war.ProtectingId && fracId != war.AttackingId)) return;
                 
                     if (sessionData.UsedTPOnCaptureOrBizwar == 1)
                     {

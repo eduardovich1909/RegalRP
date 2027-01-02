@@ -1,10 +1,11 @@
 <script>
+    import VehicleTitle from "components/VehicleTitle.svelte";
     import { onDestroy } from 'svelte';
     import { getVehicleArt } from 'api/vehicle-art.mjs';
     import { executeClient, executeClientToGroup } from 'api/rage';
     import { currentPage } from '../../stores';
     import { onInputFocus, onInputBlur } from '../../data';
-    import { categoryLabels, statusLabel, carKey, isRealLifeVehicle } from './data';
+    import { categoryLabels, statusLabel, carKey } from './data';
     export let cars=[];
     export let capacity=null;
     export let favorites=[];
@@ -45,7 +46,7 @@
         <div class="ap-card">
             <button type="button" class="ap-card-action" aria-label={'Транспорт '+car.number} onclick={event=>onSelect(car,event)}>
                 <div class="ap-card-text">
-                    <strong>{art.name}{#if isRealLifeVehicle(car.model)} <span class="ap-rl">RL</span>{/if}</strong>
+                    <strong><VehicleTitle name={art.name} isRL={art.isRL}/></strong>
                     <div class="ap-plate">{car.number}</div>
                     {#if ['occupied','impound','pending'].includes(car.status)}<span class="ap-status ap-busy">{statusLabel(car)}</span>{/if}
                 </div>

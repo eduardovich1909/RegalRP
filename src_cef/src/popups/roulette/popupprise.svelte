@@ -1,4 +1,6 @@
 <script>
+    import {caseRewardVisual} from "@/views/donate/main/elements/roulette/case-reward-art.mjs";
+    import VehicleTitle from "components/VehicleTitle.svelte";
     import { translateText } from 'lang'
     import { onDestroy } from 'svelte';
     export let SetPopup;
@@ -65,6 +67,7 @@
 </script>
 
 {#if isLoad}
+{@const prizeArt=caseRewardVisual(caseData.items[popupData[selectWin].winBlock.ItemIndex])}
 <div class="newdonate__prise">
     <div class="newdonate__prise-block" on:mouseenter on:mouseleave>
         <div class="newdonate__prise-title">{translateText('popups', 'Ты выбил из кейса')}</div>
@@ -85,8 +88,8 @@
                 {/if}
             {/each}
         </div>
-        <div class="newdonate__prise-rarity">{@html caseData.items[popupData[selectWin].winBlock.ItemIndex].title}</div>
-        <div class="newdonate__prise-name">{@html popupData[selectWin].winBlock.Text}</div>
+        <div class="newdonate__prise-rarity">{#if prizeArt.isRL}<VehicleTitle name={prizeArt.title} isRL={true}/>{:else}{@html caseData.items[popupData[selectWin].winBlock.ItemIndex].title}{/if}</div>
+        <div class="newdonate__prise-name">{#if prizeArt.isRL}Купон на транспорт{:else}{@html popupData[selectWin].winBlock.Text}{/if}</div>
         <div class="newdonate__prise-buttons">
             {#if onAllWinBlockPrice(popupData)}
             <div class="newdonate__button_small" on:click={() => Sell(0, -1)}>

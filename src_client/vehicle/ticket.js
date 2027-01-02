@@ -1,3 +1,5 @@
+const {vehicleDisplayText,vehicleKeyFromHash}=require("../../shared/vehicle-identity.cjs");
+const ticketModel=hash=>vehicleDisplayText(vehicleKeyFromHash(Number(hash)),mp.game.vehicle.getDisplayNameFromVehicleModel(Number(hash)));
 let ticketOpen = false;
 let impoundTokens=Object.create(null);
 
@@ -7,7 +9,7 @@ gm.events.add('client.ticket.open', (json) => {
 		if (global.menuCheck()) return;
         json = JSON.parse (json)
 
-        json.model = mp.game.vehicle.getDisplayNameFromVehicleModel(json.model);
+        json.model = ticketModel(json.model);
 		global.menuOpen();
         ticketOpen = true;
 		mp.gui.emmit(`window.router.setView("FractionsTicket", '${JSON.stringify (json)}');`, 1);
@@ -62,7 +64,8 @@ gm.events.add('client.ticket.myOpen', (json,offers) => {
 
 		json.forEach(data => {
 			if (!isNaN(Number (data.Model)))
-				data.Model = mp.game.vehicle.getDisplayNameFromVehicleModel(Number (data.Model));
+				data.Model = ticketModel(data.Model);
+            else data.Model=vehicleDisplayText(data.Model);
 
 			newData.push(data)
 		})

@@ -5,6 +5,7 @@ python3 tests/check_sim_auto_install_contract.py
 python3 tests/check_sim_paid_change_contract.py
 node tests/regal-sim-change-native.mjs
 python3 tests/check_audit_regressions.py
+python3 tests/check_gang_capture_teleport_contract.py
 python3 tests/check_driving_exam_contract.py
 python3 tests/check_progression_contract.py
 python3 tests/check_passive_progress_contract.py
@@ -148,6 +149,8 @@ node tests/client-regressions.mjs
 node tests/regal-store-offer.mjs
 node tests/regal-case-cover-art.mjs
 node tests/regal-case-reward-art.mjs
+node tests/regal-vehicle-identity.mjs
+node scripts/generate-vehicle-identity.cjs --check
 node tests/regal-job-selector.mjs
 node tests/regal-active-reward-pin.mjs
 node tests/regal-online-reward-native.mjs
@@ -225,6 +228,8 @@ python3 tests/check_admin_panel_contract.py
 dotnet run --project tests/Regal.AdminPanel.Tests/Regal.AdminPanel.Tests.csproj
 dotnet build dotnet/resources/NeptuneEvo/NeptuneEvo.csproj
 node scripts/build-client.cjs
+node tests/regal-vehicle-art.mjs
+node tests/regal-fluid.cjs
 node tests/regal-typography.cjs
 node tests/regal-typography-bundle.cjs
 node tests/regal-typescript-migration.cjs

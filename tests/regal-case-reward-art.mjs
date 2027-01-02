@@ -4,7 +4,7 @@ const assets=new Set(['inventoryItems/items/-1.png','inventoryItems/items/-9.png
 const catalogue={'1':{Name:'Аптечка'},'-9':{Name:'Бронежилет'},'110':{Name:'Flare Gun',Icon:'inv-item-Flare-Gun'}};
 const lookup=id=>catalogue[id],byName=name=>exactCatalogueItem(catalogue,name);
 const pick=(value)=>caseRewardVisual(value,assets,'cloud/',lookup,byName);
-assert.deepEqual(pick({title:'VIP Bronze | 1 день',itemId:1}),{kind:'vip',src:null,icon:null,couponModel:null,title:'VIP Bronze',description:'1 день',fallback:false});
+assert.deepEqual(pick({title:'VIP Bronze | 1 день',itemId:1}),{kind:'vip',src:null,icon:null,couponModel:null,vehicleName:null,isRL:false,title:'VIP Bronze',description:'1 день',fallback:false});
 assert.equal(pick({title:'Маска | 1 штука',itemId:-1}).src,'cloud/inventoryItems/items/-1.png');
 assert.equal(pick({title:'Маска | 1 штука',itemId:0}).src,'cloud/inventoryItems/items/-1.png');
 assert.equal(pick({title:'Бронежилет',itemId:-9}).src,'cloud/inventoryItems/items/-9.png');

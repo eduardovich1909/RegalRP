@@ -106,13 +106,9 @@
         overflow-y: auto
         min-height: 0
         padding-right: .25em
+        scrollbar-width: none
         &::-webkit-scrollbar
-            width: .18em
-        &::-webkit-scrollbar-thumb
-            background: #81818a
-            border-radius: .15em
-        &::-webkit-scrollbar-track
-            background: #26262a
+            display: none
         .vehicle
             flex: 0 0 5.4375em
             min-height: 0
@@ -152,8 +148,8 @@
                 strong
                     font-size: 1.0625em
                     overflow: hidden
-                    text-overflow: ellipsis
-                    white-space: nowrap
+                    text-overflow: clip
+                    white-space: normal
                 span
                     font-size: .875em
         .empty

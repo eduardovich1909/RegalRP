@@ -178,7 +178,7 @@ namespace NeptuneEvo.Core
                             if(ReferenceEquals(player.GetCharacterData(),c)&&ReferenceEquals(player.GetSessionData(),session))
                                 Trigger.ClientEvent(player,"client.charStore.Money",c.Money);
                             GameLog.Money($"player({c.UUID})","server",q.Price,$"carRepair({car.Model}, {car.Number})");
-                            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы восстановили {car.Model} ({car.Number})",3000);
+                            Notify.Send(player,NotifyType.Success,NotifyPosition.BottomCenter,$"Вы восстановили {VehicleModel.VehicleDisplay.Text(car.Model)} ({car.Number})",3000);
                         }
                         catch(Exception e){Log.Write($"Repair post-commit effect: {e.GetType().Name}");}
                     }

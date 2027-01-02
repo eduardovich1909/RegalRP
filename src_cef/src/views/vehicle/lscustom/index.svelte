@@ -1,4 +1,5 @@
 <script>
+    import VehicleTitle from "components/VehicleTitle.svelte";
     import { executeClient } from 'api/rage';
     import { charMoney } from 'store/chars';
     import { getVehicleArt } from 'api/vehicle-art.mjs';
@@ -100,7 +101,7 @@
     {#if art.model}
         <div class="tuning-model">
             {#if art.logo&&!failedLogo}<img src={art.logo} alt="" on:error={()=>failedLogo=true}/>{/if}
-            <div>{#if art.brandName}<small>{art.brandName}</small>{/if}<strong>{art.name}</strong></div>
+            <div>{#if art.brandName}<small>{art.brandName}</small>{/if}<strong><VehicleTitle name={art.name} isRL={art.isRL}/></strong></div>
         </div>
     {/if}
     <header class="tuning-header" on:mouseenter={()=>camera(false)} on:mouseleave={()=>camera(true)}>

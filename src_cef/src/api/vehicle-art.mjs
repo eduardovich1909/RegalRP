@@ -1,3 +1,4 @@
+import {vehicleIdentity} from './vehicle-identity.mjs';
 // Exact factual model metadata for the configured REGAL rental catalog.
 // Reference: DurtyFree/gta-v-data-dumps vehicles.json, commit
 // b65684e00f689fdec405c5f1055322c802d3c895; see docs/vehicle-art.md.
@@ -124,15 +125,18 @@ const validBrand = /^[a-z0-9-]{1,64}$/;
 export function getVehicleArt(rawModel, assets = globalThis.window?.regalAssets) {
     const normalized = typeof rawModel === "string" ? rawModel.trim().toLowerCase() : "";
     if (!validModel.test(normalized)) {
-        return {model: null, name: "Неизвестная модель", brandKey: null, brandName: null, logo: null, photo: null};
+        return {model: null, name: "Неизвестная модель", isRL:false, brandKey: null, brandName: null, logo: null, photo: null};
     }
     const model = normalized;
     const entry = Object.prototype.hasOwnProperty.call(models, model) ? models[model] : Object.prototype.hasOwnProperty.call(ownedModels,model) ? ownedModels[model] : [model, null, null];
-    const [name, brandKey, brandName] = entry;
+    const identity=vehicleIdentity(model);
+    const [existingName, brandKey, existingBrand] = entry;
+    const name=identity.name??existingName;
+    const brandName=existingBrand;
     const has = path => Boolean(assets && typeof assets.has === "function" && assets.has(path));
     const photoPath = `inventoryItems/vehicle/${model}.png`;
     const logoPath = brandKey && validBrand.test(brandKey) ? `vehicleBrands/${brandKey}.png` : null;
     const photo = has(photoPath) ? `cloud/${photoPath}` :
         legacyRentPhotos.has(model) ? `src/views/player/rentcar/assets/images/${model}.png` : null;
-    return {model, name, brandKey, brandName, logo: logoPath && has(logoPath) ? `cloud/${logoPath}` : null, photo};
+    return {model, name, isRL:identity.isRL, brandKey, brandName, logo: logoPath && has(logoPath) ? `cloud/${logoPath}` : null, photo};
 }

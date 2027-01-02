@@ -1738,7 +1738,7 @@ namespace NeptuneEvo.Chars
                 }
                 var frame=new FrameListData{Header="Выбор машины",Callback=CallbackChangeAutoNumber};
                 foreach(var asset in vehicles)
-                    if(asset.SqlId!=session.ChangeAutoNumber?.VehicleId1)frame.List.Add(new ListData($"{asset.Model} - {asset.Number}",asset.Number));
+                    if(asset.SqlId!=session.ChangeAutoNumber?.VehicleId1)frame.List.Add(new ListData($"{VehicleModel.VehicleDisplay.Text(asset.Model)} - {asset.Number}",asset.Number));
                 Players.Popup.List.Repository.Open(player,frame);
             }
             catch(Exception e){Log.Write($"OnChangeAutoNumber Exception: {e.GetType().Name}");}
@@ -6236,7 +6236,7 @@ public static IReadOnlyDictionary<ClothesComponent, ItemId> ClothesComponentToIt
                                 return;
                             }
                         }
-                        VehicleManager.Create(player, Item.Data, new Color(225, 225, 225), new Color(225, 225, 225), Text: LangFunc.GetText(LangType.Ru, DataName.CouponActivate, Item.Data), Logs: $"CarCoupon({Item.Data}");
+                        VehicleManager.Create(player, Item.Data, new Color(225, 225, 225), new Color(225, 225, 225), Text: LangFunc.GetText(LangType.Ru, DataName.CouponActivate, VehicleModel.VehicleDisplay.Text(Item.Data)), Logs: $"CarCoupon({Item.Data}");
                         break;
                     case ItemId.Note:
                     case ItemId.LoveNote:

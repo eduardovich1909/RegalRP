@@ -379,7 +379,7 @@ namespace NeptuneEvo.Core
                         {
                             var vehicleData = VehicleManager.GetVehicleToNumber(number);
                             if (vehicleData == null) continue;
-                            Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.PlayerHaveCar, vehicleData.Model, number));
+                            Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.PlayerHaveCar, VehicleModel.VehicleDisplay.Text(vehicleData.Model), number));
                         }
                     }
                     else
@@ -390,14 +390,14 @@ namespace NeptuneEvo.Core
                         {
                             var vehicleData = VehicleManager.GetVehicleToNumber(number);
                             if (vehicleData == null) continue;
-                            Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.PlayerHaveCar, vehicleData.Model, number));
+                            Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.PlayerHaveCar, VehicleModel.VehicleDisplay.Text(vehicleData.Model), number));
                         }
                         vehiclesNumber = VehicleManager.GetVehiclesCarNumberToPlayer(target.Name);
                         foreach (string number in vehiclesNumber)
                         {
                             var vehicleData = VehicleManager.GetVehicleToNumber(number);
                             if (vehicleData == null) continue;
-                            Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.PlayerHaveCar, vehicleData.Model, number));
+                            Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.PlayerHaveCar, VehicleModel.VehicleDisplay.Text(vehicleData.Model), number));
                         }
                     }
                 }
@@ -409,7 +409,7 @@ namespace NeptuneEvo.Core
                     {
                         var vehicleData = VehicleManager.GetVehicleToNumber(number);
                         if (vehicleData == null) continue;
-                        Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.PlayerHaveCar, vehicleData.Model, number));
+                        Trigger.SendChatMessage(player, LangFunc.GetText(LangType.Ru, DataName.PlayerHaveCar, VehicleModel.VehicleDisplay.Text(vehicleData.Model), number));
                     }
                 }
             }
@@ -3659,7 +3659,7 @@ namespace NeptuneEvo.Core
                 var vehicleData = VehicleManager.GetVehicleToNumber(number);
                 if (vehicleData != null)
                 {
-                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Номер машины: {number} | Модель: {vehicleData.Model} | Владелец: {vehicleData.Holder}", 6000);
+                    Notify.Send(player, NotifyType.Success, NotifyPosition.BottomCenter, $"Номер машины: {number} | Модель: {VehicleModel.VehicleDisplay.Text(vehicleData.Model)} | Владелец: {vehicleData.Holder}", 6000);
                     Admin.AdminLog(characterData.AdminLVL, $"{player.Name} ({player.Value}) проверяет владельца машины {number} ({vehicleData.Holder})");
                 }
                 else Notify.Send(player, NotifyType.Error, NotifyPosition.BottomCenter, "Не найдено машины с таким номерным знаком.", 3000);

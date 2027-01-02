@@ -1,4 +1,5 @@
 <script>
+    import VehicleTitle from "components/VehicleTitle.svelte";
     import { executeClient } from 'api/rage';
     import { showroomRows, orderShowroomRows } from 'api/showroom-display.mjs';
     import '@/views/assets/fonts/regal-inter/font.sass';
@@ -76,7 +77,7 @@
                     </div>
                     <div class="vehicle-text">
                         {#if row.art.brandName}<small>{row.art.brandName}</small>{/if}
-                        <strong>{row.art.name}</strong><span>{monetary(row.price)}</span>
+                        <strong><VehicleTitle name={row.art.name} isRL={row.art.isRL}/></strong><span>{monetary(row.price)}</span>
                     </div>
                 </button>
             {:else}
@@ -90,7 +91,7 @@
             {#if selected.art.logo&&!failedLogos[selected.index]}
                 <img src={selected.art.logo} alt="" onerror={()=>failedLogos={...failedLogos,[selected.index]:true}}/>
             {:else if selected.art.brandName}<span>{selected.art.brandName}</span>{/if}
-            <h2>{selected.art.name}</h2>
+            <h2><VehicleTitle name={selected.art.name} isRL={selected.art.isRL}/></h2>
         </div>
         <aside class="details panel" aria-label="Характеристики и покупка" onmouseenter={()=>camera(false)} onmouseleave={()=>camera(true)}>
             <h2>Характеристики</h2>

@@ -1,4 +1,5 @@
 <script>
+    import VehicleTitle from "components/VehicleTitle.svelte";
     import { executeClient } from 'api/rage';
     import { getVehicleArt } from 'api/vehicle-art.mjs';
     import { normalizeFuelQuote, fuelSelection, fuelStationBrand } from 'api/station-fuel-display.mjs';
@@ -17,7 +18,7 @@
     const logos = {ltd,ron,globe_oil:globe,sandys,xero};
     const art = getVehicleArt(display?.model);
     const vehicleName = art.model && art.name!==art.model
-        ? [art.brandName,art.name].filter(Boolean).join(' ')
+        ? art.isRL ? art.name : [art.brandName,art.name].filter(Boolean).join(' ')
         : display?.displayName || art.model || 'Неизвестная модель';
     let failedPhoto = false;
     let amount = 0;
@@ -82,7 +83,7 @@
                         <span class="fuel-empty">E</span><span class="fuel-full">F</span>
                     </div>
                 </div>
-                <div class="fuel-vehicle"><div class="fuel-meta">Автомобиль</div><h2>{vehicleName}</h2></div>
+                <div class="fuel-vehicle"><div class="fuel-meta">Автомобиль</div><h2><VehicleTitle name={vehicleName} isRL={art.isRL}/></h2></div>
             </div>
             <div class="fuel-controls">
                 <div class="fuel-choose">

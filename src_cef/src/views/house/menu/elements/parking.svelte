@@ -1,4 +1,5 @@
 <script>
+    import {vehicleDisplayText} from "api/vehicle-identity.mjs";
     import { vehicleModelsToMoto, colorData } from '@/json/vehicles'
 
 
@@ -163,7 +164,7 @@
                 {#if car.number !== selectCar.number && !car.isAir}
                     <div class="house__mainmenu_categorie" on:click={() => OnChangeCars (car.sqlId)}>
                         <div class="line" style="background: {getColor (car.color)};"></div>
-                        {car.model.toUpperCase()} [{car.number}] {car.sell ? " (Личная)" : ""}
+                        {vehicleDisplayText(car.model,car.model.toUpperCase())} [{car.number}] {car.sell ? " (Личная)" : ""}
                     </div>
                 {/if}
             {/each}
@@ -190,7 +191,7 @@
             {#each Array(5).fill(0) as _, index}
                 {#if index + (10 * selectPage) < maxParkingPlaces}
                     {#if houseCars [index + (10 * selectPage)] != undefined}
-                    <div class="house__car_name">{houseCars [index + (10 * selectPage)].model} [{houseCars [index + (10 * selectPage)].number}]</div>
+                    <div class="house__car_name">{vehicleDisplayText(houseCars [index + (10 * selectPage)].model)} [{houseCars [index + (10 * selectPage)].number}]</div>
                     {:else}                 
                     <div class="house__car_name">Свободно</div>
                     {/if}
@@ -254,7 +255,7 @@
             {#each Array(5).fill(0) as _, index}
                 {#if index + (5) + (10 * selectPage) < maxParkingPlaces}
                     {#if houseCars [index + (5) + (10 * selectPage)] != undefined}
-                    <div class="house__car_name">{houseCars [index + (5) + (10 * selectPage)].model} [{houseCars [index + (5) + (10 * selectPage)].number}]</div>
+                    <div class="house__car_name">{vehicleDisplayText(houseCars [index + (5) + (10 * selectPage)].model)} [{houseCars [index + (5) + (10 * selectPage)].number}]</div>
                     {:else}                
                     <div class="house__car_name">Свободно</div>
                     {/if}

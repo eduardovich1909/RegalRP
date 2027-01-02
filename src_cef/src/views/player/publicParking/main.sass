@@ -138,7 +138,9 @@
         gap: 1.67vh .94vw
         align-content: start
         overflow-y: auto
-        scrollbar-width: thin
+        scrollbar-width: none
+        &::-webkit-scrollbar
+            display: none
         min-height: 0
     .has-selection .parking-grid
         grid-template-columns: repeat(3,minmax(0,1fr))

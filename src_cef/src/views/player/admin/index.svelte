@@ -1,4 +1,5 @@
 <script>
+    import {vehicleDisplayText} from "api/vehicle-identity.mjs";
     import {onDestroy} from 'svelte';
     import {executeClient} from 'api/rage';
     import '@/views/assets/fonts/regal-inter/font.sass';
@@ -41,7 +42,7 @@
     $: staff=snapshot?.staff||[];
     $: table=tab==='vehicles'?vehicles:tab==='staff'?staff:players;
     $: selected=table.find(row=>row.key===selectedKey&&(tab==='vehicles'||row.uuid===selectedUuid));
-    $: filtered=table.filter(row=>[row.id,row.uuid,row.name,row.model,row.plate].some(v=>v!==undefined&&String(v).toLowerCase().includes(query.trim().toLowerCase())));
+    $: filtered=table.filter(row=>[row.id,row.uuid,row.name,row.model,tab==='vehicles'?vehicleDisplayText(row.model):null,row.plate].some(v=>v!==undefined&&String(v).toLowerCase().includes(query.trim().toLowerCase())));
     $: globalCaps=snapshot?.actions||[];
     $: rowCaps=selected?.actions||[];
     $: availableEconomy=econActions.filter(id=>players.some(row=>row.actions?.includes(id)));
@@ -166,7 +167,7 @@
                         <div class="admin-row admin-table-head"><span>ID</span><span>{tab==='vehicles'?'Модель':'Имя'}</span><span>{tab==='vehicles'?'Номер':tab==='staff'?'Ранг':'Ур.'}</span></div>
                         {#each filtered as row (row.key)}
                             <button type="button" class="admin-row" class:selected={selectedKey===row.key&&(tab==='vehicles'||selectedUuid===row.uuid)} disabled={busy} onclick={()=>selectRow(row)}>
-                                <span>{row.id}</span><span>{#if tab!=='vehicles'}<i></i>{/if}{row.name||row.model}{#if tab==='vehicles' && row.access}<small>{row.access}</small>{/if}</span><span>{tab==='vehicles'?shown(row.plate):tab==='staff'?shown(row.adminLevel):shown(row.level)}</span>
+                                <span>{row.id}</span><span>{#if tab!=='vehicles'}<i></i>{/if}{tab==='vehicles'?vehicleDisplayText(row.model,row.name||row.model):row.name||row.model}{#if tab==='vehicles' && row.access}<small>{row.access}</small>{/if}</span><span>{tab==='vehicles'?shown(row.plate):tab==='staff'?shown(row.adminLevel):shown(row.level)}</span>
                             </button>
                         {:else}<p class="admin-empty">Нет доступных записей.</p>{/each}
                         {#if tab==='staff' && players.some(row=>row.actions?.includes('admin.grant'))}
@@ -188,7 +189,7 @@
                         {#if penalties.some(id=>rowCaps.includes(id))}<div class="admin-group"><h3>Наказания</h3>{@render buttons(penalties,selected)}</div>{/if}
                         {#if chosen&&fields[chosen]?.length}{@render form(chosen,selected)}{/if}
                     {:else if tab==='vehicles'}
-                        {#if selected}<h2>{selected.model}</h2><div class="admin-metrics"><div>ID<strong>{selected.id}</strong></div><div>Номер<strong>{shown(selected.plate)}</strong></div>{#if selected.dimension!==undefined&&selected.dimension!==null}<div>Измерение<strong>{selected.dimension}</strong></div>{/if}</div><div class="admin-group"><h3>Действия</h3>{@render buttons(vehicleActions,selected)}</div>{:else}<p class="admin-empty">Выберите транспорт.</p>{/if}
+                        {#if selected}<h2>{vehicleDisplayText(selected.model)}</h2><div class="admin-metrics"><div>ID<strong>{selected.id}</strong></div><div>Номер<strong>{shown(selected.plate)}</strong></div>{#if selected.dimension!==undefined&&selected.dimension!==null}<div>Измерение<strong>{selected.dimension}</strong></div>{/if}</div><div class="admin-group"><h3>Действия</h3>{@render buttons(vehicleActions,selected)}</div>{:else}<p class="admin-empty">Выберите транспорт.</p>{/if}
                         {#if globalCaps.includes('vehicle.createAdmin')}<div class="admin-group"><h3>Создать служебный автомобиль</h3>{@render form('vehicle.createAdmin',null)}</div>{/if}
                     {:else if tab==='economy'&&chosen}
                         <h2>{labels[chosen]}</h2>{@render actorPicker(chosen)}
