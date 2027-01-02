@@ -1,15 +1,32 @@
 <script>
     import {tick} from 'svelte';
-    import {caseRewardVisual,exactCatalogueItem} from './case-reward-art.mjs';
+    import {caseRewardVisual,exactCatalogueItem,thematicRewardKey} from './case-reward-art.mjs';
     import {itemsInfo} from 'json/itemsInfo.js';
     import RewardIllustration from './reward-illustration.svelte';
+    import art_cash from './reward-art/cash.png';
+    import art_rb from './reward-art/rb.png';
+    import art_vip_gold from './reward-art/vip-gold.png';
+    import art_vip_platinum from './reward-art/vip-platinum.png';
+    import art_hookah from './reward-art/hookah.png';
+    import art_license_heli from './reward-art/license-heli.png';
+    import art_license_plane from './reward-art/license-plane.png';
+    import art_license_medic from './reward-art/license-medic.png';
+    import art_sim from './reward-art/sim.png';
+    import art_coupon from './reward-art/coupon.png';
+    import art_knife from './reward-art/knife.png';
+    import art_bat from './reward-art/bat.png';
+    import art_golf from './reward-art/golf.png';
+    import art_flare from './reward-art/flare.png';
+    import art_exp from './reward-art/exp.png';
+    const themedAssets=Object.freeze({'cash':art_cash,'rb':art_rb,'vip-gold':art_vip_gold,'vip-platinum':art_vip_platinum,'hookah':art_hookah,'license-heli':art_license_heli,'license-plane':art_license_plane,'license-medic':art_license_medic,'sim':art_sim,'coupon':art_coupon,'knife':art_knife,'bat':art_bat,'golf':art_golf,'flare':art_flare,'exp':art_exp});
     let {value,artId='reward'}=$props();
     let glyph=$state(null),glyphMissing=$state(false);
     let art=$derived(caseRewardVisual(value,window.regalAssets,document.cloud,id=>itemsInfo[id],name=>exactCatalogueItem(itemsInfo,name)));
+    let theme=$derived(thematicRewardKey(art,value,name=>exactCatalogueItem(itemsInfo,name)));
     let color=$derived(['blue','yellow','pink','red','white'].includes(value?.color)?value.color:'white');
     $effect(()=>{
         const icon=art.icon;
-        if(icon)verifyGlyph(icon);
+        if(icon&&!theme)verifyGlyph(icon);
         else glyphMissing=false;
     });
     async function verifyGlyph(icon){
@@ -21,7 +38,10 @@
 </script>
 <article class="newdonate__roulette-element regal-case-reward" data-rarity={color} title={value?.title||art.title}>
     <div class={'regal-case-reward-visual'+(art.couponModel?' regal-case-coupon':'')}>
-        {#if art.src}
+        {#if theme&&themedAssets[theme]}
+            <img class="regal-reward-render" data-kind={theme} src={themedAssets[theme]} alt={art.title} draggable="false"/>
+            {#if art.couponModel}<span class="regal-coupon-model" title={'Купон на транспорт: '+art.couponModel}>Купон</span>{/if}
+        {:else if art.src}
             <div class="roulette-element__img" style:background-image={'url("'+art.src+'")'} role="img" aria-label={art.title}></div>
             {#if art.couponModel}<span class="regal-coupon-model" title={'Купон на транспорт: '+art.couponModel}>Купон</span>{/if}
         {:else if art.icon&&!glyphMissing}
@@ -34,6 +54,6 @@
     <div class="regal-case-reward-caption">
         <strong>{art.title}</strong>
         {#if art.description}<small>{art.description}</small>{/if}
-        {#if art.fallback||glyphMissing}<small class="regal-case-reward-missing">Нет изображения</small>{/if}
+        {#if !theme&&(art.fallback||glyphMissing)}<small class="regal-case-reward-missing">Нет изображения</small>{/if}
     </div>
 </article>

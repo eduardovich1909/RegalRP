@@ -51,6 +51,7 @@ module.exports = {
 					loader: 'svelte-loader',
 					options: {
 						hotReload: false,
+                        preprocess: require("./regal-typography.cjs").sveltePreprocess(),
                         compilerOptions: { compatibility: { componentApi: 4 } }
 					}
 				}
@@ -68,7 +69,7 @@ module.exports = {
                     { loader: "css-loader", options: { esModule: false } }, { // 3 Turns css into javascript
                         loader: "postcss-loader", //2. Runs Autoprefixer
                         options: {
-                            postcssOptions: { plugins: [require("autoprefixer")] }
+                            postcssOptions: { plugins: [require("autoprefixer"), require("./regal-typography.cjs")()] }
                         }
                     },
                     "sass-loader" // 1. Turns sass into css

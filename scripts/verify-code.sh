@@ -222,5 +222,7 @@ python3 tests/check_admin_panel_contract.py
 dotnet run --project tests/Regal.AdminPanel.Tests/Regal.AdminPanel.Tests.csproj
 dotnet build dotnet/resources/NeptuneEvo/NeptuneEvo.csproj
 node scripts/build-client.cjs
+node tests/regal-typography.cjs
+node tests/regal-typography-bundle.cjs
 node tests/regal-typescript-migration.cjs
 node tests/project-assets.mjs
